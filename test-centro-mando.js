@@ -1466,8 +1466,8 @@ titulo('Los agentes con Claude · la guarda numérica');
       let selRest = null, qsFalla = false;
       docA.querySelector = (q) => { if (qsFalla) throw new Error('selector inválido'); return { focus() { enfocado = q; }, setSelectionRange(a, b) { selRest = [a, b]; } }; };
       const listenersA = {}; docA.addEventListener = (t, f) => { listenersA[t] = f; };
-      const sA = { sA_AG: null, sA_pintar: null, sA_clave: null, sA_enlace: null, document: docA, $: (id) => (id === 'ag-raiz' ? raizA : (elsA[id] || null)), esc: (x) => String(x == null ? '' : x).replace(/</g, '&lt;'), api: async () => ({}), TAB: 'agencia', setTimeout, clearTimeout, confirm() {}, alert() {}, prompt() {}, Date, Math, Object, Array, Number, String, isFinite };
-      vmA.runInNewContext(srcAg + '\nsA_AG = AG; sA_pintar = pintarAgencia; sA_clave = claveHallazgo; sA_enlace = enlaceSeguro;', sA);
+      const sA = { sA_AG: null, sA_pintar: null, sA_clave: null, sA_enlace: null, sA_cargar: null, document: docA, $: (id) => (id === 'ag-raiz' ? raizA : (elsA[id] || null)), esc: (x) => String(x == null ? '' : x).replace(/</g, '&lt;'), api: async () => ({}), TAB: 'agencia', setTimeout, clearTimeout, confirm() {}, alert() {}, prompt() {}, Date, Math, Object, Array, Number, String, isFinite };
+      vmA.runInNewContext(srcAg + '\nsA_AG = AG; sA_pintar = pintarAgencia; sA_clave = claveHallazgo; sA_enlace = enlaceSeguro; sA_cargar = cargarAgencia;', sA);
       const idea = (n, extra) => Object.assign({ id: 'i' + n, rank: n, estado: 'nueva', dia: '2026-11-28', datos: { titulo: 'Idea ' + n + ' <x>', probabilidad: 60, dolor: 'DOLOR' + n, ejercicio: {} }, puertas: {}, notas: [] }, extra || {});
       sA.sA_AG.est = { dia: '2026-11-28', resumen: 'R', necesitaTuDecision: { ideas: 10, decisiones: 1, p11: 1 }, decisiones: [{ id: 'd1', tipo: 'x', texto: 'Texto' }],
         ideasHoy: Array.from({ length: 10 }, (_, k) => idea(k + 1)), enCurso: [idea(20, { puertas: { P1: { estado: 'ok' }, P4: { estado: 'frena' } }, frenaEn: 'P4' })], anteriores: [], banco: [], aprobadas: [],
@@ -1590,6 +1590,105 @@ titulo('Los agentes con Claude · la guarda numérica');
       check('agencia-ui.js · vistas Aprobadas y Banco vuelven con su texto tenue (no se publica / no se pierde)', /la publicás vos/.test(hApr) && /Lo que descartás no se pierde/.test(raizA.h) && /data-ag="producir"/.test(hApr) && /data-ag="restaurar"/.test(raizA.h));
       sA.sA_AG.vista = 'hoy'; sA.sA_AG.est.aprobadas = []; sA.sA_AG.est.banco = [];
       sA.sA_pintar();
+      /* La lectura que llega tarde no pisa (2026-11-28): api falso con promesas que el test resuelve a mano */
+      {
+        const o2 = { api: sA.api, alert: sA.alert, CSS: sA.CSS, confirm: sA.confirm, prompt: sA.prompt, setTimeout: sA.setTimeout, clearTimeout: sA.clearTimeout };
+        const mk = () => { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); p.res = res; p.rej = rej; return p; };
+        let pend = {}, llam = [];
+        sA.alert = () => {}; sA.CSS = { escape: (x) => String(x) }; sA.confirm = () => true; sA.prompt = () => '';
+        sA.api = (ruta, cuerpo) => { llam.push({ ruta, cuerpo }); if (ruta === '/api/agencia/consumo') return Promise.resolve({ consumo: [] }); const d = mk(); (pend[ruta] = pend[ruta] || []).push(d); return d; };
+        const dcs = (...ids) => ids.map((id) => ({ id, tipo: 't', texto: 'Texto ' + id, recomendacion: 'R' }));
+        const baseE = (extra) => Object.assign({}, est0, { decisiones: [], trabajos: [], enCurso: [], aprobadas: [], resumen: 'R' }, extra || {});
+        const reset = () => { pend = {}; llam = []; docA.activeElement = null; sA.sA_AG.enVuelo.clear(); sA.sA_AG.abiertas.clear(); };
+        reset();
+        /* a) decidir mientras una lectura está en camino */
+        sA.sA_AG.est = baseE({ decisiones: dcs('dc1') }); sA.sA_AG.abiertas.add('ddc1'); sA.sA_pintar();
+        const pL = sA.sA_cargar(); const pD = clic({ ag: 'decidir', id: 'dc1', r: 'si' });
+        pend['/api/agencia/decision'][0].res(baseE()); await pD;
+        pend['/api/agencia'][0].res(baseE({ decisiones: dcs('dc1') })); await pL;
+        check('agencia-ui.js · una lectura que salió antes de decidir y vuelve después NO resucita la decisión respondida', sA.sA_AG.est.decisiones.length === 0 && !/data-id="ddc1"/.test(raizA.h) && /No hay decisiones pendientes/.test(raizA.h));
+        /* b) otra mutación: aprobar */
+        reset(); sA.sA_AG.est = baseE({ enCurso: [idea(20)] }); sA.sA_pintar();
+        const pL2 = sA.sA_cargar(); const pAp = clic({ ag: 'aprobar', id: 'i20' });
+        pend['/api/agencia/accion'][0].res(baseE({ aprobadas: [idea(20, { estado: 'aprobada' })] })); await pAp;
+        pend['/api/agencia'][0].res(baseE({ enCurso: [idea(20)] })); await pL2;
+        check('agencia-ui.js · lo mismo con aprobar: la lectura vieja no devuelve la idea a «en trabajo»', sA.sA_AG.est.enCurso.length === 0 && sA.sA_AG.est.aprobadas.length === 1);
+        /* c) dos lecturas superpuestas: la vieja llega después */
+        reset(); sA.sA_AG.est = baseE();
+        const l1 = sA.sA_cargar(), l2 = sA.sA_cargar();
+        pend['/api/agencia'][1].res(baseE({ resumen: 'NUEVA' })); await l2;
+        pend['/api/agencia'][0].res(baseE({ resumen: 'VIEJA' })); await l1;
+        check('agencia-ui.js · dos lecturas superpuestas: la más vieja que llega después no pisa a la más nueva', sA.sA_AG.est.resumen === 'NUEVA' && /NUEVA/.test(raizA.h));
+        /* d) lectura descartada con trabajo corriendo: el polling sigue */
+        reset(); sA.sA_AG.est = baseE({ enCurso: [idea(20)] });
+        const plazos = []; sA.setTimeout = (f, ms) => { plazos.push(ms); return 1; }; sA.clearTimeout = () => {};
+        const l3 = sA.sA_cargar(); const pAp2 = clic({ ag: 'aprobar', id: 'i20' });
+        pend['/api/agencia/accion'][0].res(baseE({ trabajos: [{ id: 't1', tipo: 'rutina', estado: 'corriendo', inicio: '2026-11-28T10:00:00Z' }] })); await pAp2;
+        plazos.length = 0; pend['/api/agencia'][0].res(baseE()); await l3;
+        check('agencia-ui.js · una lectura descartada no corta el polling: con trabajo corriendo se reprograma a 4 s', plazos.length === 1 && plazos[0] === 4000 && sA.sA_AG.est.trabajos.length === 1);
+        sA.setTimeout = o2.setTimeout; sA.clearTimeout = o2.clearTimeout;
+        /* e) regresión: sin mutación en el medio se aplica */
+        reset(); sA.sA_AG.est = baseE();
+        sA.sA_AG.consumo = null; const l4 = sA.sA_cargar(); pend['/api/agencia'][0].res(baseE({ resumen: 'FRESCA' })); await l4;
+        check('agencia-ui.js · una lectura sin mutación en el medio se aplica y repinta (y trae el consumo)', sA.sA_AG.est.resumen === 'FRESCA' && /FRESCA/.test(raizA.h) && Array.isArray(sA.sA_AG.consumo));
+        check('agencia-ui.js · toda mutación pasa por mutar() (fuente): ningún api() con cuerpo fuera del helper', (srcAg.match(/\bapi\(\s*['"`][^'"`]*['"`]/g) || []).map((x) => x.replace(/^api\(\s*['"`]|['"`]$/g, '')).filter((r) => r !== '/api/agencia' && r !== '/api/agencia/consumo').length === 0 && /async function mutar\(ruta, cuerpo\)[^]*AG\.seq\+\+[^]*finally \{\s*AG\.seq\+\+/.test(srcAg));
+        /* g) dos mutaciones simultáneas con las respuestas desordenadas */
+        reset(); sA.sA_AG.est = baseE({ decisiones: dcs('dc1', 'dc2') }); sA.sA_AG.abiertas.add('ddc1'); sA.sA_AG.abiertas.add('ddc2'); sA.sA_pintar();
+        const m1 = clic({ ag: 'decidir', id: 'dc1', r: 'si' }); const m2 = clic({ ag: 'decidir', id: 'dc2', r: 'si' });
+        pend['/api/agencia/decision'][1].res(baseE()); await m2;
+        pend['/api/agencia/decision'][0].res(baseE({ decisiones: dcs('dc2') })); await m1;
+        check('agencia-ui.js · mutaciones simultáneas desordenadas: la respuesta vieja de dc1 (que trae dc2 pendiente) no resucita a dc2', sA.sA_AG.est.decisiones.length === 0 && !/data-id="ddc2"/.test(raizA.h) && /No hay decisiones pendientes/.test(raizA.h));
+        check('agencia-ui.js · si una respuesta quedó vieja, al no quedar mutaciones vivas se lanza UNA sola lectura para quedar con el estado real', (pend['/api/agencia'] || []).length === 1 && sA.sA_AG.vivas === 0);
+        pend['/api/agencia'][0].res(baseE({ resumen: 'REAL' })); await new Promise((r) => setImmediate(r));
+        check('agencia-ui.js · esa lectura final se aplica (no hubo mutaciones después)', sA.sA_AG.est.resumen === 'REAL');
+        /* g2) dc2 responde primero con dc1 todavía pendiente (el servidor no la había procesado) y después responde dc1, ya vieja */
+        reset(); sA.sA_AG.est = baseE({ decisiones: dcs('dc1', 'dc2') }); sA.sA_AG.abiertas.add('ddc1'); sA.sA_AG.abiertas.add('ddc2'); sA.sA_pintar();
+        const r1 = clic({ ag: 'decidir', id: 'dc1', r: 'si' }); const r2 = clic({ ag: 'decidir', id: 'dc2', r: 'no' });
+        pend['/api/agencia/decision'][1].res(baseE({ decisiones: dcs('dc1') })); await r2;
+        pend['/api/agencia/decision'][0].res(baseE({ decisiones: dcs('dc2') })); await r1;
+        const nDec = llam.filter((x) => x.ruta === '/api/agencia/decision').length;
+        const hayDc1 = /data-id="d?dc1"/.test(raizA.h) && /data-ag="decidir" data-id="dc1"/.test(raizA.h);
+        clic({ ag: 'decidir', id: 'dc1', r: 'no' }); await new Promise((r) => setImmediate(r)); // sin await: con el bug la llamada queda colgada
+        check('agencia-ui.js · respuesta vieja que aún trae la decisión: ANTES de la lectura final dc1 no se pinta (ni sus botones) y su KPI se descuenta', !hayDc1 && !/data-id="d?dc1"/.test(raizA.h) && /data-id="ddc2"/.test(raizA.h) === false && sA.sA_AG.respondidas.has('dc1') && /No hay decisiones pendientes/.test(raizA.h));
+        check('agencia-ui.js · un clic en dc1 ya respondida (aunque el estado vigente la traiga) no vuelve a llamar a la API', llam.filter((x) => x.ruta === '/api/agencia/decision').length === nDec);
+        pend['/api/agencia'][0].res(baseE()); await new Promise((r) => setImmediate(r));
+        check('agencia-ui.js · tras la lectura final todo cuadra y AG.respondidas queda vacío', sA.sA_AG.est.decisiones.length === 0 && sA.sA_AG.respondidas.size === 0 && sA.sA_AG.vivas === 0);
+        /* «Después» no oculta */
+        reset(); sA.sA_AG.est = baseE({ decisiones: dcs('dc1') }); sA.sA_AG.abiertas.add('ddc1'); sA.sA_pintar();
+        const rd = clic({ ag: 'decidir', id: 'dc1', r: 'despues' }); pend['/api/agencia/decision'][0].res(baseE({ decisiones: dcs('dc1') })); await rd;
+        check('agencia-ui.js · responder «Después» NO oculta la decisión: sigue pendiente y AG.respondidas queda vacío', sA.sA_AG.respondidas.size === 0 && /data-ag="tog" data-id="ddc1"/.test(raizA.h));
+        /* h) la rama de error de la lectura */
+        reset(); sA.sA_AG.est = null;
+        const lE = sA.sA_cargar(); pend['/api/agencia'][0].rej(new Error('boom')); await lE;
+        check('agencia-ui.js · la primera carga que falla pinta el cartel «No pude leer la agencia» con el motivo', /No pude leer la agencia: boom/.test(raizA.h));
+        reset(); sA.sA_AG.est = baseE({ enCurso: [idea(20)] }); sA.sA_pintar();
+        const lD = sA.sA_cargar(); const pA3 = clic({ ag: 'aprobar', id: 'i20' });
+        pend['/api/agencia/accion'][0].res(baseE()); await pA3;
+        pend['/api/agencia'][0].rej(new Error('tarde')); await lD;
+        check('agencia-ui.js · una lectura descartada que además falla NO pinta el cartel de error', !/No pude leer/.test(raizA.h) && !/tarde/.test(raizA.h));
+        reset(); sA.sA_AG.est = baseE({ trabajos: [{ id: 't1', tipo: 'rutina', estado: 'corriendo', inicio: '2026-11-28T10:00:00Z' }] });
+        const plz = []; sA.setTimeout = (f, ms) => { plz.push(ms); return 1; }; sA.clearTimeout = () => {};
+        const lF = sA.sA_cargar(); pend['/api/agencia'][0].rej(new Error('cayó')); await lF;
+        check('agencia-ui.js · una lectura que falla con trabajo corriendo sigue el polling cada 4 s (y avisa)', plz.length === 1 && plz[0] === 4000 && /No pude leer la agencia: cayó/.test(raizA.h));
+        sA.setTimeout = o2.setTimeout; sA.clearTimeout = o2.clearTimeout;
+        /* f) dos decisiones abiertas, dc1 en vuelo */
+        reset(); sA.sA_AG.est = baseE({ decisiones: dcs('dc1', 'dc2') }); sA.sA_AG.abiertas.add('ddc1'); sA.sA_AG.abiertas.add('ddc2'); sA.sA_pintar();
+        enfocado = null; const q1 = clic({ ag: 'decidir', id: 'dc1', r: 'si' });
+        docA.activeElement = { dataset: { ag: 'decidir', id: 'dc1', r: 'si' } }; enfocado = null; sA.sA_pintar();
+        const botones = (id) => raizA.h.match(new RegExp('<button[^>]*data-ag="decidir" data-id="' + id + '" data-r="(si|no|despues)"[^>]*>', 'g')) || [];
+        check('agencia-ui.js · dos decisiones abiertas con dc1 en vuelo: dc1 con sus 3 botones aria-disabled y dc2 con sus 3 sin aria-disabled',
+          botones('dc1').length === 3 && botones('dc1').every((x) => /aria-disabled="true"/.test(x)) && botones('dc2').length === 3 && botones('dc2').every((x) => !/aria-disabled/.test(x)));
+        check('agencia-ui.js · el foco tras repintar con dc1 en vuelo queda en el botón apretado de dc1 y no salta a dc2', enfocado === '[data-ag="decidir"][data-id="dc1"][data-r="si"]');
+        await clic({ ag: 'decidir', id: 'dc1', r: 'no' });
+        const q2 = clic({ ag: 'decidir', id: 'dc2', r: 'no' });
+        const dec = llam.filter((x) => x.ruta === '/api/agencia/decision');
+        check('agencia-ui.js · un clic en dc1 (en vuelo) no llama a la API y uno en dc2 sí, con el id dc2', dec.length === 2 && dec[0].cuerpo.id === 'dc1' && dec[1].cuerpo.id === 'dc2' && dec[1].cuerpo.respuesta === 'no');
+        pend['/api/agencia/decision'][0].res(baseE({ decisiones: dcs('dc2') })); await q1;
+        check('agencia-ui.js · al resolver dc1, dc2 sigue abierta (AG.abiertas conserva ddc2) y en vuelo', sA.sA_AG.abiertas.has('ddc2') && !sA.sA_AG.abiertas.has('ddc1') && sA.sA_AG.enVuelo.has('dc2') && !sA.sA_AG.enVuelo.has('dc1'));
+        pend['/api/agencia/decision'][1].res(baseE()); await q2; pend['/api/agencia'][0].res(baseE()); await new Promise((r) => setImmediate(r));
+        reset(); sA.sA_AG.est = baseE(); sA.sA_pintar();
+        sA.api = o2.api; sA.alert = o2.alert; sA.CSS = o2.CSS; sA.confirm = o2.confirm; sA.prompt = o2.prompt; sA.setTimeout = o2.setTimeout; sA.clearTimeout = o2.clearTimeout;
+      }
       check('agencia-ui.js · el botón principal lleva aria-label y title (a 375 px queda solo el ícono)', /<button class="pri" data-ag="puertas" data-id="i1" aria-label="Elegir y pasar por las puertas" title="Elegir y pasar por las puertas">✅<span class="ag-txt">/.test(raizA.h) && /max-width: 700px\) \{.*\.ag-prin \.ag-txt \{ display:none; \}/.test(srcAg));
       check('agencia-ui.js · «Ver N más» manda el foco a la primera fila oculta; sin estilos muertos y con targets de 40 px y minmax(0,1fr)', /l\[AG_TOPE\]\.id/.test(srcAg) && !/\.ag-(idea|num|cont|hall)\b|\.ag-barra \{|\.ag-dec \{/.test(srcAg) && /\.ag-btns button[^{]*\{ min-height:40px/.test(srcAg) && /\.ag-grilla \{[^}]*minmax\(0,1fr\)/.test(srcAg));
     }
