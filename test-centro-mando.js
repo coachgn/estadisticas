@@ -1774,10 +1774,465 @@ titulo('Los agentes con Claude · la guarda numérica');
       }
       check('agencia-ui.js · el botón principal lleva aria-label y title (a 375 px queda solo el ícono)', /<button class="pri" data-ag="puertas" data-id="i1" aria-label="Elegir y pasar por las puertas" title="Elegir y pasar por las puertas">✅<span class="ag-txt">/.test(raizA.h) && /max-width: 700px\) \{.*\.ag-prin \.ag-txt \{ display:none; \}/.test(srcAg));
       check('agencia-ui.js · «Ver N más» manda el foco a la primera fila oculta; sin estilos muertos y con targets de 40 px y minmax(0,1fr)', /l\[AG_TOPE\]\.id/.test(srcAg) && !/\.ag-(idea|num|cont|hall)\b|\.ag-barra \{|\.ag-dec \{/.test(srcAg) && /\.ag-btns button[^{]*\{ min-height:40px/.test(srcAg) && /\.ag-grilla \{[^}]*minmax\(0,1fr\)/.test(srcAg));
+      /* Agencia viva (2026-11-28): «Mi criterio», «Proponer» y el hilo por idea, en la misma vm */
+      {
+        const o3 = { api: sA.api, alert: sA.alert, CSS: sA.CSS, confirm: sA.confirm, prompt: sA.prompt };
+        const llamU = [], alertasU = []; let respU = null;
+        sA.alert = (m) => alertasU.push(m); sA.CSS = { escape: (x) => String(x) }; sA.confirm = () => true;
+        sA.prompt = () => { throw new Error('el criterio no usa prompt()'); };
+        sA.api = (ruta, cuerpo) => { llamU.push({ ruta, cuerpo }); if (ruta === '/api/agencia/consumo') return Promise.resolve({ consumo: [] }); return Promise.resolve(typeof respU === 'function' ? respU(ruta, cuerpo) : respU); };
+        const clicU = (ds) => { const btn = { dataset: ds }; btn.closest = () => btn; return listenersA.click({ target: btn }); };
+        const reglasU = [{ id: 'c-1', texto: 'Regla <uno>', activa: true }, { id: 'c-2', texto: 'Regla dos', activa: true }, { id: 'c-3', texto: 'Regla tres', activa: false }];
+        const notaDir = { cuando: '2026-11-28T10:00:00Z', quien: 'dirección', para: 'mkt-cmo', texto: 'PEDIDO_DIR' };
+        const notaAg = { cuando: '2026-11-28T10:01:00Z', quien: 'mkt-cmo', texto: 'RESP_AGENTE', cambios: { dolor: 'D' } };
+        const propU = (extra) => Object.assign({ id: '2026-11-28-p1', rank: 0, origen: 'direccion', estado: 'nueva', dia: '2026-11-20', datos: { titulo: 'Mi propuesta', consigna: 'CONS <x>', postura: 'POSTURA_U', referencias: ['https://x.test/r', 'ruta/local.md'], dolor: '', dato: '', lectura: '', limite: '', ejercicio: { formato: '', variable: '', descripcion: '' } }, puertas: {}, notas: [] }, extra || {});
+        const estU = (extra) => Object.assign({ dia: '2026-11-28', resumen: 'R', necesitaTuDecision: { ideas: 1, decisiones: 0, p11: 0 }, decisiones: [], ideasHoy: [propU()], enCurso: [], anteriores: [], banco: [], aprobadas: [], hallazgos: [], noPudeVer: [], trabajos: [], instrucciones: [], informes: [], consumo: [],
+          agentes: { 'mkt-cmo': 'Director de Marketing', 'mkt-content-manager': 'Content Manager' }, puertas: ['P1', 'P2'], criterio: { reglas: reglasU }, historial: [{ cuando: '2026-11-28T09:00:00Z', de: 'dirección', texto: 'HIST_DIR' }, { cuando: '2026-11-28T08:00:00Z', de: 'mkt-cmo', texto: 'HIST_AGENTE' }] }, extra || {});
+        const reponer = () => { llamU.length = 0; alertasU.length = 0; docA.activeElement = null; sA.sA_AG.abiertas.clear(); sA.sA_AG.enVuelo.clear(); sA.sA_AG.vista = 'hoy'; sA.sA_AG.proponiendo = false; sA.sA_AG.errProp = ''; sA.sA_AG.editandoRegla = null; sA.sA_AG.borrandoRegla = null; sA.sA_AG.pleg.add('criterios'); sA.sA_AG.pleg.add('historial'); };
+        reponer(); sA.sA_AG.est = estU(); sA.sA_pintar();
+
+        /* Mi criterio */
+        const hC = raizA.h;
+        const togs = hC.match(/<button[^>]*data-ag="crit-tog"[^>]*>/g) || [];
+        check('agencia-ui.js · «Mi criterio» reemplaza al plegable viejo y cuenta «2 activas de 3»', /Mi criterio · 2 activas de 3/.test(hC) && !/Criterios y decisiones recientes/.test(hC) && /data-pleg="criterios"/.test(hC));
+        check('agencia-ui.js · cada regla lleva su interruptor con aria-pressed (true, true, false) y el texto escapado', togs.length === 3 && /aria-pressed="true"/.test(togs[0]) && /aria-pressed="true"/.test(togs[1]) && /aria-pressed="false"/.test(togs[2]) && /Regla &lt;uno>/.test(hC) && !/Regla <uno>/.test(hC));
+        check('agencia-ui.js · el historial va en su propio plegable y «Convertir en regla» solo en lo que dijo la dirección', /data-pleg="historial"/.test(hC) && (hC.match(/data-ag="crit-conv"/g) || []).length === 1 && hC.indexOf('HIST_DIR') < hC.indexOf('crit-conv') && hC.indexOf('crit-conv') < hC.indexOf('HIST_AGENTE'));
+        respU = estU({ criterio: { reglas: [Object.assign({}, reglasU[0], { activa: false }), reglasU[1], reglasU[2]] } });
+        await clicU({ ag: 'crit-tog', id: 'c-1' });
+        check('agencia-ui.js · el interruptor de una regla activa manda /api/agencia/criterio con «desactivar» y el id', llamU[0].ruta === '/api/agencia/criterio' && llamU[0].cuerpo.accion === 'desactivar' && llamU[0].cuerpo.id === 'c-1' && /Mi criterio · 1 activas de 3/.test(raizA.h));
+        llamU.length = 0; respU = estU();
+        await clicU({ ag: 'crit-tog', id: 'c-3' });
+        check('agencia-ui.js · el de una regla inactiva manda «activar»', llamU[0].ruta === '/api/agencia/criterio' && llamU[0].cuerpo.accion === 'activar' && llamU[0].cuerpo.id === 'c-3');
+        /* agregar */
+        elsA['ag-c-nueva'] = { id: 'ag-c-nueva', dataset: {}, value: '  Regla nueva  ' };
+        llamU.length = 0; respU = estU();
+        await clicU({ ag: 'crit-agregar' });
+        check('agencia-ui.js · agregar una regla manda «agregar» con el texto del campo y deja el campo vacío', llamU[0].ruta === '/api/agencia/criterio' && llamU[0].cuerpo.accion === 'agregar' && llamU[0].cuerpo.texto === 'Regla nueva' && elsA['ag-c-nueva'].value === '');
+        /* editar inline (sin prompt) */
+        llamU.length = 0; respU = estU();
+        await clicU({ ag: 'crit-ed', id: 'c-2' });
+        check('agencia-ui.js · «Editar» abre un textarea en la fila (sin prompt()) con Guardar y Cancelar', /<textarea id="ag-c-ed-c-2"[^>]*>Regla dos<\/textarea>/.test(raizA.h) && /data-ag="crit-guardar" data-id="c-2"/.test(raizA.h) && /data-ag="crit-cancelar" data-id="c-2"/.test(raizA.h));
+        elsA['ag-c-ed-c-2'] = { id: 'ag-c-ed-c-2', dataset: {}, value: 'Regla dos editada' };
+        await clicU({ ag: 'crit-guardar', id: 'c-2' });
+        check('agencia-ui.js · Guardar manda «editar» con el id y el texto, y cierra la edición', llamU[0].cuerpo.accion === 'editar' && llamU[0].cuerpo.id === 'c-2' && llamU[0].cuerpo.texto === 'Regla dos editada' && sA.sA_AG.editandoRegla === null && !/ag-c-ed-c-2/.test(raizA.h));
+        delete elsA['ag-c-ed-c-2'];
+        /* borrar en dos pasos */
+        llamU.length = 0;
+        await clicU({ ag: 'crit-borrar', id: 'c-3' });
+        check('agencia-ui.js · «Borrar» pide confirmación inline y todavía NO llama a la API', llamU.length === 0 && /¿Borrar esta regla\?/.test(raizA.h) && /data-ag="crit-borrar-ok" data-id="c-3"/.test(raizA.h) && /data-ag="crit-borrar-no" data-id="c-3"/.test(raizA.h));
+        await clicU({ ag: 'crit-borrar-no', id: 'c-3' });
+        check('agencia-ui.js · «No» cancela el borrado sin llamar a la API', llamU.length === 0 && !/¿Borrar esta regla\?/.test(raizA.h));
+        await clicU({ ag: 'crit-borrar', id: 'c-3' }); respU = estU();
+        await clicU({ ag: 'crit-borrar-ok', id: 'c-3' });
+        check('agencia-ui.js · «Sí, borrar» manda «borrar» con el id', llamU.length === 1 && llamU[0].cuerpo.accion === 'borrar' && llamU[0].cuerpo.id === 'c-3' && sA.sA_AG.borrandoRegla === null);
+        llamU.length = 0; respU = estU(); sA.sA_AG.est = estU(); sA.sA_pintar();
+        await clicU({ ag: 'crit-conv', k: '0' });
+        check('agencia-ui.js · «Convertir en regla» agrega como regla el texto de esa entrada del historial', llamU.length === 1 && llamU[0].ruta === '/api/agencia/criterio' && llamU[0].cuerpo.accion === 'agregar' && llamU[0].cuerpo.texto === 'HIST_DIR');
+        elsA['ag-texto'].value = 'Texto de la caja'; llamU.length = 0; respU = estU();
+        await clicU({ ag: 'instruccion' });
+        check('agencia-ui.js · «Dejar como regla vigente» agrega una REGLA (no una instrucción vieja)', llamU.length === 1 && llamU[0].ruta === '/api/agencia/criterio' && llamU[0].cuerpo.accion === 'agregar' && llamU[0].cuerpo.texto === 'Texto de la caja' && !llamU.some((x) => x.ruta === '/api/agencia/instruccion'));
+
+        /* Proponer */
+        reponer(); sA.sA_AG.est = estU({ ideasHoy: [] }); sA.sA_pintar();
+        check('agencia-ui.js · la vista «Hoy» ofrece «Proponer una idea» y el formulario NO está hasta abrirlo', /data-ag="proponer-abrir"/.test(raizA.h) && !/id="ag-p-consigna"/.test(raizA.h));
+        await clicU({ ag: 'proponer-abrir' });
+        check('agencia-ui.js · abrir el formulario lo pinta con título, consigna, 3 formatos, postura y referencias, y manda el foco al primer campo', ['ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs'].every((k) => raizA.h.indexOf('id="' + k + '"') !== -1) && ['carrusel', 'reel', 'ambos'].every((k) => raizA.h.indexOf('<option value="' + k + '">') !== -1) && enfocado === '#ag-p-titulo');
+        elsA['ag-p-consigna'] = { id: 'ag-p-consigna', dataset: {}, value: '   ' }; elsA['ag-p-titulo'] = { id: 'ag-p-titulo', dataset: {}, value: '' }; elsA['ag-p-formato'] = { id: 'ag-p-formato', dataset: {}, value: 'reel', options: [{ value: 'carrusel' }, { value: 'reel' }, { value: 'ambos' }] };
+        elsA['ag-p-postura'] = { id: 'ag-p-postura', dataset: {}, value: '' }; elsA['ag-p-refs'] = { id: 'ag-p-refs', dataset: {}, value: '' };
+        llamU.length = 0;
+        await clicU({ ag: 'proponer-enviar' });
+        check('agencia-ui.js · sin consigna no se llama a la API: se avisa en el formulario (role="alert") y el foco va a la consigna', llamU.length === 0 && /role="alert">Escribí la consigna/.test(raizA.h) && enfocado === '#ag-p-consigna');
+        elsA['ag-p-consigna'].value = 'Mi consigna'; elsA['ag-p-titulo'].value = 'Mi título'; elsA['ag-p-postura'].value = 'Mi postura'; elsA['ag-p-refs'].value = 'https://a.test\n\nruta/b.md\n';
+        respU = estU({ ideasHoy: [propU()] });
+        await clicU({ ag: 'proponer-enviar' });
+        check('agencia-ui.js · «Proponer» hace POST a /api/agencia/proponer con título, consigna, formato, postura y referencias', llamU.length === 1 && llamU[0].ruta === '/api/agencia/proponer' && llamU[0].cuerpo.consigna === 'Mi consigna' && llamU[0].cuerpo.titulo === 'Mi título' && llamU[0].cuerpo.formato === 'reel' && llamU[0].cuerpo.postura === 'Mi postura' && llamU[0].cuerpo.referencias === 'https://a.test\nruta/b.md');
+        check('agencia-ui.js · al proponer se cierra el formulario, la idea aparece con la etiqueta «Tuya» y el foco vuelve al botón', !/id="ag-p-consigna"/.test(raizA.h) && /<span class="chip" title="La propusiste vos">Tuya<\/span>/.test(raizA.h) && /Mi propuesta/.test(raizA.h) && enfocado === '[data-ag="proponer-abrir"]');
+        /* el servidor rechaza: el formulario queda abierto con el motivo */
+        await clicU({ ag: 'proponer-abrir' }); elsA['ag-p-consigna'].value = 'Otra';
+        respU = () => { throw new Error('Máximo 10 referencias, una por línea.'); }; llamU.length = 0;
+        await clicU({ ag: 'proponer-enviar' });
+        check('agencia-ui.js · si el servidor rechaza, el formulario sigue abierto con el motivo y lo escrito', /id="ag-p-consigna"/.test(raizA.h) && /Máximo 10 referencias/.test(raizA.h) && sA.sA_AG.proponiendo === true && elsA['ag-p-consigna'].value === 'Otra');
+        await clicU({ ag: 'proponer-cerrar' });
+        check('agencia-ui.js · «Cancelar» cierra el formulario y devuelve el foco al botón «Proponer»', !/id="ag-p-consigna"/.test(raizA.h) && enfocado === '[data-ag="proponer-abrir"]');
+        ['ag-p-consigna', 'ag-p-titulo', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-c-nueva'].forEach((k) => { delete elsA[k]; });
+
+        /* La propuesta: su ficha y «Pedir que la completen» */
+        reponer(); sA.sA_AG.abiertas.add('2026-11-28-p1'); sA.sA_AG.est = estU(); sA.sA_pintar();
+        check('agencia-ui.js · la propuesta abierta muestra consigna, postura y referencias (escapadas; solo http(s) es enlace)', /CONS &lt;x>/.test(raizA.h) && /POSTURA_U/.test(raizA.h) && /<a href="https:\/\/x\.test\/r"/.test(raizA.h) && /ruta\/local\.md/.test(raizA.h) && !/<a href="ruta/.test(raizA.h));
+        check('agencia-ui.js · con campos vacíos ofrece «Pedir que la completen»; una idea del corredor no', /data-ag="completar" data-id="2026-11-28-p1"/.test(raizA.h) && !/data-ag="completar"/.test((sA.sA_AG.est = estU({ ideasHoy: [idea(1)] }), sA.sA_pintar(), raizA.h)));
+        sA.sA_AG.est = estU(); sA.sA_AG.abiertas.add('2026-11-28-p1'); sA.sA_pintar(); llamU.length = 0; respU = estU();
+        await clicU({ ag: 'completar', id: '2026-11-28-p1' });
+        const lc = llamU.find((x) => x.ruta === '/api/agencia/agente');
+        check('agencia-ui.js · «Pedir que la completen» habla con el Content Manager sobre esa idea con el pedido fijo (dolor, dato, lectura, límite, ejercicio)', lc && lc.cuerpo.agente === 'mkt-content-manager' && lc.cuerpo.idea === '2026-11-28-p1' && /dolor/.test(lc.cuerpo.texto) && /dato/.test(lc.cuerpo.texto) && /lectura/.test(lc.cuerpo.texto) && /límite/.test(lc.cuerpo.texto) && /ejercicio/.test(lc.cuerpo.texto) && /criterio vigente/.test(lc.cuerpo.texto));
+
+        /* El hilo */
+        reponer(); sA.sA_AG.abiertas.add('2026-11-28-p1');
+        sA.sA_AG.est = estU({ ideasHoy: [propU({ notas: [notaDir, notaAg] })] }); sA.sA_pintar();
+        const hH = raizA.h;
+        check('agencia-ui.js · el hilo pinta la dirección y el agente en orden, con quién y a quién, y el estilo de cada lado', hH.indexOf('PEDIDO_DIR') !== -1 && hH.indexOf('PEDIDO_DIR') < hH.indexOf('RESP_AGENTE') && /class="ag-nota ag-dir"><small>Vos → Director de Marketing/.test(hH) && /class="ag-nota"><small>Director de Marketing/.test(hH));
+        check('agencia-ui.js · «Aplicar» sigue yendo por el índice de la nota del agente (data-k="1")', /data-ag="aplicar" data-id="2026-11-28-p1" data-k="1"/.test(hH) && !/data-ag="aplicar"[^>]*data-k="0"/.test(hH));
+        sA.sA_AG.est = estU({ ideasHoy: [propU({ notas: [notaDir] })], trabajos: [{ id: 't1', tipo: 'agente', idea: '2026-11-28-p1', agente: 'mkt-cmo', estado: 'corriendo', inicio: '2026-11-28T10:00:00Z' }] }); sA.sA_pintar();
+        check('agencia-ui.js · un pedido sin respuesta con el agente trabajando se ve «esperando a <agente>…»', /esperando a Director de Marketing…/.test(raizA.h));
+        sA.sA_AG.est = estU({ ideasHoy: [propU({ notas: [notaDir] })] }); sA.sA_pintar();
+        check('agencia-ui.js · sin trabajo vivo no se queda «esperando» para siempre: avisa que no hubo respuesta', !/esperando a/.test(raizA.h) && /Sin respuesta todavía/.test(raizA.h));
+        elsA['ag-texto'].focus = () => {}; elsA['ag-texto'].scrollIntoView = () => {};
+        elsA['ag-agente'].options = [{ value: 'a' }, { value: 'b' }, { value: 'mkt-cmo' }];
+        await clicU({ ag: 'hablar', id: '2026-11-28-p1' });
+        check('agencia-ui.js · seguir la conversación reusa el formulario «Enviar al agente» con la idea y el último agente ya elegidos', elsA['ag-sobre'].value === '2026-11-28-p1' && elsA['ag-agente'].value === 'mkt-cmo');
+
+        /* Vuelta 2 de la revisión */
+        const POST_CRIT = () => llamU.filter((x) => x.ruta === '/api/agencia/criterio');
+        /* · doble clic en «Agregar la regla»: una sola regla, y el campo que se limpia es el de DESPUÉS del repintado */
+        reponer(); sA.sA_AG.est = estU(); sA.sA_pintar();
+        elsA['ag-c-nueva'] = { id: 'ag-c-nueva', dataset: {}, value: 'Regla doble' };
+        let nodoC = null; respU = () => { nodoC = { id: 'ag-c-nueva', dataset: {}, value: 'Regla doble' }; elsA['ag-c-nueva'] = nodoC; return estU(); };
+        const cd1 = clicU({ ag: 'crit-agregar' }), cd2 = clicU({ ag: 'crit-agregar' }); await cd1; await cd2;
+        check('agencia-ui.js · doble clic en «Agregar la regla»: un solo POST (guarda AG.enVuelo) y se libera al volver', POST_CRIT().length === 1 && !sA.sA_AG.enVuelo.has('crit-agregar'));
+        check('agencia-ui.js · «Agregar la regla» limpia el campo RELEÍDO después del await (no el nodo viejo que el repintado reemplazó)', nodoC && nodoC.value === '');
+        /* · lo mismo en «Dejar como regla vigente» (📌) */
+        const textoOrig = elsA['ag-texto'];
+        elsA['ag-texto'] = Object.assign({}, textoOrig, { value: 'Texto doble' }); llamU.length = 0;
+        let nodoT = null; respU = () => { nodoT = Object.assign({}, textoOrig, { value: 'Texto doble' }); elsA['ag-texto'] = nodoT; return estU(); };
+        const id1 = clicU({ ag: 'instruccion' }), id2 = clicU({ ag: 'instruccion' }); await id1; await id2;
+        check('agencia-ui.js · doble clic en 📌 «Dejar como regla vigente»: un solo POST y limpia el campo releído', POST_CRIT().length === 1 && nodoT && nodoT.value === '' && !sA.sA_AG.enVuelo.has('instruccion'));
+        elsA['ag-texto'] = textoOrig; delete elsA['ag-c-nueva'];
+        /* · el recorte a 600: se avisa en vez de cortar en silencio (y no se llama a la API) */
+        reponer(); sA.sA_AG.est = estU({ historial: [{ cuando: '2026-11-28T09:00:00Z', de: 'dirección', texto: 'y'.repeat(700) }] }); sA.sA_pintar();
+        elsA['ag-texto'].value = 'x'.repeat(601); llamU.length = 0; alertasU.length = 0; respU = estU();
+        await clicU({ ag: 'instruccion' });
+        check('agencia-ui.js · «Dejar como regla vigente» con más de 600 caracteres avisa y NO manda nada', llamU.length === 0 && alertasU.length === 1 && /601/.test(alertasU[0]) && /600/.test(alertasU[0]));
+        await clicU({ ag: 'crit-conv', k: '0' });
+        check('agencia-ui.js · «Convertir en regla» con una entrada de más de 600 caracteres avisa y NO manda nada', llamU.length === 0 && alertasU.length === 2 && /700/.test(alertasU[1]));
+        elsA['ag-c-nueva'] = { id: 'ag-c-nueva', dataset: {}, value: 'z'.repeat(650) };
+        await clicU({ ag: 'crit-agregar' });
+        check('agencia-ui.js · «Agregar la regla» con más de 600 caracteres avisa y NO manda nada', llamU.length === 0 && alertasU.length === 3 && !sA.sA_AG.enVuelo.has('crit-agregar'));
+        delete elsA['ag-c-nueva']; elsA['ag-texto'].value = '';
+        /* · el aria-label de la regla: fijo, y el recorte a 60 es del TEXTO (no parte una entidad ya escapada) */
+        reponer(); const larga = 'a'.repeat(58) + '<<xyz';
+        sA.sA_AG.est = estU({ criterio: { reglas: [{ id: 'c-1', texto: larga, activa: true }, { id: 'c-2', texto: 'Otra', activa: false }] } }); sA.sA_pintar();
+        check('agencia-ui.js · el aria-label de la regla es «Regla: …» con el texto recortado ANTES de escapar (sin «&l» a medias)', raizA.h.indexOf('aria-label="Regla: ' + 'a'.repeat(58) + '&lt;&lt;"') !== -1);
+        check('agencia-ui.js · el aria-label NO cambia con el estado (lo dice aria-pressed): activa e inactiva llevan «Regla: …»', !/aria-label="Regla (activa|desactivada)/.test(raizA.h) && /aria-label="Regla: Otra"/.test(raizA.h) && /aria-pressed="false"/.test(raizA.h));
+        /* · «hablar» con un agente que ya no está en el select: no lo deja en blanco */
+        reponer(); sA.sA_AG.abiertas.add('2026-11-28-p1');
+        sA.sA_AG.est = estU({ ideasHoy: [propU({ notas: [Object.assign({}, notaDir, { para: 'mkt-fantasma' })] })] }); sA.sA_pintar();
+        elsA['ag-agente'].value = 'b';
+        await clicU({ ag: 'hablar', id: '2026-11-28-p1' });
+        check('agencia-ui.js · seguir la conversación con un agente que no está en la lista deja el select como estaba (no en blanco)', elsA['ag-agente'].value === 'b');
+        /* · el hilo con dos pedidos: la espera sale de cada agente, y una nota de error la cierra */
+        reponer(); sA.sA_AG.abiertas.add('2026-11-28-p1');
+        const pedCm = { cuando: '2026-11-28T10:01:00Z', quien: 'dirección', para: 'mkt-content-manager', texto: 'PEDIDO_CM' };
+        const errCm = { cuando: '2026-11-28T10:02:00Z', quien: 'mkt-content-manager', error: true, texto: 'No respondió: boom' };
+        const jobCmo = { id: 't1', tipo: 'agente', idea: '2026-11-28-p1', agente: 'mkt-cmo', estado: 'corriendo', inicio: '2026-11-28T10:00:00Z' };
+        sA.sA_AG.est = estU({ ideasHoy: [propU({ notas: [notaDir, pedCm, errCm] })], trabajos: [jobCmo] }); sA.sA_pintar();
+        check('agencia-ui.js · con dos pedidos a agentes distintos se ve «esperando» solo al que sigue pendiente (el otro ya cerró con un error)', /esperando a Director de Marketing…/.test(raizA.h) && !/esperando a Content Manager/.test(raizA.h) && !/Sin respuesta todavía de Content Manager/.test(raizA.h));
+        check('agencia-ui.js · la nota de error se muestra como error en el hilo, con su motivo y sin «Aplicar»', /class="ag-nota ag-error"><small>Content Manager/.test(raizA.h) && /No respondió: boom/.test(raizA.h) && !/data-ag="aplicar"/.test(raizA.h));
+        sA.sA_AG.est = estU({ ideasHoy: [propU({ notas: [notaDir, pedCm] })], trabajos: [jobCmo] }); sA.sA_pintar();
+        check('agencia-ui.js · el pedido sin respuesta de un agente SIN trabajo corriendo avisa «Sin respuesta todavía de <agente>» (el otro sigue «esperando»)', /Sin respuesta todavía de Content Manager/.test(raizA.h) && /esperando a Director de Marketing…/.test(raizA.h));
+        /* · «Pedir que la completen» no se ofrece mientras haya trabajo o un pedido sin respuesta */
+        const hayCompletar = (extra) => { sA.sA_AG.est = estU(extra); sA.sA_pintar(); return /data-ag="completar"/.test(raizA.h); };
+        check('agencia-ui.js · «Pedir que la completen» se ofrece sin pedidos ni trabajos', hayCompletar({ ideasHoy: [propU()] }) === true);
+        check('agencia-ui.js · «Pedir que la completen» NO se ofrece con un trabajo corriendo para esa idea', hayCompletar({ ideasHoy: [propU()], trabajos: [jobCmo] }) === false);
+        check('agencia-ui.js · «Pedir que la completen» NO se ofrece con un pedido de la dirección sin respuesta', hayCompletar({ ideasHoy: [propU({ notas: [notaDir] })] }) === false);
+        check('agencia-ui.js · «Pedir que la completen» vuelve cuando el agente contestó', hayCompletar({ ideasHoy: [propU({ notas: [notaDir, notaAg] })] }) === true);
+        sA.sA_AG.enVuelo.add('c2026-11-28-p1');
+        check('agencia-ui.js · «Pedir que la completen» NO se ofrece mientras su POST está en vuelo', hayCompletar({ ideasHoy: [propU()] }) === false);
+        sA.sA_AG.enVuelo.clear();
+
+        /* · pedido huérfano tras un reinicio: el trabajo ya no está en la lista y nadie contestó */
+        const pedT = (t, para) => ({ cuando: '2026-11-28T10:00:00Z', quien: 'dirección', para: para || 'mkt-cmo', trabajo: t, texto: 'PEDIDO_' + t });
+        const resT = (t, quien) => ({ cuando: '2026-11-28T10:05:00Z', quien: quien || 'mkt-cmo', trabajo: t, texto: 'RESP_' + t });
+        const jobT = (id, agente) => ({ id, tipo: 'agente', idea: '2026-11-28-p1', agente: agente || 'mkt-cmo', estado: 'corriendo', inicio: '2026-11-28T10:00:00Z' });
+        sA.sA_AG.abiertas.add('2026-11-28-p1');
+        check('agencia-ui.js · pedido huérfano (su trabajo ya no existe): «Pedir que la completen» sigue ofrecido', hayCompletar({ ideasHoy: [propU({ notas: [pedT('agente-viejo')] })], trabajos: [] }) === true);
+        check('agencia-ui.js · pedido huérfano: el hilo avisa «Se cortó (se reinició el servidor): volvé a pedirlo» y no dice «esperando» ni «Sin respuesta todavía»', /Se cortó \(se reinició el servidor\): volvé a pedirlo a Director de Marketing/.test(raizA.h) && !/esperando a|Sin respuesta todavía/.test(raizA.h));
+        check('agencia-ui.js · pedido con su trabajo todavía corriendo: no es huérfano, se ve «esperando» y «completar» se bloquea', hayCompletar({ ideasHoy: [propU({ notas: [pedT('agente-vivo')] })], trabajos: [jobT('agente-vivo')] }) === false && /esperando a Director de Marketing/.test(raizA.h) && !/Se cortó/.test(raizA.h));
+        check('agencia-ui.js · pedido huérfano pero con su respuesta: nada que avisar', (() => { hayCompletar({ ideasHoy: [propU({ notas: [pedT('agente-viejo'), resT('agente-viejo')] })] }); return !/Se cortó|esperando a|Sin respuesta/.test(raizA.h); })());
+        check('agencia-ui.js · huérfano + POST de «completar» en vuelo: se bloquea igual (el doble clic no manda dos corridas)', (() => { sA.sA_AG.enVuelo.add('c2026-11-28-p1'); const r = hayCompletar({ ideasHoy: [propU({ notas: [pedT('agente-viejo')] })] }); sA.sA_AG.enVuelo.clear(); return r === false; })());
+        check('agencia-ui.js · si se vuelve a pedir al mismo agente, el huérfano anterior ya no se avisa', (() => { hayCompletar({ ideasHoy: [propU({ notas: [pedT('agente-viejo'), pedT('agente-nuevo')] })], trabajos: [jobT('agente-nuevo')] }); return !/Se cortó/.test(raizA.h) && /esperando a Director de Marketing/.test(raizA.h); })());
+        /* · cada espera se cierra con SU respuesta */
+        hayCompletar({ ideasHoy: [propU({ notas: [pedT('t1'), pedT('t2'), resT('t1')] })], trabajos: [jobT('t2')] });
+        check('agencia-ui.js · dos pedidos al mismo agente: la respuesta del primero NO cierra la espera del segundo', /esperando a Director de Marketing/.test(raizA.h) && (raizA.h.match(/esperando a/g) || []).length === 1);
+        hayCompletar({ ideasHoy: [propU({ notas: [pedT('t1'), pedT('t2'), resT('t2')] })], trabajos: [jobT('t1')] });
+        check('agencia-ui.js · dos pedidos al mismo agente: la respuesta del segundo tampoco cierra el primero', /esperando a Director de Marketing/.test(raizA.h));
+        hayCompletar({ ideasHoy: [propU({ notas: [pedT('t1'), pedT('t2'), resT('t1'), resT('t2')] })] });
+        check('agencia-ui.js · con las dos respuestas ya no queda ninguna espera', !/esperando a|Sin respuesta|Se cortó/.test(raizA.h));
+        hayCompletar({ ideasHoy: [propU({ notas: [notaDir, { cuando: '2026-11-28T10:03:00Z', quien: 'mkt-cmo', texto: 'RESP_VIEJA' }] })] });
+        check('agencia-ui.js · notas viejas sin id de trabajo: sigue valiendo el cierre por agente (respaldo)', !/esperando a|Sin respuesta/.test(raizA.h));
+
+        /* · referencias como texto en el banco: la pestaña no se rompe */
+        const errRefs = (() => { try { hayCompletar({ ideasHoy: [propU({ datos: { titulo: 'Mi propuesta', consigna: 'C', referencias: 'https://x.test/solo-texto', ejercicio: {} } })] }); return null; } catch (e) { return e.message; } })();
+        check('agencia-ui.js · propuestaDe con las referencias como string: no lanza y se muestra como UNA referencia (enlace)', errRefs === null && /<a href="https:\/\/x\.test\/solo-texto"/.test(raizA.h));
+        /* · lo que escribió la dirección se pinta escapado (el servidor ya no saca tags) */
+        hayCompletar({ ideasHoy: [propU({ datos: { titulo: 'T <script>alert(2)</script>', consigna: '<script>alert(1)</script> y eFG%<TS% y USG%>20', referencias: ['<img src=x onerror=alert(3)>'], ejercicio: {} } })] });
+        check('agencia-ui.js · una consigna con <script> y una referencia con <img> se pintan escapadas; «eFG%<TS% y USG%>20» se lee', !/<script>|<img /i.test(raizA.h) && /&lt;script>alert\(1\)/.test(raizA.h) && /eFG%&lt;TS% y USG%>20/.test(raizA.h) && /&lt;img src=x onerror/.test(raizA.h));
+
+        /* · «Convertir en regla»: doble clic = una sola regla; si pasa de 600 se copia al campo con foco */
+        reponer(); sA.sA_AG.est = estU({ historial: [{ cuando: '2026-11-28T09:00:00Z', de: 'dirección', texto: 'CORTA_PARA_REGLA' }, { cuando: '2026-11-28T09:01:00Z', de: 'dirección', texto: 'L'.repeat(700) }] }); sA.sA_pintar();
+        respU = estU(); llamU.length = 0;
+        const cv1 = clicU({ ag: 'crit-conv', k: '0' }), cv2 = clicU({ ag: 'crit-conv', k: '0' }); await cv1; await cv2;
+        check('agencia-ui.js · doble clic en «Convertir en regla»: un solo POST y se libera la guarda', POST_CRIT().length === 1 && POST_CRIT()[0].cuerpo.texto === 'CORTA_PARA_REGLA' && !Array.from(sA.sA_AG.enVuelo).some((x) => /^crit-conv/.test(x)));
+        sA.sA_AG.est = estU({ historial: [{ cuando: '2026-11-28T09:00:00Z', de: 'dirección', texto: 'CORTA_PARA_REGLA' }, { cuando: '2026-11-28T09:01:00Z', de: 'dirección', texto: 'L'.repeat(700) }] }); sA.sA_pintar();
+        llamU.length = 0; alertasU.length = 0; enfocado = null; elsA['ag-c-nueva'] = { id: 'ag-c-nueva', dataset: {}, value: '' };
+        await clicU({ ag: 'crit-conv', k: '1' });
+        check('agencia-ui.js · «Convertir en regla» con más de 600: avisa, no manda nada, copia el texto a «Agregar una regla» y le da el foco', llamU.length === 0 && alertasU.length === 1 && elsA['ag-c-nueva'].value === 'L'.repeat(700) && enfocado === '#ag-c-nueva');
+        delete elsA['ag-c-nueva']; reponer();
+
+        /* Fuente: nada de fetch/eval y solo /api/agencia; las reglas no usan prompt() */
+        const srcReglas = srcAg.slice(srcAg.indexOf('function filaRegla'), srcAg.indexOf('/* Cerrados por defecto'));
+        check('agencia-ui.js · el criterio y el formulario: sin prompt(), sin fetch( ni eval, y solo rutas /api/agencia/*', srcReglas.length > 500 && !/prompt\(/.test(srcReglas) && !/\bfetch\(|\beval\(/.test(srcAg) && ['/api/agencia/criterio', '/api/agencia/proponer'].every((r) => srcAg.indexOf("'" + r + "'") !== -1) && (srcAg.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
+        check('agencia-ui.js · el interruptor y los botones de la regla miden al menos 40 px y el formulario se apila (usable a 375 px)', /\.ag-regla button, #ag-prop button \{[^}]*min-height:40px[^}]*min-width:40px/.test(srcAg) && /#ag-prop textarea[^{]*\{ width:100%/.test(srcAg) && /\.ag-regla-t \{[^}]*overflow-wrap:anywhere/.test(srcAg));
+        sA.api = o3.api; sA.alert = o3.alert; sA.CSS = o3.CSS; sA.confirm = o3.confirm; sA.prompt = o3.prompt; reponer(); sA.sA_AG.pleg.clear();
+      }
     }
     const html = fs.readFileSync('centro-mando/index.html', 'utf8');
     check('el index tiene la pestaña, su sección, el script y la carga', /data-tab="mesa"/.test(html) && /<section id="tab-mesa" role="tabpanel" hidden>/.test(html) && /\/mesa-ui\.js/.test(html) && /TAB === 'mesa'\) cargarMesa/.test(html));
     fs.rmSync(base, { recursive: true, force: true });
+  }
+
+  /* ===== Agencia viva · Proponer, el hilo por idea y «Mi criterio» (2026-11-28) =====
+     El backend de agencia.js lee BASE de AGENCIA_DATOS AL CARGAR: carpeta temporal y require fresco, y se restaura el entorno.
+     Sin `claude` real (el corredor se reemplaza), sin KV y sin red. */
+  titulo('Agencia · Mi criterio, Proponer y el hilo por idea');
+  {
+    const osA = require('os');
+    const envPrevio = process.env.AGENCIA_DATOS;
+    const dirA = fsx.mkdtempSync(pth.join(osA.tmpdir(), 'ag-'));
+    const rutaMod = require.resolve('./centro-mando/agencia.js');
+    const cargarAg = () => { delete require.cache[rutaMod]; return require('./centro-mando/agencia.js'); };
+    const leerBanco = () => JSON.parse(fsx.readFileSync(pth.join(dirA, 'agencia', 'banco.json'), 'utf8'));
+    const mdVigente = () => { try { return fsx.readFileSync(pth.join(dirA, 'agencia', 'criterio-vigente.md'), 'utf8'); } catch (_) { return null; } };
+    const lanza = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+    const espera = () => new Promise((r) => setImmediate(r));
+    process.env.AGENCIA_DATOS = dirA;
+    try {
+      let AGB = cargarAg();
+      const llamadas = [];
+      /* El corredor de prueba contesta como un agente; el real (`corredor.real`) no se usa nunca. */
+      const respuestaAgente = JSON.stringify({ respuesta: 'RESP_AGENTE', cambios: { dolor: 'DOLOR_NUEVO' }, necesitaDecision: '' });
+      /* El corredor REAL se reemplaza por uno que lanza: si algún camino llegara a «claude -p» sin pasar por corredor.fn, la suite cae en vez de gastar tokens. */
+      const fnOriginal = AGB.corredor.fn;
+      const realQueLanza = () => { throw new Error('CLAUDE_REAL: un test llegó al corredor real'); };
+      const instalar = () => { llamadas.length = 0; AGB.corredor.real = realQueLanza; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, respuestaAgente)); }; };
+      instalar();
+      check('agencia · el corredor de prueba reemplaza al real (ningún test levanta «claude -p»)', AGB.corredor.fn !== AGB.corredor.real && typeof AGB.corredor.real === 'function');
+
+      /* 1 · la siembra, una sola vez */
+      const e0 = AGB.estado();
+      check('siembra: un banco sin «criterio» arranca con las reglas iniciales, todas activas, ids c-1..c-7', e0.criterio.reglas.length === AGB.CRITERIO_INICIAL.length && e0.criterio.reglas.length >= 5 && e0.criterio.reglas.length <= 7 && e0.criterio.reglas.every((r, k) => r.activa === true && r.id === 'c-' + (k + 1) && r.texto && r.creada));
+      check('siembra: las reglas resumen la mirada integral y la regla de oro, y no nombran clientes', /Mirada integral/.test(e0.criterio.reglas[0].texto) && /dato → interpretación integral → táctica en cancha/.test(e0.criterio.reglas[1].texto) && !/reconquista|jujuy|deportivo|atenas|platense/i.test(JSON.stringify(e0.criterio.reglas)));
+      check('siembra: queda en el banco con el flag «sembrado» y escribe criterio-vigente.md con el bloque', leerBanco().criterio.sembrado === true && leerBanco().criterio.reglas.length === e0.criterio.reglas.length && /^CRITERIO VIGENTE DE LA DIRECCIÓN/.test(mdVigente() || ''));
+      const todasLasIds = e0.criterio.reglas.map((r) => r.id);
+      for (const id of todasLasIds) AGB.criterio({ accion: 'borrar', id });
+      check('siembra: borrar todas las reglas las deja en cero', AGB.estado().criterio.reglas.length === 0 && leerBanco().criterio.reglas.length === 0);
+      AGB = cargarAg(); instalar();
+      check('siembra: tras releer con un require fresco NO se vuelven a sembrar (flag «sembrado»)', AGB.estado().criterio.reglas.length === 0 && leerBanco().criterio.sembrado === true);
+      check('siembra: sin reglas activas el archivo del corredor queda sin bloque', (mdVigente() || '').trim() === '');
+
+      /* 2 · el criterio: agregar / editar / desactivar / activar / borrar */
+      const largo = 'x'.repeat(700);
+      const eA = AGB.criterio({ accion: 'agregar', texto: '  Regla uno  ' });
+      const r1 = eA.criterio.reglas[0];
+      check('criterio: agregar crea la regla activa con id correlativo, recortada y con fechas', eA.criterio.reglas.length === 1 && r1.id === 'c-8' && r1.texto === 'Regla uno' && r1.activa === true && r1.creada && r1.editada);
+      check('criterio: el texto se recorta a 600 caracteres', AGB.criterio({ accion: 'agregar', texto: largo }).criterio.reglas[1].texto.length === 600);
+      check('criterio: editar cambia el texto y la fecha de edición', AGB.criterio({ accion: 'editar', id: 'c-8', texto: 'Regla uno editada' }).criterio.reglas[0].texto === 'Regla uno editada');
+      check('criterio: desactivar y activar cambian solo el interruptor', AGB.criterio({ accion: 'desactivar', id: 'c-8' }).criterio.reglas[0].activa === false && AGB.criterio({ accion: 'activar', id: 'c-8' }).criterio.reglas[0].activa === true);
+      check('criterio: borrar saca la regla y el id no se reutiliza al agregar otra', AGB.criterio({ accion: 'borrar', id: 'c-9' }).criterio.reglas.length === 1 && AGB.criterio({ accion: 'agregar', texto: 'Otra' }).criterio.reglas[1].id === 'c-10');
+      check('criterio: texto vacío en agregar o editar es un error', /Escribí la regla/.test(lanza(() => AGB.criterio({ accion: 'agregar', texto: '   ' }))) && /Escribí la regla/.test(lanza(() => AGB.criterio({ accion: 'editar', id: 'c-8', texto: '' }))));
+      check('criterio: un id inexistente es un error en editar, activar, desactivar y borrar', ['editar', 'activar', 'desactivar', 'borrar'].every((a) => /No existe esa regla/.test(lanza(() => AGB.criterio({ accion: a, id: 'c-999', texto: 'x' })))));
+      check('criterio: una acción desconocida es un error y no cambia nada', /desconocida/.test(lanza(() => AGB.criterio({ accion: 'volar', id: 'c-8' }))) && AGB.estado().criterio.reglas.length === 2);
+
+      /* 3 · textoCriterio y los TRES prompts */
+      AGB.criterio({ accion: 'agregar', texto: 'AAA_ACTIVA regla viva' });
+      AGB.criterio({ accion: 'agregar', texto: 'ZZZ_APAGADA regla muerta' });
+      const idApagada = AGB.estado().criterio.reglas.find((r) => /ZZZ_APAGADA/.test(r.texto)).id;
+      AGB.criterio({ accion: 'desactivar', id: idApagada });
+      const bC = AGB.banco();
+      const txt = AGB.textoCriterio(bC);
+      check('textoCriterio: encabezado «manda sobre cualquier otra pauta», reglas ACTIVAS numeradas y ninguna desactivada', /^CRITERIO VIGENTE DE LA DIRECCIÓN \(manda sobre cualquier otra pauta si choca\):\n1\. /.test(txt) && /AAA_ACTIVA/.test(txt) && !/ZZZ_APAGADA/.test(txt) && /\n3\. AAA_ACTIVA/.test(txt));
+      check('textoCriterio: sin reglas activas devuelve vacío', AGB.textoCriterio({ criterio: { reglas: [{ texto: 'x', activa: false }] } }) === '' && AGB.textoCriterio({}) === '');
+      const eP = AGB.proponer({ titulo: 'Idea propia', consigna: 'CONSIGNA_PROPIA sobre el ritmo', formato: 'ambos', postura: 'POSTURA_PROPIA', referencias: 'https://ejemplo.test/a\nC:/ruta/local.md' });
+      const idP = eP.ideasHoy[0].id;
+      const iP = AGB.banco().ideas.find((x) => x.id === idP);
+      const pPro = AGB.promptProducir(bC, iP), pPue = AGB.promptPuertas(bC, iP, idP, { desde: 'P1', obligatorios: ['contenido/memoria/MEMORIA_CONTENIDO.md'], aCorrer: AGB.ORDEN_PUERTAS, yaAprobadas: [], previas: {}, ficha: 'ficha.md' }), pCha = AGB.promptChat(bC, 'mkt-cmo', iP, 'Pedido de prueba');
+      const conBloque = (p) => /CRITERIO VIGENTE DE LA DIRECCIÓN/.test(p) && /AAA_ACTIVA/.test(p) && !/ZZZ_APAGADA/.test(p);
+      check('prompts: producir, puertas y chat llevan el bloque de criterio, y la regla desactivada no aparece', conBloque(pPro) && conBloque(pPue) && conBloque(pCha));
+      check('prompts: lo de siempre sigue (SOLO_LECTURA, el pedido y la idea con consigna, postura y referencias)', /Nada se publica ni se aprueba/.test(pPro) && /Nada se publica ni se aprueba/.test(pCha) && /Pedido de la dirección: Pedido de prueba/.test(pCha) && /CONSIGNA_PROPIA/.test(pCha) && /POSTURA_PROPIA/.test(pPue) && /C:\/ruta\/local\.md/.test(pPro));
+      const bVacio = Object.assign({}, bC, { criterio: { reglas: [] } });
+      check('prompts: sin reglas activas no se inventa el bloque en ninguno de los tres', !/CRITERIO VIGENTE/.test(AGB.promptProducir(bVacio, iP)) && !/CRITERIO VIGENTE/.test(AGB.promptPuertas(bVacio, iP, idP, { desde: 'P1', obligatorios: [], aCorrer: [], yaAprobadas: [], previas: {}, ficha: 'f' })) && !/CRITERIO VIGENTE/.test(AGB.promptChat(bVacio, 'mkt-cmo', iP, 'x')));
+
+      /* 4 · el archivo del corredor diario */
+      const md1 = mdVigente();
+      check('criterio-vigente.md: tiene el mismo bloque, solo con las activas', md1.trim() === txt && /AAA_ACTIVA/.test(md1) && !/ZZZ_APAGADA/.test(md1));
+      AGB.criterio({ accion: 'activar', id: idApagada });
+      check('criterio-vigente.md: se reescribe al cambiar el criterio (ahora entra la reactivada)', /ZZZ_APAGADA/.test(mdVigente()));
+      AGB.criterio({ accion: 'desactivar', id: idApagada });
+      check('criterio-vigente.md: y vuelve a sacarla al desactivarla (sin archivo temporal huérfano)', !/ZZZ_APAGADA/.test(mdVigente()) && !fsx.existsSync(pth.join(dirA, 'agencia', 'criterio-vigente.md.tmp')));
+
+      /* 5 · proponer */
+      const hoyLocal = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+      check('proponer: crea la idea con origen, id <hoy>-p<n>, estado nueva y los campos de la propuesta', iP.origen === 'direccion' && iP.id === hoyLocal + '-p1' && iP.dia === hoyLocal && iP.estado === 'nueva' && iP.datos.titulo === 'Idea propia' && iP.datos.consigna === 'CONSIGNA_PROPIA sobre el ritmo' && iP.datos.formato === 'ambos' && iP.datos.postura === 'POSTURA_PROPIA' && iP.datos.dolor === '' && iP.datos.ejercicio && iP.datos.ejercicio.descripcion === '' && Array.isArray(iP.notas) && iP.notas.length === 0 && iP.historial[0].que === 'Propuesta de la dirección.');
+      check('proponer: las referencias son una lista de texto (una por línea) y no se abren ni se descargan', JSON.stringify(iP.datos.referencias) === JSON.stringify(['https://ejemplo.test/a', 'C:/ruta/local.md']));
+      const eP2 = AGB.proponer({ consigna: 'C'.repeat(200), formato: 'reel' });
+      const iP2 = AGB.banco().ideas.find((x) => x.id === hoyLocal + '-p2');
+      check('proponer: sin título usa la consigna recortada a 90 y el id correlativo no choca (-p2)', iP2 && iP2.datos.titulo === 'C'.repeat(90) && iP2.datos.consigna.length === 200);
+      check('proponer: sin consigna es un error', /consigna/i.test(lanza(() => AGB.proponer({ consigna: '  ', formato: 'reel' }))));
+      check('proponer: un formato fuera de la lista es un error', /formato/i.test(lanza(() => AGB.proponer({ consigna: 'x', formato: 'story' }))) && /formato/i.test(lanza(() => AGB.proponer({ consigna: 'x' }))));
+      check('proponer: más de 10 referencias es un error; con 10 pasa', /10 referencias/.test(lanza(() => AGB.proponer({ consigna: 'x', formato: 'reel', referencias: Array.from({ length: 11 }, (_, k) => 'r' + k).join('\n') }))) && lanza(() => AGB.proponer({ consigna: 'x', formato: 'reel', referencias: Array.from({ length: 10 }, (_, k) => 'r' + k).join('\n') })) === null);
+      const idH = AGB.proponer({ consigna: 'Con <b>html</b> y <script>x</script>', formato: 'carrusel', postura: 'p'.repeat(900), referencias: ['L'.repeat(400)] }).ideasHoy[0].id;
+      const iH = AGB.banco().ideas.find((x) => x.id === idH);
+      check('proponer: no se tocan los tags (se escapan al pintar), la postura se recorta a 800 y cada referencia a 300', iH && iH.datos.consigna === 'Con <b>html</b> y <script>x</script>' && iH.datos.postura.length === 800 && iH.datos.referencias[0].length === 300);
+
+      /* 6 · visibilidad: el último archivo de ideas es de OTRO día */
+      fsx.mkdirSync(pth.join(dirA, 'agencia', 'ideas'), { recursive: true });
+      fsx.writeFileSync(pth.join(dirA, 'agencia', 'ideas', '2099-01-02.json'), JSON.stringify({ resumen: 'R', ideas: [{ rank: 1, titulo: 'Idea de la rutina', probabilidad: 70 }, { rank: 2, titulo: 'Otra de la rutina' }], decisiones: [], hallazgos: [] }));
+      for (let k = 0; k < 20; k++) AGB.instruccionGeneral({ texto: 'Instrucción ' + k });
+      const eV = AGB.estado();
+      check('visibilidad: la propuesta con otro «dia» va PRIMERA en ideasHoy, con la etiqueta de origen, antes de las del último archivo', eV.dia === '2099-01-02' && eV.ideasHoy[0].origen === 'direccion' && eV.ideasHoy.findIndex((x) => x.origen !== 'direccion') > 0 && eV.ideasHoy.filter((x) => x.origen === 'direccion').length === 4 && eV.ideasHoy.some((x) => x.id === idP));
+      check('visibilidad: la propuesta no aparece duplicada en «anteriores» y cuenta como idea por elegir', !eV.anteriores.some((x) => x.origen === 'direccion') && eV.necesitaTuDecision.ideas === eV.ideasHoy.filter((x) => x.estado === 'nueva').length);
+      check('visibilidad: con 20 instrucciones el tope NO tapa las reglas (todas) ni las propuestas; el historial va aparte con tope 15', eV.criterio.reglas.length === 4 && eV.historial.length === 15 && eV.instrucciones.length === 10 && /Instrucción 19/.test(eV.historial[0].texto));
+      check('visibilidad: ingerir no pisa ni deduplica a la propuesta (id, origen y consigna intactos tras releer)', (() => { AGB.estado(); const x = AGB.banco().ideas.find((y) => y.id === idP); return x && x.origen === 'direccion' && x.datos.consigna === 'CONSIGNA_PROPIA sobre el ritmo' && AGB.banco().ideas.filter((y) => y.origen === 'direccion').length === 4; })());
+      const elegida = AGB.accion({ id: idP, accion: 'elegir' });
+      check('visibilidad: una propuesta elegida sale de «Hoy» y pasa a «en trabajo» (mismas transiciones que una del corredor)', !elegida.ideasHoy.some((x) => x.id === idP) && elegida.enCurso.some((x) => x.id === idP));
+      AGB.accion({ id: idP, accion: 'devolver' });
+
+      /* 7 · el hilo: la nota de la dirección antes de la respuesta; aplicar por índice */
+      AGB.accion({ id: iP2.id, accion: 'nota', texto: 'Nota previa' });
+      instalar();
+      const rH = AGB.hablarConAgente({ idea: iP2.id, agente: 'mkt-content-manager', texto: 'Completá lo que falta' });
+      const notasAntes = AGB.banco().ideas.find((x) => x.id === iP2.id).notas;
+      check('hilo: el pedido queda de inmediato como nota de la dirección (con el agente destinatario), después de las notas que ya había', rH.ok === true && notasAntes.length === 2 && notasAntes[0].texto === 'Nota previa' && notasAntes[1].quien === 'dirección' && notasAntes[1].para === 'mkt-content-manager' && notasAntes[1].texto === 'Completá lo que falta');
+      check('hilo: el prompt del agente lleva el bloque de criterio y NO repite el pedido en las notas', conBloque(llamadas[0].prompt) && (llamadas[0].prompt.match(/Completá lo que falta/g) || []).length === 1);
+      await espera();
+      const notasDesp = AGB.banco().ideas.find((x) => x.id === iP2.id).notas;
+      check('hilo: la respuesta del agente se agrega DESPUÉS, con sus cambios, y los índices anteriores no se movieron', notasDesp.length === 3 && notasDesp[2].quien === 'mkt-content-manager' && notasDesp[2].texto === 'RESP_AGENTE' && notasDesp[2].cambios.dolor === 'DOLOR_NUEVO' && notasDesp[0].texto === 'Nota previa' && notasDesp[1].quien === 'dirección');
+      check('hilo: el pedido y la respuesta del agente guardan el MISMO id de trabajo (el que devuelve la ruta)', typeof rH.trabajo === 'string' && notasAntes[1].trabajo === rH.trabajo && notasDesp[2].trabajo === rH.trabajo);
+      AGB.aplicarCambios({ idea: iP2.id, indice: 2 });
+      check('hilo: «Aplicar» por índice sigue aplicando la nota del agente; la de la dirección no trae cambios', AGB.banco().ideas.find((x) => x.id === iP2.id).datos.dolor === 'DOLOR_NUEVO' && /no trae cambios/.test(lanza(() => AGB.aplicarCambios({ idea: iP2.id, indice: 1 }))));
+      check('hilo: sin idea («en general») no se escribe ninguna nota de la dirección', (() => { const antes = JSON.stringify(AGB.banco().ideas.map((x) => x.notas)); AGB.hablarConAgente({ agente: 'mkt-cmo', texto: 'En general' }); return JSON.stringify(AGB.banco().ideas.map((x) => x.notas)) === antes; })());
+      await espera();
+
+      /* los otros dos caminos que arman prompt pasan por el mismo corredor de prueba y con el bloque */
+      instalar();
+      AGB.accion({ id: iP2.id, accion: 'elegir' });
+      AGB.puertas({ id: iP2.id }); await espera();
+      const pPuertasReal = llamadas.find((x) => x.op.tipo === 'puertas');
+      AGB.accion({ id: iP2.id, accion: 'aprobar' }); await espera();
+      const pProdReal = llamadas.find((x) => x.op.tipo === 'producir');
+      check('corredor: «puertas» y «aprobar → producir» llegan al corredor de prueba con el bloque de criterio', pPuertasReal && conBloque(pPuertasReal.prompt) && pProdReal && conBloque(pProdReal.prompt) && AGB.corredor.fn !== AGB.corredor.real);
+
+      /* ---- vuelta 2 de la revisión ---- */
+      const rutaBanco = pth.join(dirA, 'agencia', 'banco.json'), rutaMd = pth.join(dirA, 'agencia', 'criterio-vigente.md');
+      const srcAgB = fsx.readFileSync('centro-mando/agencia.js', 'utf8');
+      /* corredor: ningún camino llama a claude -p sin pasar por corredor.real */
+      const despachaPorReal = /function correrClaude\([^)]*\) \{ return corredor\.real\(/.test(srcAgB) && (srcAgB.match(/\bcorrerClaude\(/g) || []).length === 1 && (srcAgB.match(/\blanzarClaude\(/g) || []).length === 1 && /corredor\.real = lanzarClaude;/.test(srcAgB) && /corredor\.fn = correrClaude;/.test(srcAgB);
+      check('corredor (fuente): «correrClaude(» y «lanzarClaude(» aparecen solo en su definición; el real se enchufa en corredor.real y correrClaude despacha por él', despachaPorReal);
+      /* solo se invoca si la fuente despacha por real: sin esa garantía, llamarlo levantaría «claude -p» de verdad */
+      check('corredor: el despacho por defecto (corredor.fn) llega a corredor.real; con el real reemplazado por uno que lanza, lanza', despachaPorReal && /CLAUDE_REAL/.test(lanza(() => fnOriginal('p', {}, () => {}))));
+
+      /* md del corredor: se repara solo si se borró o quedó viejo */
+      const esperadoMd = AGB.textoCriterio(AGB.banco()) + '\n';
+      fsx.unlinkSync(rutaMd); AGB.estado();
+      check('criterio-vigente.md: si se borró, el próximo estado() lo reescribe igual al criterio', mdVigente() === esperadoMd);
+      fsx.writeFileSync(rutaMd, 'CONTENIDO VIEJO\n'); AGB.estado();
+      check('criterio-vigente.md: si quedó con otro contenido, el próximo estado() lo repara', mdVigente() === esperadoMd);
+      /* y si la escritura falla: se dice por qué y no queda un .tmp (acá el destino es una carpeta: el rename no puede) */
+      fsx.unlinkSync(rutaMd); fsx.mkdirSync(rutaMd);
+      const errConsola = console.error, avisos = []; console.error = (...a) => { avisos.push(a.join(' ')); };
+      try { AGB.estado(); AGB.estado(); } finally { console.error = errConsola; }
+      check('criterio-vigente.md: si no se puede escribir, lo dice con el motivo (una sola vez por motivo) y no deja el .tmp', avisos.length === 1 && /criterio-vigente\.md/.test(avisos[0]) && !fsx.existsSync(rutaMd + '.tmp'));
+      fsx.rmdirSync(rutaMd); AGB.estado();
+      check('criterio-vigente.md: al volver a poder escribir, se reescribe solo', mdVigente() === esperadoMd);
+
+      /* el banco ilegible no se pisa */
+      const bancoBueno = fsx.readFileSync(rutaBanco);
+      fsx.writeFileSync(rutaBanco, '{"ideas": [ {"id": "x", oops');
+      const corrupto = fsx.readFileSync(rutaBanco);
+      const errsBanco = [() => AGB.estado(), () => AGB.criterio({ accion: 'agregar', texto: 'x' }), () => AGB.proponer({ consigna: 'x', formato: 'reel' }), () => AGB.instruccionGeneral({ texto: 'x' }), () => AGB.accion({ id: 'x', accion: 'elegir' })].map(lanza);
+      check('banco ilegible: estado, criterio, proponer, instrucción y acción lanzan un error claro (no siembran ni guardan)', errsBanco.every((m) => m && /no se pudo leer/.test(m)));
+      check('banco ilegible: el archivo queda intacto byte a byte', Buffer.compare(fsx.readFileSync(rutaBanco), corrupto) === 0);
+      fsx.writeFileSync(rutaBanco, bancoBueno);
+      fsx.rmSync(rutaBanco); const eNuevo = AGB.estado();
+      check('banco inexistente (no ilegible): sí se siembra y se crea', eNuevo.criterio.reglas.length === AGB.CRITERIO_INICIAL.length && fsx.existsSync(rutaBanco));
+      fsx.writeFileSync(rutaBanco, bancoBueno); AGB.estado();
+
+      /* sembrado con reglas que no son lista: sin reglas, sin volver a sembrar */
+      const bj = JSON.parse(bancoBueno.toString('utf8')); bj.criterio = { sembrado: true, reglas: 'basura' };
+      fsx.writeFileSync(rutaBanco, JSON.stringify(bj));
+      const eRota = AGB.estado();
+      check('sembrado con «reglas» que no es lista: queda en [] y NO se vuelve a sembrar', Array.isArray(eRota.criterio.reglas) && eRota.criterio.reglas.length === 0);
+      fsx.writeFileSync(rutaBanco, bancoBueno); AGB.estado();
+
+      /* una propuesta no se come a la idea de la rutina con el mismo título */
+      AGB.proponer({ titulo: 'Titulo repetido QWE', consigna: 'consigna de la dirección', formato: 'reel' });
+      fsx.writeFileSync(pth.join(dirA, 'agencia', 'ideas', '2099-01-05.json'), JSON.stringify({ resumen: 'R', ideas: [{ rank: 1, titulo: 'Titulo repetido QWE', probabilidad: 60 }, { rank: 2, titulo: 'Otra distinta' }], decisiones: [], hallazgos: [] }));
+      AGB.estado();
+      const delCorredor = AGB.banco().ideas.filter((x) => x.origen !== 'direccion' && x.datos.titulo === 'Titulo repetido QWE');
+      check('ingerir: la idea de la rutina con el mismo título que una propuesta de la dirección entra igual (id -r1) y la propuesta sigue', delCorredor.length === 1 && delCorredor[0].id === '2099-01-05-r1' && AGB.banco().ideas.some((x) => x.origen === 'direccion' && x.datos.titulo === 'Titulo repetido QWE'));
+      AGB.estado();
+      check('ingerir: dos corridas seguidas no duplican a la de la rutina', AGB.banco().ideas.filter((x) => x.datos.titulo === 'Titulo repetido QWE').length === 2);
+
+      /* referencias como texto en el banco: el prompt no se rompe */
+      const iRef = JSON.parse(JSON.stringify(AGB.banco().ideas.find((x) => x.id === idP))); iRef.datos.referencias = 'https://suelta.test/solo-texto';
+      let pRef = null; const errRef = lanza(() => { pRef = AGB.promptChat(AGB.banco(), 'mkt-cmo', iRef, 'x'); });
+      check('resumenIdea: con las referencias como texto (no lista) no lanza y las incluye', errRef === null && /https:\/\/suelta\.test\/solo-texto/.test(pRef));
+
+      /* «PPP < 0,9 y TS% > 55» sobrevive; el HTML real no */
+      const idCmp = AGB.proponer({ consigna: 'Cuando PPP < 0,9 y TS% > 55 conviene ir al poste', formato: 'reel', postura: 'eFG% < 50 y PPP > 1', referencias: 'TS%>55 y PPP<0,9' }).ideasHoy[0].id;
+      const iCmp = AGB.banco().ideas.find((x) => x.id === idCmp);
+      check('proponer: «PPP < 0,9 y TS% > 55» sobrevive en consigna, postura y referencias (no se sanea nada: solo trim y recortes)', iCmp.datos.consigna === 'Cuando PPP < 0,9 y TS% > 55 conviene ir al poste' && iCmp.datos.postura === 'eFG% < 50 y PPP > 1' && iCmp.datos.referencias[0] === 'TS%>55 y PPP<0,9');
+
+      /* dos pedidos al mismo agente en el mismo milisegundo: ids distintos, y cada respuesta lleva el suyo */
+      const cbsPend = []; AGB.corredor.fn = (prompt, op, cb) => cbsPend.push(cb);
+      const idDos = AGB.proponer({ consigna: 'Para dos pedidos', formato: 'reel' }).ideasHoy[0].id;
+      const rA = AGB.hablarConAgente({ idea: idDos, agente: 'mkt-cmo', texto: 'Primer pedido' }), rB = AGB.hablarConAgente({ idea: idDos, agente: 'mkt-cmo', texto: 'Segundo pedido' });
+      check('hilo: dos pedidos seguidos al mismo agente tienen ids de trabajo distintos y cada nota de pedido guarda el suyo', rA.trabajo !== rB.trabajo && AGB.banco().ideas.find((x) => x.id === idDos).notas.map((n) => n.trabajo).join() === rA.trabajo + ',' + rB.trabajo);
+      cbsPend[1](null, JSON.stringify({ respuesta: 'Resp B' })); cbsPend[0]('falla A', '');
+      const nDos = AGB.banco().ideas.find((x) => x.id === idDos).notas;
+      check('hilo: la respuesta y la nota de error llevan el trabajo de SU pedido, aunque lleguen en otro orden', nDos.length === 4 && nDos[2].texto === 'Resp B' && nDos[2].trabajo === rB.trabajo && nDos[3].error === true && nDos[3].trabajo === rA.trabajo);
+
+      /* resumenIdea: el hilo rotulado por autor, sin las notas de error ni el pedido fijo como «nota de la dirección» */
+      const iHilo = { id: 'x', datos: { titulo: 'T', ejercicio: {} }, notas: [{ quien: 'dirección', texto: 'NOTA_LIBRE' }, { quien: 'dirección', para: 'mkt-content-manager', texto: 'PEDIDO_FIJO', trabajo: 'a-1' }, { quien: 'mkt-content-manager', texto: 'RESP_CM', trabajo: 'a-1' }, { quien: 'mkt-cmo', error: true, texto: 'No respondió: STDERR_RARO' }] };
+      const pHilo = AGB.promptChat(AGB.banco(), 'mkt-cmo', iHilo, 'x');
+      check('resumenIdea: la nota de error no entra al prompt', !/STDERR_RARO/.test(pHilo) && !/No respondió/.test(pHilo));
+      check('resumenIdea: el pedido va como «La dirección pidió (a <agente>)», la respuesta como «<agente> respondió» y la nota libre como nota de la dirección', /La dirección pidió \(a Content Manager \(ideas y calendario\)\): PEDIDO_FIJO/.test(pHilo) && /Content Manager \(ideas y calendario\) respondió: RESP_CM/.test(pHilo) && /Nota de la dirección: NOTA_LIBRE/.test(pHilo) && !/Notas de la dirección: .*PEDIDO_FIJO/.test(pHilo) && !/Nota de la dirección: PEDIDO_FIJO/.test(pHilo));
+
+      /* el banco se guarda atómico: temporal + rename, sin .tmp, y si el rename falla no queda el temporal ni se pisa el banco */
+      AGB.accion({ id: idDos, accion: 'nota', texto: 'Para el tmp' });
+      check('guardar: tras guardar no queda banco.json.tmp y el JSON es válido', !fsx.existsSync(rutaBanco + '.tmp') && (() => { try { JSON.parse(fsx.readFileSync(rutaBanco, 'utf8')); return true; } catch (_) { return false; } })());
+      const bancoAntesRen = fsx.readFileSync(rutaBanco), renOrig = fsx.renameSync; let vistoTmp = false;
+      fsx.renameSync = (a, b) => { vistoTmp = fsx.existsSync(rutaBanco + '.tmp') && /\.tmp$/.test(String(a)); throw new Error('rename roto'); };
+      let errRen = null; try { AGB.accion({ id: idDos, accion: 'nota', texto: 'No se guarda' }); } catch (e) { errRen = e.message; } finally { fsx.renameSync = renOrig; }
+      check('guardar: si el rename falla, escribió primero al .tmp, lo limpia, avisa el error y el banco queda intacto', vistoTmp && /rename roto/.test(errRen || '') && !fsx.existsSync(rutaBanco + '.tmp') && Buffer.compare(fsx.readFileSync(rutaBanco), bancoAntesRen) === 0);
+      check('guardar (fuente): escribe a banco.json.tmp y hace renameSync, como escribirCriterioVigente', /const tmp = BANCO \+ '\.tmp'/.test(srcAgB) && /fs\.renameSync\(tmp, BANCO\)/.test(srcAgB));
+      instalar();
+
+      const idEfg = AGB.proponer({ consigna: 'eFG%<TS% y USG%>20', formato: 'reel', postura: '  PPP<1 y TS%>55  ' }).ideasHoy[0].id;
+      const iEfg = AGB.banco().ideas.find((x) => x.id === idEfg);
+      check('proponer: «eFG%<TS% y USG%>20» (parece un tag) sobrevive entero y la postura solo se recorta con trim', iEfg.datos.consigna === 'eFG%<TS% y USG%>20' && iEfg.datos.postura === 'PPP<1 y TS%>55');
+
+      /* el hilo: error o respuesta ilegible quedan como nota del agente */
+      const notasDeIdea = (id) => AGB.banco().ideas.find((x) => x.id === id).notas;
+      AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb('boom: sin sesión\nde Claude', ''));
+      AGB.hablarConAgente({ idea: idCmp, agente: 'mkt-cmo', texto: 'Pedido que falla' }); await espera();
+      const nErr = notasDeIdea(idCmp);
+      check('hilo: si el agente falla, queda una nota {quien: agente, error: true, texto: «No respondió: <motivo>»} después del pedido', nErr.length === 2 && nErr[0].quien === 'dirección' && nErr[1].quien === 'mkt-cmo' && nErr[1].error === true && nErr[1].texto === 'No respondió: boom: sin sesión de Claude' && nErr[1].trabajo === nErr[0].trabajo && !!nErr[0].trabajo);
+      AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, 'esto no es un JSON'));
+      AGB.hablarConAgente({ idea: idCmp, agente: 'mkt-copywriter', texto: 'Pedido ilegible' }); await espera();
+      const nIleg = notasDeIdea(idCmp);
+      check('hilo: una respuesta ilegible también deja la nota de error («respuesta ilegible»)', nIleg.length === 4 && nIleg[3].quien === 'mkt-copywriter' && nIleg[3].error === true && /No respondió: respuesta ilegible/.test(nIleg[3].texto));
+      check('hilo: sin idea («en general») un fallo no escribe notas en ninguna idea', (() => { const antes = JSON.stringify(AGB.banco().ideas.map((x) => x.notas)); AGB.hablarConAgente({ agente: 'mkt-cmo', texto: 'General que falla' }); return antes === JSON.stringify(AGB.banco().ideas.map((x) => x.notas)); })());
+      await espera();
+      instalar();
+
+      /* las rutas */
+      const rutasA = []; const appF = { get() {}, post: (r, h) => rutasA.push(r) };
+      AGB.montar(appF, (f) => f);
+      check('montar: expone POST /api/agencia/criterio y /api/agencia/proponer, y deja /instruccion por compatibilidad', rutasA.includes('/api/agencia/criterio') && rutasA.includes('/api/agencia/proponer') && rutasA.includes('/api/agencia/instruccion'));
+    } finally {
+      if (envPrevio === undefined) delete process.env.AGENCIA_DATOS; else process.env.AGENCIA_DATOS = envPrevio;
+      delete require.cache[rutaMod];
+      fsx.rmSync(dirA, { recursive: true, force: true });
+    }
   }
 
   fsx.rmSync(DATOS_TMP, { recursive: true, force: true });

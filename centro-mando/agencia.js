@@ -50,12 +50,142 @@ const ahora = () => new Date().toISOString();
 function leer(p, def) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (_) { return def; } }
 function escribir(p, v) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v, null, 1)); }
 
-function banco() {
-  const b = leer(BANCO, null) || {};
-  b.ideas = b.ideas || []; b.decisiones = b.decisiones || []; b.instrucciones = b.instrucciones || []; b.ingeridos = b.ingeridos || [];
+/* «Mi criterio»: las reglas vigentes de la dirección. Se siembran UNA vez (flag `sembrado`): si la dirección las borra o las
+   desactiva, no vuelven. Resumen de MEMORIA_CONTENIDO §15; sin nombres de clientes. */
+const CRITERIO_INICIAL = [
+  'Mirada integral: el dato siempre cruzado con el contexto del juego, y bajado a ventajas, espacios, decisiones, hábitos y ejecución en cancha.',
+  'Regla de oro: dato → interpretación integral → táctica en cancha.',
+  'Una placa (o un momento del reel) para el error común de leer el dato aislado, y cuál es la lectura correcta.',
+  'Dinámica y evolución en el tiempo: tendencias y secuencias, no la foto aislada.',
+  'Cada cifra va con su contexto de juego y su bajada táctica; si no tiene las dos, no va.',
+  'Nombres, equipos, jugadores, partidos y escudos están permitidos en todas las ligas cuando suman credibilidad, siempre en tono descriptivo, analítico e interpretativo y nunca negativo: sin chicanas, críticas destructivas ni señalamientos personales.',
+  'Afuera siempre: lo específico y explotable de un equipo nombrado, las debilidades de clientes, el scouting privado y las formativas.',
+];
+function sembrarCriterio(b) {
+  const c = b.criterio;
+  /* Ya sembrado pero con las reglas rotas (no es una lista): se queda sin reglas, NO se vuelve a sembrar. */
+  if (c && c.sembrado === true && !Array.isArray(c.reglas)) c.reglas = [];
+  if (c && Array.isArray(c.reglas)) {
+    c.sembrado = true;
+    c.proximo = Math.max(Number(c.proximo) || 1, ...c.reglas.map((r) => (Number(String(r.id).replace(/^c-/, '')) || 0) + 1));
+    return;
+  }
+  const t = ahora();
+  b.criterio = { sembrado: true, proximo: CRITERIO_INICIAL.length + 1, reglas: CRITERIO_INICIAL.map((texto, k) => ({ id: 'c-' + (k + 1), texto, activa: true, creada: t, editada: t })) };
+  /* No enumerable: avisa a ingerir() que hay que persistir y escribir el archivo del corredor, sin quedar en el JSON. */
+  Object.defineProperty(b, '_recienSembrado', { value: true, enumerable: false });
+}
+/* «No existe» (banco nuevo: se siembra) NO es lo mismo que «existe pero no se pudo leer»: en ese caso se frena SIN tocar el archivo,
+   porque sembrar y guardar pisaría el banco entero (ideas, decisiones, criterio) con uno vacío. */
+function leerBanco() {
+  if (!fs.existsSync(BANCO)) return {};
+  let b;
+  try { b = JSON.parse(fs.readFileSync(BANCO, 'utf8').replace(/^﻿/, '')); } catch (e) { throw new Error('El banco de ideas existe pero no se pudo leer (' + String(e.message).slice(0, 120) + '). No se toca el archivo: arreglalo o restauralo y recargá.'); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Error('El banco de ideas existe pero no tiene el formato esperado. No se toca el archivo: arreglalo o restauralo y recargá.');
   return b;
 }
-const guardar = (b) => escribir(BANCO, b);
+function banco() {
+  const b = leerBanco();
+  b.ideas = b.ideas || []; b.decisiones = b.decisiones || []; b.instrucciones = b.instrucciones || []; b.ingeridos = b.ingeridos || [];
+  sembrarCriterio(b);
+  return b;
+}
+/* Atómico: un corte a mitad de escritura dejaría un JSON truncado y leerBanco() bloquearía toda la Agencia. Temporal + rename, y sin .tmp huérfano si falla. */
+function guardar(b) {
+  const tmp = BANCO + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(BANCO), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify(b, null, 1));
+    fs.renameSync(tmp, BANCO);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) { /* no había */ }
+    throw e;
+  }
+}
+
+/* PURO. El bloque que llega a TODOS los prompts; vacío si no hay reglas activas. */
+function textoCriterio(b) {
+  const act = ((b && b.criterio && b.criterio.reglas) || []).filter((r) => r.activa);
+  if (!act.length) return '';
+  return 'CRITERIO VIGENTE DE LA DIRECCIÓN (manda sobre cualquier otra pauta si choca):\n' + act.map((r, k) => (k + 1) + '. ' + r.texto).join('\n');
+}
+const bloqueCriterio = textoCriterio;
+/* El corredor diario (rutina externa) lee este archivo. Escritura atómica simple: temporal + rename. */
+const CRITERIO_MD = path.join(BASE, 'agencia', 'criterio-vigente.md');
+let ultimoErrorMd = '';
+function escribirCriterioVigente(b) {
+  const tmp = CRITERIO_MD + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(CRITERIO_MD), { recursive: true });
+    fs.writeFileSync(tmp, textoCriterio(b) + '\n');
+    fs.renameSync(tmp, CRITERIO_MD);
+    ultimoErrorMd = '';
+  } catch (e) {
+    /* El archivo es un extra para la rutina: no rompe la pantalla, pero el motivo se dice (una vez por motivo) y no queda un .tmp huérfano. */
+    try { fs.unlinkSync(tmp); } catch (_) { /* no había */ }
+    if (String(e.message) !== ultimoErrorMd) { ultimoErrorMd = String(e.message); console.error('[agencia] No pude escribir criterio-vigente.md: ' + e.message); }
+  }
+}
+/* Barato (una lectura y comparar): si el archivo se borró, quedó viejo o falló la escritura anterior (EPERM/EBUSY con la rutina
+   leyéndolo), se reescribe en la próxima lectura del estado; si no, el corredor diario seguiría con reglas viejas. */
+function asegurarCriterioVigente(b) {
+  let actual = null;
+  try { actual = fs.readFileSync(CRITERIO_MD, 'utf8'); } catch (_) { /* no existe */ }
+  if (actual !== textoCriterio(b) + '\n') escribirCriterioVigente(b);
+}
+
+function criterio(req) {
+  const { accion: a, id } = req || {};
+  const b = ingerir();
+  const c = b.criterio;
+  const texto = String((req || {}).texto || '').trim().slice(0, 600);
+  const regla = () => { const r = c.reglas.find((x) => x.id === id); if (!r) throw new Error('No existe esa regla.'); return r; };
+  if (a === 'agregar') {
+    if (!texto) throw new Error('Escribí la regla.');
+    const t = ahora(); const n = c.proximo || 1;
+    c.reglas.push({ id: 'c-' + n, texto, activa: true, creada: t, editada: t }); c.proximo = n + 1;
+  } else if (a === 'editar') {
+    const r = regla(); if (!texto) throw new Error('Escribí la regla.');
+    r.texto = texto; r.editada = ahora();
+  } else if (a === 'activar' || a === 'desactivar') {
+    const r = regla(); r.activa = a === 'activar'; r.editada = ahora();
+  } else if (a === 'borrar') {
+    regla(); c.reglas = c.reglas.filter((x) => x.id !== id);
+  } else throw new Error('Acción desconocida.');
+  guardar(b); escribirCriterioVigente(b);
+  return estado();
+}
+
+/* Un solo lugar para el corredor de Claude: los tests reemplazan `corredor.fn` y nunca spawnean uno real. */
+const corredor = { fn: null, real: null };
+
+/* ---------- las propuestas de la dirección ---------- */
+const FORMATOS_PROPUESTA = ['carrusel', 'reel', 'ambos'];
+/* Sin sanear tags: todo se escapa al pintar, y «PPP < 0,9 y TS% > 55» o «eFG%<TS% y USG%>20» es texto de la dirección. Solo trim. */
+const limpio = (s) => String(s == null ? '' : s).trim();
+const fechaLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function proponer(req) {
+  const r = req || {};
+  const consigna = limpio(r.consigna).slice(0, 1500);
+  if (!consigna) throw new Error('Escribí la consigna: de qué querés que trate la pieza.');
+  if (!FORMATOS_PROPUESTA.includes(r.formato)) throw new Error('Elegí el formato: carrusel, reel o ambos.');
+  const postura = limpio(r.postura).slice(0, 800);
+  /* Links o rutas locales como TEXTO: el servidor no los abre ni los descarga. */
+  const lineas = (Array.isArray(r.referencias) ? r.referencias : String(r.referencias || '').split(/\r?\n/)).map((x) => limpio(x)).filter(Boolean);
+  if (lineas.length > 10) throw new Error('Máximo 10 referencias, una por línea.');
+  const referencias = lineas.map((x) => x.slice(0, 300));
+  const titulo = limpio(r.titulo).slice(0, 120) || consigna.slice(0, 90);
+  const b = ingerir();
+  const hoy = fechaLocal();
+  let n = 1; while (b.ideas.some((y) => y.id === hoy + '-p' + n)) n++;
+  const t = ahora();
+  const idea = { id: hoy + '-p' + n, dia: hoy, rank: 0, origen: 'direccion', estado: 'nueva', creada: t,
+    datos: { titulo, consigna, formato: r.formato, postura, referencias, dolor: '', dato: '', lectura: '', limite: '', porQue: '', ejercicio: { formato: '', variable: '', descripcion: '' } },
+    notas: [], puertas: {}, historial: [{ cuando: t, que: 'Propuesta de la dirección.' }] };
+  b.ideas.push(idea);
+  guardar(b);
+  return estado();
+}
 
 /* ---------- ingreso de lo que dejó la rutina ---------- */
 function archivosDeIdeas() {
@@ -72,7 +202,8 @@ function ingerir() {
     const d = leer(path.join(IDEAS, f), null);
     if (!d || !Array.isArray(d.ideas)) continue;
     const dia = f.slice(0, 10);
-    const titulos = new Set(b.ideas.map((i) => norm(i.datos && i.datos.titulo)));
+    /* Se deduplica solo contra lo que vino de la rutina: una propuesta de la dirección con el mismo título no se come a la idea del corredor. */
+    const titulos = new Set(b.ideas.filter((i) => i.origen !== 'direccion').map((i) => norm(i.datos && i.datos.titulo)));
     for (const x of d.ideas) {
       if (!x || !x.titulo || titulos.has(norm(x.titulo))) continue;
       let idn = dia + '-r' + (x.rank || b.ideas.length + 1); while (b.ideas.some((y) => y.id === idn)) idn += 'b';
@@ -87,7 +218,8 @@ function ingerir() {
     }
     b.ingeridos.push(clave); cambio = true;
   }
-  if (cambio) guardar(b);
+  if (b._recienSembrado || cambio) guardar(b);
+  asegurarCriterioVigente(b);
   return b;
 }
 
@@ -110,16 +242,23 @@ function estado() {
   const ideas = b.ideas.slice().sort((x, y) => (y.dia || '').localeCompare(x.dia || '') || x.rank - y.rank);
   const porEstado = (e) => ideas.filter((i) => i.estado === e);
   const decisiones = b.decisiones.filter((d) => d.estado === 'pendiente');
-  const pendientesIdeas = ideas.filter((i) => i.estado === 'nueva' && i.dia === dia);
+  /* Una propuesta de la dirección sin resolver va SIEMPRE en «Hoy», aunque su día no sea el del último archivo de ideas. */
+  const esPropuesta = (i) => i.origen === 'direccion' && i.estado === 'nueva';
+  /* Entre propuestas va primera la más nueva: la que acabás de cargar queda arriba. */
+  const numPropuesta = (i) => Number((String(i.id).match(/-p(\d+)$/) || [])[1]) || 0;
+  const pendientesIdeas = ideas.filter((i) => i.estado === 'nueva' && (i.dia === dia || esPropuesta(i)));
   const esperandoP11 = ideas.filter((i) => (i.estado === 'elegida' || i.estado === 'en-curso') && Object.keys(i.puertas || {}).length);
   return {
     dia, resumen: hoy.resumen || '', hallazgos: hoy.hallazgos || [], noPudeVer: hoy.noPudeVer || [],
-    ideasHoy: ideas.filter((i) => i.dia === dia).sort((x, y) => x.rank - y.rank),
-    anteriores: ideas.filter((i) => i.estado === 'nueva' && i.dia !== dia),
+    ideasHoy: ideas.filter((i) => i.dia === dia || esPropuesta(i)).sort((x, y) => (esPropuesta(y) - esPropuesta(x)) || (esPropuesta(x) ? String(y.creada).localeCompare(String(x.creada)) || numPropuesta(y) - numPropuesta(x) : x.rank - y.rank)),
+    anteriores: ideas.filter((i) => i.estado === 'nueva' && i.dia !== dia && !esPropuesta(i)),
     enCurso: ideas.filter((i) => i.estado === 'elegida' || i.estado === 'en-curso'),
     aprobadas: porEstado('aprobada'), banco: porEstado('descartada'),
     decisiones, decisionesHechas: b.decisiones.filter((d) => d.estado !== 'pendiente').slice(-10).reverse(),
     instrucciones: b.instrucciones.slice(-10).reverse(),
+    /* Las reglas van TODAS (sin tope); el historial (decisiones, respuestas de agentes, criterios viejos) va aparte. */
+    criterio: { reglas: b.criterio.reglas },
+    historial: b.instrucciones.slice(-15).reverse(),
     necesitaTuDecision: { ideas: pendientesIdeas.length, decisiones: decisiones.length, p11: esperandoP11.length },
     informes: informes(), trabajos: trabajosVivos(), agentes: AGENTES, puertas: PUERTAS,
   };
@@ -159,6 +298,22 @@ const PIEZAS = path.join(BASE, 'agencia', 'piezas');
 function archivosDePieza(id) {
   try { return fs.readdirSync(path.join(PIEZAS, id)).filter((f) => /^[\w.-]+$/.test(f)); } catch (_) { return []; }
 }
+function promptProducir(b, i) {
+  const id = i.id;
+  const rel = 'contenido/vigilancia/agencia/piezas/' + id;
+  return [
+    'Sos el equipo de producción de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
+    SOLO_LECTURA,
+    bloqueCriterio(b),
+    'Leé contenido/memoria/MEMORIA_CONTENIDO.md (reglas, puertas, marca) y los agentes mkt-copywriter, mkt-director-arte y mkt-analista-datos en .claude/agents/. La dirección YA aprobó esta idea (P11); producí la pieza lista para revisar. NO publiques ni programes nada.',
+    'IDEA APROBADA:\n' + resumenIdea(i),
+    'PRE-CHEQUEO DE DATOS (hacelo ANTES de explorar): con UNA sola búsqueda (Grep) verificá si el dato que pide la idea existe en la fuente que podés usar (el snapshot demo/datos-demo.json es solo box score: NO trae reloj de posesión, play-by-play, tiros por zona ni quintetos; eso vive en paquetes de laboratorio privados que NO se abren). Si la idea necesita algo que la fuente no tiene, no sigas buscando: producí el BORRADOR sin cifras (placas con «?,??», pendientes explícitos, qué paquete y qué fecha de corte hacen falta) y decilo en el resumen. Si el dato existe, calculalo una sola vez con node y anotá de dónde salió.',
+    'DATOS: tienen que ser REALES de la plataforma y ANÓNIMOS (nunca nombres de equipos o jugadores de clientes). Usá el snapshot público de la demo (data/demo-snapshot o el que use js/sgadd-demo.js) y los módulos de js/ (por ejemplo js/sgadd-rachas.js para rachas) ejecutándolos con node de solo lectura para sacar UN caso concreto con sus números; anotá de dónde salió cada número. Si no podés calcularlo, escribilo en "pendientes" y NO inventes cifras.',
+    'ESCRIBÍ SOLO dentro de ' + rel + '/ : (1) pieza.json con {"titulo","formato","placas":[{"rol":"gancho|evidencia|propuesta|cierre","titulo","texto"}],"copy","hashtags","ejercicio","datos":[{"numero","fuente","calculo"}],"pendientes":[]} ; (2) carrusel.html autónomo con una placa por <section> de 1080x1350 px, estilo de marca (azul noche #0a1930, naranja #f5a623, celeste #74acdf, Barlow Condensed), con la firma «Link en Bio | @motorstats.ar»; (3) copy.md con el texto del posteo; TERMINOLOGÍA (obligatoria): los términos técnicos NO se traducen: PLAYS (nunca «jugadas»), PACE, TS%, eFG%, USG%, PPP. PLAYS es una cuenta y NO lleva %, y es femenino plural («las PLAYS»). Cada fuente tiene su propio glosario (lista en GLOSARIO_CONTENIDO.md): consultalo antes de internet y marcá la definición como «determinada por» esa fuente. Mostrá «PLAYS por 40 min: 15,5 → 15,0». Si un término no está en el glosario ni en la bibliografía de contenido/memoria/, buscalo en internet en fuentes confiables y registralo como «a confirmar». PATRONES: leé contenido/memoria/PATRONES_VISUALES.md y aplicá los patrones de lectura de las referencias (contexto arriba, titular con una palabra de color, KPIs en cards, ejemplo A vs B con la cuenta, «¿por qué importa?» con ✓, contador n/N) manteniendo nuestra estética. GLOSARIO (obligatorio): leé contenido/memoria/GLOSARIO_CONTENIDO.md y usá cada término con su nombre y definición EXACTOS: eFG%, TS% (tiro verdadero, incluye libres) y USG% (uso, parte de las jugadas del equipo) NO son lo mismo, y «plays por 40 min» es «volumen de jugadas», nunca «uso». Un término que no esté en el glosario no se usa en la pieza: registralo en pendientes. REFERENCIA VISUAL (obligatoria): ANTES de diseñar, abrí con Read SOLO 2 imágenes (como máximo): la placa más reciente de contenido/vigilancia/instagram/imagenes/motorstats.ar/ (por fecha de archivo) y una de una cuenta de referencia; el resto de la estética ya está destilado en PATRONES_VISUALES.md (se lee completo) y no hace falta reabrirlo imagen por imagen. Adoptá la estética real de @motorstats.ar: fondo azul noche, esquinas tipo visor, logo al centro abajo, palabra clave resaltada en celeste, serie arriba (por ejemplo «BAJO LA LUPA»), Link en Bio | @motorstats.ar. Podés copiar logo.png de icons/app-512.png dentro de la carpeta de la pieza. Si una imagen no se pudo abrir, decilo en pendientes. NOMBRES: con datos públicos (por ejemplo APdeB) pueden ir nombres y clubes; en los demás casos, jugadores anónimos; nunca debilidades de clientes. VALOR FINAL: no es un «comentá»: es la interpretación del dato aplicada al trabajo del entrenador (su día a día, su planificación, formar mejores jugadores, dirigir mejor al equipo, ganar tiempo de trabajo con la plataforma). ESTRUCTURA DE VALOR (obligatoria, de la dirección: «vendemos resultados, no carruseles bonitos»): leé en MEMORIA_CONTENIDO.md la sección 2 (buyer persona: entrenador o coordinador de 22 a 40 años, poco tiempo, sin herramientas) y hablale a UNA persona específica con sus palabras. Las placas siguen este orden: (1) gancho dirigido a ese entrenador; (2) EL DOLOR: qué decide hoy a ciegas; (3) POR QUÉ y PARA QUÉ miramos este dato (qué decisión de la semana o del partido cambia); (4) evidencia en cards; (5) VALOR AL FINAL: qué se lleva y qué hace el lunes (y una pregunta de auditoría para su equipo), no solo un «comentá». Una pieza sin dolor, sin para-qué o sin valor final NO está terminada: listalo en pendientes. REGLA VISUAL (obligatoria): las placas se leen de un golpe de ojo. Máximo ~8 palabras por placa, un número grande por tarjeta, comparaciones lado a lado en cards, semáforo verde/rojo con ✓/✗, chips cortos. PROHIBIDOS los párrafos en las placas. La explicación y la interpretación del dato van SOLO en el copy del posteo. Además escribí reel.md con el guion del reel (cada placa = una escena de 2 a 4 s, el número es lo que se mueve, sin voz en off). (4) notas.md con cómo se validó cada número y qué límite del dato se dice en la pieza. Sin duraciones ni medidas fijas. ' + CRITERIO_EJERCICIO,
+    'Al terminar respondé SOLO un JSON: {"resumen":"2 líneas para la dirección","archivos":["pieza.json","carrusel.html","copy.md","notas.md"],"pendientes":["..."]}',
+  ].filter(Boolean).join('\n\n');
+}
+
 function producir(req) {
   const id = (req || {}).id;
   const b = ingerir();
@@ -166,19 +321,10 @@ function producir(req) {
   if (i.estado !== 'aprobada') throw new Error('Solo se produce una idea que aprobaste (P11).');
   if (ocupado(id, 'produccion')) throw new Error('Ya se está produciendo.');
   const t = nuevoTrabajo('produccion', id);
-  const rel = 'contenido/vigilancia/agencia/piezas/' + id;
-  const prompt = [
-    'Sos el equipo de producción de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
-    SOLO_LECTURA,
-    'Leé contenido/memoria/MEMORIA_CONTENIDO.md (reglas, puertas, marca) y los agentes mkt-copywriter, mkt-director-arte y mkt-analista-datos en .claude/agents/. La dirección YA aprobó esta idea (P11); producí la pieza lista para revisar. NO publiques ni programes nada.',
-    'IDEA APROBADA:\n' + resumenIdea(i),
-    'PRE-CHEQUEO DE DATOS (hacelo ANTES de explorar): con UNA sola búsqueda (Grep) verificá si el dato que pide la idea existe en la fuente que podés usar (el snapshot demo/datos-demo.json es solo box score: NO trae reloj de posesión, play-by-play, tiros por zona ni quintetos; eso vive en paquetes de laboratorio privados que NO se abren). Si la idea necesita algo que la fuente no tiene, no sigas buscando: producí el BORRADOR sin cifras (placas con «?,??», pendientes explícitos, qué paquete y qué fecha de corte hacen falta) y decilo en el resumen. Si el dato existe, calculalo una sola vez con node y anotá de dónde salió.',
-    'DATOS: tienen que ser REALES de la plataforma y ANÓNIMOS (nunca nombres de equipos o jugadores de clientes). Usá el snapshot público de la demo (data/demo-snapshot o el que use js/sgadd-demo.js) y los módulos de js/ (por ejemplo js/sgadd-rachas.js para rachas) ejecutándolos con node de solo lectura para sacar UN caso concreto con sus números; anotá de dónde salió cada número. Si no podés calcularlo, escribilo en "pendientes" y NO inventes cifras.',
-    'ESCRIBÍ SOLO dentro de ' + rel + '/ : (1) pieza.json con {"titulo","formato","placas":[{"rol":"gancho|evidencia|propuesta|cierre","titulo","texto"}],"copy","hashtags","ejercicio","datos":[{"numero","fuente","calculo"}],"pendientes":[]} ; (2) carrusel.html autónomo con una placa por <section> de 1080x1350 px, estilo de marca (azul noche #0a1930, naranja #f5a623, celeste #74acdf, Barlow Condensed), con la firma «Link en Bio | @motorstats.ar»; (3) copy.md con el texto del posteo; TERMINOLOGÍA (obligatoria): los términos técnicos NO se traducen: PLAYS (nunca «jugadas»), PACE, TS%, eFG%, USG%, PPP. PLAYS es una cuenta y NO lleva %, y es femenino plural («las PLAYS»). Cada fuente tiene su propio glosario (lista en GLOSARIO_CONTENIDO.md): consultalo antes de internet y marcá la definición como «determinada por» esa fuente. Mostrá «PLAYS por 40 min: 15,5 → 15,0». Si un término no está en el glosario ni en la bibliografía de contenido/memoria/, buscalo en internet en fuentes confiables y registralo como «a confirmar». PATRONES: leé contenido/memoria/PATRONES_VISUALES.md y aplicá los patrones de lectura de las referencias (contexto arriba, titular con una palabra de color, KPIs en cards, ejemplo A vs B con la cuenta, «¿por qué importa?» con ✓, contador n/N) manteniendo nuestra estética. GLOSARIO (obligatorio): leé contenido/memoria/GLOSARIO_CONTENIDO.md y usá cada término con su nombre y definición EXACTOS: eFG%, TS% (tiro verdadero, incluye libres) y USG% (uso, parte de las jugadas del equipo) NO son lo mismo, y «plays por 40 min» es «volumen de jugadas», nunca «uso». Un término que no esté en el glosario no se usa en la pieza: registralo en pendientes. REFERENCIA VISUAL (obligatoria): ANTES de diseñar, abrí con Read SOLO 2 imágenes (como máximo): la placa más reciente de contenido/vigilancia/instagram/imagenes/motorstats.ar/ (por fecha de archivo) y una de una cuenta de referencia; el resto de la estética ya está destilado en PATRONES_VISUALES.md (se lee completo) y no hace falta reabrirlo imagen por imagen. Adoptá la estética real de @motorstats.ar: fondo azul noche, esquinas tipo visor, logo al centro abajo, palabra clave resaltada en celeste, serie arriba (por ejemplo «BAJO LA LUPA»), Link en Bio | @motorstats.ar. Podés copiar logo.png de icons/app-512.png dentro de la carpeta de la pieza. Si una imagen no se pudo abrir, decilo en pendientes. NOMBRES: con datos públicos (por ejemplo APdeB) pueden ir nombres y clubes; en los demás casos, jugadores anónimos; nunca debilidades de clientes. VALOR FINAL: no es un «comentá»: es la interpretación del dato aplicada al trabajo del entrenador (su día a día, su planificación, formar mejores jugadores, dirigir mejor al equipo, ganar tiempo de trabajo con la plataforma). ESTRUCTURA DE VALOR (obligatoria, de la dirección: «vendemos resultados, no carruseles bonitos»): leé en MEMORIA_CONTENIDO.md la sección 2 (buyer persona: entrenador o coordinador de 22 a 40 años, poco tiempo, sin herramientas) y hablale a UNA persona específica con sus palabras. Las placas siguen este orden: (1) gancho dirigido a ese entrenador; (2) EL DOLOR: qué decide hoy a ciegas; (3) POR QUÉ y PARA QUÉ miramos este dato (qué decisión de la semana o del partido cambia); (4) evidencia en cards; (5) VALOR AL FINAL: qué se lleva y qué hace el lunes (y una pregunta de auditoría para su equipo), no solo un «comentá». Una pieza sin dolor, sin para-qué o sin valor final NO está terminada: listalo en pendientes. REGLA VISUAL (obligatoria): las placas se leen de un golpe de ojo. Máximo ~8 palabras por placa, un número grande por tarjeta, comparaciones lado a lado en cards, semáforo verde/rojo con ✓/✗, chips cortos. PROHIBIDOS los párrafos en las placas. La explicación y la interpretación del dato van SOLO en el copy del posteo. Además escribí reel.md con el guion del reel (cada placa = una escena de 2 a 4 s, el número es lo que se mueve, sin voz en off). (4) notas.md con cómo se validó cada número y qué límite del dato se dice en la pieza. Sin duraciones ni medidas fijas. ' + CRITERIO_EJERCICIO,
-    'Al terminar respondé SOLO un JSON: {"resumen":"2 líneas para la dirección","archivos":["pieza.json","carrusel.html","copy.md","notas.md"],"pendientes":["..."]}',
-  ].join('\n\n');
-  correrClaude(prompt, { tipo: 'producir', extra: PRODUCCION, maxMs: 30 * 60 * 1000 }, (error, salida) => {
-    const b2 = banco(); const i2 = b2.ideas.find((x) => x.id === id);
+  const prompt = promptProducir(b, i);
+  corredor.fn(prompt, { tipo: 'producir', extra: PRODUCCION, maxMs: 30 * 60 * 1000 }, (error, salida) => {
+    let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); } /* un banco ilegible no tira el servidor desde un callback */
+    const i2 = b2.ideas.find((x) => x.id === id);
     const r = error ? null : jsonDe(salida);
     const archivos = archivosDePieza(id);
     if (i2) {
@@ -266,7 +412,10 @@ function entornoLimpio(env) {
   return out;
 }
 
-function correrClaude(prompt, opciones, alTerminar) {
+/* Despacha SIEMPRE por `corredor.real`: así un test que lo reemplaza por una función que lanza detecta cualquier camino que llegue
+   al `claude -p` sin pasar por `corredor.fn` (de otro modo la suite lo levantaría de verdad). */
+function correrClaude(prompt, opciones, alTerminar) { return corredor.real(prompt, opciones, alTerminar); }
+function lanzarClaude(prompt, opciones, alTerminar) {
   const aislado = entornoAislado();
   const lista = PERMITIDAS.concat((opciones && opciones.extra) || []).join(',');
   // En win32 va por shell: la lista entre comillas, o los paréntesis y los espacios la parten.
@@ -312,7 +461,8 @@ function correrClaude(prompt, opciones, alTerminar) {
 }
 
 function nuevoTrabajo(tipo, idea, agente) {
-  const t = { id: tipo + '-' + Date.now().toString(36), tipo, idea: idea || null, agente: agente || null, estado: 'corriendo', inicio: ahora() };
+  let idT = tipo + '-' + Date.now().toString(36); for (let n = 2; trabajos.has(idT); n++) idT = tipo + '-' + Date.now().toString(36) + '-' + n; /* dos pedidos en el mismo ms no comparten id: el hilo los empareja por él */
+  const t = { id: idT, tipo, idea: idea || null, agente: agente || null, estado: 'corriendo', inicio: ahora() };
   trabajos.set(t.id, t);
   return t;
 }
@@ -322,12 +472,22 @@ function cerrar(t, error, salida, resumen) {
 }
 const ocupado = (idea, tipo) => Array.from(trabajos.values()).some((t) => t.estado === 'corriendo' && t.idea === idea && t.tipo === tipo);
 
+/* El hilo rotulado por autor: la nota de error («No respondió») no es contenido, y un pedido a un agente no es una nota de la dirección. */
+function hiloDe(i) {
+  const lineas = (i.notas || []).filter((n) => n && !n.error && n.texto).map((n) => {
+    if (n.quien === 'dirección') return n.para ? 'La dirección pidió (a ' + (AGENTES[n.para] || n.para) + '): ' + n.texto : 'Nota de la dirección: ' + n.texto;
+    return (AGENTES[n.quien] || n.quien) + ' respondió: ' + n.texto;
+  });
+  return lineas.length ? 'Hilo de la idea (en orden):\n- ' + lineas.join('\n- ') : '';
+}
 function resumenIdea(i) {
   const d = i.datos || {};
-  return ['Título: ' + d.titulo, 'Dolor: ' + d.dolor, 'Dato de MotorStats: ' + d.dato, 'Lectura táctica: ' + d.lectura,
+  /* Un banco editado a mano puede traer las referencias como texto: no es una lista y no se le puede hacer join. */
+  const refs = Array.isArray(d.referencias) ? d.referencias : (d.referencias ? [String(d.referencias)] : []);
+  return ['Título: ' + d.titulo, d.consigna ? 'Consigna de la dirección: ' + d.consigna : '', d.postura ? 'Postura de la dirección: ' + d.postura : '', refs.length ? 'Referencias de la dirección (links o rutas: no se abren desde acá): ' + refs.join(' | ') : '', 'Dolor: ' + d.dolor, 'Dato de MotorStats: ' + d.dato, 'Lectura táctica: ' + d.lectura,
     'Ejercicio (' + ((d.ejercicio || {}).formato || '') + '): ' + ((d.ejercicio || {}).descripcion || '') + ' · variable: ' + ((d.ejercicio || {}).variable || ''),
     'Límite del dato: ' + d.limite, 'Formato: ' + d.formato, 'Fuentes: ' + (d.fuentes || []).join(' | '),
-    i.notas.length ? 'Notas de la dirección: ' + i.notas.map((n) => n.texto).join(' | ') : ''].filter(Boolean).join('\n');
+    hiloDe(i)].filter(Boolean).join('\n');
 }
 
 /* ===== El corredor de puertas =====
@@ -380,6 +540,24 @@ function fusionarPuertas(previas, desde, respuesta, auditoria, cuando) {
   return { puertas: out, frenaEn: ORDEN_PUERTAS.slice(k0).find((k) => out[k] && out[k].estado === 'frena') || '' };
 }
 
+function promptPuertas(b, i, id, p) {
+  const { desde, obligatorios, aCorrer, yaAprobadas, previas, ficha } = p;
+  return [
+    'Sos el Project Manager del equipo de marketing de MotorStats AR (proyecto en la carpeta actual). Español rioplatense. Esta es una corrida automática: nadie va a contestarte.',
+    SOLO_LECTURA,
+    bloqueCriterio(b),
+    'PASO 0, OBLIGATORIO: antes de dictaminar nada, abrí con la herramienta Read, uno por uno y enteros, estos archivos (son la versión ACTUAL; no te guíes por lo que recuerdes ni por la ficha vieja): ' + obligatorios.join(', ') + '. Una corrida que no los abre se descarta entera: lo verifica el servidor.',
+    'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? ' (solo si es reel)' : '')).join(', ') + '. Se recorre EN ORDEN y se frena en el primer FRENA. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
+    yaAprobadas.length ? 'YA APROBADAS (no las reabras ni las vuelvas a correr): ' + yaAprobadas.map((k) => k + ' · ' + (previas[k].veredicto || 'ok')).join(' | ') + '. Pedile a cada agente que objete lo que mira su puerta, no lo que una puerta anterior ya aprobó.' : '',
+    CRITERIO_EJERCICIO,
+    'La idea a revisar:',
+    resumenIdea(i),
+    (i.pieza && i.pieza.archivos && i.pieza.archivos.length ? 'LA PIEZA YA ESTÁ PRODUCIDA: se revisa la pieza, no solo la idea, en contenido/vigilancia/agencia/piezas/' + id + '/. Controlá la terminología contra contenido/memoria/GLOSARIO_CONTENIDO.md (PLAYS no lleva %, eFG% distinto de TS% distinto de USG%), el valor al final para el entrenador, los números y la privacidad.' : ''),
+    'Actualizá la ficha en ' + ficha + ' (a partir de FICHA_PIEZA.md): reescribí solo las puertas ' + aCorrer.join(', ') + ' con su veredicto, la fecha y qué archivos leyó cada agente; las anteriores quedan como están. Es lo único que podés escribir además de contenido/vigilancia/.',
+    'Cuando termines respondé SOLO un JSON válido, sin texto antes ni después: {"puertas":{"' + desde + '":{"estado":"ok|frena|sin-revisar","veredicto":"1 o 2 oraciones","correccion":"qué hay que cambiar, o vacío","leidos":["rutas que leyó el agente"]}, ...},"frenaEn":"P3 o vacío","resumen":"2 líneas para la dirección: qué sigue y qué decisión le toca","ficha":"' + ficha + '"}. Solo las puertas desde ' + desde + '.',
+  ].filter(Boolean).join('\n\n');
+}
+
 function puertas(req) {
   const id = (req || {}).id;
   const b = ingerir();
@@ -400,21 +578,10 @@ function puertas(req) {
   const ficha = i.ficha || ('contenido/memoria/fichas/' + (i.dia || new Date().toISOString().slice(0, 10)) + '_agencia_' + slug + '.md');
   const obligatorios = archivosObligatorios(i, id);
   const aCorrer = ORDEN_PUERTAS.slice(yaAprobadas.length);
-  const prompt = [
-    'Sos el Project Manager del equipo de marketing de MotorStats AR (proyecto en la carpeta actual). Español rioplatense. Esta es una corrida automática: nadie va a contestarte.',
-    SOLO_LECTURA,
-    'PASO 0, OBLIGATORIO: antes de dictaminar nada, abrí con la herramienta Read, uno por uno y enteros, estos archivos (son la versión ACTUAL; no te guíes por lo que recuerdes ni por la ficha vieja): ' + obligatorios.join(', ') + '. Una corrida que no los abre se descarta entera: lo verifica el servidor.',
-    'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? ' (solo si es reel)' : '')).join(', ') + '. Se recorre EN ORDEN y se frena en el primer FRENA. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
-    yaAprobadas.length ? 'YA APROBADAS (no las reabras ni las vuelvas a correr): ' + yaAprobadas.map((k) => k + ' · ' + (previas[k].veredicto || 'ok')).join(' | ') + '. Pedile a cada agente que objete lo que mira su puerta, no lo que una puerta anterior ya aprobó.' : '',
-    CRITERIO_EJERCICIO,
-    'La idea a revisar:',
-    resumenIdea(i),
-    (i.pieza && i.pieza.archivos && i.pieza.archivos.length ? 'LA PIEZA YA ESTÁ PRODUCIDA: se revisa la pieza, no solo la idea, en contenido/vigilancia/agencia/piezas/' + id + '/. Controlá la terminología contra contenido/memoria/GLOSARIO_CONTENIDO.md (PLAYS no lleva %, eFG% distinto de TS% distinto de USG%), el valor al final para el entrenador, los números y la privacidad.' : ''),
-    'Actualizá la ficha en ' + ficha + ' (a partir de FICHA_PIEZA.md): reescribí solo las puertas ' + aCorrer.join(', ') + ' con su veredicto, la fecha y qué archivos leyó cada agente; las anteriores quedan como están. Es lo único que podés escribir además de contenido/vigilancia/.',
-    'Cuando termines respondé SOLO un JSON válido, sin texto antes ni después: {"puertas":{"' + desde + '":{"estado":"ok|frena|sin-revisar","veredicto":"1 o 2 oraciones","correccion":"qué hay que cambiar, o vacío","leidos":["rutas que leyó el agente"]}, ...},"frenaEn":"P3 o vacío","resumen":"2 líneas para la dirección: qué sigue y qué decisión le toca","ficha":"' + ficha + '"}. Solo las puertas desde ' + desde + '.',
-  ].filter(Boolean).join('\n\n');
-  correrClaude(prompt, { tipo: 'puertas', extra: PRODUCCION, stream: true }, (error, salida, info) => {
-    const b2 = banco(); const i2 = b2.ideas.find((x) => x.id === id);
+  const prompt = promptPuertas(b, i, id, { desde, obligatorios, aCorrer, yaAprobadas, previas, ficha });
+  corredor.fn(prompt, { tipo: 'puertas', extra: PRODUCCION, stream: true }, (error, salida, info) => {
+    let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); }
+    const i2 = b2.ideas.find((x) => x.id === id);
     const r = error ? null : jsonDe(salida);
     const auditoria = auditarCorrida((info || {}).herramientas, obligatorios);
     let aviso = null;
@@ -431,6 +598,17 @@ function puertas(req) {
   return { ok: true, trabajo: t.id, desde, obligatorios, estado: estado() };
 }
 
+function promptChat(b, agente, i, q) {
+  return [
+    'Sos el agente «' + agente + '» (' + AGENTES[agente] + ') del equipo de marketing de MotorStats AR. Leé tu definición en .claude/agents/' + agente + '.md y la memoria en contenido/memoria/ (MEMORIA_CONTENIDO.md y lo que necesites). Español rioplatense. Corrida automática: nadie va a contestarte.',
+    SOLO_LECTURA,
+    bloqueCriterio(b),
+    i ? 'La dirección te habla sobre esta idea:\n' + resumenIdea(i) : 'La dirección te habla en general.',
+    'Pedido de la dirección: ' + q,
+    'Contestá con criterio de tu rol, concreto y breve. Si proponés un cambio a la idea, decilo como cambio puntual. Si no podés verificar algo, decilo. Respondé SOLO un JSON válido: {"respuesta":"...","cambios":{"titulo":"","dolor":"","dato":"","lectura":"","limite":"","ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}},"necesitaDecision":"pregunta cerrada para la dirección, o vacío"} (en `cambios` dejá solo lo que proponés cambiar).',
+  ].filter(Boolean).join('\n\n');
+}
+
 function hablarConAgente(req) {
   const { idea, agente, texto } = req || {};
   const q = String(texto || '').trim().slice(0, 1500);
@@ -439,20 +617,22 @@ function hablarConAgente(req) {
   const b = ingerir();
   const i = idea ? buscar(b, idea) : null;
   const t = nuevoTrabajo('agente', idea || null, agente);
-  const prompt = [
-    'Sos el agente «' + agente + '» (' + AGENTES[agente] + ') del equipo de marketing de MotorStats AR. Leé tu definición en .claude/agents/' + agente + '.md y la memoria en contenido/memoria/ (MEMORIA_CONTENIDO.md y lo que necesites). Español rioplatense. Corrida automática: nadie va a contestarte.',
-    SOLO_LECTURA,
-    i ? 'La dirección te habla sobre esta idea:\n' + resumenIdea(i) : 'La dirección te habla en general.',
-    'Pedido de la dirección: ' + q,
-    'Contestá con criterio de tu rol, concreto y breve. Si proponés un cambio a la idea, decilo como cambio puntual. Si no podés verificar algo, decilo. Respondé SOLO un JSON válido: {"respuesta":"...","cambios":{"titulo":"","dolor":"","dato":"","lectura":"","limite":"","ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}},"necesitaDecision":"pregunta cerrada para la dirección, o vacío"} (en `cambios` dejá solo lo que proponés cambiar).',
-  ].join('\n\n');
-  correrClaude(prompt, { tipo: 'chat', maxMs: 15 * 60 * 1000 }, (error, salida) => {
+  const prompt = promptChat(b, agente, i, q);
+  /* El pedido queda como nota ANTES de que conteste el agente: el hilo se lee en orden. Solo se agrega al final (los índices de «Aplicar» no se mueven). */
+  if (i) { i.notas.push({ cuando: ahora(), quien: 'dirección', para: agente, trabajo: t.id, texto: q }); i.historial.push({ cuando: ahora(), que: 'La dirección le pidió algo a ' + AGENTES[agente] + '.' }); guardar(b); }
+  corredor.fn(prompt, { tipo: 'chat', maxMs: 15 * 60 * 1000 }, (error, salida) => {
     const r = error ? null : jsonDe(salida);
+    let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); }
     if (r && r.respuesta && i) {
-      const b2 = banco(); const i2 = b2.ideas.find((x) => x.id === idea);
-      if (i2) { i2.notas.push({ cuando: ahora(), quien: agente, texto: String(r.respuesta).slice(0, 1500), cambios: r.cambios || null, necesitaDecision: r.necesitaDecision || '' }); i2.historial.push({ cuando: ahora(), que: AGENTES[agente] + ' respondió.' }); guardar(b2); }
+      const i2 = b2.ideas.find((x) => x.id === idea);
+      if (i2) { i2.notas.push({ cuando: ahora(), quien: agente, trabajo: t.id, texto: String(r.respuesta).slice(0, 1500), cambios: r.cambios || null, necesitaDecision: r.necesitaDecision || '' }); i2.historial.push({ cuando: ahora(), que: AGENTES[agente] + ' respondió.' }); guardar(b2); }
     } else if (r && r.respuesta) {
-      const b2 = banco(); b2.instrucciones.push({ cuando: ahora(), de: agente, texto: String(r.respuesta).slice(0, 1500) }); guardar(b2);
+      b2.instrucciones.push({ cuando: ahora(), de: agente, texto: String(r.respuesta).slice(0, 1500) }); guardar(b2);
+    } else if (i) {
+      /* El hilo no se queda esperando para siempre: el error o la respuesta ilegible quedan como una nota del agente, que cierra la espera. */
+      const i2 = b2.ideas.find((x) => x.id === idea);
+      const motivo = error ? String(error).replace(/\s+/g, ' ').trim().slice(0, 140) : 'respuesta ilegible';
+      if (i2) { i2.notas.push({ cuando: ahora(), quien: agente, trabajo: t.id, error: true, texto: 'No respondió: ' + motivo }); i2.historial.push({ cuando: ahora(), que: AGENTES[agente] + ' no respondió: ' + motivo + '.' }); guardar(b2); }
     }
     cerrar(t, error || (r ? null : 'No pude leer la respuesta del agente.'), salida, r && r.respuesta && String(r.respuesta).slice(0, 200));
   });
@@ -501,6 +681,8 @@ function montar(a, ruta) {
   a.post('/api/agencia/accion', ruta((req) => accion(req.body)));
   a.post('/api/agencia/decision', ruta((req) => decidir(req.body)));
   a.post('/api/agencia/instruccion', ruta((req) => instruccionGeneral(req.body)));
+  a.post('/api/agencia/criterio', ruta((req) => criterio(req.body)));
+  a.post('/api/agencia/proponer', ruta((req) => proponer(req.body)));
   a.post('/api/agencia/puertas', ruta((req) => puertas(req.body)));
   a.post('/api/agencia/agente', ruta((req) => hablarConAgente(req.body)));
   a.post('/api/agencia/aplicar', ruta((req) => aplicarCambios(req.body)));
@@ -517,4 +699,6 @@ function montar(a, ruta) {
   a.get('/api/agencia/consumo', ruta(() => ({ consumo: consumoReciente() })));
 }
 
-module.exports = { montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS };
+corredor.real = lanzarClaude; corredor.fn = correrClaude;
+
+module.exports = { criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS };
