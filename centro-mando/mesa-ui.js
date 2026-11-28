@@ -220,5 +220,10 @@ document.addEventListener('click', (e) => {
 async function cargarMesa(fresco) {
   $('ms-raiz').innerHTML = '<p class="tenue">Leyendo las fuentes… puede tardar hasta un minuto y medio.</p>';
   try { const m = await api('/api/mesa' + (fresco ? '?fresco=1' : '')); msSanear(m); pintarMesa(m, fresco ? { actualizar: true } : undefined); }
-  catch (e) { $('ms-raiz').innerHTML = '<div class="aviso error">No pude leer la mesa: ' + esc(e.message) + '</div>'; }
+  catch (e) {
+    /* El botón «Actualizar» ya no existe (se pisó el contenido): sin «Reintentar» el foco caía en body y el teclado perdía el lugar. */
+    $('ms-raiz').innerHTML = '<div class="aviso error">No pude leer la mesa: ' + esc(e && e.message) + ' <button id="ms-reintentar" class="ms-chico">Reintentar</button></div>';
+    const r = $('ms-reintentar');
+    if (r) { r.onclick = () => cargarMesa(true); if (fresco) r.focus(); }
+  }
 }

@@ -1273,11 +1273,25 @@ titulo('Los agentes con Claude · la guarda numérica');
     const stubNo = Object.assign(stubN(4), { auditar: (c) => (c.num === 1 ? { apto: false, items: [{ nivel: 'error', texto: 'Falta algo.' }] } : { apto: true, items: [] }) });
     const gN = MS.itemsCiclosEquipo(stubNo, {}, {}, 'eq-x', 'club1', 'cat1', 'EQ X');
     check('agrupado · el «cerrado pero NO apto» sigue individual en Datos y no entra en la cuenta del grupo', gN.datos.length === 1 && /Ciclo 1 de EQ X cerrado pero NO apto/.test(gN.datos[0].titulo) && gN.decidiHoy.length === 1 && /3 ciclos listos para cerrar \(0, 2 y 3\)/.test(gN.decidiHoy[0].titulo) && !/0 a 3/.test(gN.decidiHoy[0].titulo));
-    check('agrupado · un no apto POSTERIOR al preparado no agrega el aviso de «sigue abierto» y el detalle ya no dice «en orden»', !/sigue abierto/.test(gN.decidiHoy[0].detalle) && !/en orden/.test(gN.decidiHoy[0].detalle) && /el más viejo, el 0/.test(gN.decidiHoy[0].detalle));
+    check('agrupado · un no apto POSTERIOR al preparado pero por DEBAJO del último apto (el medio de la serie) se dice en el título y en el detalle: ya no «todos aptos»', /\(0, 2 y 3\) · el 1 NO apto$/.test(gN.decidiHoy[0].titulo) && /El ciclo 1 está cerrado pero no es apto: ver Datos\. Para cerrar el 2 hay que resolver antes el 1\./.test(gN.decidiHoy[0].detalle) && !/todos aptos/.test(gN.decidiHoy[0].detalle) && !/sigue abierto/.test(gN.decidiHoy[0].detalle) && /el más viejo, el 0/.test(gN.decidiHoy[0].detalle) && gN.decidiHoy[0].comando === '/cerrar-ciclo club1 cat1 "EQ X" 0');
+    const stubNoSet = (noaptos, n) => Object.assign(stubN(n), { auditar: (c) => (noaptos.includes(c.num) ? { apto: false, items: [] } : { apto: true, items: [] }) });
+    const gDos = MS.itemsCiclosEquipo(stubNoSet([1, 2], 4), {}, {}, 'eq-x', 'club1', 'cat1', 'EQ X');
+    check('varios no aptos en el medio (aptos 0 y 3; no aptos 1 y 2): título «· los 1 y 2 NO aptos» y el detalle los nombra a TODOS con la misma lista, un solo «ver Datos»', gDos.decidiHoy[0].titulo === 'EQ X · 2 ciclos listos para cerrar (0 y 3) · los 1 y 2 NO aptos' && /Los ciclos 1 y 2 están cerrados pero no son aptos: ver Datos\. Para cerrar el 3 hay que resolver antes el 1 y el 2\./.test(gDos.decidiHoy[0].detalle) && (gDos.decidiHoy[0].detalle.match(/ver Datos/g) || []).length === 1 && !/1, 2/.test(gDos.decidiHoy[0].detalle));
+    const gAnt = MS.itemsCiclosEquipo(stubNoSet([0, 2], 4), {}, {}, 'eq-x', 'club1', 'cat1', 'EQ X');
+    check('un no apto ANTES del preparado y otro en el medio (aptos 1 y 3; no aptos 0 y 2): un solo texto («cerrado pero no es apto», un «ver Datos», sin «sigue abierto») y la consecuencia nombra los que traban al 3', gAnt.decidiHoy[0].titulo === 'EQ X · 2 ciclos listos para cerrar (1 y 3) · los 0 y 2 NO aptos' && /Los ciclos 0 y 2 están cerrados pero no son aptos: ver Datos\. Para cerrar el 3 hay que resolver antes el 0 y el 2\./.test(gAnt.decidiHoy[0].detalle) && (gAnt.decidiHoy[0].detalle.match(/ver Datos/g) || []).length === 1 && !/sigue abierto/.test(gAnt.decidiHoy[0].detalle) && gAnt.decidiHoy[0].comando === '/cerrar-ciclo club1 cat1 "EQ X" 1');
+    const stubMed = Object.assign(stubN(3), { auditar: (c) => (c.num === 1 ? { apto: false, items: [{ nivel: 'error', texto: 'Falta algo.' }] } : { apto: true, items: [] }) });
+    const gM = MS.itemsCiclosEquipo(stubMed, {}, {}, 'eq-x', 'club1', 'cat1', 'JUJUY');
+    check('agrupado · aptos 0 y 2 con el 1 NO apto: «JUJUY · 2 ciclos listos para cerrar (0 y 2) · el 1 NO apto», y el no apto queda en Datos como riesgo', gM.decidiHoy.length === 1 && gM.decidiHoy[0].titulo === 'JUJUY · 2 ciclos listos para cerrar (0 y 2) · el 1 NO apto' && gM.datos.length === 1 && /Ciclo 1 de JUJUY cerrado pero NO apto/.test(gM.datos[0].titulo) && gM.datos[0].gravedad === 'riesgo');
+    const stubUlt = Object.assign(stubN(3), { auditar: (c) => (c.num === 2 ? { apto: false, items: [] } : { apto: true, items: [] }) });
+    const gU = MS.itemsCiclosEquipo(stubUlt, {}, {}, 'eq-x', 'club1', 'cat1', 'EQ X');
+    check('regresión · un no apto POSTERIOR al último apto no cambia nada: título y detalle idénticos a los de siempre', gU.decidiHoy[0].titulo === 'EQ X · 2 ciclos listos para cerrar (0 a 1)' && /^Ciclos 0, 1, todos aptos y sin publicar\. Se prepara el más viejo, el 0 \(4 partidos, [^)]*\)\.$/.test(gU.decidiHoy[0].detalle));
+    const stubUno = Object.assign(stubN(2), { auditar: (c) => (c.num === 0 ? { apto: false, items: [] } : { apto: true, items: [] }) });
+    const gUno = MS.itemsCiclosEquipo(stubUno, {}, {}, 'eq-x', 'club1', 'cat1', 'EQ X');
+    check('un solo listo con un no apto anterior: mismo texto único («cerrado pero no es apto: ver Datos.») y el título también lo dice', gUno.decidiHoy[0].titulo === 'Ciclo 1 de EQ X listo para cerrar · el 0 NO apto' && /El ciclo 0 está cerrado pero no es apto: ver Datos\.$/.test(gUno.decidiHoy[0].detalle) && !/sigue abierto/.test(gUno.decidiHoy[0].detalle));
     const stubNo0 = Object.assign(stubN(4), { auditar: (c) => (c.num === 0 ? { apto: false, items: [{ nivel: 'error', texto: 'Falta algo.' }] } : { apto: true, items: [] }) });
     const gN0 = MS.itemsCiclosEquipo(stubNo0, {}, {}, 'eq-x', 'club1', 'cat1', 'EQ X');
     MS.armarOperaciones(gN0.decidiHoy, CTX);
-    check('agrupado · con un no apto ANTERIOR al preparado: título «(1 a 3)», prepara el 1 y el detalle dice «El ciclo 0 sigue abierto y no es apto: ver Datos.»', gN0.decidiHoy.length === 1 && /3 ciclos listos para cerrar \(1 a 3\)/.test(gN0.decidiHoy[0].titulo) && /El ciclo 0 sigue abierto y no es apto: ver Datos\./.test(gN0.decidiHoy[0].detalle) && gN0.decidiHoy[0].operacion.pasos[1].comando.endsWith('--ciclo 1') && gN0.datos.length === 1);
+    check('agrupado · con un no apto ANTERIOR al preparado: título «(1 a 3) · el 0 NO apto», prepara el 1 y el detalle dice «El ciclo 0 está cerrado pero no es apto: ver Datos.» (sin consecuencia: nada en el medio)', gN0.decidiHoy.length === 1 && gN0.decidiHoy[0].titulo === 'EQ X · 3 ciclos listos para cerrar (1 a 3) · el 0 NO apto' && /El ciclo 0 está cerrado pero no es apto: ver Datos\.$/.test(gN0.decidiHoy[0].detalle) && gN0.decidiHoy[0].operacion.pasos[1].comando.endsWith('--ciclo 1') && gN0.datos.length === 1);
 
     const oM = MS.operacion('manuales', {}, CTX);
     check('operacion(manuales) · ensayo = el control en simulación; después publicar desde el Panel Master y, aparte, la alerta real', oM.pasos[0].comando === 'node server/bin/carga-manual.js control' && !oM.pasos[0].escribe && oM.pasos[1].escribe && oM.pasos[1].comando === '' && /Panel Master/.test(oM.pasos[1].nota) && oM.pasos[2].comando === 'node server/bin/carga-manual.js control --real' && oM.pasos[2].escribe && /Calendar/.test(oM.pasos[2].nota));
@@ -1343,6 +1357,38 @@ titulo('Los agentes con Claude · la guarda numérica');
       fs.rmSync(lockC, { force: true });
       const rC3 = await mesaT(dCa);
       check('guardas frescas · si el candado desaparece, la lectura de caché vuelve a no bloquear', rC3.deCache === true && !ARM(rC3).find((i) => i.origen === 'ciclos').operacion.guardas.some((g) => g.estado === 'bloquea'));
+      {
+        /* El ítem del candado se reemplaza EN SU LUGAR: la lectura de caché ordena igual que una fresca con ese mismo candado. */
+        const titulos = (r) => ['decidiHoy', 'correSolo'].map((c) => r[c].map((i) => i.origen + ':' + i.titulo).join('|')).join('##');
+        const dFr = Object.assign({}, depsOps, { sinCache: true, ingesta: pth.join(base, 'ing-cache') });
+        MS.vaciarCache();
+        const rK0 = await mesaT(dCa);
+        const rKf0 = await mesaT(dFr);
+        const rK1 = await mesaT(dCa);
+        check('candado en caché · misma mesa fresca y desde caché (mismo candado): mismo orden de títulos en decidiHoy y correSolo', rK0.deCache === false && rK1.deCache === true && titulos(rK1) === titulos(rKf0) && rK1.correSolo.some((i) => i.origen === 'candado') && rK1.correSolo.length > 1);
+        fs.writeFileSync(lockC, ''); const viejo = new Date(AHORA - 3 * 3600 * 1000); fs.utimesSync(lockC, viejo, viejo);
+        const rK2 = await mesaT(dCa), rKf2 = await mesaT(dFr);
+        check('candado en caché · el candado pasa de correSolo («sin corrida») a decidiHoy («colgado»): el orden de las dos columnas coincide con una lectura fresca', rK2.deCache === true && rK2.decidiHoy.some((i) => i.origen === 'candado' && /colgado/.test(i.titulo)) && !rK2.correSolo.some((i) => i.origen === 'candado') && titulos(rK2) === titulos(rKf2));
+        fs.rmSync(lockC, { force: true });
+        const rK3 = await mesaT(dCa), rKf3 = await mesaT(dFr);
+        check('candado en caché · de vuelta sin candado el ítem reaparece en su lugar y el orden coincide con la lectura fresca', rK3.deCache === true && titulos(rK3) === titulos(rKf3));
+        /* La lectura fresca sale en el orden de FUENTES aunque una fuente temprana (tareas) llegue DESPUÉS de las demás. */
+        const tareaOk = [{ nombre: 'MotorStats Agencia Semanal', estado: 'Ready', ultima: '2026-11-24T09:30:00', resultado: 0, proxima: '2026-12-01T09:30:00' }];
+        const exDem = (ms) => async (cmd, args, o) => { if (cmd === 'powershell') { await new Promise((r) => setTimeout(r, ms)); return { stdout: JSON.stringify(tareaOk) }; } return exOps(cmd, args, o); };
+        const orig = (r) => r.correSolo.map((i) => i.origen).join(',');
+        const rPron = await mesaT(Object.assign({}, dFr, { plataforma: 'win32', exec: exDem(0) })), rTard = await mesaT(Object.assign({}, dFr, { plataforma: 'win32', exec: exDem(60) }));
+        const iT = rTard.correSolo.findIndex((i) => i.origen === 'tareas');
+        check('lectura fresca determinista · con «tareas» demorada el orden de Corre solo es el mismo y respeta FUENTES (tareas antes que candado)', orig(rPron) === orig(rTard) && iT >= 0 && iT < rTard.correSolo.findIndex((i) => i.origen === 'candado'));
+        /* Gravedad: el candado «desconocido» (riesgo) tiene que caer donde caería en una lectura fresca, mirando gravedad y fuente. */
+        MS.vaciarCache();
+        const dCb = Object.assign({}, dCa, { plataforma: 'win32', exec: exDem(0) });
+        const salida = pth.join(base, 'ing-cache', 'salida'), salidaX = pth.join(base, 'ing-cache', 'salida-x');
+        await mesaT(dCb);
+        fs.renameSync(salida, salidaX);
+        let rG5, rGf5;
+        try { rG5 = await mesaT(dCb); rGf5 = await mesaT(Object.assign({}, dCb, { sinCache: true })); } finally { fs.renameSync(salidaX, salida); }
+        check('candado en caché · cuando pasa a «no puedo saber» (riesgo) el orden de decidiHoy y correSolo coincide con la lectura fresca, mirando gravedad', rG5.deCache === true && rG5.decidiHoy.some((i) => i.origen === 'candado') && titulos(rG5) === titulos(rGf5));
+      }
       MS.vaciarCache();
     }
 
@@ -1425,6 +1471,43 @@ titulo('Los agentes con Claude · la guarda numérica');
       doc.activeElement = null; sandF.sandF_pintar(mm);
       check('mesa-ui.js · foco real (pintarMesa en la vm): tras filtrar por KPI, por origen y tras «Ver N más» el foco cae en el botón equivalente / la fila nueva', !!fKpi && !!fOri && fMas);
       check('mesa-ui.js · foco real: tras «Actualizar» (cargarMesa) el foco va a #ms-actualizar, y un pintado sin foco no roba el foco', fAct && doc.activeElement === null && /pintarMesa\(m, fresco \? \{ actualizar: true \}/.test(srcUi));
+    }
+    {
+      /* «Actualizar» que falla: el cartel trae «Reintentar», con el foco si venía de un Actualizar, y un clic vuelve a pedir ?fresco=1. */
+      const vmr = require('vm');
+      const trR = srcUi.slice(srcUi.indexOf('async function cargarMesa'));
+      const pedidos = []; let activo = null;
+      const btnR = { focus() { activo = btnR; } };
+      const raizR = { set innerHTML(h) { this._h = h; this.tieneBtn = /id="ms-reintentar"/.test(h) && /class="ms-chico"/.test(h); }, get innerHTML() { return this._h; } };
+      const sandR = { api: async (ruta) => { pedidos.push(ruta); throw new Error('caído <b>x</b>'); }, msSanear() {}, pintarMesa() {}, esc: (x) => String(x == null ? '' : x).replace(/</g, '&lt;'),
+        $: (id) => (id === 'ms-raiz' ? raizR : id === 'ms-reintentar' && raizR.tieneBtn ? btnR : null) };
+      vmr.runInNewContext(trR + '\nsandR_c = cargarMesa;', sandR);
+      await sandR.sandR_c(true);
+      const focoFresco = activo === btnR;
+      check('mesa-ui.js · cargarMesa(true) que falla: el cartel trae #ms-reintentar (ms-chico), el mensaje va escapado y el foco cae en «Reintentar»', raizR.tieneBtn && focoFresco && /No pude leer la mesa: caído &lt;b>x/.test(raizR._h) && !/<b>x/.test(raizR._h));
+      btnR.onclick && btnR.onclick();
+      await new Promise((r) => setTimeout(r, 5));
+      check('mesa-ui.js · un clic en «Reintentar» vuelve a pedir /api/mesa?fresco=1', pedidos.length === 2 && pedidos[1] === '/api/mesa?fresco=1');
+      activo = null; await sandR.sandR_c(false);
+      check('mesa-ui.js · si el error vino de la carga inicial (no fresco) el botón está pero no roba el foco', raizR.tieneBtn && activo === null);
+      check('mesa-ui.js · «Reintentar» respeta los 40 px: usa la misma clase ms-chico', /id="ms-reintentar" class="ms-chico"/.test(srcUi) && minH(/#ms-raiz \.ms-chico, #ms-drawer \.ms-chico \{[^}]*min-height:(\d+)px/) >= 40);
+    }
+    {
+      /* Encabezado a 375 px: solo dentro de una media query, escritorio intacto. Se parsean las reglas (sin depender de la sangría ni del orden). */
+      const html = fs.readFileSync('centro-mando/index.html', 'utf8');
+      const ini = html.search(/@media\s*\(max-width:\s*700px\)\s*\{/);
+      let prof = 0, fin = -1;
+      for (let k = html.indexOf('{', ini); k < html.length; k++) { if (html[k] === '{') prof++; else if (html[k] === '}' && --prof === 0) { fin = k; break; } }
+      const cuerpo = ini >= 0 ? html.slice(html.indexOf('{', ini) + 1, fin) : '';
+      const reglas = (txt) => { const o = []; txt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/([^{}]+)\{([^{}]*)\}/g, (m, sel, dec) => { o.push({ sels: sel.split(',').map((x) => x.trim().replace(/\s+/g, ' ')), dec: dec.replace(/\s+/g, ' ') }); return m; }); return o; };
+      const rm = reglas(cuerpo), rf = reglas(ini >= 0 ? html.slice(0, ini) + html.slice(fin + 1) : html);
+      const de = (rs, sel, re) => rs.some((r) => r.sels.includes(sel) && re.test(r.dec));
+      check('index.html · ≤ 700px: el header deja de ser sticky, achica el padding y oculta el subtítulo', de(rm, 'header', /position:\s*static/) && de(rm, 'header', /padding:\s*\d+px 16px/) && de(rm, 'header h1 small', /display:\s*none/));
+      check('index.html · ≤ 700px: Liga y Zona en dos columnas (flex 140px, min-width 0) con los selects al 100 %', de(rm, 'header label', /flex:\s*1 1 140px/) && de(rm, 'header label', /min-width:\s*0/) && de(rm, 'header select', /width:\s*100%/) && de(rm, 'header select', /min-width:\s*0/));
+      /* `button.chico` vale (0,1,1) y `header button` (0,0,2): perdía y los botones quedaban en 32 px. El selector tiene que ganarle: header + button.chico. */
+      check('index.html · ≤ 700px: los botones del header (.chico) llegan a 40 px con un selector que le gana a «button.chico» («header button.chico»), no con «header button» a secas', de(rm, 'header button.chico', /min-height:\s*(4\d|[5-9]\d)px/) && !rm.some((r) => r.sels.includes('header button') && /min-height/.test(r.dec)));
+      check('index.html · ≤ 700px: todos los controles del header siguen en el HTML y ninguna regla de la media query oculta otra cosa que el subtítulo', ['id="conectores"', 'id="ia"', 'id="liga"', 'id="zona"', 'id="releer"'].every((x) => html.includes(x)) && !rm.some((r) => /display:\s*none/.test(r.dec) && r.sels.some((x) => x !== 'header h1 small')));
+      check('index.html · regresión: en escritorio el header sigue sticky y el .chico global sigue en 32 px', de(rf, 'header', /position:\s*sticky/) && de(rf, 'button.chico', /min-height:\s*32px/));
     }
     {
       const vmx = require('vm');

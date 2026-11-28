@@ -73,6 +73,18 @@
   ul.chequeo blockquote { margin: 4px 0 0 22px; padding-left: 10px; border-left: 2px solid var(--borde); color: var(--tenue); font-size: 13px; }
   .cond { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-bottom: 6px; }
   [hidden] { display: none !important; }
+  /* Celular: el encabezado sticky de 6 filas se comía el 30 % de la pantalla y tapaba el contenido al scrollear. */
+  @media (max-width: 700px) {
+    header { position: static; padding: 8px 16px; gap: 6px 8px; align-items: center; }
+    header h1 { font-size: 17px; flex: 1 1 auto; min-width: 0; margin: 0; }
+    header h1 small { display: none; }
+    header label { flex: 1 1 140px; min-width: 0; gap: 2px; font-size: 11px; }
+    header select { width: 100%; min-width: 0; }
+    header button.chico { min-height: 40px; }
+    header label { order: 1; }
+    header #ia, header #releer { order: 2; }
+    header #ia { font-size: 11px; }
+  }
 </style>
 </head>
 <body>

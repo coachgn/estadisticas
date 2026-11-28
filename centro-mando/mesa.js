@@ -282,15 +282,27 @@ function itemsCiclosEquipo(CICLOS, paq, sellos, campo, club, cat, nombre, ahora)
     const p = listos[0], u = listos[listos.length - 1];
     const nums = listos.map((x) => x.numero);
     const seguidos = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
-    const lista = seguidos ? p.numero + ' a ' + u.numero
-      : nums.slice(0, -1).join(', ') + ' y ' + u.numero;
-    const titulo = listos.length === 1 ? 'Ciclo ' + p.numero + ' de ' + nombre + ' listo para cerrar'
-      : nombre + ' · ' + listos.length + ' ciclos listos para cerrar (' + lista + ')';
-    const abierto = noAptos.filter((n) => n < p.numero).sort((a, b) => a - b)[0];
-    const aviso = abierto != null ? ' El ciclo ' + abierto + ' sigue abierto y no es apto: ver Datos.' : '';
+    const unir = (ns) => (ns.length === 1 ? String(ns[0]) : ns.slice(0, -1).join(', ') + ' y ' + ns[ns.length - 1]);
+    const lista = seguidos ? p.numero + ' a ' + u.numero : unir(nums);
+    /* Los no aptos por DEBAJO del apto más nuevo traban algún cierre en orden (uno en el MEDIO, aptos 0 y 2 con el 1 no apto, no se mencionaba
+       y el detalle prometía «todos aptos»). Un solo texto para todos y la misma función de lista que el título. */
+    const trabados = noAptos.filter((n) => n < u.numero).sort((a, b) => a - b);
+    const medio = trabados.filter((n) => n > p.numero);
+    const marca = !trabados.length ? ''
+      : trabados.length === 1 ? ' · el ' + trabados[0] + ' NO apto' : ' · los ' + unir(trabados) + ' NO aptos';
+    const titulo = (listos.length === 1 ? 'Ciclo ' + p.numero + ' de ' + nombre + ' listo para cerrar'
+      : nombre + ' · ' + listos.length + ' ciclos listos para cerrar (' + lista + ')') + marca;
+    let aviso = '';
+    if (trabados.length) {
+      aviso = ' ' + (trabados.length === 1 ? 'El ciclo ' + trabados[0] + ' está cerrado pero no es apto' : 'Los ciclos ' + unir(trabados) + ' están cerrados pero no son aptos') + ': ver Datos.';
+      if (medio.length) {
+        const sig = nums.find((n) => n > medio[0]);
+        aviso += ' Para cerrar el ' + sig + ' hay que resolver antes ' + unir(trabados.filter((n) => n < sig).map((n) => 'el ' + n)) + '.';
+      }
+    }
     const detalle = listos.length === 1
       ? 'Cerrado (4 de 4 partidos, ' + diaLindo(p.desde) + ' al ' + diaLindo(p.hasta) + '), apto y sin publicar.' + aviso
-      : 'Ciclos ' + nums.join(', ') + ', todos aptos y sin publicar. Se prepara el más viejo, el ' + p.numero + ' (4 partidos, ' + diaLindo(p.desde) + ' al ' + diaLindo(p.hasta) + ').' + aviso;
+      : 'Ciclos ' + nums.join(', ') + (medio.length ? ', aptos' : ', todos aptos') + ' y sin publicar. Se prepara el más viejo, el ' + p.numero + ' (4 partidos, ' + diaLindo(p.desde) + ' al ' + diaLindo(p.hasta) + ').' + aviso;
     out.decidiHoy.push(conOp(item('ciclos', titulo, detalle, 'info', '/cerrar-ciclo ' + club + ' ' + cat + ' "' + nombre + '" ' + p.numero),
       'ciclo', { club, categoria: cat, equipo: nombre, ciclo: p.numero }));
   }
@@ -528,21 +540,36 @@ async function leerMesa(deps, opciones) {
     const ahoraD = D.ahora();
     /* El ítem «candado» de Corre solo también se recalcula: si no, contradice a las guardas. Se arma sobre la COPIA. */
     const ic = itemsCandado(mCand, ahoraD);
-    const colCand = (c, orig) => orig.filter((it) => it.origen !== 'candado').concat(ic[c]);
+    /* La lectura fresca es determinista: ordenar() por gravedad y, a igual gravedad, fuentes en el orden de FUENTES (el candado es la 3.ª).
+       El ítem recalculado se inserta donde caería en esa lectura: antes del primer ítem de peor gravedad o, a igual gravedad, de una fuente posterior.
+       Mandarlo al final cambiaba el orden entre iguales respecto de una lectura fresca. */
+    const rango = (o) => FUENTES.indexOf(o);
+    const colCand = (c, orig) => {
+      const resto = orig.filter((it) => it.origen !== 'candado');
+      ic[c].forEach((it) => {
+        const g = GRAVEDAD[it.gravedad];
+        let pos = resto.findIndex((x) => GRAVEDAD[x.gravedad] > g || (GRAVEDAD[x.gravedad] === g && rango(x.origen) > rango('candado')));
+        if (pos < 0) pos = resto.length;
+        resto.splice(pos, 0, it);
+      });
+      return resto;
+    };
     const re = (it) => (it.operacion && it.operacion.id === 'ciclo' && (it.operacion.guardas || []).length >= N_GUARDAS_INGESTA)
       ? Object.assign({}, it, { operacion: Object.assign({}, it.operacion, { guardas: guardasIngesta(cand, ahoraD).concat(it.operacion.guardas.slice(N_GUARDAS_INGESTA)) }) }) : it;
     const v = CACHE.valor;
     return Object.assign({}, v, { deCache: true, guardasA: ahoraD.toISOString(), decidiHoy: ordenar(colCand('decidiHoy', v.decidiHoy)).map(re), correSolo: ordenar(colCand('correSolo', v.correSolo)).map(re), datos: v.datos.map(re) });
   }
-  const fuentes = {}, col = { decidiHoy: [], correSolo: [], datos: [] };
+  const fuentes = {}, col = { decidiHoy: [], correSolo: [], datos: [] }, porFuente = {};
   await Promise.all(FUENTES.map(async (nombre) => {
     try {
       const [f, tope] = RECOLECTORES[nombre];
       const r = await conTope(f(D), tope, nombre);
       fuentes[nombre] = Object.assign({ ok: true }, r.actualizado ? { actualizado: r.actualizado } : {});
-      ['decidiHoy', 'correSolo', 'datos'].forEach((c) => col[c].push(...(r.items[c] || [])));
+      porFuente[nombre] = r.items;
     } catch (e) { fuentes[nombre] = { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
   }));
+  /* En el orden de FUENTES, no en el de llegada: si no, una fuente lenta cambiaba el orden entre ítems de igual gravedad de una lectura a otra. */
+  FUENTES.forEach((nombre) => { if (porFuente[nombre]) ['decidiHoy', 'correSolo', 'datos'].forEach((c) => col[c].push(...(porFuente[nombre][c] || []))); });
   /* Las operaciones se arman al final: sus guardas necesitan el candado, que no es de una fuente sino de todas. */
   let candado = null;
   try { candado = candadoDe(await leerCandado(D)); } catch (e) { candado = { desconocido: true, ruta: String(D.ingesta) }; }
