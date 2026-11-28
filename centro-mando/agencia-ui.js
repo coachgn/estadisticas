@@ -4,7 +4,7 @@
    página. Todo lo que muestra sale de /api/agencia; las acciones van a
    /api/agencia/*. Nada se publica desde acá.
    ===================================================================== */
-const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verTodas: false, verDec: false, enVuelo: new Set(), desdeElegido: {}, filtro: 'todos', temporizador: null, dlg: null };
+const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verTodas: false, verDec: false, enVuelo: new Set(), desdeElegido: {}, filtro: 'todos', temporizador: null, dlg: null, seq: 0, lect: 0, mut: 0, vivas: 0, descartada: false, respondidas: new Set() };
 
 (function estilos() {
   const s = document.createElement('style');
@@ -66,10 +66,41 @@ const colorProb = (p) => (p >= 70 ? 'var(--ver)' : p >= 50 ? 'var(--cel)' : p >=
 const fechaCorta = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
 const diaLindo = (d) => (d ? d.split('-').reverse().join('/') : '');
 
+/* La carrera: una lectura (polling de 4 s o «Recargar») sale ANTES de una mutación y vuelve DESPUÉS. Con la decisión ya respondida,
+   la lectura vieja traía la decisión todavía pendiente: pisaba AG.est, la repintaba abierta y, como «en vuelo» ya estaba vacío, se
+   podía responder dos veces. Por eso toda mutación pasa por mutar() (AG.seq sube al empezar y al terminar) y una lectura solo se
+   aplica si no hubo mutaciones desde que salió (seq) ni salió otra lectura más nueva (lect).
+   Lo mismo entre mutaciones simultáneas (dc1 y dc2 en vuelo): si la de dc2 responde primero y la de dc1 después, la de dc1 trae dc2
+   todavía pendiente. Cada mutación se numera (AG.mut) y su respuesta solo vale si es la última que salió; si no, mutar() devuelve
+   el AG.est vigente (así `AG.est = await mutar(...)` queda como no-op) y, cuando no queda ninguna viva (AG.vivas), lanza UNA lectura
+   para quedar con el estado real del servidor. */
+async function mutar(ruta, cuerpo) {
+  const mio = ++AG.mut; AG.vivas++; AG.seq++;
+  try {
+    const r = await api(ruta, cuerpo);
+    if (mio !== AG.mut) { AG.descartada = true; return AG.est; }
+    return r;
+  } finally {
+    AG.seq++; AG.vivas--;
+    if (!AG.vivas && AG.descartada) { AG.descartada = false; cargarAgencia(); }
+  }
+}
+
 async function cargarAgencia() {
-  try { AG.est = await api('/api/agencia'); try { AG.consumo = (await api('/api/agencia/consumo')).consumo; } catch (_) {} } catch (e) { $('ag-raiz').innerHTML = '<div class="aviso error">No pude leer la agencia: ' + esc(e.message) + '</div>'; return; }
-  pintarAgencia();
-  const corre = AG.est.trabajos.some((t) => t.estado === 'corriendo');
+  const miSeq = AG.seq, miLect = ++AG.lect;
+  const vieja = () => AG.seq !== miSeq || miLect !== AG.lect;
+  let est, consumo;
+  try { est = await api('/api/agencia'); try { consumo = (await api('/api/agencia/consumo')).consumo; } catch (_) {} } catch (e) {
+    /* Una lectura que falla NO corta el polling: con trabajo corriendo se reintenta cada 4 s (antes se cortaba). */
+    if (!vieja()) $('ag-raiz').innerHTML = '<div class="aviso error">No pude leer la agencia: ' + esc(e.message) + '</div>';
+    return reprogramar();
+  }
+  if (!vieja()) { AG.est = est; if (consumo !== undefined) AG.consumo = consumo; podarRespondidas(est, false); pintarAgencia(); }
+  reprogramar();
+}
+/* El polling no muere por descartar una lectura: se decide con el AG.est vigente. */
+function reprogramar() {
+  const corre = AG.est && AG.est.trabajos.some((t) => t.estado === 'corriendo');
   clearTimeout(AG.temporizador);
   if (corre) AG.temporizador = setTimeout(() => { if (TAB === 'agencia') cargarAgencia(); }, 4000);
 }
@@ -193,17 +224,27 @@ function panelIdeas(e) {
 /* UNA fila por decisión: chip + pregunta COMPLETA (multilínea, sin ellipsis) en la columna principal. La recomendación y los
    botones Sí / No / Después viven al desplegar: con 23 decisiones, mostrar todo junto era una cascada. */
 const AG_TOPE_DEC = 5;
+/* Decisiones respondidas «si» o «no» cuya respuesta OK ya llegó: se ocultan aunque el AG.est vigente (porque la respuesta quedó vieja
+   frente a otra mutación en vuelo) todavía las traiga pendientes; si no, volvían con los botones activos y se podían responder dos veces.
+   «despues» NO entra: la decisión sigue pendiente en el servidor. */
+const decVisibles = (e) => e.decisiones.filter((d) => !AG.respondidas.has(d.id));
+/* Con un estado del servidor: se sueltan las que ya no vienen y, sin mutaciones vivas, también las que siguen (manda el servidor). */
+function podarRespondidas(e, soloAusentes) {
+  const vienen = new Set(e.decisiones.map((d) => d.id));
+  AG.respondidas.forEach((id) => { if (!vienen.has(id) || (!soloAusentes && AG.vivas === 0)) AG.respondidas.delete(id); });
+}
 function panelDecisiones(e) {
-  const vis = AG.verDec ? e.decisiones : e.decisiones.slice(0, AG_TOPE_DEC);
+  const todas = decVisibles(e);
+  const vis = AG.verDec ? todas : todas.slice(0, AG_TOPE_DEC);
   const fila = (d) => {
     const clave = 'd' + d.id, ab = AG.abiertas.has(clave), idd = esc(d.id), dis = AG.enVuelo.has(d.id) ? ' aria-disabled="true"' : '';
     return '<div class="ag-fila1"' + (dis ? ' aria-busy="true"' : '') + '><div class="ag-lin ag-lin-dec"><button class="ag-tog" data-ag="tog" data-id="' + esc(clave) + '" aria-expanded="' + ab + '" aria-controls="ag-desp-' + esc(clave) + '"><span class="chip">' + esc(d.tipo) + '</span><span class="ag-tit-dec">' + esc(d.texto) + '</span></button></div>' +
       (ab ? '<div class="ag-desp" id="ag-desp-' + esc(clave) + '">' + (d.recomendacion ? '<div class="tenue">Recomendación de los agentes: ' + esc(d.recomendacion) + '</div>' : '') +
         '<div class="ag-btns"><button class="pri" data-ag="decidir" data-id="' + idd + '" data-r="si"' + dis + '>Sí</button><button data-ag="decidir" data-id="' + idd + '" data-r="no"' + dis + '>No</button><button data-ag="decidir" data-id="' + idd + '" data-r="despues"' + dis + '>Después</button></div></div>' : '') + '</div>';
   };
-  return '<div class="card ag-card ag-decide" id="ag-decisiones"><h3 id="ag-dec-tit" tabindex="-1">Decisiones para vos <span class="chip">' + e.decisiones.length + '</span></h3>' +
+  return '<div class="card ag-card ag-decide" id="ag-decisiones"><h3 id="ag-dec-tit" tabindex="-1">Decisiones para vos <span class="chip">' + todas.length + '</span></h3>' +
     (vis.length ? vis.map(fila).join('') : '<p class="tenue">No hay decisiones pendientes.</p>') +
-    (e.decisiones.length > vis.length ? '<button class="ag-chico" data-ag="vermasdec" style="margin-top:8px">Ver ' + (e.decisiones.length - vis.length) + ' más</button>' : '') + '</div>';
+    (todas.length > vis.length ? '<button class="ag-chico" data-ag="vermasdec" style="margin-top:8px">Ver ' + (todas.length - vis.length) + ' más</button>' : '') + '</div>';
 }
 
 function filaTrabajo(t) {
@@ -288,7 +329,7 @@ function pintarAgencia(foco) {
   const frenan = e.enCurso.filter((i) => i.frenaEn).length;
   const h = '<div class="ag-barra1"><b>Agencia' + (e.dia ? ' · ' + esc(diaLindo(e.dia).slice(0, 5)) : '') + '</b><span class="ag-resumen" title="' + esc(resumen) + '">' + esc(resumen) + '</span>' +
     '<button class="ag-chico" data-ag="recargar">↻ Recargar</button><button class="pri ag-chico" data-ag="correr" title="Corre la rutina completa ahora (tarda unos 15 a 25 minutos). Sola corre todos los días a las 8:06.">▶ Correr la rutina</button></div>' +
-    '<div class="ag-kpis">' + kpiAg('hoy', 'Ideas por elegir', nd.ideas, '', AG.vista === 'hoy') + kpiAg('decisiones', 'Decisiones', nd.decisiones, '', false) +
+    '<div class="ag-kpis">' + kpiAg('hoy', 'Ideas por elegir', nd.ideas, '', AG.vista === 'hoy') + kpiAg('decisiones', 'Decisiones', Math.max(0, nd.decisiones - (e.decisiones.length - decVisibles(e).length)), '', false) +
       kpiAg('curso', 'En trabajo', e.enCurso.length, frenan ? frenan + (frenan === 1 ? ' frena en una puerta' : ' frenan en una puerta') : '', AG.vista === 'curso') + kpiAg('p11', 'Por aprobar (P11)', nd.p11, '', false) + '</div>' +
     '<div class="ag-grilla"><div class="ag-princ">' + panelIdeas(e) + panelDecisiones(e) + '</div><div class="ag-lado">' + panelTrabajos(e) + panelHallazgos(e) + '</div></div>' +
     '<div class="ag-abajo">' + plegables(e) + '</div>';
@@ -317,7 +358,7 @@ function dialogoEdicion(i) {
   $('ed-no').onclick = () => AG.dlg.close();
   $('ed-ok').onclick = async () => {
     const c = { titulo: $('ed-titulo').value, dolor: $('ed-dolor').value, dato: $('ed-dato').value, lectura: $('ed-lectura').value, limite: $('ed-limite').value, ejercicio: { formato: $('ed-ef').value, variable: $('ed-ev').value, descripcion: $('ed-ed').value } };
-    try { AG.est = await api('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: c }); AG.dlg.close(); pintarAgencia(); } catch (err) { alert(err.message); }
+    try { AG.est = await mutar('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: c }); AG.dlg.close(); pintarAgencia(); } catch (err) { alert(err.message); }
   };
 }
 
@@ -328,18 +369,18 @@ document.addEventListener('click', async (ev) => {
   const a = b.dataset.ag, id = b.dataset.id;
   try {
     if (a === 'recargar') return cargarAgencia();
-    if (a === 'producir') { try { AG.est = await api('/api/agencia/producir', { id }); } catch (err) { alert(err.message); } return pintarAgencia(); }
-    if (a === 'correr') { if (!confirm('Corre la rutina completa ahora: lee Instagram, YouTube y los sitios, y arma 5 ideas nuevas. Tarda entre 15 y 25 minutos. ¿Seguimos?')) return; try { await api('/api/agencia/correr', {}); } catch (err) { if (!/ya corri/.test(err.message)) { alert(err.message); return; } if (!confirm(err.message)) return; try { await api('/api/agencia/correr', { forzar: true }); } catch (e2) { alert(e2.message); return; } } return cargarAgencia(); }
-    if (a === 'puertas') { const sel = document.querySelector('[data-ag-desde="' + id + '"]'); const desde = sel ? sel.value : 'P1'; try { await api('/api/agencia/puertas', { id, desde }); delete AG.desdeElegido[id]; } catch (err) { alert(err.message); } return cargarAgencia(); }
-    if (a === 'descartar') { const m = prompt('¿Por qué la descartás? (opcional, queda anotado en el banco)', ''); if (m === null) return; AG.est = await api('/api/agencia/accion', { id, accion: 'descartar', texto: m }); return pintarAgencia(); }
-    if (a === 'restaurar' || a === 'devolver') { AG.est = await api('/api/agencia/accion', { id, accion: a }); return pintarAgencia(); }
-    if (a === 'aprobar') { if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await api('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
+    if (a === 'producir') { try { AG.est = await mutar('/api/agencia/producir', { id }); } catch (err) { alert(err.message); } return pintarAgencia(); }
+    if (a === 'correr') { if (!confirm('Corre la rutina completa ahora: lee Instagram, YouTube y los sitios, y arma 5 ideas nuevas. Tarda entre 15 y 25 minutos. ¿Seguimos?')) return; try { await mutar('/api/agencia/correr', {}); } catch (err) { if (!/ya corri/.test(err.message)) { alert(err.message); return; } if (!confirm(err.message)) return; try { await mutar('/api/agencia/correr', { forzar: true }); } catch (e2) { alert(e2.message); return; } } return cargarAgencia(); }
+    if (a === 'puertas') { const sel = document.querySelector('[data-ag-desde="' + id + '"]'); const desde = sel ? sel.value : 'P1'; try { await mutar('/api/agencia/puertas', { id, desde }); delete AG.desdeElegido[id]; } catch (err) { alert(err.message); } return cargarAgencia(); }
+    if (a === 'descartar') { const m = prompt('¿Por qué la descartás? (opcional, queda anotado en el banco)', ''); if (m === null) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'descartar', texto: m }); return pintarAgencia(); }
+    if (a === 'restaurar' || a === 'devolver') { AG.est = await mutar('/api/agencia/accion', { id, accion: a }); return pintarAgencia(); }
+    if (a === 'aprobar') { if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
     if (a === 'editar') return dialogoEdicion(ideaPorId(id));
     if (a === 'hablar') { const d = $('ag-hablar'); if (d) d.open = true; AG.pleg.add('hablar'); $('ag-sobre').value = id; $('ag-texto').focus(); $('ag-texto').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (a === 'tog') { AG.abiertas.has(id) ? AG.abiertas.delete(id) : AG.abiertas.add(id); return pintarAgencia('[data-ag="tog"][data-id="' + id + '"]'); }
     if (a === 'vista') { AG.vista = b.dataset.v; AG.verTodas = false; return pintarAgencia('[data-ag="vista"][data-v="' + b.dataset.v + '"]'); }
     if (a === 'vermas') { const l = listaDeVista(AG.est, AG.vista).lista; AG.verTodas = true; return pintarAgencia(l[AG_TOPE] ? '[data-ag="tog"][data-id="' + l[AG_TOPE].id + '"]' : ''); }
-    if (a === 'vermasdec') { AG.verDec = true; const d = AG.est.decisiones[AG_TOPE_DEC]; return pintarAgencia(d ? '[data-ag="tog"][data-id="d' + d.id + '"]' : ''); }
+    if (a === 'vermasdec') { AG.verDec = true; const d = decVisibles(AG.est)[AG_TOPE_DEC]; return pintarAgencia(d ? '[data-ag="tog"][data-id="d' + d.id + '"]' : ''); }
     if (a === 'filtro') { AG.filtro = b.dataset.f; return pintarAgencia('[data-ag="filtro"][data-f="' + b.dataset.f + '"]'); }
     if (a === 'kpi') {
       if (b.dataset.v === 'decisiones') { const d = $('ag-decisiones'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
@@ -349,25 +390,27 @@ document.addEventListener('click', async (ev) => {
       /* La fila se cierra SOLO si la API respondió: si falla, sigue abierta con sus botones y el foco vuelve al apretado.
          Mientras la llamada está en vuelo los botones salen aria-disabled (NO disabled: un botón disabled pierde el foco y cae en body)
          y un segundo clic se ignora por el guard: dos respuestas distintas a la misma decisión no pueden salir. */
-      if (AG.enVuelo.has(id)) return;
+      if (AG.enVuelo.has(id) || AG.respondidas.has(id)) return;
       const selBtn = '[data-ag="decidir"][data-id="' + escCss(id) + '"][data-r="' + escCss(b.dataset.r) + '"]';
       try {
         AG.enVuelo.add(id); pintarAgencia(selBtn);
-        const antes = AG.est.decisiones.findIndex((d) => d.id === id);
-        try { AG.est = await api('/api/agencia/decision', { id, respuesta: b.dataset.r }); } catch (err) {
+        const antes = decVisibles(AG.est).findIndex((d) => d.id === id);
+        try { AG.est = await mutar('/api/agencia/decision', { id, respuesta: b.dataset.r }); } catch (err) {
           AG.enVuelo.delete(id); AG.abiertas.add('d' + id); // la fila reabre aunque el usuario la haya cerrado durante la espera
           pintarAgencia(selBtn); alert(err.message);
           return;
         }
         AG.enVuelo.delete(id); AG.abiertas.delete('d' + id);
+        if (b.dataset.r !== 'despues') AG.respondidas.add(id);
+        podarRespondidas(AG.est, true);
         /* El botón apretado desaparece: el foco va al toggle de la decisión que quedó en ese lugar o, si no hay, al título. */
-        const sig = antes >= 0 ? AG.est.decisiones[antes] : null, visible = sig && (AG.verDec || antes < AG_TOPE_DEC);
+        const sig = antes >= 0 ? decVisibles(AG.est)[antes] : null, visible = sig && (AG.verDec || antes < AG_TOPE_DEC);
         return pintarAgencia(visible ? '[data-ag="tog"][data-id="' + escCss('d' + sig.id) + '"]' : '#ag-dec-tit');
       } finally { AG.enVuelo.delete(id); }
     }
-    if (a === 'aplicar') { AG.est = await api('/api/agencia/aplicar', { idea: id, indice: b.dataset.k }); return pintarAgencia(); }
-    if (a === 'enviar') { const t = $('ag-texto').value.trim(); if (!t) return alert('Escribí qué querés pedirle al agente.'); await api('/api/agencia/agente', { agente: $('ag-agente').value, idea: $('ag-sobre').value || null, texto: t }); $('ag-texto').value = ''; return cargarAgencia(); }
-    if (a === 'instruccion') { const t = $('ag-texto').value.trim(); if (!t) return alert('Escribí el criterio.'); AG.est = await api('/api/agencia/instruccion', { texto: t }); $('ag-texto').value = ''; return pintarAgencia(); }
+    if (a === 'aplicar') { AG.est = await mutar('/api/agencia/aplicar', { idea: id, indice: b.dataset.k }); return pintarAgencia(); }
+    if (a === 'enviar') { const t = $('ag-texto').value.trim(); if (!t) return alert('Escribí qué querés pedirle al agente.'); await mutar('/api/agencia/agente', { agente: $('ag-agente').value, idea: $('ag-sobre').value || null, texto: t }); $('ag-texto').value = ''; return cargarAgencia(); }
+    if (a === 'instruccion') { const t = $('ag-texto').value.trim(); if (!t) return alert('Escribí el criterio.'); AG.est = await mutar('/api/agencia/instruccion', { texto: t }); $('ag-texto').value = ''; return pintarAgencia(); }
   } catch (err) { alert(err.message); }
 });
 
