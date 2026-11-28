@@ -17,6 +17,7 @@
    ===================================================================== */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const RAIZ = path.join(__dirname, '..');
@@ -26,6 +27,14 @@ const TRABAJOS = path.join(BASE, 'agencia', 'trabajos');
 const BANCO = path.join(BASE, 'agencia', 'banco.json');
 const FICHAS = path.join(RAIZ, 'contenido', 'memoria', 'fichas');
 const CORRER = path.join(BASE, 'automatizacion', 'correr.ps1');
+/* El log de consumo cuelga de BASE: en producción es el mismo archivo de la rutina; en los tests, la carpeta temporal. */
+const CONSUMO = path.join(BASE, 'logs', 'consumo.jsonl');
+
+/* La ÚNICA tabla de modelos: cada tarea usa el justo (lo barato coordina y revisa lo simple, lo caro arma y produce). Un cambio acá
+   cambia lo que se lanza, lo que se anota en el log de consumo y lo que le pedimos al coordinador de puertas. */
+const MODELOS = { coordinar: 'haiku', P1: 'haiku', P2: 'haiku', P9: 'haiku', P10: 'haiku', P3: 'sonnet', P5: 'sonnet', P6: 'sonnet', P7: 'sonnet', P8: 'sonnet', chat: 'sonnet', borrador: 'opus', P4: 'opus', producir: 'opus' };
+/* Solo las tareas que lanzan una corrida propia; el resto usa el esfuerzo por defecto. */
+const ESFUERZO = { coordinar: 'low', chat: 'medium', borrador: 'medium', producir: 'medium' };
 
 const ESTADOS = ['nueva', 'elegida', 'en-curso', 'aprobada', 'descartada'];
 const PUERTAS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
@@ -233,13 +242,31 @@ function trabajosVivos() {
 function informes() {
   try { return fs.readdirSync(BASE).filter((f) => /^\d{4}-\d{2}-\d{2}_(diaria|semanal)\.md$/.test(f)).sort().reverse().slice(0, 10); } catch (_) { return []; }
 }
+/* Promedio de las últimas 20 corridas por tipo del log (solo las que anotaron costoUSD): lo que dice cada botón pesado. */
+function costosPorTipo() {
+  const porTipo = {};
+  try {
+    const txt = fs.readFileSync(CONSUMO, 'utf8');
+    for (const l of txt.split(String.fromCharCode(10))) {
+      let r; try { r = JSON.parse(l.trim().replace(/^[﻿]/, '')); } catch (_) { continue; }
+      if (!r || !r.tipo || typeof r.costoUSD !== 'number' || !isFinite(r.costoUSD)) continue;
+      (porTipo[r.tipo] = porTipo[r.tipo] || []).push(r.costoUSD);
+    }
+  } catch (_) { return {}; }
+  const out = {};
+  for (const [t, xs] of Object.entries(porTipo)) { const u = xs.slice(-20); out[t] = { usd: u.reduce((a, c) => a + c, 0) / u.length, n: u.length }; }
+  return out;
+}
 function estado() {
   const b = ingerir();
+  /* `sinCambios` y `faltaBorrador` salen del servidor (la UI no repite la regla): la huella y el borrador se calculan en un solo lugar. */
+  const crit = textoCriterio(b);
+  const decorar = (i) => Object.assign({}, i, { sinCambios: !!i.huellaPuertas && i.huellaPuertas === huella(b, i, crit), faltaBorrador: borradorCompleto(i).faltan });
   const archivos = archivosDeIdeas();
   const ultimo = archivos.length ? archivos[archivos.length - 1] : null;
   const hoy = ultimo ? leer(path.join(IDEAS, ultimo), {}) : {};
   const dia = ultimo ? ultimo.slice(0, 10) : null;
-  const ideas = b.ideas.slice().sort((x, y) => (y.dia || '').localeCompare(x.dia || '') || x.rank - y.rank);
+  const ideas = b.ideas.map(decorar).sort((x, y) => (y.dia || '').localeCompare(x.dia || '') || x.rank - y.rank);
   const porEstado = (e) => ideas.filter((i) => i.estado === e);
   const decisiones = b.decisiones.filter((d) => d.estado === 'pendiente');
   /* Una propuesta de la dirección sin resolver va SIEMPRE en «Hoy», aunque su día no sea el del último archivo de ideas. */
@@ -260,9 +287,37 @@ function estado() {
     criterio: { reglas: b.criterio.reglas },
     historial: b.instrucciones.slice(-15).reverse(),
     necesitaTuDecision: { ideas: pendientesIdeas.length, decisiones: decisiones.length, p11: esperandoP11.length },
-    informes: informes(), trabajos: trabajosVivos(), agentes: AGENTES, puertas: PUERTAS,
+    informes: informes(), trabajos: trabajosVivos(), agentes: AGENTES, puertas: PUERTAS, costos: costosPorTipo(),
   };
 }
+
+/* ---------- el borrador y la huella (guardas sin IA) ---------- */
+const CAMPOS_TEXTO = ['titulo', 'gancho', 'dolor', 'dato', 'lectura', 'limite'];
+/* PURO. Qué le falta a una idea para poder revisarse en las puertas. Vale para TODAS las ideas, también las del corredor. */
+function borradorCompleto(i) {
+  const d = (i && i.datos) || {};
+  const faltan = CAMPOS_TEXTO.filter((k) => !limpio(d[k]));
+  if (!limpio((d.ejercicio || {}).descripcion)) faltan.push('ejercicio');
+  const placas = Array.isArray(d.placas) ? d.placas.filter((p) => p && limpio(p.texto)) : [];
+  if (placas.length < 3) faltan.push('placas (mínimo 3 con texto)');
+  return { ok: !faltan.length, faltan };
+}
+/* JSON con las claves ordenadas: la misma idea da la misma huella aunque el banco se relea o se reescriba con otro orden. */
+function estable(v) {
+  if (Array.isArray(v)) return '[' + v.map(estable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + estable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+/* PURO. Lo que las puertas miran: los datos de la idea, los supuestos, las notas de la dirección (entran al prompt), la pieza producida y el criterio vigente. Si nada de eso cambió,
+   volver a gastar una corrida de puertas devuelve lo mismo. */
+function huella(b, i, criterioYa) {
+  const sup = (i.supuestos || []).map((s) => ({ que: s.que, valor: s.valor, estado: s.estado }));
+  return crypto.createHash('sha1').update(estable({ datos: i.datos || {}, supuestos: sup, pieza: (i.pieza && i.pieza.producida) || null, notas: (i.notas || []).filter((n) => n && n.quien === 'dirección' && !n.error && n.texto).map((n) => n.texto), criterio: criterioYa != null ? criterioYa : textoCriterio(b) })).digest('hex');
+}
+/* Una sola tarea pesada por idea: dos corridas (borrador, puertas, producción) sobre la misma idea se pisan y se pagan dos veces. */
+const TIPOS_PESADOS = ['borrador', 'puertas', 'produccion'];
+const pesadaCorriendo = (idea) => Array.from(trabajos.values()).some((t) => t.estado === 'corriendo' && t.idea === idea && TIPOS_PESADOS.includes(t.tipo));
+function exigirLibre(idea) { if (pesadaCorriendo(idea)) throw new Error('Ya hay una tarea corriendo en esta idea.'); }
 
 /* ---------- acciones de la dirección ---------- */
 function buscar(b, id) { const i = b.ideas.find((x) => x.id === id); if (!i) throw new Error('No existe esa idea.'); return i; }
@@ -320,9 +375,10 @@ function producir(req) {
   const i = buscar(b, id);
   if (i.estado !== 'aprobada') throw new Error('Solo se produce una idea que aprobaste (P11).');
   if (ocupado(id, 'produccion')) throw new Error('Ya se está produciendo.');
+  exigirLibre(id);
   const t = nuevoTrabajo('produccion', id);
   const prompt = promptProducir(b, i);
-  corredor.fn(prompt, { tipo: 'producir', extra: PRODUCCION, maxMs: 30 * 60 * 1000 }, (error, salida) => {
+  corredor.fn(prompt, { tipo: 'producir', extra: PRODUCCION, maxMs: 30 * 60 * 1000, modelo: MODELOS.producir, esfuerzo: ESFUERZO.producir },(error, salida) => {
     let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); } /* un banco ilegible no tira el servidor desde un callback */
     const i2 = b2.ideas.find((x) => x.id === id);
     const r = error ? null : jsonDe(salida);
@@ -390,12 +446,13 @@ function entornoAislado() {
 }
 
 /* Un renglón por corrida en logs/consumo.jsonl (el mismo archivo de la rutina). Nunca rompe el flujo. */
-function registrarConsumo(tipo, j, inicio, aislado) {
+function registrarConsumo(tipo, j, inicio, aislado, modelo, esfuerzo) {
   try {
     const u = j.usage || {};
-    const f = path.join(RAIZ, 'contenido', 'vigilancia', 'logs', 'consumo.jsonl');
+    const f = CONSUMO;
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.appendFileSync(f, JSON.stringify({ fecha: new Date().toISOString(), tipo, modelo: 'sonnet', turnos: j.num_turns, entrada: u.input_tokens, salida: u.output_tokens, cacheLeido: u.cache_read_input_tokens, cacheEscrito: u.cache_creation_input_tokens, costoUSD: j.total_cost_usd, segundos: Math.round((j.duration_ms || (Date.now() - inicio)) / 1000), aislado }) + String.fromCharCode(10), 'utf8');
+    /* El modelo y el esfuerzo son los REALES de la corrida (los que se pasaron al `claude -p`), no una etiqueta fija. */
+    fs.appendFileSync(f, JSON.stringify({ fecha: new Date().toISOString(), tipo, modelo, esfuerzo, turnos: j.num_turns, entrada: u.input_tokens, salida: u.output_tokens, cacheLeido: u.cache_read_input_tokens, cacheEscrito: u.cache_creation_input_tokens, costoUSD: j.total_cost_usd, segundos: Math.round((j.duration_ms || (Date.now() - inicio)) / 1000), aislado }) + String.fromCharCode(10), 'utf8');
   } catch (_) { /* el registro es un extra */ }
 }
 
@@ -415,15 +472,32 @@ function entornoLimpio(env) {
 /* Despacha SIEMPRE por `corredor.real`: así un test que lo reemplaza por una función que lanza detecta cualquier camino que llegue
    al `claude -p` sin pasar por `corredor.fn` (de otro modo la suite lo levantaría de verdad). */
 function correrClaude(prompt, opciones, alTerminar) { return corredor.real(prompt, opciones, alTerminar); }
-function lanzarClaude(prompt, opciones, alTerminar) {
-  const aislado = entornoAislado();
-  const lista = PERMITIDAS.concat((opciones && opciones.extra) || []).join(',');
-  // En win32 va por shell: la lista entre comillas, o los paréntesis y los espacios la parten.
-  // Con `stream: true` sale stream-json (exige --verbose): un evento por línea, y de ahí se sabe QUÉ herramientas usó la corrida.
-  const stream = !!(opciones && opciones.stream);
-  const args = ['-p', '--model', 'sonnet', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', process.platform === 'win32' ? '"' + lista + '"' : lista, '--no-session-persistence', '--output-format', stream ? 'stream-json' : 'json'];
+/* PURO. El modelo y el esfuerzo que SALEN de la lista blanca: son los que llegan al `claude -p` y los que se anotan en el log de consumo. */
+function modeloYEsfuerzo(opciones) {
+  const o = opciones || {};
+  return {
+    modelo: new Set(Object.values(MODELOS)).has(o.modelo) ? o.modelo : 'sonnet',
+    esfuerzo: ['low', 'medium', 'high'].includes(o.esfuerzo) ? o.esfuerzo : 'medium',
+  };
+}
+/* PURO. Los argumentos de `claude -p`: el modelo y el esfuerzo vienen de las opciones (default sonnet/medium: lo que no los pasa no cambia).
+   En win32 va por shell: la lista entre comillas, o los paréntesis y los espacios la parten.
+   Con `stream: true` sale stream-json (exige --verbose): un evento por línea, y de ahí se sabe QUÉ herramientas usó la corrida. */
+function argumentosClaude(opciones, plataforma, aislado) {
+  const o = opciones || {};
+  const lista = PERMITIDAS.concat(o.extra || []).join(',');
+  const stream = !!o.stream;
+  /* Lista blanca: con shell:true en win32 un modelo como «opus & calc» llegaría a la línea de comandos. Lo que no está, cae al default. */
+  const { modelo, esfuerzo } = modeloYEsfuerzo(o);
+  const args = ['-p', '--model', modelo, '--effort', esfuerzo, '--permission-mode', 'acceptEdits', '--allowedTools', plataforma === 'win32' ? '"' + lista + '"' : lista, '--no-session-persistence', '--output-format', stream ? 'stream-json' : 'json'];
   if (stream) args.push('--verbose');
   if (aislado) args.push('--add-dir', '"' + RAIZ + '"');
+  return args;
+}
+function lanzarClaude(prompt, opciones, alTerminar) {
+  const aislado = entornoAislado();
+  const stream = !!(opciones && opciones.stream);
+  const args = argumentosClaude(opciones, process.platform, aislado);
   const inicio = Date.now();
   const proc = spawn('claude', args, { cwd: aislado || RAIZ, windowsHide: true, shell: process.platform === 'win32', env: entornoLimpio(process.env) });
   let salida = '', err = '';
@@ -451,7 +525,8 @@ function lanzarClaude(prompt, opciones, alTerminar) {
         if (!j) throw new Error('sin evento result');
       } else j = JSON.parse(salida);
       if (typeof j.result === 'string') texto = j.result;
-      registrarConsumo((opciones && opciones.tipo) || 'agente', j, inicio, !!aislado);
+      const ef = modeloYEsfuerzo(opciones);
+      registrarConsumo((opciones && opciones.tipo) || 'agente', j, inicio, !!aislado, ef.modelo, ef.esfuerzo);
       if (j.is_error && codigo === 0) return alTerminar(String(j.result || 'Error del agente').slice(0, 400), texto, { herramientas, turnos: j.num_turns });
       turnos = j.num_turns;
     } catch (_) { /* salida no JSON: queda cruda */ }
@@ -486,6 +561,9 @@ function resumenIdea(i) {
   const refs = Array.isArray(d.referencias) ? d.referencias : (d.referencias ? [String(d.referencias)] : []);
   return ['Título: ' + d.titulo, d.consigna ? 'Consigna de la dirección: ' + d.consigna : '', d.postura ? 'Postura de la dirección: ' + d.postura : '', refs.length ? 'Referencias de la dirección (links o rutas: no se abren desde acá): ' + refs.join(' | ') : '', 'Dolor: ' + d.dolor, 'Dato de MotorStats: ' + d.dato, 'Lectura táctica: ' + d.lectura,
     'Ejercicio (' + ((d.ejercicio || {}).formato || '') + '): ' + ((d.ejercicio || {}).descripcion || '') + ' · variable: ' + ((d.ejercicio || {}).variable || ''),
+    d.gancho ? 'Gancho: ' + d.gancho : '', d.criterioCancha ? 'Criterio de cancha: ' + d.criterioCancha : '',
+    Array.isArray(d.placas) && d.placas.length ? 'Placas:\n' + d.placas.map((p) => '  ' + p.n + ' · ' + (p.rol || '') + ' · ' + (p.titulo || '') + ' · ' + (p.texto || '')).join('\n') : '',
+    Array.isArray(i.supuestos) && i.supuestos.length ? 'Supuestos:\n' + i.supuestos.map((s) => '  ' + s.tipo + ' · ' + s.que + ' · ' + (s.valor || '') + ' · ' + s.estado).join('\n') : '',
     'Límite del dato: ' + d.limite, 'Formato: ' + d.formato, 'Fuentes: ' + (d.fuentes || []).join(' | '),
     hiloDe(i)].filter(Boolean).join('\n');
 }
@@ -522,22 +600,57 @@ function auditarCorrida(herramientas, obligatorios) {
   return { leidos: obligatorios.filter(abierto), faltan: obligatorios.filter((f) => !abierto(f)), agentes: Array.from(agentes) };
 }
 
+/* Estados de una puerta: ok · supuestos (pasa, con supuestos u observaciones) · frena · sin-revisar (no se pudo probar).
+   Solo P3 y P5 pueden frenar; la regla se aplica ACÁ y no solo en el prompt, porque un agente que se pasa de severo no puede
+   cortar el recorrido por lo que falta (eso se completa con supuestos): lo que falta se anota, no se rechaza. */
+const PUERTAS_QUE_FRENAN = ['P3', 'P5'];
+const TIPOS_SUPUESTO = ['corte', 'fuente', 'umbral', 'proxy', 'definicion'];
+/* PURO. Normaliza supuestos que escribió un agente: strings recortados, tipo válido, tope de 15, sin los que no dicen qué. */
+function limpiarSupuestos(lista, origen) {
+  if (!Array.isArray(lista)) return [];
+  const out = [];
+  for (const s of lista) {
+    if (!s || typeof s !== 'object') continue;
+    const que = limpio(typeof s.que === 'string' ? s.que : '').slice(0, 300);
+    if (!que) continue;
+    out.push({ tipo: TIPOS_SUPUESTO.includes(s.tipo) ? s.tipo : 'proxy', que, valor: limpio(typeof s.valor === 'string' || typeof s.valor === 'number' ? s.valor : '').slice(0, 300), porQue: limpio(typeof s.porQue === 'string' ? s.porQue : '').slice(0, 400), estado: 'a-validar', origen });
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+/* PURO. Suma `nuevos` a `actuales` sin duplicar por `que` normalizado; no toca los que ya estaban (ni su estado). */
+function sumarSupuestos(actuales, nuevos) {
+  const out = (actuales || []).slice(), vistos = new Set(out.map((s) => norm(s.que)));
+  for (const s of nuevos || []) { const k = norm(s.que); if (vistos.has(k)) continue; vistos.add(k); out.push(s); }
+  return out;
+}
+const puertaPasa = (p) => !!p && (p.estado === 'ok' || p.estado === 'supuestos');
+
 /* PURO. Junta lo que dijo la corrida con lo que se puede probar. Las puertas antes de `desde` no se tocan. */
 function fusionarPuertas(previas, desde, respuesta, auditoria, cuando) {
   const k0 = ORDEN_PUERTAS.indexOf(desde);
   const out = {};
+  const supuestos = [];
   ORDEN_PUERTAS.slice(0, k0).forEach((k) => { if (previas && previas[k]) out[k] = previas[k]; });
   const r = (respuesta && respuesta.puertas) || {};
   for (const k of ORDEN_PUERTAS.slice(k0)) {
+    /* Se corta en el primer «frena»: lo que una corrida desobediente haya dictaminado después no se guarda ni suma supuestos. */
+    if (Object.values(out).some((x) => x && x.estado === 'frena')) break;
     const p = r[k]; if (!p) continue;
     const q = Object.assign({}, p, { corrida: cuando });
+    delete q.supuestos; /* los supuestos van a la idea, no a la puerta */
     if (q.estado !== 'sin-revisar') {
       if (auditoria.faltan.length) Object.assign(q, { estado: 'sin-revisar', veredictoDescartado: p.veredicto, veredicto: 'Descartada: la corrida no abrió ' + auditoria.faltan.join(', ') + '.', correccion: '' });
       else if (!auditoria.agentes.includes(AGENTE_DE_PUERTA[k])) Object.assign(q, { estado: 'sin-revisar', veredictoDescartado: p.veredicto, veredicto: 'Descartada: no se llamó a ' + AGENTE_DE_PUERTA[k] + ' en esta corrida.', correccion: '' });
+      else {
+        if (q.estado === 'frena' && !PUERTAS_QUE_FRENAN.includes(k)) { q.estado = 'supuestos'; q.observacion = limpio(q.correccion) || limpio(q.veredicto); q.frenoConvertido = true; }
+        else if (q.estado === 'supuestos') q.observacion = limpio(q.observacion) || limpio(q.correccion);
+        supuestos.push(...limpiarSupuestos(p.supuestos, k));
+      }
     }
     out[k] = q;
   }
-  return { puertas: out, frenaEn: ORDEN_PUERTAS.slice(k0).find((k) => out[k] && out[k].estado === 'frena') || '' };
+  return { puertas: out, supuestos, frenaEn: ORDEN_PUERTAS.slice(k0).find((k) => out[k] && out[k].estado === 'frena') || '' };
 }
 
 function promptPuertas(b, i, id, p) {
@@ -547,14 +660,15 @@ function promptPuertas(b, i, id, p) {
     SOLO_LECTURA,
     bloqueCriterio(b),
     'PASO 0, OBLIGATORIO: antes de dictaminar nada, abrí con la herramienta Read, uno por uno y enteros, estos archivos (son la versión ACTUAL; no te guíes por lo que recuerdes ni por la ficha vieja): ' + obligatorios.join(', ') + '. Una corrida que no los abre se descarta entera: lo verifica el servidor.',
-    'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? ' (solo si es reel)' : '')).join(', ') + '. Se recorre EN ORDEN y se frena en el primer FRENA. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
+    'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? ' (solo si es reel)' : '') + ' · Agent con model: "' + MODELOS[k] + '"').join('; ') + '. Al llamar a cada agente con la herramienta Agent, pasá EXACTAMENTE ese model (es el modelo que se le asignó a esa puerta). Se recorre EN ORDEN y se CORTA en el primer «frena»: si P3 o P5 frenan, cortá ahí y no corras las siguientes. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
+    'TRES ESTADOS por puerta: «ok» (pasa limpia), «supuestos» (pasa, pero con supuestos u observaciones que la dirección tiene que ver) y «frena» (corta el recorrido). NO frenes por lo que falta: un corte, una fuente o un umbral que no está se completa con un SUPUESTO explícito y la puerta queda en «supuestos». SOLO pueden frenar P5 y P3. P5 frena por privacidad, clientes, formativas, scouting privado o tono negativo hacia personas o clubes. P3 frena SOLO por un número inventado, una contradicción con los datos o una promesa imposible que no se puede reformular. Cualquier otra puerta que diga «frena» el servidor la convierte en «supuestos» (su corrección queda como observación).',
     yaAprobadas.length ? 'YA APROBADAS (no las reabras ni las vuelvas a correr): ' + yaAprobadas.map((k) => k + ' · ' + (previas[k].veredicto || 'ok')).join(' | ') + '. Pedile a cada agente que objete lo que mira su puerta, no lo que una puerta anterior ya aprobó.' : '',
     CRITERIO_EJERCICIO,
     'La idea a revisar:',
     resumenIdea(i),
     (i.pieza && i.pieza.archivos && i.pieza.archivos.length ? 'LA PIEZA YA ESTÁ PRODUCIDA: se revisa la pieza, no solo la idea, en contenido/vigilancia/agencia/piezas/' + id + '/. Controlá la terminología contra contenido/memoria/GLOSARIO_CONTENIDO.md (PLAYS no lleva %, eFG% distinto de TS% distinto de USG%), el valor al final para el entrenador, los números y la privacidad.' : ''),
     'Actualizá la ficha en ' + ficha + ' (a partir de FICHA_PIEZA.md): reescribí solo las puertas ' + aCorrer.join(', ') + ' con su veredicto, la fecha y qué archivos leyó cada agente; las anteriores quedan como están. Es lo único que podés escribir además de contenido/vigilancia/.',
-    'Cuando termines respondé SOLO un JSON válido, sin texto antes ni después: {"puertas":{"' + desde + '":{"estado":"ok|frena|sin-revisar","veredicto":"1 o 2 oraciones","correccion":"qué hay que cambiar, o vacío","leidos":["rutas que leyó el agente"]}, ...},"frenaEn":"P3 o vacío","resumen":"2 líneas para la dirección: qué sigue y qué decisión le toca","ficha":"' + ficha + '"}. Solo las puertas desde ' + desde + '.',
+    'Cuando termines respondé SOLO un JSON válido, sin texto antes ni después: {"puertas":{"' + desde + '":{"estado":"ok|supuestos|frena|sin-revisar","veredicto":"1 o 2 oraciones","correccion":"qué hay que cambiar, o vacío","supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"qué se supuso","valor":"con qué valor","porQue":"por qué"}],"leidos":["rutas que leyó el agente"]}, ...},"frenaEn":"P3 o vacío","resumen":"2 líneas para la dirección: qué sigue y qué decisión le toca","ficha":"' + ficha + '"}. Solo las puertas desde ' + desde + '.',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -563,6 +677,11 @@ function puertas(req) {
   const b = ingerir();
   const i = buscar(b, id);
   if (ocupado(id, 'puertas')) throw new Error('Los agentes ya están revisando esta idea.');
+  exigirLibre(id);
+  /* Guardas sin IA, antes de gastar una corrida: sin borrador completo no hay qué revisar, y sin cambios la revisión sería la misma. */
+  const bc = borradorCompleto(i);
+  if (!bc.ok) throw new Error('Falta el borrador: ' + bc.faltan.join(', ') + '. Armalo antes de revisar las puertas.');
+  if (i.huellaPuertas && i.huellaPuertas === huella(b, i) && !(req || {}).forzar) throw new Error('Sin cambios desde la última revisión de las puertas: no se gasta otra corrida. Si cambió algo fuera del banco, forzá la revisión.');
   const desde = String((req || {}).desde || 'P1').toUpperCase();
   if (!ORDEN_PUERTAS.includes(desde)) throw new Error('«desde» tiene que ser una puerta de P1 a P10.');
   const previas = i.puertas || {};
@@ -570,27 +689,44 @@ function puertas(req) {
   // P8 es solo para reels: si la corrida la dejó «sin-revisar» diciendo que no corresponde,
   // no bloquea arrancar después de ella. Sigue anotada «sin-revisar», nunca como aprobada.
   const noAplica = (k) => k === 'P8' && previas[k] && previas[k].estado === 'sin-revisar' && /^no corresponde/i.test(String(previas[k].veredicto || ''));
-  const sinAprobar = yaAprobadas.filter((k) => !noAplica(k) && (!previas[k] || previas[k].estado !== 'ok'));
-  if (sinAprobar.length) throw new Error('No se puede arrancar en ' + desde + ': ' + sinAprobar.join(', ') + ' no está en «ok».');
+  const sinAprobar = yaAprobadas.filter((k) => !noAplica(k) && !puertaPasa(previas[k]));
+  if (sinAprobar.length) throw new Error('No se puede arrancar en ' + desde + ': ' + sinAprobar.join(', ') + ' no está en «ok» ni «supuestos».');
   if (i.estado === 'nueva') { i.estado = 'elegida'; i.historial.push({ cuando: ahora(), que: 'La dirección la eligió para pasar por las puertas.' }); guardar(b); }
+  /* Lo que vieron los agentes: si durante la corrida cambia algo (un aplicarCambios, una edición), el cierre no puede dar «sin cambios». */
+  const huellaLanzamiento = huella(b, i);
   const t = nuevoTrabajo('puertas', id);
   const slug = norm((i.datos || {}).titulo).split(' ').slice(0, 6).join('-');
   const ficha = i.ficha || ('contenido/memoria/fichas/' + (i.dia || new Date().toISOString().slice(0, 10)) + '_agencia_' + slug + '.md');
   const obligatorios = archivosObligatorios(i, id);
   const aCorrer = ORDEN_PUERTAS.slice(yaAprobadas.length);
   const prompt = promptPuertas(b, i, id, { desde, obligatorios, aCorrer, yaAprobadas, previas, ficha });
-  corredor.fn(prompt, { tipo: 'puertas', extra: PRODUCCION, stream: true }, (error, salida, info) => {
+  /* El coordinador (haiku) reparte el trabajo; cada puerta corre con el modelo que le asigna MODELOS (va en el prompt). */
+  corredor.fn(prompt, { tipo: 'puertas', extra: PRODUCCION, stream: true, modelo: MODELOS.coordinar, esfuerzo: ESFUERZO.coordinar }, (error, salida, info) => {
     let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); }
     const i2 = b2.ideas.find((x) => x.id === id);
     const r = error ? null : jsonDe(salida);
     const auditoria = auditarCorrida((info || {}).herramientas, obligatorios);
     let aviso = null;
     if (i2 && r && r.puertas) {
+      const huellaAntes = huella(b2, i2);
       const f = fusionarPuertas(i2.puertas || {}, desde, r, auditoria, ahora());
       i2.puertas = f.puertas; i2.estado = 'en-curso'; i2.ficha = r.ficha || ficha; i2.frenaEn = f.frenaEn;
+      if (f.supuestos.length) i2.supuestos = sumarSupuestos(i2.supuestos, f.supuestos);
       i2.ultimaCorrida = { cuando: ahora(), desde, turnos: (info || {}).turnos, leidos: auditoria.leidos, faltan: auditoria.faltan, agentes: auditoria.agentes };
       if (auditoria.faltan.length) aviso = 'Corrida descartada: no abrió ' + auditoria.faltan.join(', ') + '.';
       i2.historial.push({ cuando: ahora(), que: 'Los agentes revisaron las puertas desde ' + desde + '.' + (aviso ? ' ' + aviso : (f.frenaEn ? ' Frena en ' + f.frenaEn + '.' : ' Ninguna puerta frenó.')) });
+      /* La huella se toma DESPUÉS de sumar los supuestos de las puertas (si no, la próxima lectura vería «cambios» que son de esta corrida),
+         y solo si la corrida sirvió: una descartada no cuenta como revisión. */
+      /* Y solo si cada puerta que debía dictaminarse lo hizo (hasta el primer «frena», o todas): una sin dictamen, descartada o
+         ausente del JSON dejaría la idea «sin cambios» y rehacer desde esa puerta se rechazaría. P8 «no corresponde» (no es reel) cuenta. */
+      const hasta = f.frenaEn ? aCorrer.indexOf(f.frenaEn) : aCorrer.length;
+      const sinDictamen = aCorrer.slice(0, hasta < 0 ? aCorrer.length : hasta).some((k) => {
+        const p = i2.puertas[k];
+        if (!p) return true;
+        if (p.estado !== 'sin-revisar') return !!p.veredictoDescartado;
+        return !(k === 'P8' && /^no corresponde/i.test(String(p.veredicto || '')) && !p.veredictoDescartado);
+      });
+      if (!aviso && !sinDictamen && huellaAntes === huellaLanzamiento) i2.huellaPuertas = huella(b2, i2);
       guardar(b2);
     }
     cerrar(t, error || (r ? aviso : 'No pude leer la respuesta de los agentes.'), salida, r && r.resumen);
@@ -620,7 +756,7 @@ function hablarConAgente(req) {
   const prompt = promptChat(b, agente, i, q);
   /* El pedido queda como nota ANTES de que conteste el agente: el hilo se lee en orden. Solo se agrega al final (los índices de «Aplicar» no se mueven). */
   if (i) { i.notas.push({ cuando: ahora(), quien: 'dirección', para: agente, trabajo: t.id, texto: q }); i.historial.push({ cuando: ahora(), que: 'La dirección le pidió algo a ' + AGENTES[agente] + '.' }); guardar(b); }
-  corredor.fn(prompt, { tipo: 'chat', maxMs: 15 * 60 * 1000 }, (error, salida) => {
+  corredor.fn(prompt, { tipo: 'chat', maxMs: 15 * 60 * 1000, modelo: MODELOS.chat, esfuerzo: ESFUERZO.chat },(error, salida) => {
     const r = error ? null : jsonDe(salida);
     let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); }
     if (r && r.respuesta && i) {
@@ -635,6 +771,87 @@ function hablarConAgente(req) {
       if (i2) { i2.notas.push({ cuando: ahora(), quien: agente, trabajo: t.id, error: true, texto: 'No respondió: ' + motivo }); i2.historial.push({ cuando: ahora(), que: AGENTES[agente] + ' no respondió: ' + motivo + '.' }); guardar(b2); }
     }
     cerrar(t, error || (r ? null : 'No pude leer la respuesta del agente.'), salida, r && r.respuesta && String(r.respuesta).slice(0, 200));
+  });
+  return { ok: true, trabajo: t.id, estado: estado() };
+}
+
+/* ---------- «Armar borrador»: la pieza completa ANTES de las puertas ---------- */
+function promptBorrador(b, i) {
+  return [
+    'Sos el equipo de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
+    SOLO_LECTURA,
+    bloqueCriterio(b),
+    'Leé contenido/memoria/MEMORIA_CONTENIDO.md (reglas, marca, buyer persona) y contenido/memoria/GLOSARIO_CONTENIDO.md (cada término con su definición exacta).',
+    'IDEA A ARMAR (consigna, postura y referencias de la dirección, y lo que ya tenga):\n' + resumenIdea(i),
+    'TU TRABAJO: armá la pieza COMPLETA (gancho, dolor, dato, lectura, límite, ejercicio y el esquema de placas) para que después la revisen las puertas. NO frenes por lo que falte: si falta un corte, una fuente o un umbral, proponé un SUPUESTO explícito (con su valor y por qué) y seguí. Si un dato no existe en la fuente (por ejemplo, sin play-by-play no se mide «la última pelota»), usá un PROXY declarado como tal. Podés leer los datos con Read y Grep y calcular con node en solo lectura; no escribas fuera de contenido/vigilancia/. Nunca nombres equipos o jugadores de clientes.',
+    'SEPARÁ SIEMPRE lo medido (dato o proxy, con su número y de dónde salió) del criterio táctico de cancha (la lectura del entrenador): van en campos distintos y no se mezclan.',
+    CRITERIO_EJERCICIO,
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":"","ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""},"criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|evidencia|propuesta|cierre","titulo":"","texto":""}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 3 y 12 placas; cada placa corta y legible de un golpe de ojo.',
+  ].filter(Boolean).join('\n\n');
+}
+const txt = (v, max) => (typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '')).trim().slice(0, max);
+/* PURO. Valida y recorta lo que contestó el agente. Devuelve null si no hay nada aprovechable (la idea no se toca). */
+function validarBorrador(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const d = {};
+  for (const k of CAMPOS_TEXTO) { const v = txt(r[k], k === 'titulo' ? 160 : 1200); if (v) d[k] = v; }
+  const e = r.ejercicio && typeof r.ejercicio === 'object' ? r.ejercicio : {};
+  const ej = { formato: /completo/i.test(txt(e.formato, 40)) ? 'juego completo' : (txt(e.formato, 40) ? 'juego reducido' : ''), variable: txt(e.variable, 400), descripcion: txt(e.descripcion, 800) };
+  if (ej.descripcion || ej.variable) d.ejercicio = ej;
+  const cc = txt(r.criterioCancha, 1200); if (cc) d.criterioCancha = cc;
+  const placas = (Array.isArray(r.placas) ? r.placas : []).filter((p) => p && typeof p === 'object' && txt(p.texto, 1) ).slice(0, 12)
+    .map((p, k) => ({ n: k + 1, rol: txt(p.rol, 40), titulo: txt(p.titulo, 120), texto: txt(p.texto, 400) }));
+  if (placas.length >= 3) d.placas = placas;
+  else if (placas.length) d.placas = []; /* trae placas pero < 3: las viejas no se conservan (mezclarían versiones); borradorCompleto lo va a marcar */
+  const supuestos = limpiarSupuestos(r.supuestos, 'borrador');
+  if (!Object.keys(d).length && !supuestos.length) return null;
+  return { datos: d, supuestos };
+}
+
+function armarBorrador(req) {
+  const id = (req || {}).idea || (req || {}).id;
+  const b = ingerir();
+  const i = buscar(b, id);
+  if (ocupado(id, 'borrador')) throw new Error('Ya se está armando el borrador.');
+  exigirLibre(id);
+  if (i.estado === 'aprobada' || i.estado === 'descartada') throw new Error('No se puede armar el borrador de una idea ' + i.estado + '.');
+  const t = nuevoTrabajo('borrador', id);
+  const prompt = promptBorrador(b, i);
+  i.historial.push({ cuando: ahora(), que: 'La dirección pidió armar el borrador (' + MODELOS.borrador + ').' }); guardar(b);
+  corredor.fn(prompt, { tipo: 'borrador', extra: PRODUCCION, maxMs: 20 * 60 * 1000, modelo: MODELOS.borrador, esfuerzo: ESFUERZO.borrador }, (error, salida) => {
+    let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); }
+    const i2 = b2.ideas.find((x) => x.id === id);
+    const v = error ? null : validarBorrador(jsonDe(salida));
+    let incompleto = null;
+    if (i2 && v) {
+      /* Se completan los campos del borrador; consigna, postura, referencias y formato son de la dirección y no se pisan. */
+      /* Rehacer = ya hubo un borrador, o la idea (p. ej. del corredor) ya estaba completa: en los dos casos las placas viejas
+         son de otra versión. */
+      const eraRehacer = !!i2.borrador || borradorCompleto(i2).ok;
+      const teniaPuertas = !!(i2.puertas && Object.keys(i2.puertas).length);
+      const teniaPlacas = Array.isArray((i2.datos || {}).placas) && i2.datos.placas.length > 0;
+      i2.datos = Object.assign({}, i2.datos, v.datos, v.datos.ejercicio ? { ejercicio: Object.assign({}, (i2.datos || {}).ejercicio, Object.fromEntries(Object.entries(v.datos.ejercicio).filter(([, x]) => x))) } : {});
+      /* Un REHACER sin placas no hereda el esquema viejo: sería texto nuevo sobre placas de otra versión y borradorCompleto daría ok. */
+      if (eraRehacer && v.datos.placas === undefined) i2.datos.placas = [];
+      /* Los supuestos a validar del borrador anterior se reemplazan; si se reabren las puertas, también los que pusieron las
+         puertas viejas sobre la pieza anterior (no son de esta versión). Los ya validados por la dirección se conservan. */
+      i2.supuestos = sumarSupuestos((i2.supuestos || []).filter((s) => !(s.estado === 'a-validar' && (s.origen === 'borrador' || (teniaPuertas && /^P\d+$/.test(String(s.origen || '')))))), v.supuestos);
+      i2.borrador = { cuando: ahora(), modelo: MODELOS.borrador };
+      /* La pieza cambió entera: los dictámenes viejos ya no valen. Sin esto el selector «desde» arranca en P10 y P3/P5
+         (las únicas que frenan) nunca ven el contenido nuevo. Se reabre el recorrido desde P1. */
+      if (teniaPuertas) { i2.puertas = {}; i2.frenaEn = ''; delete i2.huellaPuertas; i2.historial.push({ cuando: ahora(), que: 'Borrador nuevo: las puertas se reabren desde P1.' }); }
+      const bc2 = borradorCompleto(i2);
+      if (!bc2.ok) incompleto = 'Borrador incompleto: faltan ' + bc2.faltan.join(', ') + '.';
+      if (incompleto) i2.notas.push({ cuando: ahora(), quien: 'borrador', trabajo: t.id, error: true, texto: incompleto + (teniaPlacas && Array.isArray(i2.datos.placas) && !i2.datos.placas.length ? ' Las placas anteriores se descartaron.' : '') });
+      i2.historial.push({ cuando: ahora(), que: incompleto || ('Borrador armado (' + MODELOS.borrador + '): ' + (v.datos.placas ? v.datos.placas.length + ' placas' : 'sin placas') + ', ' + v.supuestos.length + ' supuestos a validar.') });
+      guardar(b2);
+    } else if (i2) {
+      /* Como en el chat: el error o la respuesta ilegible quedan en el hilo y la idea no cambia. */
+      const motivo = error ? String(error).replace(/\s+/g, ' ').trim().slice(0, 140) : 'respuesta ilegible';
+      i2.notas.push({ cuando: ahora(), quien: 'borrador', trabajo: t.id, error: true, texto: 'No se armó el borrador: ' + motivo });
+      i2.historial.push({ cuando: ahora(), que: 'El borrador no salió: ' + motivo + '.' }); guardar(b2);
+    }
+    cerrar(t, error || (v ? incompleto : 'No pude leer el borrador.'), salida, v && !incompleto ? 'Borrador armado: ' + (v.datos.placas ? v.datos.placas.length : 0) + ' placas, ' + v.supuestos.length + ' supuestos.' : null);
   });
   return { ok: true, trabajo: t.id, estado: estado() };
 }
@@ -656,7 +873,7 @@ function aplicarCambios(req) {
 
 function consumoReciente() {
   try {
-    const txt = fs.readFileSync(path.join(RAIZ, 'contenido', 'vigilancia', 'logs', 'consumo.jsonl'), 'utf8');
+    const txt = fs.readFileSync(CONSUMO, 'utf8');
     return txt.split(String.fromCharCode(10)).map((l) => l.trim().replace(/^[﻿]/, '')).filter(Boolean).slice(-8).map((l) => JSON.parse(l)).reverse();
   } catch (_) { return []; }
 }
@@ -684,6 +901,7 @@ function montar(a, ruta) {
   a.post('/api/agencia/criterio', ruta((req) => criterio(req.body)));
   a.post('/api/agencia/proponer', ruta((req) => proponer(req.body)));
   a.post('/api/agencia/puertas', ruta((req) => puertas(req.body)));
+  a.post('/api/agencia/borrador', ruta((req) => armarBorrador(req.body)));
   a.post('/api/agencia/agente', ruta((req) => hablarConAgente(req.body)));
   a.post('/api/agencia/aplicar', ruta((req) => aplicarCambios(req.body)));
   a.post('/api/agencia/producir', ruta((req) => producir(req.body)));
@@ -701,4 +919,4 @@ function montar(a, ruta) {
 
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
-module.exports = { criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS };
+module.exports = { criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo };

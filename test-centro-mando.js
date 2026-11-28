@@ -1981,6 +1981,64 @@ titulo('Los agentes con Claude · la guarda numérica');
         const srcReglas = srcAg.slice(srcAg.indexOf('function filaRegla'), srcAg.indexOf('/* Cerrados por defecto'));
         check('agencia-ui.js · el criterio y el formulario: sin prompt(), sin fetch( ni eval, y solo rutas /api/agencia/*', srcReglas.length > 500 && !/prompt\(/.test(srcReglas) && !/\bfetch\(|\beval\(/.test(srcAg) && ['/api/agencia/criterio', '/api/agencia/proponer'].every((r) => srcAg.indexOf("'" + r + "'") !== -1) && (srcAg.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
         check('agencia-ui.js · el interruptor y los botones de la regla miden al menos 40 px y el formulario se apila (usable a 375 px)', /\.ag-regla button, #ag-prop button \{[^}]*min-height:40px[^}]*min-width:40px/.test(srcAg) && /#ag-prop textarea[^{]*\{ width:100%/.test(srcAg) && /\.ag-regla-t \{[^}]*overflow-wrap:anywhere/.test(srcAg));
+        /* ===== Bucle A · borrador, supuestos, «sin cambios» y la tarea pesada por idea ===== */
+        const cuerpoDe = (ruta) => llamU.filter((x) => x.ruta === ruta);
+        const compl = { gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { formato: 'juego reducido', descripcion: 'desc', variable: 'v' }, placas: [{ n: 1, rol: 'gancho', titulo: 'T1', texto: 'TX1' }, { n: 2, rol: 'dolor', titulo: 'T2', texto: 'TX2' }, { n: 3, rol: 'cierre', titulo: 'T3', texto: 'TX3' }] };
+        const ideaB = (extra) => propU(Object.assign({ datos: Object.assign({ titulo: 'Idea B', consigna: 'C', referencias: [] }, compl), faltaBorrador: [], sinCambios: false }, extra || {}));
+        const pintaB = (iea, est, modo) => { reponer(); sA.sA_AG.vista = modo === 'curso' ? 'curso' : 'hoy'; sA.sA_AG.abiertas.add(iea.id); sA.sA_AG.est = estU(Object.assign(modo === 'curso' ? { enCurso: [iea], ideasHoy: [] } : { ideasHoy: [iea] }, est || {})); sA.sA_pintar(); return raizA.h; };
+        const btnDe = (h, a) => (h.match(new RegExp('<button[^>]*data-ag="' + a + '"[^>]*>[^]*?</button>', 'g')) || []);
+        /* sin borrador: se ofrece armarlo (con su costo) y NO «revisar puertas» */
+        let hB = pintaB(ideaB({ faltaBorrador: ['gancho', 'dato', 'placas (mínimo 3 con texto)'], datos: { titulo: 'Idea B', consigna: 'C', referencias: [] } }), { costos: { borrador: { usd: 0.984, n: 5 } } });
+        check('agencia-ui.js · sin borrador: «Armar borrador» con su costo (~0,98 USD) y NO se ofrece «Revisar puertas»', btnDe(hB, 'borrador').length >= 1 && /Armar borrador[^]*~0,98 USD/.test(btnDe(hB, 'borrador')[0]) && btnDe(hB, 'puertas').length === 0 && !/Elegir y pasar por las puertas/.test(hB));
+        check('agencia-ui.js · sin borrador: dice QUÉ falta', /Falta el borrador: gancho, dato, placas \(mínimo 3 con texto\)/.test(hB));
+        check('agencia-ui.js · sin historial de costos el botón dice «sin historial»', /sin historial/.test(pintaB(ideaB({ faltaBorrador: ['gancho'] }), { costos: {} })) && /~1,50 USD/.test(pintaB(ideaB({ faltaBorrador: ['gancho'] }), { costos: { borrador: { usd: 1.5, n: 2 } } })));
+        /* con borrador: se ofrece revisar y rehacer */
+        hB = pintaB(ideaB(), { costos: { puertas: { usd: 0.2, n: 3 }, borrador: { usd: 2, n: 1 } } });
+        check('agencia-ui.js · con borrador completo: «Elegir y pasar por las puertas» (con costo) y «Rehacer borrador»; ya no «Armar borrador»', btnDe(hB, 'puertas').length === 1 && /~0,20 USD/.test(btnDe(hB, 'puertas')[0]) && /Rehacer borrador/.test(hB) && !/📝 Armar borrador|Armar borrador<\/span>/.test(hB));
+        /* supuestos, criterio de cancha y placas: visibles, separados y escapados */
+        hB = pintaB(ideaB({ supuestos: [{ tipo: 'proxy', que: 'Se mide con <img src=x onerror=1>', valor: 'V <b>', porQue: 'POR_QUE', estado: 'a-validar', origen: 'borrador' }, { tipo: 'corte', que: 'Corte', valor: '15/11', estado: 'a-validar', origen: 'P3' }], datos: Object.assign({ titulo: 'Idea B', consigna: 'C', referencias: [], criterioCancha: 'CANCHA <script>x</script>' }, compl) }));
+        check('agencia-ui.js · bloque «Supuestos / datos a validar» visible, con tipo, qué, valor, por qué y origen', /Supuestos \/ datos a validar · 2/.test(hB) && /class="ag-sup"/.test(hB) && /<span class="chip">proxy<\/span>/.test(hB) && /POR_QUE/.test(hB) && />V &lt;b>/.test(hB) && /a-validar · borrador/.test(hB) && /a-validar · P3/.test(hB));
+        check('agencia-ui.js · lo que escribió el agente se escapa (ni <img> ni <script> sueltos)', !/<img |<script>/.test(hB) && /&lt;img src=x/.test(hB) && /CANCHA &lt;script>/.test(hB));
+        check('agencia-ui.js · el criterio de cancha va en su propio bloque, aparte de los supuestos', /class="ag-cancha"/.test(hB) && /Criterio de cancha \(lectura del entrenador, no medido\)/.test(hB) && hB.indexOf('class="ag-cancha"') < hB.indexOf('class="ag-sup"') && !/class="ag-sup"[^]{0,40}ag-cancha/.test(hB));
+        check('agencia-ui.js · el esquema de placas se lee (n · rol · título · texto)', /Esquema de placas · 3/.test(hB) && /<ol class="ag-placas"><li><span class="chip">gancho<\/span> <b[^>]*>T1<\/b> · TX1<\/li>/.test(hB));
+        check('agencia-ui.js · sin supuestos no se pinta el bloque', !/class="ag-sup"/.test(pintaB(ideaB())));
+        /* el botón arma el borrador por la API */
+        reponer(); sA.sA_AG.est = estU({ ideasHoy: [ideaB({ faltaBorrador: ['gancho'] })] }); sA.sA_pintar(); respU = estU({ ideasHoy: [ideaB({ faltaBorrador: ['gancho'] })] });
+        await clicU({ ag: 'borrador', id: '2026-11-28-p1' });
+        check('agencia-ui.js · «Armar borrador» manda POST /api/agencia/borrador con la idea y libera la guarda', cuerpoDe('/api/agencia/borrador').length === 1 && cuerpoDe('/api/agencia/borrador')[0].cuerpo.idea === '2026-11-28-p1' && sA.sA_AG.enVuelo.size === 0);
+        /* una tarea pesada por idea: apagados y sin POST */
+        const corriendo = (tipo) => ({ id: tipo + '-1', tipo, estado: 'corriendo', idea: '2026-11-28-p1', inicio: '2026-11-28T10:00:00Z' });
+        for (const tp of ['borrador', 'puertas', 'produccion']) {
+          hB = pintaB(ideaB({ faltaBorrador: ['gancho'] }), { trabajos: [corriendo(tp)] });
+          llamU.length = 0; respU = estU();
+          await clicU({ ag: 'borrador', id: '2026-11-28-p1' }); await clicU({ ag: 'puertas', id: '2026-11-28-p1' }); await clicU({ ag: 'producir', id: '2026-11-28-p1' });
+          check('agencia-ui.js · con un trabajo «' + tp + '» corriendo en la idea: «Armar borrador» sale apagado (aria-disabled) y borrador/puertas/producir no mandan nada', /aria-disabled="true"/.test(btnDe(hB, 'borrador')[0]) && cuerpoDe('/api/agencia/borrador').length + cuerpoDe('/api/agencia/puertas').length + cuerpoDe('/api/agencia/producir').length === 0);
+        }
+        hB = pintaB(ideaB(), { trabajos: [corriendo('borrador')] });
+        check('agencia-ui.js · con un borrador corriendo, «Revisar puertas» también sale apagado; en otra idea no', /aria-disabled="true"/.test(btnDe(hB, 'puertas')[0]) && !/aria-disabled="true"/.test(btnDe(pintaB(ideaB(), { trabajos: [Object.assign(corriendo('borrador'), { idea: 'otra' })] }), 'puertas')[0]));
+        /* sin cambios: botón apagado + «Revisar igual» en dos pasos con forzar */
+        hB = pintaB(ideaB({ sinCambios: true, puertas: { P1: { estado: 'ok' } } }), { puertas: ['P1', 'P2'] }, 'curso');
+        check('agencia-ui.js · sin cambios: «Volver a pasar por las puertas» sale apagado con «sin cambios desde la última revisión» y NO manda data-ag="puertas"', btnDe(hB, 'puertas').length === 0 && /data-ag="puertas-off"[^>]*aria-disabled="true"/.test(hB) && /sin cambios desde la última revisión/.test(hB) && /data-ag="igual"/.test(hB) && !/data-ag="igual-ok"/.test(hB));
+        llamU.length = 0; respU = estU();
+        await clicU({ ag: 'puertas-off', id: '2026-11-28-p1' });
+        check('agencia-ui.js · clic en el botón apagado de «sin cambios»: no pasa nada (ningún POST)', llamU.filter((x) => /puertas/.test(x.ruta)).length === 0);
+        await clicU({ ag: 'igual', id: '2026-11-28-p1' });
+        check('agencia-ui.js · «Revisar igual», primer paso: pide confirmación y NO manda nada todavía', /data-ag="igual-ok"/.test(raizA.h) && /¿Revisar igual\? Gasta otra corrida/.test(raizA.h) && /data-ag="igual-no"/.test(raizA.h) && cuerpoDe('/api/agencia/puertas').length === 0 && sA.sA_AG.confirmaIgual === '2026-11-28-p1');
+        await clicU({ ag: 'igual-no', id: '2026-11-28-p1' });
+        check('agencia-ui.js · «No» cancela la confirmación y vuelve «Revisar igual»', /data-ag="igual"/.test(raizA.h) && !/data-ag="igual-ok"/.test(raizA.h) && sA.sA_AG.confirmaIgual === null);
+        await clicU({ ag: 'igual', id: '2026-11-28-p1' }); respU = estU({ enCurso: [ideaB({ sinCambios: true, puertas: { P1: { estado: 'ok' } } })], ideasHoy: [] });
+        await clicU({ ag: 'igual-ok', id: '2026-11-28-p1' });
+        const pp = cuerpoDe('/api/agencia/puertas');
+        check('agencia-ui.js · «Revisar igual», segundo paso: POST /api/agencia/puertas con forzar:true, y la confirmación se limpia', pp.length === 1 && pp[0].cuerpo.forzar === true && pp[0].cuerpo.id === '2026-11-28-p1' && sA.sA_AG.confirmaIgual === null && sA.sA_AG.enVuelo.size === 0);
+        llamU.length = 0; hB = pintaB(ideaB({ puertas: { P1: { estado: 'ok' } } }), { puertas: ['P1', 'P2'] }, 'curso'); respU = estU();
+        await clicU({ ag: 'puertas', id: '2026-11-28-p1' });
+        check('agencia-ui.js · una revisión normal NO manda forzar', cuerpoDe('/api/agencia/puertas').length === 1 && !('forzar' in cuerpoDe('/api/agencia/puertas')[0].cuerpo));
+        /* el chip «supuestos» */
+        hB = pintaB(ideaB({ puertas: { P1: { estado: 'ok', veredicto: 'V1' }, P2: { estado: 'supuestos', veredicto: 'V2', observacion: 'OBS_P2 <x>' } } }), { puertas: ['P1', 'P2', 'P3'] }, 'curso');
+        check('agencia-ui.js · chip de puerta «supuestos»: tercer estilo (ag-pt sup, ⚠) con su observación, y la fila corta dice «2/3 ⚠»', /<span class="ag-pt sup" title="V2 · Observación: OBS_P2 &lt;x>">⚠ P2<\/span>/.test(hB) && /2\/3 ⚠/.test(hB) && /P2 pasa con supuestos: OBS_P2 &lt;x>/.test(hB) && !/ag-pt frena/.test(hB));
+        check('agencia-ui.js · el «desde» sugerido avanza sobre una puerta en «supuestos» (P3)', /<option selected>P3<\/option>/.test(hB));
+        check('agencia-ui.js · fuente: el estilo .ag-pt.sup existe y los tipos pesados coinciden con los del servidor', /\.ag-pt\.sup \{/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion'\]/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion'\]/.test(fs.readFileSync('centro-mando/agencia.js', 'utf8')));
+        reponer();
         sA.api = o3.api; sA.alert = o3.alert; sA.CSS = o3.CSS; sA.confirm = o3.confirm; sA.prompt = o3.prompt; reponer(); sA.sA_AG.pleg.clear();
       }
     }
@@ -2002,6 +2060,10 @@ titulo('Los agentes con Claude · la guarda numérica');
     const leerBanco = () => JSON.parse(fsx.readFileSync(pth.join(dirA, 'agencia', 'banco.json'), 'utf8'));
     const mdVigente = () => { try { return fsx.readFileSync(pth.join(dirA, 'agencia', 'criterio-vigente.md'), 'utf8'); } catch (_) { return null; } };
     const lanza = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+    /* Un borrador completo escrito directo en el banco (sin pasar por el agente): lo mínimo para que las puertas lo acepten. */
+    const BORRADOR_OK = { titulo: 'T', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { formato: 'juego reducido', variable: 'v', descripcion: 'desc' }, placas: [{ n: 1, rol: 'gancho', titulo: 'a', texto: 'x' }, { n: 2, rol: 'dolor', titulo: 'b', texto: 'y' }, { n: 3, rol: 'cierre', titulo: 'c', texto: 'z' }] };
+    const editarBanco = (id, f) => { const bb = leerBanco(); f(bb.ideas.find((x) => x.id === id), bb); fsx.writeFileSync(pth.join(dirA, 'agencia', 'banco.json'), JSON.stringify(bb)); };
+    const conBorrador = (id) => editarBanco(id, (i) => { i.datos = Object.assign({}, i.datos, JSON.parse(JSON.stringify(BORRADOR_OK))); });
     const espera = () => new Promise((r) => setImmediate(r));
     process.env.AGENCIA_DATOS = dirA;
     try {
@@ -2114,6 +2176,8 @@ titulo('Los agentes con Claude · la guarda numérica');
       /* los otros dos caminos que arman prompt pasan por el mismo corredor de prueba y con el bloque */
       instalar();
       AGB.accion({ id: iP2.id, accion: 'elegir' });
+      /* Con la guarda del borrador, las puertas piden la pieza armada: se la damos completa directo en el banco. */
+      conBorrador(iP2.id);
       AGB.puertas({ id: iP2.id }); await espera();
       const pPuertasReal = llamadas.find((x) => x.op.tipo === 'puertas');
       AGB.accion({ id: iP2.id, accion: 'aprobar' }); await espera();
@@ -2228,6 +2292,331 @@ titulo('Los agentes con Claude · la guarda numérica');
       const rutasA = []; const appF = { get() {}, post: (r, h) => rutasA.push(r) };
       AGB.montar(appF, (f) => f);
       check('montar: expone POST /api/agencia/criterio y /api/agencia/proponer, y deja /instruccion por compatibilidad', rutasA.includes('/api/agencia/criterio') && rutasA.includes('/api/agencia/proponer') && rutasA.includes('/api/agencia/instruccion'));
+      check('montar: expone POST /api/agencia/borrador', rutasA.includes('/api/agencia/borrador'));
+
+      /* ===== Bucle A (2026-11-28) · borrador, puertas con supuestos, modelos por tarea y guardas sin IA ===== */
+      titulo('Agencia · borrador, supuestos, modelos y guardas');
+      {
+      const idea0 = (consigna) => AGB.proponer({ consigna, formato: 'carrusel', postura: 'POSTURA_B', referencias: 'https://ref.test/a' }).ideasHoy[0].id;
+      const ideaDe = (id) => AGB.banco().ideas.find((x) => x.id === id);
+      const OBLIG = ['contenido/memoria/MEMORIA_CONTENIDO.md', 'contenido/memoria/FICHA_PIEZA.md'];
+      const infoBuena = { herramientas: OBLIG.map((f) => ({ nombre: 'Read', entrada: { file_path: f } })).concat(Object.keys(AGB.AGENTES).map((a) => ({ nombre: 'Agent', entrada: { subagent_type: a } }))), turnos: 3 };
+      const fnPuertas = (puertasObj) => { AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, JSON.stringify({ puertas: puertasObj, frenaEn: '', resumen: 'R' }), infoBuena)); }; };
+      const BORR_JSON = { titulo: 'Titulo del borrador', gancho: 'GANCHO_B', dolor: 'DOLOR_B', dato: 'DATO_B', lectura: 'LECTURA_B', limite: 'LIMITE_B', ejercicio: { formato: 'juego reducido', variable: 'VAR_B', descripcion: 'DESC_B' }, criterioCancha: 'CANCHA_B', placas: [1, 2, 3, 4].map((n) => ({ n, rol: 'evidencia', titulo: 'P' + n, texto: 'TEXTO_' + n })), supuestos: [{ tipo: 'corte', que: 'Corte a la fecha 10', valor: 'fecha 10', porQue: 'último dato cargado' }, { tipo: 'proxy', que: 'La última pelota se mide con el tiro final del cuarto', valor: 'tiro final', porQue: 'sin play-by-play' }] };
+
+      /* 1 · la tabla de modelos y por dónde entra */
+      check('modelos: MODELOS es la tabla única (coordinar, tareas y las diez puertas) y ESFUERZO tiene solo lo que se usa', ['coordinar', 'chat', 'borrador', 'producir'].every((k) => AGB.MODELOS[k]) && ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'].every((k) => AGB.MODELOS[k]) && AGB.MODELOS.borrador === 'opus' && AGB.MODELOS.P4 === 'opus' && AGB.MODELOS.producir === 'opus' && AGB.MODELOS.coordinar === 'haiku' && AGB.MODELOS.chat === 'sonnet' && AGB.ESFUERZO.coordinar === 'low' && Object.keys(AGB.ESFUERZO).every((k) => AGB.MODELOS[k]));
+      const idM = idea0('CONSIGNA_MODELOS');
+      instalar();
+      AGB.hablarConAgente({ idea: idM, agente: 'mkt-cmo', texto: 'Pedido modelo' }); await espera();
+      const opChat = llamadas.find((x) => x.op.tipo === 'chat').op;
+      check('modelos: el chat llega al corredor con sonnet', opChat.modelo === 'sonnet' && opChat.esfuerzo === AGB.ESFUERZO.chat);
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, JSON.stringify(BORR_JSON))); };
+      AGB.armarBorrador({ idea: idM }); await espera();
+      const opBorr = llamadas.find((x) => x.op.tipo === 'borrador').op;
+      check('modelos: el borrador llega al corredor con opus y su esfuerzo', opBorr.modelo === 'opus' && opBorr.esfuerzo === AGB.ESFUERZO.borrador);
+      fnPuertas({ P1: { estado: 'ok', veredicto: 'v' } });
+      AGB.puertas({ id: idM }); await espera();
+      const opPue = llamadas.find((x) => x.op.tipo === 'puertas').op;
+      check('modelos: las puertas llegan con el coordinador (haiku, esfuerzo bajo), no con sonnet fijo', opPue.modelo === 'haiku' && opPue.esfuerzo === 'low' && opPue.stream === true);
+      editarBanco(idM, (i) => { i.estado = 'aprobada'; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, '{}')); };
+      AGB.producir({ id: idM }); await espera();
+      const opProd = llamadas.find((x) => x.op.tipo === 'producir').op;
+      check('modelos: producir llega con opus', opProd.modelo === 'opus' && opProd.esfuerzo === AGB.ESFUERZO.producir);
+      const aW = AGB.argumentosClaude({ modelo: 'opus', esfuerzo: 'low', extra: ['Bash(node:*)'], stream: true }, 'win32', true), aL = AGB.argumentosClaude({ modelo: 'haiku', esfuerzo: 'medium' }, 'linux', false), aD = AGB.argumentosClaude({}, 'linux', false);
+      const val = (a, flag) => a[a.indexOf(flag) + 1];
+      check('modelos: argumentosClaude arma --model y --effort desde las opciones (y el stream, la lista entre comillas en win32 y --add-dir)', val(aW, '--model') === 'opus' && val(aW, '--effort') === 'low' && aW.includes('--verbose') && val(aW, '--output-format') === 'stream-json' && /^".*Bash\(node:\*\)"$/.test(val(aW, '--allowedTools')) && aW.includes('--add-dir') && val(aL, '--model') === 'haiku' && !/^"/.test(val(aL, '--allowedTools')) && !aL.includes('--add-dir'));
+      check('modelos: sin opciones queda lo de siempre (sonnet / medium)', val(aD, '--model') === 'sonnet' && val(aD, '--effort') === 'medium' && val(aD, '--output-format') === 'json');
+      check('modelos (fuente): lanzarClaude arma los argumentos con argumentosClaude y registra el modelo y el esfuerzo de las opciones', /const args = argumentosClaude\(opciones, process\.platform, aislado\)/.test(srcAgB) && /const ef = modeloYEsfuerzo\(opciones\);\s*registrarConsumo\([^;]*ef\.modelo, ef\.esfuerzo/.test(srcAgB) && !/'--model', 'sonnet', '--effort', 'medium'/.test(srcAgB));
+
+      /* 2 · el prompt de las puertas sale de la tabla */
+      const bP = AGB.banco(), iPr = ideaDe(idM);
+      const pPr = AGB.promptPuertas(bP, iPr, idM, { desde: 'P1', obligatorios: OBLIG, aCorrer: AGB.ORDEN_PUERTAS, yaAprobadas: [], previas: {}, ficha: 'f.md' });
+      check('puertas · prompt: cada puerta nombra el model de la tabla (haiku / sonnet / opus)', AGB.ORDEN_PUERTAS.every((k) => new RegExp(k + ' mkt-[a-z-]+[^;]*Agent con model: "' + AGB.MODELOS[k] + '"').test(pPr)) && /P4 mkt-analista-tactico[^;]*model: "opus"/.test(pPr) && /P1 mkt-cmo[^;]*model: "haiku"/.test(pPr));
+      const m4 = AGB.MODELOS.P4; AGB.MODELOS.P4 = 'modelo-de-prueba';
+      check('puertas · prompt: se genera desde la tabla (cambiar MODELOS.P4 cambia el prompt)', /P4 mkt-analista-tactico[^;]*model: "modelo-de-prueba"/.test(AGB.promptPuertas(bP, iPr, idM, { desde: 'P1', obligatorios: OBLIG, aCorrer: ['P4'], yaAprobadas: [], previas: {}, ficha: 'f.md' })));
+      AGB.MODELOS.P4 = m4;
+      check('puertas · prompt: explica los tres estados y que solo P3 y P5 pueden frenar, y pide el JSON con supuestos', /«ok»/.test(pPr) && /«supuestos»/.test(pPr) && /«frena»/.test(pPr) && /SOLO pueden frenar P5 y P3/.test(pPr) && /"estado":"ok\|supuestos\|frena\|sin-revisar"/.test(pPr) && /"supuestos":\[\{"tipo"/.test(pPr) && /privacidad, clientes, formativas, scouting privado/.test(pPr) && /número inventado/.test(pPr));
+
+      /* 3 · el consumo anota el modelo REAL y los costos salen del log */
+      const logC = pth.join(dirA, 'logs', 'consumo.jsonl');
+      AGB.registrarConsumo('borrador', { usage: { input_tokens: 1, output_tokens: 2 }, num_turns: 3, total_cost_usd: 1.5, duration_ms: 4000 }, Date.now(), true, 'opus', 'medium');
+      AGB.registrarConsumo('puertas', { usage: {}, num_turns: 1, total_cost_usd: 0.5 }, Date.now(), true, 'haiku', 'low');
+      const rg = fsx.readFileSync(logC, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      check('consumo: el renglón guarda el modelo y el esfuerzo reales y va al log de la carpeta de datos (no al del repo)', rg[0].tipo === 'borrador' && rg[0].modelo === 'opus' && rg[0].esfuerzo === 'medium' && rg[1].modelo === 'haiku' && rg[1].esfuerzo === 'low' && !/'contenido', 'vigilancia', 'logs'/.test(srcAgB.slice(srcAgB.indexOf('function registrarConsumo'), srcAgB.indexOf('function registrarConsumo') + 600)));
+      check('consumo: consumoReciente lee el mismo archivo (último primero)', AGB.consumoReciente()[0].tipo === 'puertas' && AGB.consumoReciente()[0].modelo === 'haiku');
+      for (let k = 1; k <= 25; k++) fsx.appendFileSync(logC, JSON.stringify({ tipo: 'producir', modelo: 'opus', costoUSD: k }) + '\n');
+      fsx.appendFileSync(logC, JSON.stringify({ tipo: 'producir', modelo: 'opus' }) + '\n' + 'no es json\n');
+      const cs = AGB.estado().costos;
+      check('costos: promedio por tipo de las últimas 20 corridas con costoUSD (las demás y los renglones rotos no cuentan)', Math.abs(cs.borrador.usd - 1.5) < 1e-9 && cs.borrador.n === 1 && cs.producir.n === 20 && Math.abs(cs.producir.usd - 15.5) < 1e-9 && Math.abs(cs.puertas.usd - 0.5) < 1e-9 && !cs.chat);
+      check('costos: sin log, estado() devuelve {} (la UI dice «sin historial»)', (() => { const v = fsx.readFileSync(logC); fsx.unlinkSync(logC); const r = AGB.estado().costos; fsx.writeFileSync(logC, v); return Object.keys(r).length === 0; })());
+
+      /* 4 · «Armar borrador» */
+      const idB = idea0('CONSIGNA_BORR sobre el cierre de partido');
+      const antesB = JSON.parse(JSON.stringify(ideaDe(idB).datos));
+      const pB = AGB.promptBorrador(AGB.banco(), ideaDe(idB));
+      check('borrador · prompt: consigna, postura, referencias, criterio vigente y solo-lectura', /CONSIGNA_BORR/.test(pB) && /POSTURA_B/.test(pB) && /https:\/\/ref\.test\/a/.test(pB) && /CRITERIO VIGENTE DE LA DIRECCIÓN/.test(pB) && /Nada se publica ni se aprueba/.test(pB));
+      check('borrador · prompt: no frenar por lo que falta (supuesto explícito), proxy declarado, node en solo lectura y medido separado del criterio de cancha', /NO frenes por lo que falte/.test(pB) && /SUPUESTO explícito/.test(pB) && /PROXY declarado/.test(pB) && /node en solo lectura/.test(pB) && /SEPARÁ SIEMPRE lo medido/.test(pB) && /"criterioCancha"/.test(pB) && /"supuestos":\[\{"tipo"/.test(pB) && /Entre 3 y 12 placas/.test(pB));
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, 'Acá va el borrador: ' + JSON.stringify(BORR_JSON))); };
+      const rBor = AGB.armarBorrador({ idea: idB });
+      check('borrador · arranca un trabajo «borrador» visible en el estado y devuelve el id', rBor.ok === true && /^borrador-/.test(rBor.trabajo) && rBor.estado.trabajos.some((t) => t.tipo === 'borrador' && t.estado === 'corriendo' && t.idea === idB));
+      await espera();
+      const iB = ideaDe(idB);
+      check('borrador · una respuesta válida llena datos, placas y supuestos', iB.datos.gancho === 'GANCHO_B' && iB.datos.dolor === 'DOLOR_B' && iB.datos.criterioCancha === 'CANCHA_B' && iB.datos.ejercicio.descripcion === 'DESC_B' && iB.datos.placas.length === 4 && iB.datos.placas[0].texto === 'TEXTO_1' && iB.supuestos.length === 2 && iB.supuestos.every((s) => s.estado === 'a-validar' && s.origen === 'borrador') && iB.borrador.modelo === 'opus' && !!iB.borrador.cuando && /Borrador armado/.test(iB.historial[iB.historial.length - 1].que));
+      check('borrador · NO pisa la consigna, la postura, las referencias ni el formato de la dirección', iB.datos.consigna === antesB.consigna && iB.datos.postura === antesB.postura && JSON.stringify(iB.datos.referencias) === JSON.stringify(antesB.referencias) && iB.datos.formato === antesB.formato);
+      check('borrador · el trabajo se cierra «listo» y la idea ya pasa borradorCompleto', AGB.estado().trabajos.find((t) => t.id === rBor.trabajo).estado === 'listo' && AGB.borradorCompleto(iB).ok === true && AGB.estado().ideasHoy.find((x) => x.id === idB).faltaBorrador.length === 0);
+      /* rehacer: reemplaza SUS supuestos a validar, conserva los que la dirección ya resolvió y no duplica */
+      editarBanco(idB, (i) => { i.supuestos[0].estado = 'validado'; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(Object.assign({}, BORR_JSON, { gancho: 'GANCHO_2', supuestos: [BORR_JSON.supuestos[0], { tipo: 'umbral', que: 'Umbral de muestra', valor: '5 partidos', porQue: 'mínimo' }] }))));
+      AGB.armarBorrador({ idea: idB }); await espera();
+      const iB2 = ideaDe(idB);
+      check('borrador · rehacer: datos nuevos, el supuesto ya validado se conserva, no se duplica y el viejo a validar se reemplaza', iB2.datos.gancho === 'GANCHO_2' && iB2.supuestos.length === 2 && iB2.supuestos[0].estado === 'validado' && iB2.supuestos.some((s) => s.que === 'Umbral de muestra' && s.estado === 'a-validar') && !iB2.supuestos.some((s) => /última pelota/.test(s.que)));
+      /* respuestas malas: nota de error, la idea intacta */
+      const idMala = idea0('CONSIGNA_MALA'); const datosMala = JSON.stringify(ideaDe(idMala).datos);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, 'esto no es un JSON'));
+      const rMala = AGB.armarBorrador({ idea: idMala }); await espera();
+      const iMala = ideaDe(idMala), nMala = iMala.notas[iMala.notas.length - 1];
+      check('borrador · respuesta ilegible: nota de error en el hilo, el trabajo se cierra con el motivo y la idea no cambia', nMala.error === true && nMala.quien === 'borrador' && nMala.trabajo === rMala.trabajo && /No se armó el borrador: respuesta ilegible/.test(nMala.texto) && JSON.stringify(iMala.datos) === datosMala && !iMala.supuestos && !iMala.borrador && AGB.estado().trabajos.find((t) => t.id === rMala.trabajo).estado === 'error');
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb('sin sesión\nde Claude', ''));
+      AGB.armarBorrador({ idea: idMala }); await espera();
+      const nErr2 = ideaDe(idMala).notas.slice(-1)[0];
+      check('borrador · error del corredor: la nota dice el motivo en una línea y la idea sigue igual', nErr2.error === true && /No se armó el borrador: sin sesión de Claude/.test(nErr2.texto) && JSON.stringify(ideaDe(idMala).datos) === datosMala);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(Object.assign({}, BORR_JSON, { placas: BORR_JSON.placas.slice(0, 2) }))));
+      AGB.armarBorrador({ idea: idMala }); await espera();
+      check('borrador · con menos de 3 placas no se guardan, y el resto sí; faltan las placas', !(ideaDe(idMala).datos.placas || []).length && ideaDe(idMala).datos.gancho === 'GANCHO_B' && AGB.borradorCompleto(ideaDe(idMala)).faltan.some((f) => /placas/.test(f)));
+      const v1 = AGB.validarBorrador({ titulo: 'x'.repeat(500), gancho: 12, placas: Array.from({ length: 20 }, (_, k) => ({ texto: 'p' + k })), supuestos: Array.from({ length: 30 }, (_, k) => ({ tipo: 'inventado', que: 'q' + k })) });
+      check('borrador · validarBorrador recorta: título a 160, número a texto, placas a 12 numeradas, supuestos a 15 con tipo válido; vacío → null', v1.datos.titulo.length === 160 && v1.datos.gancho === '12' && v1.datos.placas.length === 12 && v1.datos.placas[11].n === 12 && v1.supuestos.length === 15 && v1.supuestos[0].tipo === 'proxy' && AGB.validarBorrador({}) === null && AGB.validarBorrador([1]) === null && AGB.validarBorrador(null) === null);
+
+      /* 5 · borradorCompleto y las puertas sin borrador */
+      const base5 = { datos: JSON.parse(JSON.stringify(BORRADOR_OK)) };
+      check('borradorCompleto: con todo, ok y sin faltantes', AGB.borradorCompleto(base5).ok === true && AGB.borradorCompleto(base5).faltan.length === 0);
+      const sin = (f) => { const x = JSON.parse(JSON.stringify(base5)); f(x.datos); return AGB.borradorCompleto(x); };
+      check('borradorCompleto: cada campo que falta (o es solo espacios) se nombra', ['titulo', 'gancho', 'dolor', 'dato', 'lectura', 'limite'].every((k) => { const r = sin((d) => { d[k] = '   '; }); return !r.ok && r.faltan.length === 1 && r.faltan[0] === k; }) && sin((d) => { d.ejercicio.descripcion = ''; }).faltan[0] === 'ejercicio' && sin((d) => { delete d.ejercicio; }).faltan[0] === 'ejercicio');
+      check('borradorCompleto: menos de 3 placas con texto no alcanza (una placa sin texto no cuenta) y no hay placas es un faltante', /placas/.test(sin((d) => { d.placas = d.placas.slice(0, 2); }).faltan[0]) && /placas/.test(sin((d) => { d.placas[2].texto = ''; }).faltan[0]) && /placas/.test(sin((d) => { delete d.placas; }).faltan[0]) && AGB.borradorCompleto({}).ok === false && AGB.borradorCompleto({ datos: {} }).faltan.length === 8);
+      const idSin = idea0('CONSIGNA_SIN_BORRADOR'); instalar(); const nLl = llamadas.length;
+      const errSin = lanza(() => AGB.puertas({ id: idSin }));
+      check('puertas · sin borrador completo: rechaza con «Falta el borrador: …» (qué falta), sin lanzar el corredor ni abrir un trabajo', /^Falta el borrador: .*gancho.*placas/.test(errSin || '') && llamadas.length === nLl && !AGB.estado().trabajos.some((t) => t.tipo === 'puertas' && t.idea === idSin) && ideaDe(idSin).estado === 'nueva');
+      check('puertas · la guarda vale también para ideas del corredor (sin origen «direccion»)', (() => { const x = AGB.banco().ideas.find((y) => y.origen !== 'direccion' && y.estado === 'nueva'); return !x || /Falta el borrador/.test(lanza(() => AGB.puertas({ id: x.id })) || ''); })());
+
+      /* 6 · puertas con tres estados: quién puede frenar (la regla vive en el servidor) */
+      const audOk = { faltan: [], agentes: Object.keys(AGB.AGENTES) };
+      const fus = (puertas) => AGB.fusionarPuertas({}, 'P1', { puertas }, audOk, 'cuando');
+      const f4 = fus({ P1: { estado: 'ok', veredicto: 'v' }, P4: { estado: 'frena', veredicto: 'no cierra', correccion: 'CORR_P4' } });
+      check('fusionar: «frena» de P4 se convierte en «supuestos», conserva su corrección como observación y no corta', f4.puertas.P4.estado === 'supuestos' && f4.puertas.P4.observacion === 'CORR_P4' && f4.puertas.P4.correccion === 'CORR_P4' && f4.puertas.P4.frenoConvertido === true && f4.frenaEn === '');
+      const fs35 = fus({ P3: { estado: 'frena', veredicto: 'número inventado' }, P5: { estado: 'frena', veredicto: 'privacidad' } });
+      check('fusionar: «frena» de P3 y de P5 se mantienen cada uno donde corta; frenaEn es la primera', fs35.puertas.P3.estado === 'frena' && fs35.frenaEn === 'P3' && fus({ P5: { estado: 'frena' } }).puertas.P5.estado === 'frena' && fus({ P5: { estado: 'frena' } }).frenaEn === 'P5');
+      const fCorte = fus({ P1: { estado: 'ok' }, P3: { estado: 'frena', veredicto: 'inventado' }, P4: { estado: 'ok' }, P5: { estado: 'frena' }, P6: { estado: 'supuestos', supuestos: [{ que: 'Tarde' }] } });
+      check('fusionar: se corta en el primer «frena»: las puertas posteriores de esta corrida no se guardan ni suman supuestos', fCorte.frenaEn === 'P3' && Object.keys(fCorte.puertas).join() === 'P1,P3' && fCorte.supuestos.length === 0 && !fCorte.puertas.P5);
+      check('fusionar: de P1 a P10 solo P3 y P5 conservan el «frena» (las otras ocho pasan a «supuestos»)', AGB.ORDEN_PUERTAS.every((k) => { const r = fus({ [k]: { estado: 'frena', correccion: 'c' } }).puertas[k]; return (k === 'P3' || k === 'P5') ? r.estado === 'frena' : r.estado === 'supuestos'; }));
+      const fSup = fus({ P6: { estado: 'supuestos', veredicto: 'v', correccion: 'OBS6', supuestos: [{ tipo: 'fuente', que: 'Fuente pública', valor: 'tabla', porQue: 'p' }] }, P7: { estado: 'ok' } });
+      check('fusionar: «supuestos» no corta el recorrido (la P7 siguiente se conserva), lleva su observación y sus supuestos van con origen de la puerta', fSup.frenaEn === '' && fSup.puertas.P6.estado === 'supuestos' && fSup.puertas.P6.observacion === 'OBS6' && fSup.puertas.P7.estado === 'ok' && fSup.supuestos.length === 1 && fSup.supuestos[0].origen === 'P6' && fSup.supuestos[0].estado === 'a-validar' && !('supuestos' in fSup.puertas.P6));
+      const fDesc = AGB.fusionarPuertas({}, 'P1', { puertas: { P6: { estado: 'supuestos', supuestos: [{ que: 'No cuenta' }] } } }, { faltan: ['x.md'], agentes: [] }, 'c');
+      check('fusionar: una puerta descartada (no abrió los archivos o no llamó a su agente) queda «sin-revisar» y sus supuestos no entran', fDesc.puertas.P6.estado === 'sin-revisar' && fDesc.supuestos.length === 0 && AGB.fusionarPuertas({}, 'P1', { puertas: { P6: { estado: 'ok' } } }, { faltan: [], agentes: [] }, 'c').puertas.P6.estado === 'sin-revisar');
+      check('fusionar: compatibilidad con respuestas viejas (ok | frena | sin-revisar) y «desde» conserva las anteriores', fus({ P1: { estado: 'ok' }, P2: { estado: 'sin-revisar', veredicto: 'No corresponde' } }).puertas.P2.estado === 'sin-revisar' && AGB.fusionarPuertas({ P1: { estado: 'ok', veredicto: 'previa' } }, 'P2', { puertas: { P2: { estado: 'frena' } } }, audOk, 'c').puertas.P1.veredicto === 'previa');
+      const sums = AGB.sumarSupuestos([{ que: 'Corte de FECHA 10', estado: 'validado' }], [{ que: 'corte de fecha 10!', estado: 'a-validar' }, { que: 'Otro', estado: 'a-validar' }, { que: 'otro' }]);
+      check('supuestos: se suman sin duplicar por «que» normalizado y no pisan el estado del que ya estaba', sums.length === 2 && sums[0].estado === 'validado' && sums[1].que === 'Otro');
+      check('supuestos: limpiarSupuestos descarta lo que no dice «qué», recorta y deja origen y estado', AGB.limpiarSupuestos([{ que: '' }, null, 'x', { que: 'ok', valor: 5, tipo: 'corte' }], 'P3').length === 1 && AGB.limpiarSupuestos([{ que: 'ok', valor: 5, tipo: 'corte' }], 'P3')[0].valor === '5' && AGB.limpiarSupuestos('no lista') .length === 0);
+      /* de punta a punta: las puertas guardan supuestos en la idea y el recorrido sigue */
+      const idE = idea0('CONSIGNA_E2E'); conBorrador(idE); instalar();
+      fnPuertas({ P1: { estado: 'ok', veredicto: 'v1' }, P2: { estado: 'ok', veredicto: 'v2' }, P3: { estado: 'supuestos', veredicto: 'v3', supuestos: [{ tipo: 'corte', que: 'Corte al 15 de noviembre', valor: '15/11', porQue: 'último dato' }] }, P4: { estado: 'frena', veredicto: 'no cierra', correccion: 'CORR_P4', supuestos: [{ tipo: 'umbral', que: 'corte al 15 de NOVIEMBRE', valor: 'x', porQue: 'repetido' }] } });
+      AGB.puertas({ id: idE }); await espera();
+      const iE = ideaDe(idE);
+      check('puertas · de punta a punta: P3 con supuestos, P4 que «frena» pasa a supuestos, nada frena y los supuestos se suman a la idea sin duplicar', iE.puertas.P3.estado === 'supuestos' && iE.puertas.P4.estado === 'supuestos' && iE.puertas.P4.observacion === 'CORR_P4' && iE.frenaEn === '' && iE.supuestos.length === 1 && iE.supuestos[0].origen === 'P3' && /Ninguna puerta frenó/.test(iE.historial[iE.historial.length - 1].que));
+      fnPuertas({ P5: { estado: 'frena', veredicto: 'tono negativo hacia un club', correccion: 'sacar' } });
+      const nE = llamadas.length;
+      AGB.puertas({ id: idE, desde: 'P5', forzar: true }); await espera();
+      check('puertas · una puerta en «supuestos» no impide arrancar desde la siguiente; P5 sí frena', llamadas.length === nE + 1 && ideaDe(idE).frenaEn === 'P5' && ideaDe(idE).puertas.P4.estado === 'supuestos');
+      check('puertas · «desde» sigue exigiendo ok o supuestos en las anteriores', /no está en «ok» ni «supuestos»/.test(lanza(() => AGB.puertas({ id: idE, desde: 'P7', forzar: true })) || ''));
+
+      /* 7 · la huella */
+      const idH = idea0('CONSIGNA_HUELLA'); conBorrador(idH);
+      const hu = () => AGB.huella(AGB.banco(), ideaDe(idH));
+      let h0 = hu();
+      check('huella: es un sha1 y es igual tras releer el banco', /^[0-9a-f]{40}$/.test(h0) && hu() === h0 && AGB.huella(AGB.banco(), ideaDe(idH)) === h0);
+      editarBanco(idH, (i) => { i.datos = Object.fromEntries(Object.entries(i.datos).reverse()); });
+      check('huella: no depende del orden de las claves', hu() === h0);
+      check('huella: una nota de agente o de error no la cambian (no son de la dirección)', (() => { editarBanco(idH, (i) => { i.notas.push({ quien: 'mkt-cmo', texto: 'respuesta de agente' }, { quien: 'dirección', error: true, texto: 'No respondió' }); }); return hu() === h0; })());
+      AGB.accion({ id: idH, accion: 'nota', texto: 'una nota' });
+      check('huella: una nota NUEVA de la dirección la cambia (entra al prompt de las puertas)', hu() !== h0);
+      h0 = hu();
+      AGB.accion({ id: idH, accion: 'editar', cambios: { dolor: 'DOLOR EDITADO' } });
+      const h1 = hu();
+      check('huella: cambia al editar un campo de la idea', h1 !== h0);
+      const regla = AGB.estado().criterio.reglas.find((r) => r.activa);
+      AGB.criterio({ accion: 'desactivar', id: regla.id }); const h2 = hu();
+      AGB.criterio({ accion: 'activar', id: regla.id }); const h3 = hu();
+      check('huella: cambia al desactivar una regla del criterio y vuelve al activarla', h2 !== h1 && h3 === h1);
+      editarBanco(idH, (i) => { i.supuestos = [{ que: 'S', valor: '1', estado: 'a-validar' }]; }); const h4 = hu();
+      editarBanco(idH, (i) => { i.supuestos[0].estado = 'validado'; }); const h5 = hu();
+      editarBanco(idH, (i) => { i.supuestos[0].valor = '2'; }); const h6 = hu();
+      check('huella: cambia con un supuesto nuevo, con su estado y con su valor', h4 !== h1 && h5 !== h4 && h6 !== h5);
+      editarBanco(idH, (i) => { i.pieza = { producida: '2026-11-28T10:00:00Z', archivos: [] }; });
+      check('huella: cambia cuando se produjo la pieza', hu() !== h6);
+      editarBanco(idH, (i) => { delete i.pieza; i.supuestos = []; });
+      /* las puertas: se rechazan sin cambios y aceptan con «forzar» */
+      instalar(); fnPuertas(Object.assign(Object.fromEntries(AGB.ORDEN_PUERTAS.map((k) => [k, { estado: 'ok', veredicto: 'v' }])), { P2: { estado: 'supuestos', veredicto: 'v', supuestos: [{ que: 'Supuesto de la puerta', valor: '1', tipo: 'umbral', porQue: 'p' }] } }));
+      check('huella: antes de la primera revisión no hay huellaPuertas y la idea no figura «sin cambios»', !ideaDe(idH).huellaPuertas && AGB.estado().ideasHoy.find((x) => x.id === idH).sinCambios === false);
+      AGB.puertas({ id: idH }); await espera();
+      const eH = AGB.estado().ideasHoy.concat(AGB.estado().enCurso).find((x) => x.id === idH);
+      check('huella: al terminar una corrida sin error se guarda huellaPuertas (con los supuestos de las puertas ya sumados) y estado() expone sinCambios', ideaDe(idH).huellaPuertas === hu() && eH.sinCambios === true && ideaDe(idH).supuestos.length === 1);
+      const nH = llamadas.length;
+      const errH = lanza(() => AGB.puertas({ id: idH }));
+      check('puertas · sin cambios desde la última revisión: rechaza sin lanzar el corredor', /Sin cambios desde la última revisión/.test(errH || '') && llamadas.length === nH);
+      AGB.puertas({ id: idH, forzar: true }); await espera();
+      check('puertas · con {forzar: true} vuelve a correr aunque no haya cambios', llamadas.length === nH + 1);
+      AGB.accion({ id: idH, accion: 'editar', cambios: { lectura: 'LECTURA NUEVA' } });
+      check('puertas · tras editar la idea, estado() la marca con cambios y se acepta otra revisión sin forzar', AGB.estado().enCurso.find((x) => x.id === idH).sinCambios === false && lanza(() => AGB.puertas({ id: idH })) === null);
+      await espera();
+      /* una corrida con error o descartada NO cuenta como revisión */
+      const idHe = idea0('CONSIGNA_HUELLA_ERROR'); conBorrador(idHe);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb('se cayó', '', {}));
+      AGB.puertas({ id: idHe }); await espera();
+      check('huella: una corrida con error no guarda huellaPuertas (se puede volver a pedir sin forzar)', !ideaDe(idHe).huellaPuertas && lanza(() => { AGB.puertas({ id: idHe }); }) === null);
+      await espera();
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify({ puertas: { P1: { estado: 'ok' } } }), { herramientas: [], turnos: 1 }));
+      AGB.puertas({ id: idHe, forzar: true }); await espera();
+      check('huella: una corrida descartada (no abrió los archivos) tampoco la guarda', !ideaDe(idHe).huellaPuertas);
+
+      /* 8 · una tarea pesada por idea */
+      const idP1 = idea0('CONSIGNA_PESADA_1'), idP2 = idea0('CONSIGNA_PESADA_2'); conBorrador(idP1); conBorrador(idP2);
+
+      const cbsP = []; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); cbsP.push(cb); };
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); cbsP.push(cb); };
+      const rP = AGB.armarBorrador({ idea: idP1 }); const nP = llamadas.length; editarBanco(idP1, (i) => { i.estado = 'aprobada'; });
+      const msgP = [() => AGB.puertas({ id: idP1 }), () => AGB.puertas({ id: idP1, forzar: true }), () => AGB.producir({ id: idP1 }), () => AGB.armarBorrador({ idea: idP1 })].map(lanza);
+      check('una tarea pesada por idea: con un borrador corriendo, puertas, producir y otro borrador se rechazan sin lanzar nada', msgP.every((m) => !!m) && /Ya hay una tarea corriendo en esta idea/.test(msgP[0]) && /Ya hay una tarea corriendo en esta idea/.test(msgP[2]) && /Ya se está armando/.test(msgP[3]) && llamadas.length === nP);
+      check('una tarea pesada por idea: otra idea sí puede arrancar su borrador al mismo tiempo', lanza(() => AGB.armarBorrador({ idea: idP2 })) === null && llamadas.length === nP + 1);
+      cbsP[0](null, JSON.stringify(BORR_JSON)); cbsP[1](null, JSON.stringify(BORR_JSON));
+      check('una tarea pesada por idea: al terminar el trabajo la idea queda libre otra vez', lanza(() => AGB.puertas({ id: idP1 })) === null);
+      check('una tarea pesada por idea: con puertas corriendo se rechazan borrador y producir', /Ya hay una tarea corriendo/.test(lanza(() => AGB.armarBorrador({ idea: idP1 })) || '') && /Ya hay una tarea corriendo/.test(lanza(() => AGB.producir({ id: idP1 })) || '') && /ya están revisando/.test(lanza(() => AGB.puertas({ id: idP1, forzar: true })) || ''));
+      cbsP[2](null, JSON.stringify({ puertas: {} }), { herramientas: [] });
+      check('una tarea pesada por idea: un pedido a un agente (chat) NO cuenta como pesada', (() => { instalar(); AGB.corredor.fn = (prompt, op, cb) => { cbsP.push(cb); }; AGB.armarBorrador({ idea: idP2 }); return lanza(() => AGB.hablarConAgente({ idea: idP2, agente: 'mkt-cmo', texto: 'hola' })) === null; })());
+      instalar();
+
+      /* 9 · vuelta 2: lista blanca de modelo y esfuerzo */
+      const aM = AGB.argumentosClaude({ modelo: 'opus & calc', esfuerzo: 'high; rm' }, 'win32', false);
+      const vM = (a, k) => a[a.indexOf(k) + 1];
+      check('modelos: argumentosClaude con valores fuera de lista cae al default (nada de «opus & calc» a la línea de comandos)', vM(aM, '--model') === 'sonnet' && vM(aM, '--effort') === 'medium' && !aM.some((x) => /[&;]/.test(x.replace(/"[^"]*"/, ''))) && vM(AGB.argumentosClaude({ modelo: 'opus', esfuerzo: 'high' }, 'linux', false), '--effort') === 'high' && vM(AGB.argumentosClaude({ modelo: 'haiku' }, 'linux', false), '--model') === 'haiku');
+      check('modelos: MODELOS ya no trae «formato» (ninguna tarea lo usa)', !('formato' in AGB.MODELOS));
+
+      /* huella de lanzamiento: un cambio DURANTE la corrida no puede dar «sin cambios» */
+      const idL = idea0('CONSIGNA_LANZ'); conBorrador(idL); instalar();
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); AGB.accion({ id: idL, accion: 'editar', cambios: { lectura: 'EDITADA_EN_CORRIDA' } }); setImmediate(() => cb(null, JSON.stringify({ puertas: { P1: { estado: 'ok', veredicto: 'v' } }, frenaEn: '', resumen: 'R' }), infoBuena)); };
+      AGB.puertas({ id: idL }); await espera();
+      check('huella: un cambio durante la corrida (aplicarCambios/edición) no guarda la huella y la idea queda con cambios', !ideaDe(idL).huellaPuertas && AGB.estado().ideasHoy.concat(AGB.estado().enCurso).find((x) => x.id === idL).sinCambios === false && lanza(() => { AGB.puertas({ id: idL }); }) === null);
+      await espera();
+
+      /* resumenIdea: gancho, criterio de cancha, placas y supuestos llegan a las puertas y al rehacer */
+      const idR = idea0('CONSIGNA_RESUMEN'); instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(BORR_JSON)));
+      AGB.armarBorrador({ idea: idR }); await espera();
+      const bR = AGB.banco(), iR = ideaDe(idR);
+      const pRp = AGB.promptPuertas(bR, iR, idR, { desde: 'P1', obligatorios: [], aCorrer: ['P1'], yaAprobadas: [], previas: {}, ficha: 'f.md' }), pRb = AGB.promptBorrador(bR, iR);
+      const tiene = (p) => /Gancho: GANCHO_B/.test(p) && /Criterio de cancha: CANCHA_B/.test(p) && /Placas:/.test(p) && /2 · evidencia · P2 · TEXTO_2/.test(p) && /Supuestos:/.test(p) && /corte · Corte a la fecha 10 · fecha 10 · a-validar/.test(p);
+      check('resumenIdea: el prompt de puertas y el de «Rehacer borrador» llevan gancho, criterio de cancha, placas y supuestos', tiene(pRp) && tiene(pRb));
+
+      /* el corte en el primer «frena», dicho en el prompt */
+      check('puertas · prompt: pide cortar en el primer «frena» y no correr las siguientes', /CORTE en el primer «frena»|CORTA en el primer «frena»/.test(pRp) && /cortá ahí y no corras las siguientes/.test(pRp));
+
+      /* ejercicio: las subclaves vacías no pisan lo que ya había */
+      const idF = idea0('CONSIGNA_FORMATO'); conBorrador(idF); editarBanco(idF, (i) => { i.datos.ejercicio = { formato: 'juego completo', variable: 'VAR_VIEJA', descripcion: 'DESC_VIEJA' }; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(Object.assign({}, BORR_JSON, { ejercicio: { formato: '', variable: '', descripcion: 'DESC_NUEVA' } }))));
+      AGB.armarBorrador({ idea: idF }); await espera();
+      const eF = ideaDe(idF).datos.ejercicio;
+      check('borrador · rehacer con formato y variable vacíos conserva los que había y pisa la descripción', eF.formato === 'juego completo' && eF.variable === 'VAR_VIEJA' && eF.descripcion === 'DESC_NUEVA');
+
+      /* respuesta parcial: no es «Borrador armado» */
+      const idI = idea0('CONSIGNA_INCOMPLETO');
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(Object.assign({}, BORR_JSON, { placas: BORR_JSON.placas.slice(0, 2) }))));
+      const rI = AGB.armarBorrador({ idea: idI }); await espera();
+      const tI = AGB.estado().trabajos.find((t) => t.id === rI.trabajo), hI = ideaDe(idI).historial.slice(-1)[0].que;
+      check('borrador · respuesta parcial: el trabajo cierra «Borrador incompleto: faltan …» (en error) y el historial lo dice, no «Borrador armado»', tI.estado === 'error' && /^Borrador incompleto: faltan .*placas/.test(tI.error) && /^Borrador incompleto: faltan/.test(hI) && !/Borrador armado/.test(hI) && ideaDe(idI).datos.gancho === 'GANCHO_B');
+      /* vuelta 3 · 1 · la huella no se guarda si quedó una puerta sin dictamen */
+      const todasOk = (extra) => Object.assign(Object.fromEntries(AGB.ORDEN_PUERTAS.map((k) => [k, { estado: 'ok', veredicto: 'v' }])), extra || {});
+      const idS = idea0('CONSIGNA_SIN_DICTAMEN'); conBorrador(idS); instalar(); fnPuertas(todasOk({ P6: { estado: 'sin-revisar', veredicto: 'no se pudo' } }));
+      AGB.puertas({ id: idS }); await espera();
+      check('huella: con P6 sin dictamen no se guarda huellaPuertas, la idea no figura «sin cambios» y se puede rehacer desde P6 sin forzar', !ideaDe(idS).huellaPuertas && AGB.estado().enCurso.concat(AGB.estado().ideasHoy).find((x) => x.id === idS).sinCambios === false && lanza(() => { AGB.puertas({ id: idS, desde: 'P6' }); }) === null);
+      await espera();
+      const idS2 = idea0('CONSIGNA_PUERTA_AUSENTE'); conBorrador(idS2); instalar(); const sinP6 = todasOk(); delete sinP6.P6; fnPuertas(sinP6);
+      AGB.puertas({ id: idS2 }); await espera();
+      check('huella: una puerta ausente del JSON (sin frena) tampoco deja guardar la huella', !ideaDe(idS2).huellaPuertas);
+      const idS3 = idea0('CONSIGNA_P8_NO_APLICA'); conBorrador(idS3); instalar(); fnPuertas(todasOk({ P8: { estado: 'sin-revisar', veredicto: 'No corresponde: la pieza no es un reel.' } }));
+      AGB.puertas({ id: idS3 }); await espera();
+      check('huella: P8 «no corresponde» cuenta como dictaminada y la huella sí se guarda', !!ideaDe(idS3).huellaPuertas);
+      const idS4 = idea0('CONSIGNA_FRENA_P3'); conBorrador(idS4); instalar(); fnPuertas({ P1: { estado: 'ok', veredicto: 'v' }, P2: { estado: 'ok', veredicto: 'v' }, P3: { estado: 'frena', veredicto: 'inventado', correccion: 'c' } });
+      AGB.puertas({ id: idS4 }); await espera();
+      check('huella: si frena en P3, las puertas posteriores ausentes no impiden guardar la huella', ideaDe(idS4).frenaEn === 'P3' && !!ideaDe(idS4).huellaPuertas);
+
+      /* 2 y 3 · borrador incompleto: nota en el hilo; < 3 placas no conserva las viejas */
+      const idN = idea0('CONSIGNA_NOTA_INCOMPLETO'); conBorrador(idN);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(Object.assign({}, BORR_JSON, { placas: BORR_JSON.placas.slice(0, 2) }))));
+      AGB.armarBorrador({ idea: idN }); await espera();
+      const nN = ideaDe(idN).notas.filter((n) => n.quien === 'borrador').slice(-1)[0];
+      check('borrador incompleto: queda una nota {quien:borrador, error:true} «Borrador incompleto: faltan …» en el hilo', !!nN && nN.error === true && /^Borrador incompleto: faltan .*placas/.test(nN.texto));
+      check('borrador con < 3 placas: no conserva las viejas (placas vacías), borradorCompleto falla y la nota avisa que se descartaron', Array.isArray(ideaDe(idN).datos.placas) && ideaDe(idN).datos.placas.length === 0 && AGB.borradorCompleto(ideaDe(idN)).ok === false && /anteriores se descartaron/.test(nN.texto));
+      check('validarBorrador: sin placas en la respuesta no toca las viejas; con 3 o más las reemplaza', AGB.validarBorrador({ gancho: 'g' }).datos.placas === undefined && AGB.validarBorrador({ placas: [1, 2, 3].map((n) => ({ texto: 't' + n })) }).datos.placas.length === 3 && AGB.validarBorrador({ gancho: 'g', placas: [{ texto: 'a' }] }).datos.placas.length === 0);
+
+      /* cierre del líder · rehacer el borrador reabre las puertas y no hereda placas viejas */
+      const idRP = idea0('CONSIGNA_REHACER_PUERTAS'); conBorrador(idRP);
+      editarBanco(idRP, (i) => { i.borrador = { cuando: 'antes', modelo: 'opus' }; i.estado = 'en-curso'; i.puertas = Object.fromEntries(AGB.ORDEN_PUERTAS.map((k) => [k, { estado: 'ok', veredicto: 'v' }])); i.frenaEn = ''; i.huellaPuertas = 'HUELLA_VIEJA'; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(BORR_JSON)));
+      AGB.armarBorrador({ idea: idRP }); await espera();
+      check('rehacer borrador con puertas dictaminadas: las reabre desde P1 (puertas vacías, sin frenaEn ni huella) y lo dice el historial', Object.keys(ideaDe(idRP).puertas || {}).length === 0 && !ideaDe(idRP).frenaEn && !ideaDe(idRP).huellaPuertas && /reabren desde P1/.test(ideaDe(idRP).historial.map((h) => h.que).join(' ')));
+      const idRS = idea0('CONSIGNA_REHACER_SIN_PLACAS'); conBorrador(idRS); editarBanco(idRS, (i) => { i.borrador = { cuando: 'antes', modelo: 'opus' }; });
+      const sinPlacas = Object.assign({}, BORR_JSON); delete sinPlacas.placas;
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(sinPlacas)));
+      AGB.armarBorrador({ idea: idRS }); await espera();
+      const nRS = ideaDe(idRS).notas.filter((n) => n.quien === 'borrador').slice(-1)[0];
+      check('rehacer sin placas: no hereda las placas viejas, el borrador queda incompleto y la nota avisa que se descartaron', Array.isArray(ideaDe(idRS).datos.placas) && ideaDe(idRS).datos.placas.length === 0 && AGB.borradorCompleto(ideaDe(idRS)).ok === false && !!nRS && /anteriores se descartaron/.test(nRS.texto));
+      /* idea incompleta (sin gancho) con placas y sin borrador previo: no es un rehacer, conserva sus placas */
+      const idPri = idea0('CONSIGNA_PRIMER_BORRADOR_SIN_PLACAS'); conBorrador(idPri); editarBanco(idPri, (i) => { delete i.datos.gancho; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(sinPlacas)));
+      AGB.armarBorrador({ idea: idPri }); await espera();
+      check('primer borrador sin placas sobre una idea incompleta: conserva las placas que ya tenía la idea', ideaDe(idPri).datos.placas.length >= 3);
+      /* idea del corredor ya completa, sin borrador previo: cuenta como rehacer y no mezcla sus placas con texto nuevo */
+      const idCo = idea0('CONSIGNA_CORREDOR_COMPLETA'); conBorrador(idCo);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(sinPlacas)));
+      AGB.armarBorrador({ idea: idCo }); await espera();
+      check('idea ya completa sin borrador previo: un rehacer sin placas tampoco hereda las viejas', ideaDe(idCo).datos.placas.length === 0 && AGB.borradorCompleto(ideaDe(idCo)).ok === false);
+      /* el aviso de descarte solo cuando había placas */
+      const idSp = idea0('CONSIGNA_SIN_PLACAS_PREVIAS'); conBorrador(idSp); editarBanco(idSp, (i) => { delete i.datos.placas; delete i.datos.gancho; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(Object.assign({}, BORR_JSON, { placas: BORR_JSON.placas.slice(0, 1) }))));
+      AGB.armarBorrador({ idea: idSp }); await espera();
+      const nSp = ideaDe(idSp).notas.filter((n) => n.quien === 'borrador').slice(-1)[0];
+      check('borrador incompleto sobre una idea sin placas: la nota no anuncia un descarte que no pasó', !!nSp && /^Borrador incompleto/.test(nSp.texto) && !/anteriores se descartaron/.test(nSp.texto));
+      /* al reabrir las puertas se van los supuestos a validar que pusieron las puertas viejas; los validados quedan */
+      const idSu = idea0('CONSIGNA_SUPUESTOS_VIEJOS'); conBorrador(idSu);
+      editarBanco(idSu, (i) => { i.borrador = { cuando: 'antes' }; i.estado = 'en-curso'; i.puertas = { P1: { estado: 'ok', veredicto: 'v' }, P3: { estado: 'supuestos', veredicto: 'v' } }; i.supuestos = [{ tipo: 'umbral', que: 'SUP_VIEJO_P3', valor: 'x', estado: 'a-validar', origen: 'P3' }, { tipo: 'corte', que: 'SUP_VALIDADO_P3', valor: 'y', estado: 'validado', origen: 'P3' }]; });
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(BORR_JSON)));
+      AGB.armarBorrador({ idea: idSu }); await espera();
+      const qSu = ideaDe(idSu).supuestos.map((s) => s.que).join('|');
+      check('reabrir puertas: se descartan los supuestos a validar de las puertas viejas y se conservan los validados', !/SUP_VIEJO_P3/.test(qSu) && /SUP_VALIDADO_P3/.test(qSu));
+      /* huella: agente no llamado y corrida desde P6 con previas copiadas */
+      const idNL = idea0('CONSIGNA_AGENTE_NO_LLAMADO'); conBorrador(idNL); instalar();
+      const infoSinP6 = { herramientas: infoBuena.herramientas.filter((h) => !(h.nombre === 'Agent' && h.entrada.subagent_type === 'mkt-copywriter')), turnos: 3 };
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, JSON.stringify({ puertas: todasOk(), frenaEn: '', resumen: 'R' }), infoSinP6)); };
+      AGB.puertas({ id: idNL }); await espera();
+      check('huella: si no se llamó al agente de una puerta (queda descartada) no se guarda', ideaDe(idNL).puertas.P6.estado === 'sin-revisar' && !!ideaDe(idNL).puertas.P6.veredictoDescartado && !ideaDe(idNL).huellaPuertas);
+      const idD6 = idea0('CONSIGNA_DESDE_P6'); conBorrador(idD6);
+      editarBanco(idD6, (i) => { i.estado = 'en-curso'; i.puertas = Object.fromEntries(['P1', 'P2', 'P3', 'P4', 'P5'].map((k) => [k, { estado: 'ok', veredicto: 'v' }])); });
+      instalar(); fnPuertas(Object.fromEntries(['P6', 'P7', 'P8', 'P9', 'P10'].map((k) => [k, { estado: 'ok', veredicto: 'v' }])));
+      AGB.puertas({ id: idD6, desde: 'P6' }); await espera();
+      check('huella: una corrida desde P6 con las previas copiadas y todo dictaminado sí guarda la huella', !!ideaDe(idD6).huellaPuertas && ideaDe(idD6).puertas.P1.estado === 'ok');
+
+      /* 4 · armarBorrador rechaza ideas aprobadas o descartadas */
+      const idAp = idea0('CONSIGNA_APROBADA'), idDe = idea0('CONSIGNA_DESCARTADA'); editarBanco(idAp, (i) => { i.estado = 'aprobada'; }); editarBanco(idDe, (i) => { i.estado = 'descartada'; });
+      instalar(); const nAp = llamadas.length;
+      const mAp = lanza(() => AGB.armarBorrador({ idea: idAp })), mDe = lanza(() => AGB.armarBorrador({ idea: idDe }));
+      check('armarBorrador: rechaza una idea aprobada y una descartada, con mensaje claro y sin lanzar el corredor', /idea aprobada/.test(mAp || '') && /idea descartada/.test(mDe || '') && llamadas.length === nAp);
+
+      /* 5 · el consumo anota el modelo y el esfuerzo EFECTIVOS (los de la lista blanca) */
+      const ef5 = AGB.modeloYEsfuerzo({ modelo: 'opus & calc', esfuerzo: 'high; rm' }), ef5b = AGB.modeloYEsfuerzo({ modelo: 'opus', esfuerzo: 'high' });
+      check('consumo: modeloYEsfuerzo da sonnet/medium para valores fuera de lista y respeta los válidos', ef5.modelo === 'sonnet' && ef5.esfuerzo === 'medium' && ef5b.modelo === 'opus' && ef5b.esfuerzo === 'high' && AGB.modeloYEsfuerzo().modelo === 'sonnet');
+      AGB.registrarConsumo('borrador', { usage: {} }, Date.now(), false, ef5.modelo, ef5.esfuerzo);
+      const rg5 = fsx.readFileSync(logC, 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean).slice(-1)[0];
+      check('consumo: con un modelo fuera de lista el log dice sonnet/medium, y lanzarClaude anota lo que devuelve modeloYEsfuerzo (no las opciones crudas)', rg5.modelo === 'sonnet' && rg5.esfuerzo === 'medium' && /const ef = modeloYEsfuerzo\(opciones\);\s*registrarConsumo\([^;]*ef\.modelo, ef\.esfuerzo\)/.test(srcAgB) && !/registrarConsumo\([^;]*opciones && opciones\.modelo/.test(srcAgB));
+      instalar();
+      }
     } finally {
       if (envPrevio === undefined) delete process.env.AGENCIA_DATOS; else process.env.AGENCIA_DATOS = envPrevio;
       delete require.cache[rutaMod];

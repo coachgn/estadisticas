@@ -4,7 +4,7 @@
    página. Todo lo que muestra sale de /api/agencia; las acciones van a
    /api/agencia/*. Nada se publica desde acá.
    ===================================================================== */
-const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verTodas: false, verDec: false, enVuelo: new Set(), desdeElegido: {}, filtro: 'todos', temporizador: null, dlg: null, seq: 0, lect: 0, mut: 0, vivas: 0, descartada: false, respondidas: new Set(), proponiendo: false, errProp: '', editandoRegla: null, borrandoRegla: null };
+const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verTodas: false, verDec: false, enVuelo: new Set(), desdeElegido: {}, filtro: 'todos', temporizador: null, dlg: null, seq: 0, lect: 0, mut: 0, vivas: 0, descartada: false, respondidas: new Set(), proponiendo: false, errProp: '', editandoRegla: null, borrandoRegla: null, confirmaIgual: null };
 /* El pedido fijo con el que «Pedir que la completen» le habla al Content Manager: completa lo vacío según el criterio vigente. */
 const PEDIDO_COMPLETAR = 'Esta idea la propuso la dirección y tiene campos vacíos. Completá el dolor del entrenador, el dato de MotorStats, la lectura táctica, el límite del dato y el ejercicio sugerido, respetando el criterio vigente. Dejá cada propuesta en «cambios»; si un dato no se puede verificar, decilo en la respuesta y no lo inventes.';
 
@@ -23,6 +23,12 @@ const PEDIDO_COMPLETAR = 'Esta idea la propuso la dirección y tiene campos vac�
   .ag-det p { margin:0; } .ag-det b { color:var(--tenue); font-size:12px; text-transform:uppercase; letter-spacing:.5px; display:block; }
   .ag-puertas { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
   .ag-pt { border:1px solid var(--borde); border-radius:8px; padding:3px 9px; font-size:13px; cursor:help; }
+  .ag-pt.sup { color:var(--nar); border-color:var(--nar); }
+  .ag-sup { border:1px solid var(--nar); border-radius:8px; padding:8px 10px; background:rgba(245,166,35,.07); }
+  .ag-sup ul, .ag-placas { margin:4px 0 0; padding-left:18px; } .ag-sup li, .ag-placas li { margin:4px 0; overflow-wrap:anywhere; }
+  .ag-cancha { border-left:3px solid var(--cel); padding:4px 10px; background:rgba(116,172,223,.07); border-radius:0 6px 6px 0; }
+  .ag-prin button[aria-disabled=true] { opacity:.5; cursor:progress; }
+  .ag-costo { font-weight:400; opacity:.8; font-size:12px; }
   .ag-pt.ok { color:var(--ver); border-color:var(--ver); } .ag-pt.frena { color:var(--roj); border-color:var(--roj); font-weight:700; } .ag-pt.sin { color:var(--tenue); }
   .ag-nota { border-left:3px solid var(--cel); padding:6px 10px; margin:6px 0; background:rgba(116,172,223,.07); border-radius:0 6px 6px 0; font-size:14px; }
   .ag-nota small { color:var(--tenue); display:block; }
@@ -120,7 +126,7 @@ function reprogramar() {
 /* Desde qué puerta correr: solo se ofrecen las que tienen todas las anteriores en «ok» (el servidor lo vuelve a exigir). */
 function selectorDesde(i) {
   const pt = i.puertas || {}, ops = [];
-  for (const k of AG.est.puertas) { ops.push(k); if (!pt[k] || pt[k].estado !== 'ok') break; }
+  for (const k of AG.est.puertas) { ops.push(k); if (!pt[k] || !(pt[k].estado === 'ok' || pt[k].estado === 'supuestos')) break; }
   const sug = ops[ops.length - 1];
   return '<label class="tenue" style="font-size:12px">desde <select data-ag-desde="' + esc(i.id) + '">' + ops.map((k) => '<option' + (k === sug ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
     (i.ultimaCorrida ? '<span class="tenue" style="font-size:12px"> · última corrida: ' + esc(i.ultimaCorrida.turnos || '?') + ' turnos, leyó ' + i.ultimaCorrida.leidos.length + ' de ' + (i.ultimaCorrida.leidos.length + i.ultimaCorrida.faltan.length) + ' archivos</span>' : '');
@@ -131,10 +137,12 @@ function chipsPuertas(i) {
   if (!Object.keys(pt).length) return '';
   return '<div class="ag-puertas">' + AG.est.puertas.map((k) => {
     const x = pt[k]; if (!x) return '<span class="ag-pt sin" title="No se revisó">○ ' + k + '</span>';
-    const c = x.estado === 'ok' ? 'ok' : x.estado === 'frena' ? 'frena' : 'sin';
-    const ic = x.estado === 'ok' ? '✓' : x.estado === 'frena' ? '✋' : '○';
-    return '<span class="ag-pt ' + c + '" title="' + esc((x.veredicto || '') + (x.correccion ? ' · Corregir: ' + x.correccion : '')) + '">' + ic + ' ' + k + '</span>';
-  }).join('') + '</div>' + (i.frenaEn ? '<div class="aviso error">Frena en ' + esc(i.frenaEn) + ': ' + esc(((pt[i.frenaEn] || {}).veredicto || '') + ((pt[i.frenaEn] || {}).correccion ? ' · Corregir: ' + pt[i.frenaEn].correccion : '')) + '</div>' : '');
+    const c = x.estado === 'ok' ? 'ok' : x.estado === 'frena' ? 'frena' : x.estado === 'supuestos' ? 'sup' : 'sin';
+    const ic = x.estado === 'ok' ? '✓' : x.estado === 'frena' ? '✋' : x.estado === 'supuestos' ? '⚠' : '○';
+    /* «supuestos» pasa, pero con una observación a la vista: va en el título del chip y debajo de la fila. */
+    const obs = x.estado === 'supuestos' ? (x.observacion || x.correccion || '') : (x.correccion || '');
+    return '<span class="ag-pt ' + c + '" title="' + esc((x.veredicto || '') + (obs ? (x.estado === 'supuestos' ? ' · Observación: ' : ' · Corregir: ') + obs : '')) + '">' + ic + ' ' + k + '</span>';
+  }).join('') + '</div>' + AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'supuestos').map((k) => '<div class="aviso">⚠ ' + k + ' pasa con supuestos: ' + esc((pt[k].observacion || pt[k].correccion || pt[k].veredicto || '')) + '</div>').join('') + (i.frenaEn ? '<div class="aviso error">Frena en ' + esc(i.frenaEn) + ': ' + esc(((pt[i.frenaEn] || {}).veredicto || '') + ((pt[i.frenaEn] || {}).correccion ? ' · Corregir: ' + pt[i.frenaEn].correccion : '')) + '</div>' : '');
 }
 
 /* El hilo de la idea: las notas en orden cronológico (el servidor las agrega al final). La dirección a un lado, el agente al otro.
@@ -159,7 +167,7 @@ const pedidosSinRespuesta = (i) => pedidosDe(i).pend;
 const trabajaAgente = (i, a) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && t.agente === a);
 function notasDe(i, corre) {
   const ns = i.notas || [], ag = (AG.est && AG.est.agentes) || {};
-  const quien = (n) => (n.quien === 'dirección' ? 'Vos' + (n.para ? ' → ' + (ag[n.para] || n.para) : '') : (ag[n.quien] || n.quien));
+  const quien = (n) => (n.quien === 'dirección' ? 'Vos' + (n.para ? ' → ' + (ag[n.para] || n.para) : '') : n.quien === 'borrador' ? 'Borrador' : (ag[n.quien] || n.quien));
   const hilo = ns.map((n, k) => '<div class="ag-nota' + (n.quien === 'dirección' ? ' ag-dir' : '') + (n.error ? ' ag-error' : '') + '"><small>' + esc(quien(n)) + ' · ' + fechaCorta(n.cuando) + '</small>' + esc(n.texto) +
     (n.necesitaDecision ? '<div class="aviso">❓ ' + esc(n.necesitaDecision) + '</div>' : '') +
     (n.cambios && !n.aplicado ? '<div class="ag-btns"><button class="chico" data-ag="aplicar" data-id="' + esc(i.id) + '" data-k="' + k + '">Aplicar el cambio propuesto</button></div>' : '') +
@@ -181,15 +189,31 @@ function propuestaDe(i) {
     (refs.length ? '<p><b>Referencias</b>' + refs.map(ref).join('<br>') + '</p>' : '') + '</div>';
 }
 
+/* Lo medido (dato o proxy) y el criterio de cancha van SEPARADOS: lo primero se puede auditar, lo segundo es la lectura del entrenador. */
+function supuestosDe(i) {
+  const ss = Array.isArray(i.supuestos) ? i.supuestos : [];
+  if (!ss.length) return '';
+  return '<div class="ag-sup" id="ag-sup-' + esc(i.id) + '"><b>Supuestos / datos a validar · ' + ss.length + '</b><ul>' + ss.map((s) =>
+    '<li><span class="chip">' + esc(s.tipo || 'proxy') + '</span> ' + esc(s.que) + (s.valor ? ' → <b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(s.valor) + '</b>' : '') + (s.porQue ? ' <span class="tenue">(' + esc(s.porQue) + ')</span>' : '') +
+    ' <span class="tenue" style="font-size:12px">· ' + esc(s.estado || 'a-validar') + (s.origen ? ' · ' + esc(s.origen) : '') + '</span></li>').join('') + '</ul></div>';
+}
+function placasDe(i) {
+  const ps = Array.isArray((i.datos || {}).placas) ? i.datos.placas : [];
+  if (!ps.length) return '';
+  return '<p><b>Esquema de placas · ' + ps.length + '</b></p><ol class="ag-placas">' + ps.map((p) => '<li>' + (p.rol ? '<span class="chip">' + esc(p.rol) + '</span> ' : '') + (p.titulo ? '<b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(p.titulo) + '</b> · ' : '') + esc(p.texto) + '</li>').join('') + '</ol>';
+}
 function detalle(i) {
   const d = i.datos || {}, e = d.ejercicio || {};
   return '<div class="ag-det">' +
+    (d.gancho ? '<p><b>Gancho</b>' + esc(d.gancho) + '</p>' : '') +
     '<p><b>Por qué esta probabilidad</b>' + esc(d.porQue || '') + '</p>' +
     '<p><b>Dolor del entrenador</b>' + esc(d.dolor || '') + '</p>' +
     '<p><b>Dato de MotorStats</b>' + esc(d.dato || '') + '</p>' +
     '<p><b>Lectura táctica</b>' + esc(d.lectura || '') + '</p>' +
     '<p><b>Ejercicio sugerido · ' + esc(e.formato || '') + '</b>' + esc(e.descripcion || '') + (e.variable ? ' <span class="tenue">(variable: ' + esc(e.variable) + ')</span>' : '') + '</p>' +
     '<p><b>Límite del dato</b>' + esc(d.limite || '') + '</p>' +
+    (d.criterioCancha ? '<div class="ag-cancha"><b>Criterio de cancha (lectura del entrenador, no medido)</b>' + esc(d.criterioCancha) + '</div>' : '') +
+    supuestosDe(i) + placasDe(i) +
     '<p><b>Fuentes</b>' + esc((d.fuentes || []).join(' · ')) + '</p>' +
     '<p><b>Puertas que debería pasar</b>' + esc((d.puertas || []).join(' → ')) + '</p></div>';
 }
@@ -214,9 +238,19 @@ function chipPuertasCorto(i) {
   const pt = i.puertas || {};
   if (!Object.keys(pt).length) return '';
   if (i.frenaEn) return '<span class="ag-pt frena" title="Frena en ' + esc(i.frenaEn) + '">' + esc(i.frenaEn) + ' ✋</span>';
-  const ok = AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'ok').length;
+  const ok = AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'ok').length, sup = AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'supuestos').length;
+  if (sup) return '<span class="ag-pt sup" title="Puertas que pasan: ' + sup + ' con supuestos a validar">' + (ok + sup) + '/' + AG.est.puertas.length + ' ⚠</span>';
   return '<span class="ag-pt ok" title="Puertas aprobadas">' + ok + '/' + AG.est.puertas.length + ' ✓</span>';
 }
+
+/* El costo que dice cada botón pesado: el promedio de las últimas corridas de ese tipo, o «sin historial». */
+function costoTxt(tipo) {
+  const c = ((AG.est && AG.est.costos) || {})[tipo];
+  return c && c.n && isFinite(c.usd) ? '~' + Number(c.usd).toFixed(2).replace('.', ',') + ' USD' : 'sin historial';
+}
+/* Una tarea pesada por idea (el servidor lo vuelve a exigir): borrador, puertas o producción corriendo, o el POST en vuelo. */
+const TIPOS_PESADOS = ['borrador', 'puertas', 'produccion'];
+const pesadaIdea = (i) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && TIPOS_PESADOS.includes(t.tipo)) || AG.enVuelo.has('p' + i.id);
 
 function botonesDe(i, modo) {
   const id = esc(i.id), b = (a, t, pri) => '<button' + (pri ? ' class="pri"' : '') + ' data-ag="' + a + '" data-id="' + id + '">' + t + '</button>';
@@ -228,15 +262,34 @@ function botonesDe(i, modo) {
   /* Con un trabajo corriendo para la idea, un pedido sin respuesta o el POST en vuelo no se ofrece: dos clics eran dos corridas de Claude. */
   const ocupadaIdea = AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id) || pedidosSinRespuesta(i).length > 0 || AG.enVuelo.has('c' + i.id);
   const completar = faltaCompletar(i) && !ocupadaIdea ? b('completar', '🧩 Pedir que la completen') : '';
+  /* Las tres tareas pesadas (borrador, puertas, producir): una por idea. Con una corriendo salen aria-disabled (no disabled: pierde el foco). */
+  const pesada = pesadaIdea(i);
+  const dis = pesada ? ' aria-disabled="true" title="Ya hay una tarea corriendo en esta idea"' : '';
+  const costo = (tipo) => ' <span class="ag-costo">' + esc(costoTxt(tipo)) + '</span>';
+  const bpp = (a, ico, t, tipo) => '<button class="pri" data-ag="' + a + '" data-id="' + id + '" aria-label="' + esc(t) + '"' + (dis || ' title="' + esc(t) + '"') + '>' + ico + '<span class="ag-txt"> ' + esc(t) + costo(tipo) + '</span></button>';
+  const bpg = (a, t, tipo) => '<button data-ag="' + a + '" data-id="' + id + '"' + dis + '>' + t + costo(tipo) + '</button>';
+  const falta = Array.isArray(i.faltaBorrador) ? i.faltaBorrador : [];
+  const sinCambios = i.sinCambios === true && !falta.length;
+  const aviso = falta.length ? '<span class="tenue" style="font-size:12px">Falta el borrador: ' + esc(falta.join(', ')) + '</span>' : '';
+  /* «Revisar puertas» según el estado: sin borrador no se ofrece (se ofrece armarlo); sin cambios sale apagado y «Revisar igual» pide dos pasos. */
+  const botonPuertas = (etiqueta, ico, principalSi) => {
+    if (falta.length) return principalSi ? bpp('borrador', '📝', 'Armar borrador', 'borrador') : bpg('borrador', '📝 Armar borrador', 'borrador');
+    if (sinCambios) return principalSi ? '<button class="pri" data-ag="puertas-off" data-id="' + id + '" aria-disabled="true" aria-label="' + esc(etiqueta) + ': sin cambios desde la última revisión" title="Sin cambios desde la última revisión">' + ico + '<span class="ag-txt"> sin cambios desde la última revisión</span></button>' : '<button data-ag="puertas-off" data-id="' + id + '" aria-disabled="true" title="Sin cambios desde la última revisión">' + etiqueta + ' · sin cambios desde la última revisión</button>';
+    return principalSi ? bpp('puertas', ico, etiqueta, 'puertas') : bpg('puertas', etiqueta, 'puertas');
+  };
+  const igual = sinCambios && !pesada ? (AG.confirmaIgual === i.id
+    ? '<span class="aviso">¿Revisar igual? Gasta otra corrida de puertas. <button class="pri" data-ag="igual-ok" data-id="' + id + '">Sí, revisar igual</button> <button data-ag="igual-no" data-id="' + id + '">No</button></span>'
+    : '<button data-ag="igual" data-id="' + id + '">Revisar igual</button>') : '';
+  const rehacer = !falta.length ? bpg('borrador', '📝 Rehacer borrador', 'borrador') : '';
   let principal = '', resto = '';
-  if (modo === 'nueva') { principal = bp('puertas', '✅', 'Elegir y pasar por las puertas'); resto = completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
-  else if (modo === 'curso') { principal = bp('aprobar', '✅', 'Aprobar (P11 · no publica)'); resto = completar + b('puertas', '🔁 Volver a pasar por las puertas') + selectorDesde(i) + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
+  if (modo === 'nueva') { principal = botonPuertas('Elegir y pasar por las puertas', '✅', true); resto = aviso + igual + rehacer + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
+  else if (modo === 'curso') { principal = bp('aprobar', '✅', 'Aprobar (P11 · no publica)'); resto = aviso + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
   else if (modo === 'banco') { principal = bp('restaurar', '↩️', 'Restaurar'); resto = b('hablar', '💬 Pedir algo a un agente'); }
   else if (modo === 'aprobada') {
     if (arch.length) {
-      principal = arch.includes('carrusel.html') ? enlp('carrusel.html', '👁', 'Ver la pieza') : bp('producir', '▶', 'Producir de nuevo');
-      resto = (arch.includes('copy.md') ? enl('copy.md', '📝 Copy') : '') + (arch.includes('notas.md') ? enl('notas.md', '🔎 Cómo se validó') : '') + (arch.includes('carrusel.html') ? b('producir', '🔁 Producir de nuevo') : '');
-    } else principal = bp('producir', '▶', 'Producir la pieza');
+      principal = arch.includes('carrusel.html') ? enlp('carrusel.html', '👁', 'Ver la pieza') : bpp('producir', '▶', 'Producir de nuevo', 'producir');
+      resto = (arch.includes('copy.md') ? enl('copy.md', '📝 Copy') : '') + (arch.includes('notas.md') ? enl('notas.md', '🔎 Cómo se validó') : '') + (arch.includes('carrusel.html') ? bpg('producir', '🔁 Producir de nuevo', 'producir') : '');
+    } else principal = bpp('producir', '▶', 'Producir la pieza', 'producir');
     resto += b('devolver', '↩️ Devolver a trabajo');
   }
   return { principal, resto };
@@ -314,7 +367,7 @@ function panelDecisiones(e) {
 
 function filaTrabajo(t) {
   const e = AG.est;
-  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
+  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
 }
 function panelTrabajos(e) {
   const todos = e.trabajos.slice().reverse(); // el servidor los entrega del más viejo al más nuevo
@@ -464,9 +517,22 @@ document.addEventListener('click', async (ev) => {
   const a = b.dataset.ag, id = b.dataset.id;
   try {
     if (a === 'recargar') return cargarAgencia();
-    if (a === 'producir') { try { AG.est = await mutar('/api/agencia/producir', { id }); } catch (err) { alert(err.message); } return pintarAgencia(); }
+    /* Tareas pesadas: una por idea. Se ignora el clic si ya hay una corriendo o en vuelo (el servidor también lo rechaza). */
+    const clave = 'p' + id, ocupadaPesada = () => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === id && TIPOS_PESADOS.includes(t.tipo)) || AG.enVuelo.has(clave);
+    if (a === 'producir') { if (ocupadaPesada()) return; AG.enVuelo.add(clave); try { AG.est = await mutar('/api/agencia/producir', { id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); } return pintarAgencia(); }
+    if (a === 'borrador') { if (ocupadaPesada()) return; AG.enVuelo.add(clave); try { AG.est = await mutar('/api/agencia/borrador', { idea: id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); } return cargarAgencia(); }
+    if (a === 'igual') { AG.confirmaIgual = id; return pintarAgencia('[data-ag="igual-ok"][data-id="' + escCss(id) + '"]'); }
+    if (a === 'igual-no') { AG.confirmaIgual = null; return pintarAgencia('[data-ag="igual"][data-id="' + escCss(id) + '"]'); }
+    if (a === 'puertas-off') return;
     if (a === 'correr') { if (!confirm('Corre la rutina completa ahora: lee Instagram, YouTube y los sitios, y arma 5 ideas nuevas. Tarda entre 15 y 25 minutos. ¿Seguimos?')) return; try { await mutar('/api/agencia/correr', {}); } catch (err) { if (!/ya corri/.test(err.message)) { alert(err.message); return; } if (!confirm(err.message)) return; try { await mutar('/api/agencia/correr', { forzar: true }); } catch (e2) { alert(e2.message); return; } } return cargarAgencia(); }
-    if (a === 'puertas') { const sel = document.querySelector('[data-ag-desde="' + id + '"]'); const desde = sel ? sel.value : 'P1'; try { await mutar('/api/agencia/puertas', { id, desde }); delete AG.desdeElegido[id]; } catch (err) { alert(err.message); } return cargarAgencia(); }
+    if (a === 'puertas' || a === 'igual-ok') {
+      if (ocupadaPesada()) return;
+      const forzar = a === 'igual-ok'; AG.confirmaIgual = null;
+      const sel = document.querySelector('[data-ag-desde="' + id + '"]'); const desde = sel ? sel.value : 'P1';
+      AG.enVuelo.add(clave);
+      try { await mutar('/api/agencia/puertas', forzar ? { id, desde, forzar: true } : { id, desde }); delete AG.desdeElegido[id]; } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); }
+      return cargarAgencia();
+    }
     if (a === 'descartar') { const m = prompt('¿Por qué la descartás? (opcional, queda anotado en el banco)', ''); if (m === null) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'descartar', texto: m }); return pintarAgencia(); }
     if (a === 'restaurar' || a === 'devolver') { AG.est = await mutar('/api/agencia/accion', { id, accion: a }); return pintarAgencia(); }
     if (a === 'aprobar') { if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
