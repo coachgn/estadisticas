@@ -2630,3 +2630,15 @@ Assets en `?v=363`. `server/lib/multilibro.js` (`filtrar`, `vinculadosDe`) y `js
 - `test-interzonal.js` 5 ter reescrito a la regla nueva (la permanencia trae el partido de los dos rivales entre sí) y suma el libro de rondas: River-Gimnasia entra, Jujuy-Villa Mitre no, los jugadores y promedios de Gimnasia no. `test-llave-bahia.js`: el equipo que solo está en la postemporada no entra a la temporada. Verificado al revés, tres mutaciones caen.
 - **Requiere desplegar el backend** (`cd server && npx vercel --prod`). No verificado en el navegador.
 
+
+## 184. EL MOVIMIENTO EN LA TABLA · ▲N / ▼N / – (2026-11-28)
+
+Pedido del club: ver de un vistazo quién subió o bajó en la tabla. Una pastilla entre **Pos** y **Equipo**: verde `▲N` (subió N puestos), roja `▼N` (bajó), gris `–` (mantiene).
+
+- **Contra qué tabla.** El libro no trae número de fecha (`PARTIDO` es «A vs B»), así que la «jornada anterior» se define por calendario: la tabla con los partidos jugados hasta **6 días antes del último partido del tramo** (`SGADD_CLASIF.DIAS_JORNADA`). Con fechas semanales es la jornada anterior aunque se juegue de viernes a lunes; con dos partidos por semana, el movimiento de la última semana. La fecha de corte va en el tooltip de cada celda y en la glosa de la cabecera.
+- **Las mismas reglas que la tabla de hoy:** orden (también FIBA), manuales (cada uno en su fecha) y arrastre. `tablaPrevia(idx, {orden, manuales, arrastre})` arma un índice mínimo con `idxHasta()`, que suma con el `agregarPartidos` del núcleo, y lo pasa por `tabla()`. `conMovimiento(filas, previa)` devuelve copias con `puestoPrevio` y `movimiento` (positivo = subió).
+- **Sin dato honesto no hay columna:** si algún partido (o manual) no tiene fecha, si antes del corte no se jugó nada, o si el índice no trae `agregarPartidos`, `tablaPrevia` da `null` y la tabla sale como antes. El equipo que debutó después del corte queda con la celda vacía, no con `–`.
+- **Dónde se ve:** en todas las que pinta `clasifTablaHTML` (Clasificación, el resumen de Principal, Ciclos y Configuración). `opciones.movimiento === false` la apaga.
+- **Alineación:** la tabla lleva `con-mov` y el CSS corre la columna izquierda a la tercera. Las cabeceras se alinean por NOMBRE (`Pos`/`Equipo`), no por índice.
+- Colores a mano en el `<style>` (`.mov-sube/.mov-baja/.mov-igual`), con variante de papel, por la trampa del punto 12.
+- `test-clasificacion.js`: 17 checks nuevos (jornada viernes-lunes, sube/baja/igual, debut sin movimiento, sin fecha → null, manuales en su fecha).

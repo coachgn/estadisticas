@@ -683,7 +683,98 @@ const SGADD_CLASIF = (function () {
     return tipo ? { tipo: tipo, n: n } : null;
   }
 
+  /* =====================================================================
+     EL MOVIMIENTO EN LA TABLA (2026-11-28) · ▲N / ▼N / –
+
+     Contra QUÉ tabla: la del libro no trae número de fecha (PARTIDO es
+     «A vs B»), así que «la fecha anterior» se define por calendario: la
+     tabla con los partidos jugados hasta SEIS días antes del último
+     partido del tramo. Con fechas semanales eso es la jornada anterior
+     aunque se juegue de viernes a lunes (el lunes − 6 es martes); con dos
+     partidos por semana es el movimiento de la última semana. La fecha de
+     corte viaja al tooltip, así que siempre se sabe contra qué se compara.
+
+     Se recalcula con las MISMAS reglas que la tabla de hoy (orden, FIBA,
+     manuales y arrastre): un movimiento por cambio de criterio no sería
+     un movimiento.
+
+     Sin dato honesto no hay columna: si algún partido no tiene fecha, o si
+     antes del corte no se jugó nada, devuelve null. Un equipo que antes
+     del corte no había jugado queda sin movimiento (null), no con «–».
+     ===================================================================== */
+  const DIA = 24 * 60 * 60 * 1000;
+  const DIAS_JORNADA = 6;
+
+  function tiempoDe(f) {
+    if (f instanceof Date) { const t = f.getTime(); return isFinite(t) ? t : null; }
+    if (typeof f === 'number') return isFinite(f) ? f : null;
+    return f ? aTiempo(f) : null;
+  }
+
+  /** Un índice mínimo (lo que leen `filas` y `partidosDeTabla`) con los
+      partidos hasta `corte`. Los cortes salen del mismo `agregarPartidos`
+      del núcleo, así que se suman igual que la tabla completa. */
+  function idxHasta(idx, corte) {
+    const cond = (p) => String((p && p['CONDICION']) || '').trim().toUpperCase();
+    const lista = idx.lista().map((e) => {
+      const ps = (e.partidos || []).filter((p) => tiempoDe(p.__fecha) <= corte);
+      const a = idx.agregarPartidos(e.clave, ps);
+      return {
+        clave: e.clave, nombre: e.nombre, partidos: ps,
+        record: { ganados: a.ganados, perdidos: a.perdidos, pj: a.pj },
+        totales: { propio: a.propio, rival: a.rival },
+        split: {
+          LOCAL: idx.agregarPartidos(e.clave, ps.filter((p) => cond(p) === 'LOCAL')),
+          VISITANTE: idx.agregarPartidos(e.clave, ps.filter((p) => cond(p) === 'VISITANTE')),
+        },
+      };
+    }).filter((e) => e.partidos.length);
+    return { lista: () => lista };
+  }
+
+  /**
+   * El puesto de cada equipo en la tabla de la jornada anterior.
+   * → { corte: Date, porClave: Map(claveDe → puesto) } o null.
+   */
+  function tablaPrevia(idx, opciones) {
+    const o = opciones || {};
+    if (!idx || typeof idx.lista !== 'function' || typeof idx.agregarPartidos !== 'function') return null;
+    const manuales = o.manuales || [];
+    let ultimo = null, sinFecha = false;
+    const ver = (t) => { if (t === null) sinFecha = true; else if (ultimo === null || t > ultimo) ultimo = t; };
+    idx.lista().forEach((e) => (e.partidos || []).forEach((p) => ver(tiempoDe(p && p.__fecha))));
+    manuales.forEach((p) => { if (manualValido(p)) ver(tiempoDe(p.fecha)); });
+    if (sinFecha || ultimo === null) return null;
+    const corte = ultimo - DIAS_JORNADA * DIA;
+    const previo = idxHasta(idx, corte);
+    const manPrev = manuales.filter((p) => manualValido(p) && tiempoDe(p.fecha) <= corte);
+    if (!previo.lista().length && !manPrev.length) return null;
+    const filasPrev = tabla(previo, { orden: o.orden, config: o.config, manuales: manPrev,
+      arrastre: o.arrastre });
+    const porClave = new Map();
+    /* Con arrastre, el que todavía no había jugado igual tenía puesto (sus
+       puntos arrastrados): esa tabla es la que se vio, y contra ella se mide. */
+    filasPrev.forEach((f) => { if (!f.sinPartidos) porClave.set(claveDe(f.clave), f.puesto); });
+    if (!porClave.size) return null;
+    return { corte: new Date(corte), porClave: porClave };
+  }
+
+  /**
+   * Marca en cada fila (copia) `puestoPrevio` y `movimiento` (positivo =
+   * subió). Sin tabla previa devuelve las filas tal cual y `null` en ambos.
+   */
+  function conMovimiento(filasHoy, previa) {
+    return (filasHoy || []).map((f) => {
+      const prev = previa && !f.sinPartidos ? previa.porClave.get(claveDe(f.clave)) : undefined;
+      return Object.assign({}, f, {
+        puestoPrevio: prev === undefined ? null : prev,
+        movimiento: prev === undefined ? null : prev - f.puesto,
+      });
+    });
+  }
+
   return { CRITERIOS, ORDEN_POR_DEFECTO, filas, ordenar, tabla,
+           tablaPrevia, conMovimiento, idxHasta, DIAS_JORNADA,
            filasPorEquipo, conPjDeTabla, condicionConManuales, rachaConManuales,
            fusionarManuales, manualesDelTramo, puntosDeTabla, esTramoTotal,
            PUNTOS_GANADO, PUNTOS_PERDIDO,
@@ -928,6 +1019,13 @@ function clasifEscudo(nombre) {
  * de entrada sin scrollear. Es la única diferencia entre las dos vistas
  * que antes justificaba tener dos funciones enteras duplicadas.
  */
+/** «15/11», la fecha de corte del movimiento, en hora local. */
+function clasifFechaCorta(d) {
+  if (!(d instanceof Date) || !isFinite(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0');
+  return dd + '/' + mm;
+}
+
 function clasifTablaHTML(idx, opciones) {
   const o = opciones || {};
   /* El formato y el orden se resuelven UNA vez arriba y bajan por
@@ -949,8 +1047,16 @@ function clasifTablaHTML(idx, opciones) {
      el que llama no los pasa, se resuelven acá. */
   const inscriptos = o.inscriptos !== undefined ? o.inscriptos
     : (typeof inscriptosFaltantes === 'function' ? inscriptosFaltantes(idx) : []);
-  const filas = SGADD_CLASIF.tabla(idx, { formato: formato, orden: orden, manuales: manuales,
+  const filasBase = SGADD_CLASIF.tabla(idx, { formato: formato, orden: orden, manuales: manuales,
     inscriptos: inscriptos, arrastre: arrastre });
+  /* EL MOVIMIENTO (2026-11-28): contra la tabla de la jornada anterior,
+     con las mismas reglas. Sin dato honesto (`null`) no hay columna. */
+  let previa = null;
+  if (o.movimiento !== false) {
+    try { previa = SGADD_CLASIF.tablaPrevia(idx, { orden: orden, manuales: manuales, arrastre: arrastre }); }
+    catch (e) { previa = null; }
+  }
+  const filas = previa ? SGADD_CLASIF.conMovimiento(filasBase, previa) : filasBase;
   /* SIN FILAS, el empty state DESCRIBE por qué (punto 68): antes de que el
      torneo empiece la tabla está vacía a propósito, y «sin partidos
      cargados» se lee como que algo falló al cargar. El de pretemporada
@@ -1026,9 +1132,33 @@ function clasifTablaHTML(idx, opciones) {
     'text-white font-mono tabular-nums';
 
   const extra = (conPts ? ['Pts'] : []).concat(conArr ? ['Arr.'] : []);
+  const inicio = previa ? ['Pos', 'Mov', 'Equipo'] : ['Pos', 'Equipo'];
   const cabeceras = completa
-    ? ['Pos', 'Equipo'].concat(extra, ['PJ', 'PG', 'PP', 'PG L', 'PP L', 'PG V', 'PP V', 'PF', 'PC', 'Dif', 'PCT%', 'PF/P', 'PC/P'])
-    : ['Pos', 'Equipo'].concat(extra, ['PJ', 'PG', 'PP', 'PCT%', 'Dif', 'PF/P', 'PC/P']);
+    ? inicio.concat(extra, ['PJ', 'PG', 'PP', 'PG L', 'PP L', 'PG V', 'PP V', 'PF', 'PC', 'Dif', 'PCT%', 'PF/P', 'PC/P'])
+    : inicio.concat(extra, ['PJ', 'PG', 'PP', 'PCT%', 'Dif', 'PF/P', 'PC/P']);
+  const corteTxt = previa ? clasifFechaCorta(previa.corte) : '';
+  if (previa) GLOSA['Mov'] = 'Movimiento: puestos que subió (▲) o bajó (▼) respecto de la tabla al '
+    + corteTxt + ', la jornada anterior (6 días antes del último partido)';
+  /* La celda del movimiento: vacía si no hay columna, «sin dato» si el
+     equipo no había jugado antes del corte. */
+  const celdaMov = (r) => {
+    if (!previa) return '';
+    const m = r.movimiento;
+    let pill = '', txt;
+    if (m === null || m === undefined) {
+      txt = 'Sin tabla anterior: no había jugado al ' + corteTxt;
+    } else if (m > 0) {
+      txt = 'Subió ' + m + (m === 1 ? ' puesto' : ' puestos') + ' (era ' + r.puestoPrevio + '° al ' + corteTxt + ')';
+      pill = `<span class="mov-tabla mov-sube"><span aria-hidden="true">▲</span>${m}</span>`;
+    } else if (m < 0) {
+      txt = 'Bajó ' + (-m) + (m === -1 ? ' puesto' : ' puestos') + ' (era ' + r.puestoPrevio + '° al ' + corteTxt + ')';
+      pill = `<span class="mov-tabla mov-baja"><span aria-hidden="true">▼</span>${-m}</span>`;
+    } else {
+      txt = 'Mantiene el puesto respecto del ' + corteTxt;
+      pill = '<span class="mov-tabla mov-igual"><span aria-hidden="true">–</span></span>';
+    }
+    return `<td class="${td.replace('px-3', 'px-1')} text-center" data-mov="${m === null || m === undefined ? '' : m}" title="${SGADD_UI.esc(txt)}" aria-label="${SGADD_UI.esc(txt)}">${pill}</td>`;
+  };
   const valoresExtra = (r) => (conPts ? [fmtPts(r.puntos)] : [])
     .concat(conArr ? [r.arrastre ? '+' + fmtPts(r.arrastre) : '0'] : []);
 
@@ -1045,7 +1175,7 @@ function clasifTablaHTML(idx, opciones) {
         ? [0, 0, 0, 0, 0, 0, 0, 0, 0, raya, raya, raya, raya]
         : [0, 0, 0, raya, raya, raya, raya]);
       return `<tr class="fila-sin-partidos opacity-70" title="Sin partidos jugados">
-      <td class="${td} font-bold text-muted">—</td>
+      <td class="${td} font-bold text-muted">—</td>${celdaMov(r)}
       <td class="${td.replace('font-mono tabular-nums', 'font-body font-medium')} text-ink">
         <span class="inline-flex items-center gap-2">${clasifEscudo(r.nombre)}${SGADD_UI.esc(r.nombre)}
           <span class="text-[10px] uppercase tracking-wider text-muted border border-hairline rounded px-1.5 py-0.5">Sin partidos jugados</span></span>
@@ -1065,7 +1195,7 @@ function clasifTablaHTML(idx, opciones) {
     const tituloFila = (r.zona || porDesempate)
       ? ` title="${SGADD_UI.esc([r.zona ? r.zona.label : '', porDesempate].filter(Boolean).join(' · '))}"` : '';
     return `<tr class="hover:bg-surface2/40 transition-colors${zc}"${tituloFila}>
-      <td class="${td} font-bold">${r.puesto}${r.desempate ? '<sup class="text-muted" aria-hidden="true">*</sup>' : ''}</td>
+      <td class="${td} font-bold">${r.puesto}${r.desempate ? '<sup class="text-muted" aria-hidden="true">*</sup>' : ''}</td>${celdaMov(r)}
       <td class="${td.replace('font-mono tabular-nums', 'font-body font-medium')} text-ink">
         <span class="inline-flex items-center gap-2">${clasifEscudo(r.nombre)}${SGADD_UI.esc(r.nombre)}${clasifBadgeManual(r)}</span>
       </td>
@@ -1074,7 +1204,7 @@ function clasifTablaHTML(idx, opciones) {
   }).join('');
 
   return `<div class="scrollbox rounded-lg border border-hairline/50 overflow-hidden">
-      <table class="w-full border-collapse tabla-rank">
+      <table class="w-full border-collapse tabla-rank${previa ? ' con-mov' : ''}">
         <thead><tr>${cabeceras.map((h, i) => {
           const g = GLOSA[h];
           /* `Equipo` no lleva glosa: no es una sigla y explicarla seria
@@ -1082,7 +1212,13 @@ function clasifTablaHTML(idx, opciones) {
           /* Las dos primeras a la izquierda; el resto, centradas sobre
              sus numeros. `i` y no el nombre de la columna: el juego de
              cabeceras cambia entre la tabla completa y la resumida. */
-          const cls = thBase + (i < 2 ? ' text-left' : ' text-center');
+          /* Por nombre y no por índice: la columna del movimiento corre el
+             índice de Equipo cuando aparece. */
+          const cls = thBase + (h === 'Pos' || h === 'Equipo' ? ' text-left' : ' text-center');
+          /* El movimiento no lleva título visible (la pastilla se explica
+             sola, como en cualquier tabla de liga); el lector de pantalla
+             y el tooltip sí lo nombran. */
+          if (h === 'Mov') return `<th class="${cls.replace('px-3', 'px-1')}" data-glosa="${SGADD_UI.esc(g)}" aria-label="Movimiento"><span class="sr-only">Movimiento</span></th>`;
           return `<th class="${cls}"${g ? ` data-glosa="${SGADD_UI.esc(g)}"` : ''}>${SGADD_UI.esc(h)}</th>`;
         }).join('')}</tr></thead>
         <tbody>${cuerpo}</tbody>

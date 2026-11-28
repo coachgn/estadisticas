@@ -325,8 +325,10 @@ titulo('LOS ENCABEZADOS, EL RESALTE Y LA BARRA DE ACCIONES');
     idx2.indexOf('.scrollbox table th:not') === -1);
 
   const clasif2 = fs.readFileSync('./js/sgadd-clasificacion.js', 'utf8');
-  check('la tabla de posiciones centra de la tercera en adelante',
-    /i < 2 \? ' text-left' : ' text-center'/.test(clasif2));
+  /* Por NOMBRE desde 2026-11-28: la columna del movimiento corre el índice
+     del equipo, así que «las dos primeras» dejó de ser Pos y Equipo. */
+  check('la tabla de posiciones deja Pos y Equipo a la izquierda y centra el resto',
+    /h === 'Pos' \|\| h === 'Equipo' \? ' text-left' : ' text-center'/.test(clasif2));
   check('y su clase base ya no fuerza la izquierda',
     /const thBase = 'px-3 py-2\.5 text-\[10px\]/.test(clasif2));
 

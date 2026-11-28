@@ -21,7 +21,7 @@ node test-logos.js         #  39 tests · resolución de escudos
 node test-ligas.js         #   9 tests · aislamiento entre ligas
 node test-clubes.js        #  97 tests · multi-cliente
 node test-config.js        # 318 tests · zonas de tabla, tramos, tonos AA, pestaña Torneo
-node test-clasificacion.js #  57 tests · tabla de posiciones, orden, zonas y escudos
+node test-clasificacion.js #  74 tests · tabla de posiciones, orden, zonas y escudos
 node test-llave-bahia.js   #  61 tests · fases por tabla y por llave: la carpeta al revés del Play-In, el selector,
                            #             lo jugado de cada fase, el camino del equipo y la tarjeta simple (punto 167)
 node test-desempate-fiba.js # 37 tests · el desempate oficial FIBA: duelo directo, mini-tabla,
@@ -349,7 +349,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=394`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=395`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -643,3 +643,4 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 181 · LA AGENCIA, A LA VISTA · rutinas sin sesión, banco de ideas y tablero (2026-11-17) | [docs/claude/centro-mando-y-contenido.md](docs/claude/centro-mando-y-contenido.md) |
 | 182 · LA VENTANA DE UNA CARD · Temporada · Últimos 4 · 6 · 10 (2026-11-25) | [docs/claude/jugadores-y-umbrales.md](docs/claude/jugadores-y-umbrales.md) |
 | 183 · LA MESA DE CONTROL · una sola pantalla, solo lectura (2026-11-27) | [docs/claude/centro-mando-y-contenido.md](docs/claude/centro-mando-y-contenido.md) |
+| 184 · EL MOVIMIENTO EN LA TABLA · ▲N / ▼N / – contra la jornada anterior (2026-11-28) | [docs/claude/competencia-fases-fixture.md](docs/claude/competencia-fases-fixture.md) |

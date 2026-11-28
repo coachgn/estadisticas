@@ -295,8 +295,10 @@ check('el escudo va en la celda del nombre, no en una columna nueva',
   /clasifEscudo\(r\.nombre\)\}\$\{SGADD_UI\.esc\(r\.nombre\)/.test(src));
 check('y la cantidad de cabeceras no cambió',
   /* Lo único que puede ir entre el equipo y PJ son Pts y Arr., y solo
-     cuando ordenan (punto 133): nunca una columna de escudo. */
-  /\['Pos', 'Equipo'\]\.concat\(extra, \['PJ'/.test(src)
+     cuando ordenan (punto 133): nunca una columna de escudo. La única
+     columna nueva es la del movimiento, ANTES del equipo (2026-11-28). */
+  /const inicio = previa \? \['Pos', 'Mov', 'Equipo'\] : \['Pos', 'Equipo'\];/.test(src)
+  && /inicio\.concat\(extra, \['PJ'/.test(src)
   && /const extra = \(conPts \? \['Pts'\] : \[\]\)\.concat\(conArr \? \['Arr\.'\] : \[\]\)/.test(src));
 /* Sin escudo resuelto van las INICIALES, no un hueco: es lo que pasa
    siempre que el manifiesto de logos no se pueda leer. */
@@ -317,6 +319,105 @@ check('y el hover no se la come',
 /* La regla de escritorio sigue intacta: esto AGREGA, no reemplaza. */
 check('la regla de escritorio sigue estando',
   /tr\[class\*="zona-"\] > td:first-child \{[\s\S]{0,80}box-shadow: inset 3px 0 0 0 var\(--zona\);/.test(htmlIdx));
+
+
+titulo('EL MOVIMIENTO EN LA TABLA · ▲N / ▼N / – contra la jornada anterior (2026-11-28)');
+
+/* Un índice con PARTIDOS de verdad (fecha, id, puntos) y un
+   `agregarPartidos` que suma como el núcleo: es lo que `idxHasta` lee. */
+function idxConPartidos(juegos) {
+  const eq = new Map();
+  const porId = new Map();
+  const traer = (k) => { if (!eq.has(k)) eq.set(k, { clave: k, nombre: k, partidos: [] }); return eq.get(k); };
+  juegos.forEach(([f, l, pl, v, pv], i) => {
+    const id = f + '|' + l + ' vs ' + v;
+    const d = f ? new Date(f + 'T00:00:00') : null;
+    const fl = { __id: id, __fecha: d, PTS: pl, RESULTADO: pl > pv ? 'GANADO' : 'PERDIDO', CONDICION: 'LOCAL' };
+    const fv = { __id: id, __fecha: d, PTS: pv, RESULTADO: pv > pl ? 'GANADO' : 'PERDIDO', CONDICION: 'VISITANTE' };
+    traer(l).partidos.push(fl); traer(v).partidos.push(fv);
+    porId.set(id, [{ k: l, f: fl }, { k: v, f: fv }]);
+  });
+  const agregarPartidos = (k, ps) => {
+    let g = 0, p = 0, pf = 0, pc = 0;
+    ps.forEach((x) => {
+      if (x.RESULTADO === 'GANADO') g++; else p++;
+      pf += x.PTS;
+      const otro = porId.get(x.__id).find((o) => o.k !== k);
+      pc += otro.f.PTS;
+    });
+    return { pj: ps.length, ganados: g, perdidos: p, propio: { PTS: pf }, rival: { PTS: pc } };
+  };
+  const lista = Array.from(eq.values()).map((e) => {
+    const a = agregarPartidos(e.clave, e.partidos);
+    const c = (cond) => agregarPartidos(e.clave, e.partidos.filter((x) => x.CONDICION === cond));
+    return Object.assign(e, { record: { ganados: a.ganados, perdidos: a.perdidos, pj: a.pj },
+      totales: { propio: a.propio, rival: a.rival }, split: { LOCAL: c('LOCAL'), VISITANTE: c('VISITANTE') } });
+  });
+  return { lista: () => lista, agregarPartidos };
+}
+
+/* Tres jornadas; la última se juega viernes y LUNES. Tras la 2ª:
+   A 2-0, C 1-1 (+15), B 1-1 (-15), D 0-2. Hoy: B 2-1 (+5), A 2-1 (-15),
+   D 1-2 (+15), C 1-2 (-5). */
+const JUEGOS = [
+  ['2026-10-03', 'A', 90, 'B', 70], ['2026-10-03', 'C', 80, 'D', 60],
+  ['2026-10-10', 'A', 85, 'C', 80], ['2026-10-10', 'B', 75, 'D', 70],
+  ['2026-10-17', 'D', 100, 'A', 60], ['2026-10-20', 'B', 90, 'C', 70],
+];
+const idxMov = idxConPartidos(JUEGOS);
+const hoy = CL.tabla(idxMov, {});
+check('la tabla de hoy (control)', hoy.map((f) => f.clave).join('') === 'BADC', hoy.map((f) => f.clave).join(''));
+const previa = CL.tablaPrevia(idxMov, {});
+check('la tabla previa corta 6 días antes del último partido (lunes 20 → martes 14)',
+  previa && previa.corte.getDate() === 14 && previa.corte.getMonth() === 9, previa && previa.corte);
+check('y la jornada que se jugó de viernes a lunes queda afuera entera',
+  previa && ['A', 'C', 'B', 'D'].every((k, i) => previa.porClave.get(k) === i + 1),
+  previa && JSON.stringify(Array.from(previa.porClave)));
+const mov = CL.conMovimiento(hoy, previa);
+const m = (k) => mov.find((f) => f.clave === k);
+check('B subió 2 (3° → 1°), A bajó 1, D subió 1, C bajó 2',
+  m('B').movimiento === 2 && m('A').movimiento === -1 && m('D').movimiento === 1 && m('C').movimiento === -2,
+  mov.map((f) => f.clave + f.movimiento).join(' '));
+check('el puesto previo viaja en la fila', m('B').puestoPrevio === 3 && m('C').puestoPrevio === 2);
+check('conMovimiento no muta las filas de la tabla', hoy[0].movimiento === undefined);
+
+/* Mantener el puesto: un partido más que no cambia el orden. */
+const igual = idxConPartidos(JUEGOS.slice(0, 4).concat([['2026-10-17', 'A', 70, 'D', 60]]));
+const movIgual = CL.conMovimiento(CL.tabla(igual, {}), CL.tablaPrevia(igual, {}));
+check('el que no se movió queda en 0 (la pastilla gris)', movIgual.find((f) => f.clave === 'A').movimiento === 0);
+
+/* Un equipo que debuta después del corte no tiene movimiento: null, no «–». */
+const debut = idxConPartidos(JUEGOS.concat([['2026-10-19', 'E', 99, 'D', 50]]));
+const movDebut = CL.conMovimiento(CL.tabla(debut, {}), CL.tablaPrevia(debut, {}));
+check('el que no había jugado antes del corte queda sin movimiento',
+  movDebut.find((f) => f.clave === 'E').movimiento === null && movDebut.find((f) => f.clave === 'E').puestoPrevio === null);
+
+check('sin dato honesto no hay tabla previa: una sola jornada',
+  CL.tablaPrevia(idxConPartidos(JUEGOS.slice(0, 2)), {}) === null);
+check('…ni con un partido sin fecha',
+  CL.tablaPrevia(idxConPartidos(JUEGOS.concat([[null, 'A', 80, 'B', 70]])), {}) === null);
+check('…ni con un índice sin agregarPartidos (el viejo)', CL.tablaPrevia(LIGA12, {}) === null);
+
+/* Los manuales entran a las DOS tablas, cada uno en su fecha. */
+const manTarde = [{ local: 'C', visitante: 'A', puntosLocal: 99, puntosVisitante: 50, fecha: '2026-10-19' }];
+const movMan = CL.conMovimiento(CL.tabla(idxMov, { manuales: manTarde }), CL.tablaPrevia(idxMov, { manuales: manTarde }));
+check('un manual de esta jornada mueve la tabla de hoy y no la previa',
+  movMan.find((f) => f.clave === 'A').puestoPrevio === 1 && movMan.find((f) => f.clave === 'C').puestoPrevio === 2,
+  movMan.map((f) => f.clave + f.puestoPrevio).join(' '));
+check('un manual sin fecha apaga el movimiento',
+  CL.tablaPrevia(idxMov, { manuales: [{ local: 'C', visitante: 'A', puntosLocal: 99, puntosVisitante: 50 }] }) === null);
+
+/* La celda en el HTML: entre el puesto y el equipo. */
+check('la celda del movimiento va entre el puesto y el equipo',
+  /<\/td>\$\{celdaMov\(r\)\}\s*<td class="\$\{td\.replace\('font-mono tabular-nums', 'font-body font-medium'\)\}/.test(src));
+check('sube en verde, baja en rojo, igual en gris, con el puesto previo en el tooltip',
+  /mov-tabla mov-sube/.test(src) && /mov-tabla mov-baja/.test(src) && /mov-tabla mov-igual/.test(src)
+  && /era ' \+ r\.puestoPrevio/.test(src));
+check('las pastillas tienen color propio en pantalla y en papel',
+  /\.mov-sube\s*\{ color: #4ade80/.test(htmlIdx) && /@media print \{\s*\.mov-sube\s*\{ color: #15803d !important/.test(htmlIdx));
+check('con la columna nueva el nombre sigue a la izquierda',
+  /table\.tabla-rank\.con-mov td:nth-child\(3\) \{ text-align: left; \}/.test(htmlIdx)
+  && /tabla-rank\$\{previa \? ' con-mov' : ''\}/.test(src));
 
 
 titulo('EL TRAMO SE ELIGE EN UN SOLO LUGAR · se EJERCE cargar(), no se lee');
