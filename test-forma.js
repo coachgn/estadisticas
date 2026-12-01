@@ -332,7 +332,7 @@ titulo('7 · las etiquetas: triples, baja, rotación y sin estadísticas');
   const tT = fT.etiquetas.find(e => e.id === 'triples');
   const sig = FO.deLiga(L.idx, { firma: 'mutado' }).sigma;
   check('triples (rival al 73 %): se marca SOLO si el desvío es negativo y llega a σ/2, con su porcentaje y la media',
-    fT.desvio !== null && (!!tT === (fT.desvio < 0 && Math.abs(fT.desvio) >= sig / 2)) && (!tT || (/rival 73 %/.test(tT.texto) && /suele meter \d+ %/.test(tT.texto))), [fT.desvio, sig, fT.etiquetas]);
+    fT.desvio !== null && (!!tT === (fT.desvio < 0 && Math.abs(fT.desvio) >= sig / 2)) && (!tT || (/rival 73,0 %/.test(tT.texto) && /suele meter \d+,\d %/.test(tT.texto))), [fT.desvio, sig, fT.etiquetas]);
   check('triples: antes de tocar los datos ese partido no estaba marcado', sinTag(base.find(f => f.id === idT), 'triples'));
 
   /* Baja y rotación, con los lados reales de la liga mutada y el desvío FORZADO
@@ -367,7 +367,13 @@ titulo('7 · las etiquetas: triples, baja, rotación y sin estadísticas');
       return { propio: { 'T3%': alto ? 0.60 : 0.33 + (id.length % 2 ? 0.01 : -0.01), T3I: 20 }, rival: { 'T3%': 0.33, T3I: 20 }, box: [] };
     };
     const conDesvio = (dv) => FO.etiquetasDe('X', ids12, lados, () => dv).get('p12');
-    check('triples propios altos con desvío POSITIVO: marca (lo explica)', conDesvio(5) && /propio 60 %/.test(conDesvio(5)[0].texto));
+    check('triples propios altos con desvío POSITIVO: marca (lo explica)', conDesvio(5) && /propio 60,0 %/.test(conDesvio(5)[0].texto));
+    /* Escala 0–100 (Jujuy, liga-argentina): no se multiplica dos veces. */
+    const ladosC = (id) => ({ propio: { 'T3%': 33, T3I: 20 }, rival: { 'T3%': id === 'p12' ? 50 : 34 + (id.length % 2 ? 0.4 : -0.4), T3I: 20 }, box: [] });
+    const tC = (FO.etiquetasDe('X', ids12, ladosC, () => -5).get('p12') || [])[0];
+    check('T3% en escala 0–100: la etiqueta dice «50,0 %» y la media, y nunca «5000»', !!tC && /rival 50,0 %/.test(tC.texto) && /\d\d,\d %/.test(tC.texto) && !/\d{4}/.test(tC.texto), tC);
+    const tF = (FO.etiquetasDe('X', ids12, (id) => ({ propio: { 'T3%': 0.33, T3I: 20 }, rival: { 'T3%': id === 'p12' ? 0.5 : 0.34 + (id.length % 2 ? 0.004 : -0.004), T3I: 20 }, box: [] }), () => -5).get('p12') || [])[0];
+    check('T3% en escala 0–1: también «50,0 %»', !!tF && /rival 50,0 %/.test(tF.texto), tF);
     check('triples propios altos con desvío NEGATIVO: no marca (iba en contra)', conDesvio(-5) === undefined);
     check('sin desvío (sin proyección) no hay nada que explicar: no marca', conDesvio(null) === undefined);
     const ladosR = (id) => ({ propio: { 'T3%': 0.33, T3I: 20 }, rival: { 'T3%': id === 'p12' ? 0.60 : 0.33 + (id.length % 2 ? 0.01 : -0.01), T3I: 20 }, box: [] });
@@ -959,7 +965,10 @@ titulo('21 · el termómetro con escudos en el eje X');
   check('pluginEscudosRival acepta { dataset, eje } y su uso de la evolución del jugador sigue igual (dataset 2, sobre el dato)',
     /function pluginEscudosRival\(rivales, atipicos, opciones\)/.test(ch) && /op\.dataset === undefined \? 2 : op\.dataset/.test(ch) && /plugins: conEscudos \? \[pluginEscudosRival\(rivales, atipicos\)\] : \[\]/.test(ch));
   check('el termómetro lo usa con eje: true, sin fechas en el eje X cuando hay escudos, con lugar debajo', /pluginEscudosRival\(d\.rivales, d\.anillos \|\| \[\], \{ dataset: 2, eje: true \}\)/.test(ch)
-    && /padding: \{ bottom: conEscudos \? 30 : 0 \}/.test(ch) && /display: !conEscudos/.test(ch));
+    && /padding: \{ top: 14, bottom: conEscudos \? 30 : 0 \}/.test(ch) && /display: !conEscudos/.test(ch));
+  const iT = ch.indexOf('function termometro('), fnT = ch.slice(iT, ch.indexOf('function scatterUsoEficiencia'));
+  check('el termómetro: barras con ancho máximo, margen en dos líneas punteadas sin relleno y plugin de valores',
+    /maxBarThickness: 56/.test(fnT) && /borderDash: \[4, 4\]/.test(fnT) && !/fill: '\+1'/.test(fnT) && /pluginValoresTermometro\(fmt\)/.test(fnT) && /function pluginValoresTermometro/.test(ch));
   const t = FO.termometroDatos([{ id: 'a', fecha: 1, rivalNombre: 'UNIVERSAL', condicion: 'L', real: 20, proyectado: 2, desvio: 18, error: 18, grande: true, etiquetas: [], tercio: null },
     { id: 'b', fecha: 2, rivalNombre: 'ATENAS A', condicion: 'V', real: -3, proyectado: -1, desvio: -2, error: 2, grande: false, etiquetas: [], tercio: null }], (x) => 'F' + x);
   check('los datos traen el rival de cada barra y el signo del desvío grande para el anillo', t.rivales.join() === 'UNIVERSAL,ATENAS A' && t.anillos.join() === '1,0');
@@ -978,6 +987,7 @@ titulo('22 · la cabecera en una sola línea y el botón ? de ayuda (patrón reu
   check('el primer ítem es «Guía rápida del gráfico», sin muestra', it[0].t === 'Guía rápida del gráfico' && !it[0].m && it.length === 2);
 
   check('muestraDe: color #hex y tipo de la lista blanca → clase y estilo', (() => { const m = FO.muestraDe({ k: 'borde', c: '#fbbf24' }); return m && m.clase === 'forma-pop-m forma-pop-m-borde' && /#fbbf24/.test(m.estilo); })());
+  check('muestraDe: punteada con hex válido lleva border-top-color; sin hex válido se descarta', (() => { const m = FO.muestraDe({ k: 'punteada', c: '#9ca3af' }); return m && m.clase === 'forma-pop-m forma-pop-m-punteada' && /border-top-color:#9ca3af/.test(m.estilo) && FO.muestraDe({ k: 'punteada', c: 'gris' }) === null; })());
   check('muestraDe: un color malicioso se descarta', FO.muestraDe({ k: 'linea', c: 'red;background:url(x)' }) === null && FO.muestraDe({ k: 'linea', c: '#fff"onload="x' }) === null && FO.muestraDe({ k: 'linea', c: 'javascript:1' }) === null);
   check('muestraDe: un tipo desconocido o sin objeto se descarta', FO.muestraDe({ k: '"><img>', c: '#fff' }) === null && FO.muestraDe({ k: 'otro', c: '#fff' }) === null && FO.muestraDe(null) === null && FO.muestraDe('x') === null);
   check('muestraDe barra: dos mitades; un c2 malicioso cae al primer color', /#22c55e 50%,#ef4444 50%/.test(FO.muestraDe({ k: 'barra', c: '#22c55e', c2: '#ef4444' }).estilo) && !/url/.test(FO.muestraDe({ k: 'barra', c: '#22c55e', c2: 'url(x)' }).estilo));
@@ -1006,7 +1016,7 @@ titulo('22 · la cabecera en una sola línea y el botón ? de ayuda (patrón reu
   const guia = FO.botonAyudaHtml('x', []);
   check('la ayuda del termómetro (si hay datos) trae las 4 muestras y el renglón de escudos; sin datos no hay botón', (() => {
     const fuente = /botonAyudaHtml\('Evolución de forma', \[([\s\S]*?)\]\);/.exec(src);
-    return !!fuente && /k: 'linea'/.test(fuente[1]) && /k: 'barra'/.test(fuente[1]) && /k: 'borde'/.test(fuente[1]) && /k: 'banda'/.test(fuente[1]) && /escudo de cada rival/.test(fuente[1]) && typeof rt === 'function' && guia.length > 0;
+    return !!fuente && /k: 'linea'/.test(fuente[1]) && /k: 'barra'/.test(fuente[1]) && /k: 'borde'/.test(fuente[1]) && /k: 'punteada'/.test(fuente[1]) && /Líneas punteadas/.test(fuente[1]) && /escudo de cada rival/.test(fuente[1]) && typeof rt === 'function' && guia.length > 0;
   })());
   const guiaSrc = /botonAyudaHtml\('Evolución de forma', \[([\s\S]*?)\]\);/.exec(src)[1];
   check('la guía del gráfico habla en lenguaje de cuerpo técnico: sin σ, MAE, error típico ni backtest',

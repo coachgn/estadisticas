@@ -622,9 +622,60 @@ const SGADD_CHARTS = (function () {
      Barras verdes/rojas (real − proyectado, desde el lado del equipo), la
      media móvil de 4 y la banda ±MAE móvil. `datos` sale de
      `SGADD_FORMA.termometroDatos`: el gráfico no calcula nada.
-     La banda son dos datasets invisibles con relleno entre ellos (igual que
-     la de `evolucionJugador`); el tooltip solo habla de las barras.
+     El margen habitual son DOS LÍNEAS PUNTEADAS sin relleno: con 2 o 3 partidos
+     el polígono gris se leía como un error de render. El ORDEN de datasets
+     importa (0 y 1 margen, 2 barras, 3 media móvil): el plugin de escudos usa
+     `dataset: 2` y el tooltip filtra 2 y 3. Los valores van impresos sobre cada
+     barra y en el último punto de la tendencia, para que el papel se lea sin hover.
      ===================================================================== */
+  /* Valores impresos (sin chartjs-plugin-datalabels: no se suman dependencias). Barras: encima si
+     son positivas, debajo si negativas. Media móvil: solo el último punto. Con paso entre barras
+     < 22 px se rotulan solo las de |v| > 10 y la última, para que no se encimen. */
+  function pluginValoresTermometro(fmt) {
+    const UMBRAL = 10;
+    return {
+      id: 'valoresTermometro',
+      afterDatasetsDraw: (chart) => {
+        const ctx = chart.ctx, area = chart.chartArea;
+        if (!area) return;
+        const claro = enPapelClaro();
+        const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+        const metaB = chart.getDatasetMeta(2), dsB = chart.data.datasets[2];
+        const metaM = chart.getDatasetMeta(3), dsM = chart.data.datasets[3];
+        ctx.save();
+        if (metaB && !metaB.hidden && dsB) {
+          const els = metaB.data || [];
+          const paso = els.length > 1 ? Math.abs(els[1].x - els[0].x) : Infinity;
+          ctx.font = '10px ' + mono;
+          ctx.fillStyle = claro ? '#374151' : '#d1d5db';
+          ctx.textAlign = 'center';
+          els.forEach((el, i) => {
+            const v = dsB.data[i];
+            if (v === null || v === undefined || !isFinite(v)) return;
+            if (paso < 22 && !(Math.abs(v) > UMBRAL || i === els.length - 1)) return;
+            ctx.textBaseline = v >= 0 ? 'bottom' : 'top';
+            ctx.fillText(fmt(v), el.x, v >= 0 ? el.y - 4 : el.y + 4);
+          });
+        }
+        if (metaM && !metaM.hidden && dsM) {
+          const els = metaM.data || [];
+          let i = els.length - 1;
+          while (i >= 0 && (dsM.data[i] === null || dsM.data[i] === undefined || !isFinite(dsM.data[i]))) i--;
+          if (i >= 0) {
+            const txt = fmt(dsM.data[i]);
+            ctx.font = 'bold 10px ' + mono;
+            ctx.fillStyle = claro ? '#111827' : '#ffffff';
+            ctx.textBaseline = 'middle';
+            const entra = els[i].x + 6 + ctx.measureText(txt).width <= area.right;
+            ctx.textAlign = entra ? 'left' : 'right';
+            ctx.fillText(txt, els[i].x + (entra ? 6 : -6), els[i].y);
+          }
+        }
+        ctx.restore();
+      },
+    };
+  }
+
   function termometro(id, datos, opciones) {
     const o = opciones || {};
     const d = datos || { labels: [], desvios: [], movil: [], arriba: [], abajo: [], titulos: [], grandes: [] };
@@ -634,14 +685,16 @@ const SGADD_CHARTS = (function () {
     const conEscudos = !!(d.rivales && d.rivales.length && typeof LOGOS !== 'undefined');
     encolar(() => crear(id, {
       type: 'bar',
-      plugins: conEscudos ? [pluginEscudosRival(d.rivales, d.anillos || [], { dataset: 2, eje: true })] : [],
+      plugins: (conEscudos ? [pluginEscudosRival(d.rivales, d.anillos || [], { dataset: 2, eje: true })] : []).concat([pluginValoresTermometro(fmt)]),
       data: {
         labels: d.labels,
         datasets: [
-          { type: 'line', label: 'Banda ±MAE móvil', data: d.arriba, borderWidth: 0, pointRadius: 0, backgroundColor: COL.ligaSuave, fill: '+1', order: 3 },
-          { type: 'line', label: '_banda_abajo', data: d.abajo, borderWidth: 0, pointRadius: 0, backgroundColor: 'transparent', fill: false, order: 3 },
+          { type: 'line', label: 'Margen habitual (arriba)', data: d.arriba, borderColor: 'rgba(156,163,175,0.7)', borderWidth: 1, borderDash: [4, 4], pointRadius: 0, backgroundColor: 'transparent', fill: false, tension: 0.25, order: 3 },
+          { type: 'line', label: '_margen_abajo', data: d.abajo, borderColor: 'rgba(156,163,175,0.7)', borderWidth: 1, borderDash: [4, 4], pointRadius: 0, backgroundColor: 'transparent', fill: false, tension: 0.25, order: 3 },
           {
             type: 'bar', label: 'Desvío contra lo proyectado', data: d.desvios, borderRadius: 3, order: 2,
+            /* Con 2 partidos las barras ocupaban todo el ancho: así se ven igual con 2 que con 15. */
+            maxBarThickness: 56,
             backgroundColor: d.desvios.map(v => (v >= 0 ? COL.bien : COL.mal)),
             /* El desvío grande (> 10) lleva borde, para que se lea sin el tooltip. */
             borderColor: d.desvios.map((v, i) => (d.grandes[i] ? '#fbbf24' : 'transparent')),
@@ -652,7 +705,7 @@ const SGADD_CHARTS = (function () {
       },
       options: baseOpciones({
         /* El lugar de la fila de escudos, debajo del área de dibujo. */
-        layout: { padding: { bottom: conEscudos ? 30 : 0 } },
+        layout: { padding: { top: 14, bottom: conEscudos ? 30 : 0 } },
         scales: Object.assign(ejes({ desdeCero: false }), {
           x: Object.assign({}, ejes({ desdeCero: false }).x, { ticks: Object.assign({}, ejes({ desdeCero: false }).x.ticks, { display: !conEscudos }) }),
           y: Object.assign({}, ejes({ desdeCero: false }).y, {

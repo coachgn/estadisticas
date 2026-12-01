@@ -428,7 +428,7 @@ function equiposFormaTermometro(idx, e) {
     { t: 'Línea blanca · Hacia dónde va el equipo', d: 'Es la tendencia de sus últimos ' + SGADD_FORMA.VENTANA + ' partidos. Si sube varias fechas seguidas, buscá qué cambió: una rotación nueva, un regreso, un ajuste de sistema. Si baja, puede haber bajas, cansancio o rivales que ya le encontraron la vuelta.', m: { k: 'linea', c: '#ffffff' } },
     { t: 'Barras verdes y rojas · Cada partido contra lo esperado', d: 'Verde: rindió por encima de lo que se esperaba antes de jugar (ganó por más o perdió por menos). Roja: por debajo. Varias verdes seguidas: un equipo que llega con confianza.', m: { k: 'barra', c: '#22c55e', c2: '#ef4444' } },
     { t: 'Borde amarillo · Noche atípica', d: 'Un partido que se fue más de ' + SGADD_FORMA.UMBRAL_GRANDE + ' pts de lo esperado. No te dejes engañar: una noche así —un rival con bajas, una lluvia de triples— no define al equipo. Mirá la tendencia, no el pico.', m: { k: 'borde', c: '#fbbf24' } },
-    { t: 'Banda gris · Cuánto confiar en sus números', d: 'Angosta: equipo confiable, el plan de partido se puede armar sobre lo que viene haciendo. Ancha: equipo irregular, prepará más de un escenario.', m: { k: 'banda', c: '#9ca3af' } },
+    { t: 'Líneas punteadas · Cuánto confiar en sus números', d: 'Marcan lo que el equipo suele alejarse de lo esperado. Juntas: equipo confiable, el plan de partido se puede armar sobre lo que viene haciendo. Separadas: equipo irregular, prepará más de un escenario.', m: { k: 'punteada', c: '#9ca3af' } },
     { t: 'Abajo, el escudo de cada rival.' },
   ]);
   return { html: SGADD_CHARTS.termometro('chTermometro', d), ayuda: ayuda };

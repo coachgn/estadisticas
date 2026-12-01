@@ -351,7 +351,10 @@ const SGADD_FORMA = (function () {
     'triples': 'noche anormal de triples', 'baja': 'una baja en la rotación',
     'rotacion': 'rotación corta', 'sin-estadisticas': 'cargado sin estadísticas',
   };
-  const pct0 = (v) => Math.round(v * 100) + ' %';
+  /* El T3% llega en dos escalas: fracción (0–1) en La Plata y porcentaje (0–100) en Jujuy / liga-argentina.
+     El umbral 1 es seguro: con el mínimo de intentos de triples exigido, un % real entre 0 y 1 en escala
+     0–100 es imposible (salvo el 0, que da igual en las dos). Un solo decimal y coma: «50,0 %». */
+  const pct0 = (v) => ((Math.abs(v) <= 1 ? v * 100 : v).toFixed(1).replace('.', ',')) + ' %';
 
   function sdMuestral(a) {
     if (a.length < 2) return 0;
@@ -790,7 +793,7 @@ const SGADD_FORMA = (function () {
 
   /** La muestra visual opcional de un ítem del emergente: { k, c, c2 }. Lista blanca de `k` y colores #hex;
       cualquier otra cosa devuelve null (nada que venga del JSON se interpreta como HTML ni como CSS libre). */
-  const MUESTRAS = ['linea', 'barra', 'borde', 'banda'];
+  const MUESTRAS = ['linea', 'barra', 'borde', 'banda', 'punteada'];
   const HEX = /^#[0-9a-f]{3,8}$/i;
   function muestraDe(m) {
     if (!m || typeof m !== 'object' || MUESTRAS.indexOf(m.k) === -1 || typeof m.c !== 'string' || !HEX.test(m.c)) return null;
@@ -799,6 +802,7 @@ const SGADD_FORMA = (function () {
     if (m.k === 'barra') estilo = 'background:linear-gradient(90deg,' + m.c + ' 50%,' + (c2 || m.c) + ' 50%)';
     else if (m.k === 'linea') estilo = 'background:' + m.c;
     else if (m.k === 'borde') estilo = 'border-color:' + m.c;
+    else if (m.k === 'punteada') estilo = 'border-top-color:' + m.c;
     else estilo = 'background:' + m.c + ';opacity:.55';
     return { clase: 'forma-pop-m forma-pop-m-' + m.k, estilo: estilo };
   }
