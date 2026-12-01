@@ -564,3 +564,74 @@ js/sgadd-pwa.js      registra el SW y maneja el botón «⤓ Instalar app» (#pw
 
 ---
 
+
+---
+
+## 185. LA FORMA CONTRA LO PROYECTADO · desvío, volatilidad y calendario (2026-11-29)
+
+Assets en `?v=397`. `js/sgadd-forma.js` (motor PURO + armadores de HTML + el emergente, `SGADD_FORMA`) y `test-forma.js` (258 tests, sobre una liga armada con nombres reales de La Plata, el pegamento de Equipos en un `vm` y la demo). El pegamento con la app vive en `sgadd-equipos.js` (`equiposForma*`).
+
+**Qué hace.** Cada partido de un equipo se mide contra lo que el modelo del Simulador proyectaba ANTES de jugarlo: `desvío = margen real − margen proyectado`, desde el lado del equipo (+ = rindió por encima de lo esperado). Separa el número de temporada del MOMENTO.
+
+### La proyección sin trampa
+- Walk-forward: el modelo (`SGADD_4F.ajustarModelo`) se ajusta **una vez por JORNADA**: un bloque de `SGADD_CLASIF.DIAS_JORNADA` (6) días anclado en el primer partido de la liga, con los partidos ESTRICTAMENTE anteriores al primer día del bloque. Es honesto (nunca ve el futuro) y usa un poco menos de datos que «un modelo por fecha»: lo ya jugado dentro del mismo bloque no cuenta. A cambio se ajustan 20 modelos en la demo y no 107 (el ajuste es lo caro). `backtest()` reajusta por partido. Se ajusta sobre COPIAS de las filas (el ajuste muta `peso`, `adj`, `resid`): `modeloDe(idx)` del Simulador queda idéntico, y hay un test que espía `extraerJuegos`/`ajustarModelo` y FALLA si se pasan filas originales, además de comparar dos jornadas contra un ajuste fresco.
+- Piso: `max(20, 2 × nEquipos)` partidos distintos previos. Por debajo, la fila sale con `proyectado: null` y el motivo «la liga tenía N partidos previos (hacen falta M)».
+- **Un partido con una fecha distinta en cada lado** (el libro corrido, punto 71; en la demo `2026-01-31` / `2026-02-01`, y ahí la hoja de factores y la de partidos ni siquiera comparten id) llegaba como dos «partidos» de una fila y entraba «medio partido» al entrenamiento. Ahora se reúnen (mismo cruce, ≤ 3 días, el rival se lee del texto `A vs B`): un solo id para el modelo, **fecha = la MÁXIMA de las dos** (nunca entra al entrenamiento un partido cuyo otro lado es posterior; el pedido decía excluirlo con la mínima, la máxima es más conservadora y cumple lo mismo), y cada equipo lo conoce por SU id (`fila.ids` trae los dos, para que la pestaña Partidos lo encuentre).
+- **Congeladas** (punto 171): si el partido tiene una, gana sobre el backtest. **Se emparejan desde la congelada**, como `SGADD_PREDICCIONES.resultadoDe`: a cada una, el partido más cercano con el mismo cruce y la misma localía, a ≤ 3 días; con dos a la misma distancia no se elige ninguno (ni dos congeladas igual de cerca del mismo partido). Y **nunca para un partido anterior al día de su `congeladaEl`**: esa predicción no existía. (Emparejando desde el partido, la congelada del partido siguiente de una serie se la quedaba el anterior.) Cada fila lleva `fuente: 'congelada' | 'backtest' | null`. En la app solo se usan si la card de Calibración del Simulador (admin) ya las leyó (`simuladorPrediccionesCargadas()` en `sgadd-4factores.js`, que solo lee `SIM_CALIB`): no se agregó ningún fetch.
+- Visitante: proyectado = −margen del local; real = PTS − PTSopp propios.
+
+### Los cortes, relativos a la competencia
+σ = RMSE de todas las filas con proyección de la liga (fuera de muestra). Con menos de 10, el `σ` del modelo; si tampoco, 10 (`sigmaFuente`: `liga | modelo | respaldo`, y `nSigma`).
+- **Forma** (media del desvío de los últimos 4 con proyección): `ee = σ/√n`. 🟢 alza si ≥ +ee, 🔴 caída si ≤ −ee, 🟡 estable; «marcada» si |forma| ≥ 2·ee. Con n < 2 no hay semáforo.
+- **Volatilidad** (MAE de la ventana; lo esperado bajo normal ≈ 0,8σ): 🎯 previsible < 0,6σ, 🎢 montaña rusa > 1,1σ. Con σ ≈ 10: 6 y 11.
+- El tooltip dice «los cortes salen del error típico de ESTA liga: σ = X». Desvío grande (⚑): |desvío| > 10 (`UMBRAL_GRANDE`).
+- En la cabecera, `2L · 2V · 2G-2P`: L/V es la CONDICIÓN y G-P el resultado («2V-2D» se leía como visitante).
+- Card Local/Visitante: el desvío medio va en gris neutro dentro de ±σ/√n (no se distingue de cero); verde o rojo solo fuera de ese rango.
+
+### Las etiquetas («probable ruido»: una alerta, no una sentencia)
+Ninguna descarta el partido: se muestran junto al desvío. **Todas son walk-forward** (lo «normal» del equipo sale de sus partidos ANTERIORES a ese) y **se muestran solo si |desvío| ≥ σ/2**: un +0,7 no necesita explicación. Sin proyección (sin desvío) no hay etiquetas automáticas.
+- `triples`: T3% propio o del rival con |z| ≥ 2 contra la distribución POR PARTIDO de los partidos previos del equipo (mínimo 5 previos y 5 intentos en esa noche). **Tiene que explicar el desvío**: un triple alto propio o uno bajo del rival solo marcan si el desvío fue positivo, y a la inversa.
+- `baja`: uno de los 5 de más minutos promedio, que jugó al menos el 75 % de los partidos previos del equipo (mínimo 4 previos) **y jugó los 2 últimos**, ausente del box de ese partido. Solo con desvío NEGATIVO (una baja con +6 no es la causa de nada). El filtro de «jugó los últimos 2» no estaba en el pedido: sin él, el que viene faltando seguido marcaba en cada partido.
+- `rotacion`: jugadores con ≥ 8 min ≤ mediana de los partidos previos del equipo − 2 (mínimo 5 previos). Solo con desvío negativo.
+- `sin-estadisticas`: el partido manual.
+
+### El tercio del rival al momento del cruce
+Puesto ≤ ceil(n/3) alto, ≤ ceil(2n/3) medio, si no bajo; `provisorio` si el rival o la mediana de la liga tienen menos de 3 PJ. **La tabla es la de la fase REGULAR del torneo del partido** (punto 176: ningún total junta instancias de postemporada; un cuarto de final se mide contra la regular) y de los equipos de la zona de este libro (el índice de la temporada ya trae solo a los que juegan su regular). En la app sale de `SGADD_CLASIF.idxHasta(regular, fecha − 1)` + `SGADD_CLASIF.tabla` con las reglas de `clasifReglasDeTramo()`, cacheado por fecha y torneo; el motor llama `puestoAntes(fechaMs, claveRival, { fase, torneo })`. Si no se puede determinar (partido sin fase, el rival no jugó la regular, un manual que no declara fase, la tabla no se pudo armar) el tercio es `null` y la fila trae `tercioMotivo` (sale en el `title`). Los manuales solo suman a la tabla si el tramo abierto es la regular. El tercio de cada fila se calcula la primera vez que se lee (getter). El motor trae un respaldo puro por % de victorias para los tests.
+
+### Partidos manuales
+**Entran.** Con `opciones.manuales` (el formato de la tabla) suman filas con el real de la carga, la proyección del modelo de esa fecha y la etiqueta `sin-estadisticas`; no entran al modelo. Límite: solo los del tramo abierto (`clasifManualesVigentes()`), no los de otros torneos de la temporada.
+
+### Dónde se ve (Equipos)
+- **Cabecera**: una ficha con el mismo marco que las cuatro cards de arriba (`.rend-ficha`, con el tono del semáforo: verde / ámbar / rojo / neutro): `FORMA (ÚLT. 4): 🟡 En lo esperado (0,0) · Ritmo parejo · 2L · 2V · 2G-2P · [▲][▲][▬][▼]`.
+  - Semáforo: «🟢 Por encima de lo esperado (+X,X)», «🟡 En lo esperado», «🔴 Por debajo de lo esperado (−X,X)»; «Claramente…» si es fuerte. Volatilidad: «Ritmo previsible» / «Ritmo parejo» / «🎢 Montaña rusa». **El MAE no se ve**: va al emergente («Volatilidad normal · margen habitual ±7,3 pts») junto con los cortes y σ de la liga. «(3 de 4)» si la ventana es incompleta.
+  - **Cuatro mini-badges**, del partido más viejo al más nuevo: el COLOR es el resultado (verde G, rojo P), la FLECHA el nivel del rival en ese momento (▲ tercio alto, ▬ medio, ▼ bajo, · sin tercio) y un borde amarillo marca el desvío grande. Van juntos en un contenedor que no se parte (la línea sí, en 375 px). Tocar o pasar el mouse abre el emergente del partido.
+- **Pestaña Partidos**: `Proy.`, `Real`, `Desvío`, todas las filas de la misma altura (una línea por celda, sin texto debajo). El desvío es `+6,1 ⚑`; el ⚑ abre un emergente con un título corto en negrita y el detalle debajo (`⚠️ Baja sensible` / «Ausente: X (prom. 26 min)», `⚠️ Rotación corta`, `⚠️ Noche anormal de 3P`, `⚠️ Desvío grande` cuando es solo |d| > 10; varias etiquetas, una debajo de otra). «Sin proyección» es un `—` gris tenue en Proy. y Desvío, con el motivo en el emergente («Faltan partidos previos de la liga: 23 de 34»). La fuente (congelada / backtest) está en el emergente del número proyectado, no como marca suelta.
+- **General · Termómetro** (`equipo.general.termometro`, `SGADD_CHARTS.termometro`): barras del desvío, media móvil de 4 y banda ±MAE móvil; **el eje X lleva los ESCUDOS de los rivales** (la fecha y el rival quedan en el tooltip). Es `pluginEscudosRival` generalizado con `{ dataset, eje }`: el uso de la evolución del jugador no cambia. Sin logos (Node) quedan las fechas.
+- **Local/Visitante** (`equipo.condicion.desvio`): desvío medio por condición (gris dentro de ±σ/√n) y calendario reciente; el desvío y las notas (⚑) abren el emergente.
+- **Conclusiones** (la card «Diagnóstico para el cuerpo técnico» de arriba de las pestañas): una línea de lectura en su contexto, solo si el semáforo no es estable y n ≥ 3 (`SGADD_FORMA.lectura`), con matices de calendario y de ruido. Las dos sub-cards están en `SGADD_INFORME.estructura()`. Los textos dicen «hasta la jornada anterior», no «el día anterior» (el modelo se reajusta por jornada).
+- **Los empty states dicen el motivo REAL** (`SGADD_FORMA.motivoVacio`): la liga todavía no junta los N partidos previos, el partido no tiene fecha, el rival no está en el libro, el equipo no está. Un texto fijo mentía cuando era otra cosa.
+
+### El emergente · `data-forma-pop`
+Un solo nodo flotante (`.forma-pop`), con delegación en `document` (`SGADD_FORMA.iniciarPop`, se instala solo en el navegador). El `title` nativo no sirve con el dedo y el del Glosario es solo hover y foco; este abre con **mouseover, foco y click/tap** (en el celular el toque dispara mouseover y después click: el click de los primeros 400 ms no lo cierra) y cierra con **ESC, scroll, resize, mouseleave, foco afuera y tap afuera**. Va arriba del disparador si entra y abajo si no, y nunca se sale del ancho de la pantalla (6 px de margen, 375 px probados). La tarjeta es oscura con borde amarillo suave y se oculta en `@media print`.
+- El contenido va en `data-forma-pop` como un JSON `[{ t: título en negrita, d: detalle con saltos de línea }]` **ya escapado**; el nodo se arma con `textContent`, así que un nombre con comilla o con `<` nunca se interpreta como HTML (el test arma un nombre con `'`, `"`, `<B>` y `&`, y hace fallar el nodo si alguien usa `innerHTML`).
+- Los disparadores llevan `tabindex="0"`, `role="button"` y `aria-label`, y **no llevan `title`** (se duplicaría). `SGADD_FORMA.popAttr(items, aria)` arma todo eso. Los estilos están a mano en el `<style>` del `index.html` (punto 12); no se agregaron clases de Tailwind.
+
+### El render diferido y la firma
+- El primer cálculo NO bloquea el render: la ficha se pinta con «Forma: calculando…» y `equiposFormaLiga` programa el cálculo con `setTimeout` y repinta al terminar. Si se está imprimiendo, repinta en `afterprint` (si no, la ficha quedaba en «calculando…»). **El PDF lo calcula sincrónico** (`armar` pide `equiposFormaLiga(idx, true)`).
+- **El fallo se lleva POR ÍNDICE** (`WeakMap` base → firma), no por firma sola: un fallo en una categoría no bloquea a otro club con la misma firma. Un fallo del cálculo síncrono del PDF también se registra: el papel sale con «no se pudo calcular…», no con «calculando…», y no reintenta.
+- **La firma es un hash del contenido** (`SGADD_FORMA.hashDe`): ids, fechas y tanteos de los manuales; fecha, cruce, margen y `congeladaEl` de las congeladas; el orden de desempate; las claves y puntos del arrastre; la fase abierta. Un manual corregido con el mismo largo, o una congelada nueva en el mismo cupo, recalculan.
+
+### Medido en la demo (17 equipos, 272 partidos)
+σ = 11,77 (de 237 partidos proyectados, 20 modelos ajustados). **`deLiga` tarda ≈ 0,6–0,9 s la primera vez** con las tablas reales del tercio de Clasificación (antes 2–3,5 s con un modelo por fecha); 0 ms después (caché por índice). Como sigue por encima de ~400 ms, el render es diferido.
+
+**Filas marcadas (demo, filas con proyección)**: `baja` 5,1 %, `triples` 7,2 %, `rotacion` 1,1 %; alguna de las tres, 13,1 %. Con los criterios del primer corte (|z| ≥ 1,5, la mitad de los partidos, sin mirar el desvío) eran ≈ 30 %, ≈ 25 % y ≈ 5 %: un ⚑ en 1 de cada 3 partidos.
+
+### Lo que NO hace · pendientes
+- **No toca el Simulador ni el Scouting**: usar el desvío en el Simulador (corregir por forma) y en el Scouting queda para las fases 3 y 4.
+- **Pendiente 13 · el rival de otra zona**: un partido contra un rival de otra zona (cruce interzonal, punto 169) no está en el libro de la zona: no hay congelada ni fila del rival, y queda sin proyección con su motivo. Falta proyectarlo con el libro de la otra zona.
+- **Pendiente 14 · doble cálculo al cambiar de categoría**: el caché es por índice y el índice de la temporada se rearma al cambiar de categoría; el primer render de la nueva categoría recalcula (≈ 0,7 s, diferido), aunque la liga sea la misma. Falta compartir el caché entre categorías que leen el mismo libro.
+- **No verificado en el navegador**: el motor, el pegamento y el emergente se ejercieron en Node y en un `vm` (con `document`/`window` simulados); no se vio a 375 px real, el toque en un celular, los escudos del termómetro dibujados con Chart.js (ni en el PDF) ni los badges impresos.
+
+### Cabecera en una línea y el botón `?` (v398)
+- **Cabecera**: el rótulo pasa a `Últimos 4 partidos:` (o `(3 de 4):` con la ventana corta) y vive como primer elemento DENTRO de `.forma-linea`; el `·` queda solo entre semáforo, volatilidad y calendario, y los badges se separan por el gap del flex.
+- **`SGADD_FORMA.botonAyudaHtml(titulo, items)`** es el patrón para cualquier card de gráfico: un `<button class="card-ayuda">?</button>` en el vértice superior derecho, alineado con el título (`equiposPanel(titulo, cuerpo, narrativa, ayuda)` lo acomoda en un flex). Reusa el emergente único `[data-forma-pop]`; cada ítem es `{t, d, m?}` y `m: {k: 'linea'|'barra'|'borde'|'banda', c, c2?}` pinta una muestra visual (lista blanca de `k` y color `#hex`, validados en `muestraDe`: nada del JSON se interpreta como HTML ni CSS libre). Se usó en la sub-card «Evolución de forma · rendimiento vs. pronóstico» (`equipo.general.termometro`), que reemplazó la nota de debajo del gráfico. Sin datos no hay botón.

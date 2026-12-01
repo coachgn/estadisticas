@@ -1764,6 +1764,15 @@ function simuladorContextoTorneo() {
   return p && p.torneoId ? { torneo: p.torneoId, zona: p.zonaId || '' } : null;
 }
 
+/** Lo congelado de la zona abierta, SOLO si la card de Calibración ya lo leyó
+    (punto 185). Otras secciones lo reusan sin pedir nada al servidor: si no
+    está cargado devuelve null y ellas siguen con el backtest. */
+function simuladorPrediccionesCargadas() {
+  const ctx = simuladorContextoTorneo();
+  if (!ctx || !SIM_CALIB.preds || SIM_CALIB.clave !== ctx.torneo + '|' + ctx.zona) return null;
+  return SIM_CALIB.preds;
+}
+
 function simuladorCargarCalibracion() {
   const el = (typeof document !== 'undefined') ? document.getElementById('simuladorCalibracion') : null;
   if (!el) return;

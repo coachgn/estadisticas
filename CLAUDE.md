@@ -204,6 +204,9 @@ node test-conclusiones.js  # 113 tests · la card de conclusiones clínicas de E
                            #             de posesión del PBP y la terna de logos del PDF (punto 141)
                            #             · y la matriz de trade-offs con las metas escalonadas (punto 173)
 
+node test-forma.js          # 288 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
+                           #             las etiquetas, el tercio del rival, los textos de Equipos y el emergente (punto 185)
+
 node test-escalones.js      #  22 tests · el criterio ÚNICO de meta por tercios (P0-33 · P34-66 · P67-100) que usan el Diagnóstico y Ciclos (punto 174)
 
 node test-pwa.js            #  23 tests · la PWA instalable: manifest, íconos, service worker (red primero), registro y botón de instalar (punto 175)
@@ -309,6 +312,7 @@ js/
   sgadd-auth.js         ← roles, planes y permisos. Motor PURO. Punto 19.
                           NO es seguridad: leer el punto 19 antes de tocarlo.
   sgadd-diagnostico.js  ← auditoría de datos, visible en la app
+  sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
   sgadd-fases.js        ← fases, cruces y series: la llave de playoffs (punto 75). Motor PURO
                           arriba, pegamento con la app abajo
@@ -349,7 +353,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=395`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=399`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -644,3 +648,4 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 182 · LA VENTANA DE UNA CARD · Temporada · Últimos 4 · 6 · 10 (2026-11-25) | [docs/claude/jugadores-y-umbrales.md](docs/claude/jugadores-y-umbrales.md) |
 | 183 · LA MESA DE CONTROL · una sola pantalla, solo lectura (2026-11-27) | [docs/claude/centro-mando-y-contenido.md](docs/claude/centro-mando-y-contenido.md) |
 | 184 · EL MOVIMIENTO EN LA TABLA · ▲N / ▼N / – contra la jornada anterior (2026-11-28) | [docs/claude/competencia-fases-fixture.md](docs/claude/competencia-fases-fixture.md) |
+| 185 · LA FORMA CONTRA LO PROYECTADO · desvío, volatilidad y calendario (2026-11-29) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |

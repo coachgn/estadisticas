@@ -352,11 +352,17 @@ const SGADD_CHARTS = (function () {
      El disco se pinta claro en el papel y oscuro en pantalla: sobre hoja
      blanca un disco #0B1121 convierte cada punto en una mancha negra.
      ===================================================================== */
-  function pluginEscudosRival(rivales, atipicos) {
+  /* `opciones`: { dataset } es el dataset cuyos puntos llevan el escudo (por
+     defecto el 2: 0 y 1 son la banda de desvío de la evolución del jugador) y
+     { eje: true } los pinta en una fila DEBAJO del área del gráfico, centrados
+     en cada barra, en vez de sobre el dato (el Termómetro de Equipos, donde el
+     eje X lleva al rival y no la fecha). */
+  function pluginEscudosRival(rivales, atipicos, opciones) {
+    const op = opciones || {};
     return {
       id: 'escudosRival',
       afterDatasetsDraw: (chart) => {
-        const meta = chart.getDatasetMeta(2);   // 0 y 1 son la banda de desvío
+        const meta = chart.getDatasetMeta(op.dataset === undefined ? 2 : op.dataset);
         if (!meta || meta.hidden) return;
         const ctx = chart.ctx;
         const claro = enPapelClaro();
@@ -370,7 +376,7 @@ const SGADD_CHARTS = (function () {
            sobre la cantidad de partidos: con 26 fechas en una card angosta,
            un radio fijo los superpone. */
         const paso = area / Math.max(1, meta.data.length);
-        const r = Math.max(6, Math.min(13, paso * 0.42));
+        const r = Math.max(6, Math.min(op.eje ? 11 : 13, paso * 0.42));
 
         meta.data.forEach((punto, i) => {
           if (!punto || punto.skip) return;
@@ -379,7 +385,7 @@ const SGADD_CHARTS = (function () {
           const img = LOGOS.getImage(rival);
           const at = atipicos[i];
           const anillo = at ? (at > 0 ? COL.bien : COL.mal) : COL.equipo;
-          const x = punto.x, y = punto.y;
+          const x = punto.x, y = op.eje ? chart.chartArea.bottom + r + 6 : punto.y;
           const rr = at ? r * 1.15 : r;
 
           ctx.save();
@@ -603,6 +609,64 @@ const SGADD_CHARTS = (function () {
                 const ci = o.convInt && o.convInt[c.dataIndex];
                 return etiqueta + ': ' + fmt(c.raw) + (ci ? '  (' + ci + ')' : '');
               },
+            },
+          }),
+        }),
+      }),
+    }));
+    return `<div class="chart-box is-sm"><canvas id="${id}"></canvas></div>`;
+  }
+
+  /* =====================================================================
+     5c. TERMÓMETRO · el desvío de cada partido contra lo proyectado (punto 185)
+     Barras verdes/rojas (real − proyectado, desde el lado del equipo), la
+     media móvil de 4 y la banda ±MAE móvil. `datos` sale de
+     `SGADD_FORMA.termometroDatos`: el gráfico no calcula nada.
+     La banda son dos datasets invisibles con relleno entre ellos (igual que
+     la de `evolucionJugador`); el tooltip solo habla de las barras.
+     ===================================================================== */
+  function termometro(id, datos, opciones) {
+    const o = opciones || {};
+    const d = datos || { labels: [], desvios: [], movil: [], arriba: [], abajo: [], titulos: [], grandes: [] };
+    const fmt = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',');
+    /* El eje X lleva los ESCUDOS de los rivales (la fecha y el rival quedan en el tooltip). En el
+       papel no hay hover, y un escudo dice contra quién fue; sin logos (Node) quedan las fechas. */
+    const conEscudos = !!(d.rivales && d.rivales.length && typeof LOGOS !== 'undefined');
+    encolar(() => crear(id, {
+      type: 'bar',
+      plugins: conEscudos ? [pluginEscudosRival(d.rivales, d.anillos || [], { dataset: 2, eje: true })] : [],
+      data: {
+        labels: d.labels,
+        datasets: [
+          { type: 'line', label: 'Banda ±MAE móvil', data: d.arriba, borderWidth: 0, pointRadius: 0, backgroundColor: COL.ligaSuave, fill: '+1', order: 3 },
+          { type: 'line', label: '_banda_abajo', data: d.abajo, borderWidth: 0, pointRadius: 0, backgroundColor: 'transparent', fill: false, order: 3 },
+          {
+            type: 'bar', label: 'Desvío contra lo proyectado', data: d.desvios, borderRadius: 3, order: 2,
+            backgroundColor: d.desvios.map(v => (v >= 0 ? COL.bien : COL.mal)),
+            /* El desvío grande (> 10) lleva borde, para que se lea sin el tooltip. */
+            borderColor: d.desvios.map((v, i) => (d.grandes[i] ? '#fbbf24' : 'transparent')),
+            borderWidth: d.desvios.map((v, i) => (d.grandes[i] ? 2 : 0)),
+          },
+          { type: 'line', label: 'Media móvil de 4', data: d.movil, borderColor: COL.tinta, backgroundColor: 'transparent', tension: 0.25, pointRadius: 2, borderWidth: 2, order: 1 },
+        ],
+      },
+      options: baseOpciones({
+        /* El lugar de la fila de escudos, debajo del área de dibujo. */
+        layout: { padding: { bottom: conEscudos ? 30 : 0 } },
+        scales: Object.assign(ejes({ desdeCero: false }), {
+          x: Object.assign({}, ejes({ desdeCero: false }).x, { ticks: Object.assign({}, ejes({ desdeCero: false }).x.ticks, { display: !conEscudos }) }),
+          y: Object.assign({}, ejes({ desdeCero: false }).y, {
+            ticks: Object.assign({}, ejes({ desdeCero: false }).y.ticks, { callback: (v) => fmt(v) }),
+          }),
+        }),
+        plugins: Object.assign(baseOpciones().plugins, {
+          legend: { display: false },
+          tooltip: Object.assign(baseOpciones().plugins.tooltip, {
+            filter: (item) => item.datasetIndex === 2 || item.datasetIndex === 3,
+            callbacks: {
+              title: (items) => (d.titulos[items[0].dataIndex] || items[0].label).split('\n')[0],
+              label: (c) => (c.datasetIndex === 2 ? 'Desvío: ' : 'Media móvil: ') + fmt(c.raw),
+              afterBody: (items) => { const t = (d.titulos[items[0].dataIndex] || '').split('\n').slice(1); return t.length ? t : undefined; },
             },
           }),
         }),
@@ -879,7 +943,7 @@ const SGADD_CHARTS = (function () {
   return {
     COL, crear, encolar, conPrefijo, dibujarPendientes, limpiar, baseOpciones, ejes,
     repintarParaPapel,
-    barrasRanking, barrasComparadas, convertidosErrados, radar, tiroPartido, evolucion, evolucionJugador, scatterUsoEficiencia,
+    barrasRanking, barrasComparadas, convertidosErrados, radar, tiroPartido, evolucion, evolucionJugador, termometro, scatterUsoEficiencia,
     inicialesJugador, radioNodo, MIN_SCATTER,
     nota, narrarPerdidas, narrarPPT, narrarCondicion, narrarRebote, narrarAtaque,
   };

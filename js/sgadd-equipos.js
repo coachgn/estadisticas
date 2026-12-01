@@ -186,9 +186,13 @@ function equiposPintar() {
 }
 
 /** Panel con título, gráfico y su lectura. */
-function equiposPanel(titulo, cuerpo, narrativa) {
+function equiposPanel(titulo, cuerpo, narrativa, ayuda) {
+  /* `ayuda` (opcional): el botón `?` de SGADD_FORMA.botonAyudaHtml, a la derecha del título. Sin él, el HTML es el de siempre. */
+  const h5 = ayuda
+    ? `<div class="flex justify-between items-center mb-2" style="gap:.5rem"><h5 class="font-display uppercase tracking-wide text-xs text-accent">${escapeHtml(titulo)}</h5>${ayuda}</div>`
+    : `<h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">${escapeHtml(titulo)}</h5>`;
   return `<div>
-    <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">${escapeHtml(titulo)}</h5>
+    ${h5}
     ${cuerpo}${narrativa || ''}
   </div>`;
 }
@@ -240,6 +244,219 @@ function equiposFichas(idx, e, claves) {
     .map(k => SGADD_UI.statCard(idx.leer(e.clave, k), { ranking: idx.ranking(e.clave, k) })).join('')}</div>`;
 }
 
+/* =====================================================================
+   LA FORMA CONTRA LO PROYECTADO · el pegamento (punto 185)
+
+   El motor (js/sgadd-forma.js) es puro; acá se le da de comer con lo que
+   solo la app sabe:
+     · el índice de la TEMPORADA COMPLETA (como la card de Calibración): la
+       forma de un equipo no se corta cuando la barra elige una fase;
+     · las predicciones CONGELADAS, SOLO si la card de Calibración del
+       Simulador ya las leyó (admin). No se pide nada nuevo al servidor;
+     · los partidos sin estadísticas del tramo (punto 44);
+     · el puesto del rival EL DÍA DEL CRUCE: la tabla real de Clasificación
+       con lo jugado hasta la jornada anterior y las reglas del tramo.
+   Todo sale de `equiposFormaLiga`, que SGADD_FORMA cachea por índice.
+   ===================================================================== */
+function equiposFormaFecha(ms) { return SGADD.formatearFecha(new Date(ms)); }
+
+/* LA TABLA DE «ESE DÍA» ES LA DE LA FASE REGULAR del torneo del partido (punto
+   176: ningún total junta instancias de postemporada), de los equipos de la
+   zona de este libro (el índice de la temporada ya trae solo a los que
+   juegan su regular). Un cuarto de final se mide contra la regular. */
+const equiposFormaEsRegular = (p) => /REGULAR/i.test(String((p && p['FASE']) || ''));
+
+function equiposFormaSoloRegular(base, torneo, memo) {
+  if (memo.has(torneo)) return memo.get(torneo);
+  const lista = base.lista().map(e => Object.assign({}, e, {
+    partidos: (e.partidos || []).filter(p => equiposFormaEsRegular(p) && String(p['TORNEO'] || '') === torneo) })).filter(e => e.partidos.length);
+  const v = { lista: () => lista, agregarPartidos: (c, ps) => base.agregarPartidos(c, ps) };
+  memo.set(torneo, v);
+  return v;
+}
+
+function equiposFormaPuestoAntes(base, reglas, manuales) {
+  const claveDe = (n) => SGADD.claveEquipo(n);
+  const porFecha = new Map(), regulares = new Map();
+  /* Los manuales son del tramo abierto: solo suman a una tabla si ese tramo es
+     la regular (o el total de la regular); en un playoff no se mezclan. */
+  const faseAbierta = (typeof SGADD_APP !== 'undefined' && SGADD_APP.estado) ? String(SGADD_APP.estado.fase || '') : '';
+  const manualesTabla = (!faseAbierta || /REGULAR|TOTAL/i.test(faseAbierta)) ? (manuales || []) : [];
+  return function (fechaMs, claveRival, ctx) {
+    if (!ctx || !String(ctx.fase || '').trim()) return { motivo: 'no se pudo determinar la fase del partido' };
+    const torneo = String(ctx.torneo || '');
+    const k = fechaMs + '|' + torneo;
+    let t = porFecha.get(k);
+    if (t === undefined) {
+      t = null;
+      try {
+        const corte = fechaMs - 1;
+        const previo = SGADD_CLASIF.idxHasta(equiposFormaSoloRegular(base, torneo, regulares), corte);
+        const manPrev = manualesTabla.filter((p) => {
+          const f = SGADD.fecha(p && p.fecha);
+          return f && f.getTime() <= corte;
+        });
+        const filas = SGADD_CLASIF.tabla(previo, { orden: reglas && reglas.orden, manuales: manPrev,
+          arrastre: reglas && reglas.arrastre && reglas.arrastre.porClave ? reglas.arrastre : null })
+          .filter(f => !f.sinPartidos);
+        const pjs = filas.map(f => f.pj).sort((a, b) => a - b);
+        const n = pjs.length;
+        const mediana = n ? (n % 2 ? pjs[(n - 1) / 2] : (pjs[n / 2 - 1] + pjs[n / 2]) / 2) : 0;
+        t = { de: n, pjMediana: mediana, porClave: new Map(filas.map(f => [claveDe(f.clave), f])) };
+      } catch (err) { t = null; }
+      porFecha.set(k, t);
+    }
+    if (!t) return { motivo: 'no se pudo armar la tabla de ese día' };
+    const f = t.porClave.get(claveDe(claveRival));
+    return f ? { puesto: f.puesto, de: t.de, pjRival: f.pj, pjMediana: t.pjMediana }
+      : { motivo: 'el rival todavía no jugó la fase regular de esa zona' };
+  };
+}
+
+/* EL PRIMER CÁLCULO NO BLOQUEA EL RENDER. Ajustar los modelos cuesta
+   cientos de milisegundos (en la demo, ~0,7 s; con las tablas del tercio,
+   más): la ficha se pinta en el acto con «calculando la forma…» y, cuando
+   termina (setTimeout), se repinta. Después el caché por índice la devuelve
+   al instante. El PDF pide `sincrono`: no puede salir con la cabecera
+   «calculando».
+   El cálculo en curso y el FALLO se llevan POR ÍNDICE (`base`) y firma: un
+   fallo en una categoría no puede bloquear a otro club con la misma firma. */
+const EQUIPOS_FORMA_PENDIENTE = { base: null, firma: null };
+const EQUIPOS_FORMA_FALLOS = new WeakMap();   // base → firma que falló
+
+function equiposFormaOpciones(idx) {
+  const t = (typeof SGADD_APP !== 'undefined' && SGADD_APP.idxTemporada) ? SGADD_APP.idxTemporada() : null;
+  const base = (t && t.idx) || idx;
+  const preds = (typeof simuladorPrediccionesCargadas === 'function') ? simuladorPrediccionesCargadas() : null;
+  const congeladas = (preds || []).filter(p => p && p.localClave && p.visitanteClave && p.fecha && typeof p.margen === 'number')
+    .map(p => ({ fecha: p.fecha, local: p.localClave, visitante: p.visitanteClave, margen: p.margen, congeladaEl: p.congeladaEl || null }));
+  const manuales = (typeof clasifManualesVigentes === 'function' && !(base && base.__muestra)) ? clasifManualesVigentes() : [];
+  const reglas = (typeof clasifReglasDeTramo === 'function') ? clasifReglasDeTramo() : null;
+  const conTabla = typeof SGADD_CLASIF !== 'undefined' && !!SGADD_CLASIF.idxHasta && typeof base.agregarPartidos === 'function';
+  const fase = (typeof SGADD_APP !== 'undefined' && SGADD_APP.estado) ? String(SGADD_APP.estado.fase || '') : '';
+  /* LA FIRMA ES UN HASH DEL CONTENIDO, no de las cantidades: el caché es por
+     índice y no sabe qué cambió. Un manual corregido (mismo largo, otro
+     tanteo), una congelada nueva en el mismo cupo, otro orden de desempate
+     o un arrastre editado tienen que recalcular. */
+  const contenido = [
+    'M', manuales.map(m => m && [m.id || '', m.fecha, m.local, m.visitante, m.puntosLocal, m.puntosVisitante].join('~')).join(';'),
+    'C', congeladas.map(c => [c.fecha, c.local, c.visitante, c.margen, c.congeladaEl || ''].join('~')).join(';'),
+    'O', reglas ? JSON.stringify(reglas.orden || null) : '',
+    'A', reglas && reglas.arrastre ? JSON.stringify(reglas.arrastre.porClave || null) : '',
+    'T', conTabla ? 1 : 0, fase,
+  ].join('|');
+  return { base: base, opciones: { firma: SGADD_FORMA.hashDe(contenido), congeladas: congeladas, manuales: manuales,
+    puestoAntes: conTabla ? equiposFormaPuestoAntes(base, reglas, manuales) : undefined } };
+}
+
+/** La forma de la liga, o null si todavía se está calculando (o falló). */
+function equiposFormaLiga(idx, sincrono) {
+  if (typeof SGADD_FORMA === 'undefined' || !idx) return null;
+  let r = null;
+  try {
+    r = equiposFormaOpciones(idx);
+    const hecho = SGADD_FORMA.deLigaCacheada(r.base, r.opciones);
+    if (hecho) return hecho;
+    /* Si ya falló con estas mismas opciones en ESTE índice no se reintenta: repintaría en bucle. */
+    if (EQUIPOS_FORMA_FALLOS.get(r.base) === r.opciones.firma) return null;
+    if (sincrono || typeof setTimeout !== 'function' || typeof document === 'undefined') return SGADD_FORMA.deLiga(r.base, r.opciones);
+    if (EQUIPOS_FORMA_PENDIENTE.base !== r.base || EQUIPOS_FORMA_PENDIENTE.firma !== r.opciones.firma) {
+      EQUIPOS_FORMA_PENDIENTE.base = r.base; EQUIPOS_FORMA_PENDIENTE.firma = r.opciones.firma;
+      setTimeout(() => {
+        try { SGADD_FORMA.deLiga(r.base, r.opciones); } catch (err) { EQUIPOS_FORMA_FALLOS.set(r.base, r.opciones.firma); console.error('[forma]', err); }
+        EQUIPOS_FORMA_PENDIENTE.base = null; EQUIPOS_FORMA_PENDIENTE.firma = null;
+        const repintar = () => {
+          if (typeof equiposPintar === 'function' && EQUIPOS.equipo && document.getElementById('equiposRoot')) equiposPintar();
+        };
+        /* Si se está imprimiendo, repintar ahora ensuciaría el papel: se repinta al
+           terminar (si no, la ficha queda en «calculando…» hasta el próximo clic). */
+        if (document.body.classList.contains('modo-impresion')) {
+          const alTerminar = () => { window.removeEventListener('afterprint', alTerminar); repintar(); };
+          window.addEventListener('afterprint', alTerminar);
+        } else repintar();
+      }, 0);
+    }
+    return null;
+  } catch (err) {
+    /* El PDF (síncrono) que falla también lo registra: el papel sale con el
+       motivo y no con «calculando…», y no se reintenta en cada llamada. */
+    if (r) EQUIPOS_FORMA_FALLOS.set(r.base, r.opciones.firma);
+    console.error('[forma]', err);
+    return null;
+  }
+}
+
+/** ¿Hay un cálculo en curso? (para decir «calculando» y no «sin proyección»). */
+function equiposFormaCalculando() { return EQUIPOS_FORMA_PENDIENTE.firma !== null; }
+
+/** ¿Falló el cálculo de este índice? (para decirlo, y no quedar en «calculando…»). */
+function equiposFormaFallo(idx) {
+  try { const r = equiposFormaOpciones(idx); return EQUIPOS_FORMA_FALLOS.get(r.base) === r.opciones.firma; } catch (err) { return true; }
+}
+
+/** El aviso de una forma que no está: calculando, falló o no hay. */
+function equiposFormaAusente(idx) {
+  if (equiposFormaCalculando()) return 'Calculando la forma…';
+  return equiposFormaFallo(idx) ? 'No se pudo calcular la forma de este equipo contra lo proyectado.' : 'Sin proyección de la forma en este momento.';
+}
+
+/** { liga, res } del equipo; res puede ser null (el equipo no está en la temporada). */
+function equiposForma(idx, e) {
+  const liga = equiposFormaLiga(idx);
+  return liga ? { liga: liga, res: liga.porEquipo.get(e.clave) || null } : null;
+}
+
+/** La línea de la cabecera: la del récord y las 4 métricas no se tocan. */
+function equiposFormaCabecera(idx, e) {
+  const f = equiposForma(idx, e);
+  if (!f) {
+    const aus = equiposFormaCalculando() ? 'Calculando…' : (equiposFormaFallo(idx) ? 'No se pudo calcular contra lo proyectado.' : 'Sin proyección en este momento.');
+    return SGADD_FORMA.cabeceraVacia(aus);
+  }
+  return f ? SGADD_FORMA.cabeceraHtml(f.res, f.liga, equiposFormaFecha) : '';
+}
+
+/** El Termómetro de General: barras del desvío, media móvil y banda ±MAE. */
+function equiposFormaTermometro(idx, e) {
+  const f = equiposForma(idx, e);
+  if (!f) return { html: SGADD_CHARTS.nota(equiposFormaAusente(idx)), ayuda: '' };
+  const d = SGADD_FORMA.termometroDatos(f.res ? f.res.filas : [], equiposFormaFecha);
+  if (!d.n) {
+    return { html: SGADD_CHARTS.nota('Todavía no hay partidos proyectados: ' + SGADD_UI.esc(SGADD_FORMA.motivoVacio(f.res, f.liga)) + '.'), ayuda: '' };
+  }
+  const ayuda = SGADD_FORMA.botonAyudaHtml('Evolución de forma', [
+    { t: 'Línea blanca · Hacia dónde va el equipo', d: 'Es la tendencia de sus últimos ' + SGADD_FORMA.VENTANA + ' partidos. Si sube varias fechas seguidas, buscá qué cambió: una rotación nueva, un regreso, un ajuste de sistema. Si baja, puede haber bajas, cansancio o rivales que ya le encontraron la vuelta.', m: { k: 'linea', c: '#ffffff' } },
+    { t: 'Barras verdes y rojas · Cada partido contra lo esperado', d: 'Verde: rindió por encima de lo que se esperaba antes de jugar (ganó por más o perdió por menos). Roja: por debajo. Varias verdes seguidas: un equipo que llega con confianza.', m: { k: 'barra', c: '#22c55e', c2: '#ef4444' } },
+    { t: 'Borde amarillo · Noche atípica', d: 'Un partido que se fue más de ' + SGADD_FORMA.UMBRAL_GRANDE + ' pts de lo esperado. No te dejes engañar: una noche así —un rival con bajas, una lluvia de triples— no define al equipo. Mirá la tendencia, no el pico.', m: { k: 'borde', c: '#fbbf24' } },
+    { t: 'Banda gris · Cuánto confiar en sus números', d: 'Angosta: equipo confiable, el plan de partido se puede armar sobre lo que viene haciendo. Ancha: equipo irregular, prepará más de un escenario.', m: { k: 'banda', c: '#9ca3af' } },
+    { t: 'Abajo, el escudo de cada rival.' },
+  ]);
+  return { html: SGADD_CHARTS.termometro('chTermometro', d), ayuda: ayuda };
+}
+
+/** El bloque de Local / Visitante: desvío medio de cada condición y calendario reciente. */
+function equiposFormaCondicion(idx, e) {
+  const f = equiposForma(idx, e);
+  if (!f) return SGADD_CHARTS.nota(equiposFormaAusente(idx));
+  return SGADD_FORMA.condicionHtml(f.res, f.liga, equiposFormaFecha);
+}
+
+/** Las tres celdas de la pestaña Partidos (Proy., Real, Desvío), por id de partido. */
+function equiposFormaColumnas(idx, e) {
+  const f = equiposForma(idx, e);
+  if (!f) return null;
+  /* Por todos los ids del partido: con la fecha corrida entre las hojas (punto 71) la fila de factores y la de partidos no comparten id. */
+  const porId = new Map();
+  (f.res ? f.res.filas : []).forEach(x => (x.ids || [x.id]).forEach(i => { if (!porId.has(i) || x.id === i) porId.set(i, x); }));
+  return { celdas: (id) => SGADD_FORMA.celdasPartidoHtml(porId.get(id)) };
+}
+
+/** La línea de lectura para el diagnóstico (solo si el semáforo no es estable). */
+function equiposFormaLectura(idx, e) {
+  const f = equiposForma(idx, e);
+  return f && f.res ? SGADD_FORMA.lectura(f.res) : null;
+}
+
 /* La card de conclusiones del equipo, arriba de las pestañas (punto 141).
    El box score se pinta en el acto; con la capa pbp, los micro-momentos
    llegan después a su ranura. */
@@ -248,7 +465,8 @@ function equiposConclusiones(idx, e) {
   const c = SGADD_CONCLUSIONES.equipo(idx, e);
   const pbp = typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa() && SGADD_PBP.espacioConclusiones;
   return SGADD_CONCLUSIONES.html(c, { tipo: 'equipo',
-    contexto: c.muestra ? '' : 'Muestra corta: con pocos partidos los percentiles todavía no separan una tendencia de una racha.',
+    contexto: [c.muestra ? '' : 'Muestra corta: con pocos partidos los percentiles todavía no separan una tendencia de una racha.',
+      equiposFormaLectura(idx, e) || ''].filter(Boolean).join(' '),
     ranura: pbp ? SGADD_PBP.espacioConclusiones(e.nombre) : '' });
 }
 
@@ -316,6 +534,7 @@ function equiposHeader(idx, e) {
       </div>
       ${fila && typeof clasifBannerManual === 'function' ? clasifBannerManual(fila) : ''}
       ${hero}
+      ${equiposFormaCabecera(idx, e)}
     </div>`;
 }
 
@@ -512,6 +731,8 @@ function equiposTabGeneral(idx, e) {
         SGADD_CHARTS.evolucion('chEvolucion', hist.partidos, { etiquetas: etiquetas }),
         SGADD_CHARTS.nota(hist.previos ? hist.previos + ' partido(s) de ' + hist.fase + ' + ' + (hist.partidos.length - hist.previos) + ' de esta fase, en orden cronológico.' : e.sinFecha ? e.sinFecha + ' partido(s) sin fecha cargada van al final.' : 'Orden cronológico.'))}</div>
     </div>
+
+    <div class="mb-6" data-subcard="equipo.general.termometro">${(() => { const t = equiposFormaTermometro(idx, e); return equiposPanel('Evolución de forma · rendimiento vs. pronóstico', t.html, '', t.ayuda); })()}</div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-subcard-de="equipo.general.ultimos5 equipo.general.distribucion">
       <div data-subcard="equipo.general.ultimos5">
@@ -737,7 +958,10 @@ function equiposTabCondicion(idx, e) {
     <p class="text-[11px] text-muted mt-3 leading-snug">
       La columna Dif está pintada desde la mirada de local: verde significa que juegan mejor en casa.
     </p>
-    </div>`;
+    </div>
+
+    <div class="mt-6" data-subcard="equipo.condicion.desvio">${equiposPanel('Desvío contra lo proyectado · local y visitante',
+      equiposFormaCondicion(idx, e))}</div>`;
 }
 
 /* =====================================================================
@@ -967,6 +1191,7 @@ function equiposTabPartidos(idx, e) {
     if (det) return det;
   }
 
+  const colsForma = equiposFormaColumnas(idx, e);
   const filas = (e.partidos || []).slice().reverse().map(p => {
     const gano = SGADD.texto(p['RESULTADO']).toUpperCase() === 'GANADO';
     return `<tr class="border-b border-hairline/40 last:border-0 cursor-pointer hover:bg-surface2 transition-all duration-200"
@@ -977,6 +1202,7 @@ function equiposTabPartidos(idx, e) {
       <td class="py-1.5 pr-3 text-xs text-white truncate max-w-[200px]">${escapeHtml(equiposRival(p, e))}</td>
       <td class="py-1.5 pr-3 text-xs text-muted">${escapeHtml(SGADD.texto(p['CONDICION']))}</td>
       <td class="py-1.5 pr-3 font-mono text-xs">${SGADD.num(p['PTS'])}-${SGADD.num(p['PTSopp'])}</td>
+      ${colsForma ? colsForma.celdas(p.__id) : ''}
       <td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(SGADD.formatear('eFG%', p['eFG%']))}</td>
       <td class="py-1.5 text-xs font-semibold ${gano ? 'text-green-400' : 'text-red-400'}">${gano ? 'G' : 'P'}</td>
     </tr>`;
@@ -986,10 +1212,11 @@ function equiposTabPartidos(idx, e) {
     <div class="scrollbox"><table class="w-full text-left">
       <thead><tr class="text-[10px] uppercase tracking-wider text-muted">
         <th class="pb-1 pr-3">Fecha</th><th class="pb-1 pr-3">Rival</th><th class="pb-1 pr-3">Cond.</th>
-        <th class="pb-1 pr-3">Result.</th><th class="pb-1 pr-3">eFG%</th><th class="pb-1"></th>
+        <th class="pb-1 pr-3">Result.</th>${colsForma ? `<th class="pb-1 pr-3" title="Lo que se esperaba antes del partido, desde el lado de este equipo">Proy.</th>
+        <th class="pb-1 pr-3" title="Margen real, con signo">Real</th><th class="pb-1 pr-3" title="Real − proyectado: verde, rindió por encima de lo esperado">Desvío</th>` : ''}<th class="pb-1 pr-3">eFG%</th><th class="pb-1"></th>
       </tr></thead><tbody>${filas}</tbody></table></div>
     <p class="text-[11px] text-muted mt-3">
-      Clic en cualquier fila para ver el detalle del partido.
+      Clic en cualquier fila para ver el detalle del partido.${colsForma ? ' Proy./Real/Desvío: el margen que proyectaba el modelo con lo jugado hasta la jornada anterior (⚑: desvío grande o una nota para leerlo con cuidado).' : ''}
       Orden cronológico.${e.sinFecha ? ' <span class="text-yellow-400">' + e.sinFecha + ' partido(s) sin fecha cargada</span>, van al final.' : ''}
     </p>`;
 }

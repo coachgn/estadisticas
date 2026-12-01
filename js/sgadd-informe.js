@@ -69,6 +69,7 @@ const SGADD_INFORME = (function () {
         { id: 'equipo.general.kpis', label: 'Indicadores · AST-PP, PePP%, RO% y PACE' },
         { id: 'equipo.general.ranking', label: 'Métricas clave contra la liga' },
         { id: 'equipo.general.evolucion', label: 'Evolución · puntos a favor y en contra' },
+        { id: 'equipo.general.termometro', label: 'Evolución de forma · rendimiento vs. pronóstico' },
         { id: 'equipo.general.ultimos5', label: 'Últimos 5 partidos' },
         { id: 'equipo.general.distribucion', label: 'Distribución de las jugadas' },
       ] }),
@@ -92,6 +93,7 @@ const SGADD_INFORME = (function () {
         { id: 'equipo.condicion.record', label: 'Récord de local y de visitante' },
         { id: 'equipo.condicion.radar', label: 'Radar local contra visitante' },
         { id: 'equipo.condicion.tabla', label: 'Tabla de factores por condición' },
+        { id: 'equipo.condicion.desvio', label: 'Desvío contra lo proyectado · local y visitante' },
       ] }),
       sec('ofensiva', 'Ofensiva', { tab: 'ofensiva', subs: [
         { id: 'equipo.ofensiva.kpis', label: 'Indicadores · PPP, TS%, PT3% y TC%' },
@@ -367,6 +369,8 @@ const SGADD_INFORME = (function () {
   }
 
   function armar(idx, e, rival, selArg) {
+    /* El PDF no puede salir con «calculando la forma…»: se calcula acá, sincrónico. */
+    if (typeof equiposFormaLiga === 'function') equiposFormaLiga(idx, true);
     const sel = selArg || elegidas();
     const est = estructura();
     const act = activos(sel, est);
