@@ -1763,3 +1763,18 @@ Se publicó antes de esto y no tiene metas guardadas. `previoDe` (sgadd-ciclosui
 2. Push del front (`?v=364`).
 3. **No verificado en el navegador ni en un PDF real**: probado con el paquete real del Ciclo 0 sin el índice del libro (8 metas) y con el servidor de mentira.
 
+
+---
+
+## 186 · EVOLUCIÓN EN BALAS · los % que explotaban y la barra del Plan que desbordaba (2026-12-04)
+
+Cambio de PRESENTACIÓN en `cardEvolucion` (`js/sgadd-cicloinforme.js`): no se tocó ningún número, veredicto ni corte de las metas.
+
+- **Por qué explotaban los %**: el «% del camino» es `100·(valor−base)/(meta−base)`. La meta de un ciclo es la mitad del camino a la liga, así que cuando esa brecha es chica cualquier movimiento normal da «318 %» o «−406 %». El número era correcto y a la vez ilegible.
+- **Regla nueva del texto** (`lecturaMeta(e)` → `{ texto, tono }`, con `brechaTexto` para la diferencia en la unidad): el % solo se muestra entre 0 y 100 (a medias / no cumplida, con «faltó X»). Cumplida con más de 100 dice «+X sobre la meta» (en `pct`, puntos porcentuales); retrocedió dice «X peor que la base»; sostener habla del piso o el techo.
+- **Bala de Few** (`.ci-bala`): eje en la unidad de la métrica, lo mejor siempre a la derecha (se invierte si `dir = −1`), tres zonas tenues (retroceso, camino, cumplida), tick de la base, raya de la meta y un PUNTO para el valor (la escala no arranca en cero, así que va símbolo y no barra). `role="img"` con base, meta y real en el `aria-label`; los glifos ✓ ◐ ✗ ◆ siguen en el texto.
+- **Por excepción**: «Meta por meta · primero lo que quedó abierto» muestra a la vista retrocedió, no, medias y sin; las cumplidas van en `<details class="ci-evok">` cerrado (abierto si no queda nada abierto). El PDF abre los `<details>` solo (`abrirDetalles` del servidor).
+- **Margen**: `.ci-rA` / `.ci-rD` del Plan usaban `flex:0 0 var(--w)` en % más padding y borde, y sumaban más de 100 % (se salían ~20 px entre 768 y 1024 px). Ahora reparten con `flex:var(--g) 1 0` + `min-width:0` + `box-sizing:border-box`; el ≤560 px sigue apilándolas.
+- **Ciclos ya publicados**: conservan su foto (HTML congelado) con el formato viejo; solo los informes que se armen de ahora en adelante usan las balas.
+- **Textos con dirección** (vuelta 2): `lecturaMeta` habla siempre de «mejor / peor que la meta» (y «que el piso» en sostener), así una métrica con `dir = −1` (PePP%, PPP concedido) no se lee al revés. Con base == meta (que `evaluar()` da por cumplida sin mirar el valor) no dice «justo en la meta» si el valor quedó peor; una brecha que redondea a cero se dice «justo en la meta / en el piso»; el % de «a medias» usa `min(99, floor(pct))` para no mostrar «100 %» junto a un ◐.
+- **Verificación**: se miró en el navegador con los datos reales del Ciclo 0 (metas retocadas para ver los cinco veredictos) a 375, 768 y 1009 px, sin desbordes. NO se verificó en un PDF real.

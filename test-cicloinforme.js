@@ -121,6 +121,45 @@ if (fs.existsSync(f)) {
   t(v[4] === 'sin' && E[4].pct === null, 'sin muestra en el ciclo = sin dato, no se juzga');
   t(v[5] === 'sin' || v[5] === 'cumplida', 'el % de victorias se mide sobre el récord del ciclo');
   t(v[6] === 'retrocedio', 'una fortaleza que cae bajo su piso no se sostuvo');
+
+  /* Evolución en balas (2026-12-04): sin % fuera de 0-100, la bala y lo cumplido plegado. */
+  const mk = (o) => Object.assign({ label: 'T3%', unidad: 'pct', dir: 1, tipo: 'mejorar', base: 0.30, meta: 0.31 }, o);
+  const cum = CI.lecturaMeta(mk({ veredicto: 'cumplida', pct: 318, valor: 0.3318 }));
+  t(!/(\d{3,}|\b(10[1-9]|1[1-9]\d)\b) ?%/.test(cum.texto) && /mejor que la meta/.test(cum.texto) && /2,2 pp/.test(cum.texto), 'cumplida con 318 %: dice «2,2 pp mejor que la meta», sin porcentaje (' + cum.texto + ')');
+  const ret = CI.lecturaMeta(mk({ veredicto: 'retrocedio', pct: -406, valor: 0.2594 }));
+  t(/peor que la base/.test(ret.texto) && !/-406|−406/.test(ret.texto) && /4,1 pp/.test(ret.texto), 'retrocedió con −406 %: «peor que la base», sin el número (' + ret.texto + ')');
+  const med = CI.lecturaMeta(mk({ veredicto: 'medias', pct: 67, meta: 0.36, valor: 0.33 }));
+  t(/67 % del camino/.test(med.texto) && /faltó 3,0 pp/.test(med.texto), 'a medias conserva «67 % del camino» y cuánto faltó (' + med.texto + ')');
+  t(CI.lecturaMeta(mk({ veredicto: 'sin', pct: null, valor: null })).texto === '◆ sin dato', 'sin dato se queda como «◆ sin dato»');
+  t(/justo en la meta/.test(CI.lecturaMeta(mk({ veredicto: 'cumplida', pct: 100, valor: 0.31 })).texto), 'cumplida clavada en la meta: «justo en la meta»');
+  t(/2,0 pp mejor que el piso/.test(CI.lecturaMeta(mk({ veredicto: 'cumplida', tipo: 'sostener', dir: -1, meta: 0.20, valor: 0.18, pct: 100 })).texto), 'sostener con dir −1: «mejor que el piso»');
+  const XC = Object.assign({}, X, { c: { meta: { numero: 1 }, resultados: { record: { g: 2, p: 2 }, puntos: { favorPP: 70, contraPP: 68, dif: 8 } }, zonas: { favor: [], contra: [] } }, R: {},
+    previo: { ciclo: { numero: 0 }, resultado: { g: 1, p: 3, difPP: -2 }, metas: [
+      { id: 'm:T3%', label: 'T3%', unidad: 'pct', tipo: 'mejorar', dir: 1, base: 0.349, meta: 0.351, secciones: ['plan'] },
+      { id: 'm:RO%', label: 'RO%', unidad: 'pct', tipo: 'mejorar', dir: 1, base: 0.33, meta: 0.36, secciones: ['plan'] },
+      { id: 'm:PePP%', label: 'PePP%', unidad: 'pct', tipo: 'mejorar', dir: -1, base: 0.20, meta: 0.16, secciones: ['plan'] }] } });
+  const hc = CI.cardEvolucion(XC);
+  t(/class="ci-bala"/.test(hc) && /<details class="ci-evok"/.test(hc) && !/\d{3,} % del camino/.test(hc) && /primero lo que quedó abierto/.test(hc), 'la card trae balas, las cumplidas plegadas y ningún «NNN % del camino»');
+  t(/<details class="ci-evok">/.test(hc), 'con metas abiertas el details de las cumplidas va cerrado');
+  t(/aria-label="[^"]*base[^"]*meta[^"]*real/.test(hc), 'la bala dice base, meta y real en texto');
+  const dm = CI.lecturaMeta(mk({ veredicto: 'cumplida', pct: 250, dir: -1, base: 0.20, meta: 0.16, valor: 0.14 }));
+  t(/2,0 pp mejor que la meta/.test(dm.texto), 'con dir −1 cumplida dice «mejor que la meta» (' + dm.texto + ')');
+  t(/peor que la meta \(meta igual a la base\)/.test(CI.lecturaMeta(mk({ veredicto: 'cumplida', pct: 100, base: 0.3, meta: 0.3, valor: 0.28 })).texto), 'base == meta con el valor peor: no dice «justo en la meta»');
+  t(/justo en el piso/.test(CI.lecturaMeta(mk({ veredicto: 'cumplida', tipo: 'sostener', meta: 0.3, valor: 0.3, pct: 100 })).texto), 'sostener clavado en el piso: «justo en el piso»');
+  const m997 = CI.lecturaMeta(mk({ veredicto: 'medias', pct: 99.7, meta: 0.40, base: 0.30, valor: 0.3997 }));
+  t(/99 % del camino/.test(m997.texto) && !/100 %/.test(m997.texto) && !/faltó/.test(m997.texto), 'pct 99,7 no dice «100 %» y sin brecha no dice «faltó» (' + m997.texto + ')');
+  const xe = (metas, valores) => Object.assign({}, XC, { previo: { ciclo: { numero: 0 }, resultado: { g: 1, p: 3, difPP: -2 }, metas }, metricas: valores });
+  const mt = (id, o) => Object.assign({ id, label: id, unidad: 'pct', tipo: 'mejorar', dir: 1, secciones: ['plan'] }, o);
+  const hTodas = CI.cardEvolucion(xe([mt('m:T3%', { base: 0.30, meta: 0.35 })], { 'T3%': { valor: 0.36 } }));
+  t(/<details class="ci-evok" open>/.test(hTodas), 'todas cumplidas: el details sale abierto');
+  t(/<details class="ci-evok">/.test(CI.cardEvolucion(xe([mt('m:T3%', { base: 0.30, meta: 0.35 }), mt('m:RO%', { base: 0.33, meta: 0.36 })], { 'T3%': { valor: 0.36 }, 'RO%': { valor: 0.30 } }))), 'con una abierta: el details sale cerrado');
+  const hD = CI.cardEvolucion(xe([mt('m:PePP%', { dir: -1, base: 0.20, meta: 0.16 })], { 'PePP%': { valor: 0.14 } }));
+  const xs = ['ci-bpunto', 'ci-bmeta', 'ci-bbase'].map(c => Number((new RegExp('class="' + c + '" style="--x:([0-9.]+)%').exec(hD) || [])[1]));
+  t(xs.every(Number.isFinite) && xs[0] > xs[1] && xs[1] > xs[2], 'dir −1: el eje se invierte (punto > meta > base): ' + xs.join(' > '));
+  const hI = CI.cardEvolucion(xe([mt('m:T3%', { base: 0.30, meta: 0.30 })], { 'T3%': { valor: 0.30 } }));
+  t(!/NaN|undefined/.test(hI) && /ci-bala/.test(hI), 'base == meta == valor: sin NaN ni undefined');
+  t(!/flex:0 0 var\(--w\)[^}]*\}\.ci-rD|\.ci-r[AD]\{flex:0 0 var\(--w\)/.test(CI.CSS) && /\.ci-rA\{flex:var\(--g\) 1 0/.test(CI.CSS), '.ci-rA/.ci-rD ya no usan flex:0 0 var(--w): reparten con --g sin pasarse');
+  t(/\.ci-evh\{[^}]*flex-wrap:wrap/.test(CI.CSS) && !/\.ci-evh b\{[^}]*white-space:nowrap/.test(CI.CSS), 'el encabezado de la meta envuelve: .ci-evh con flex-wrap y su <b> sin nowrap');
 }
 const ui2 = fs.readFileSync(path.join(__dirname, 'js', 'sgadd-ciclosui.js'), 'utf8');
 t(/idxPrevio\(/.test(ui2) && /pedirAnterior\(/.test(ui2), 'la sección mide la liga al cierre del ciclo y pide la tabla anterior');

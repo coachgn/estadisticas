@@ -1673,7 +1673,7 @@ const SGADD_CICLOINFORME = (function () {
     const foco = [MR.efgo ? 'el eFG permitido' : '', MR.armado ? 'el juego armado' : '', !MR.efgo && MR.fria ? `la zona ${MR.fria.zona}` : ''].filter(Boolean);
     return card(`Plan de intervención · metas para el Ciclo ${num}`, `<p class="ci-lead">El plan no cambia la identidad${idn.length ? ` (${idn.join(', ')})` : ''}: ajusta la ejecución dentro de ese libreto. No todo pesa igual:</p>
       <p class="ci-sm">Responsabilidad según las metas de la tabla.${MR.t3r ? ` La defensa pesa más de lo que muestra la barra: el triple de ala del rival (hasta ${sg(MR.t3r.pts)} pts con la meta real) se solapa con la defensa del juego armado.` : ''}</p>
-      <div class="ci-resp"><div class="ci-rA" style="--w:${Math.max(8, 100 * A / T).toFixed(0)}%"><b>Ataque ${Math.round(100 * A / T)} %</b> · ${sg(A)} pts</div><div class="ci-rD" style="--w:${Math.max(8, 100 * D / T).toFixed(0)}%"><b>Defensa ${Math.round(100 * D / T)} %</b> · ${sg(D)} pts</div></div>
+      <div class="ci-resp"><div class="ci-rA" style="--g:${Math.max(8, 100 * A / T).toFixed(0)}"><b>Ataque ${Math.round(100 * A / T)} %</b> · ${sg(A)} pts</div><div class="ci-rD" style="--g:${Math.max(8, 100 * D / T).toFixed(0)}"><b>Defensa ${Math.round(100 * D / T)} %</b> · ${sg(D)} pts</div></div>
       ${tabla(['Lado', 'Meta táctica', 'Cambio', 'Pts por partido', 'Base'], ms.map(m => [`<span class="ci-chip ${m.lado === 'Defensa' ? 'pos' : 'info'}">${m.lado}</span>`, esc(m.meta), esc(m.cambio), `<b class="pos">${sg(m.pts)}</b>`, esc(m.base)]))}
       <p class="ci-lee">Las metas se solapan entre sí: sumarlas da ${sg(T)} pts por partido, y un escenario prudente es la mitad (${sg(T * SOLAPE)}). Desde un margen de ${sg(margen)}, eso lo deja en torno a ${sg(margen + T * SOLAPE)} sin contar la localía de ${enCasa ? `los próximos ${['', 'un', 'dos', 'tres', 'cuatro'][prox.length] || prox.length} partidos en casa` : 'los próximos partidos'}.${margen < 0 && margen + T * SOLAPE < 0 ? ` El Ciclo ${num} es un ciclo de cierre de brecha` : ` El Ciclo ${num} es un ciclo para convertir el proceso en victorias`}: el objetivo medible es mover ${foco.length ? foco.join(' y ') : 'los indicadores del tablero'}, no prometer victorias.</p>`);
   }
@@ -1838,6 +1838,39 @@ const SGADD_CICLOINFORME = (function () {
   }
   const VEREDICTO = { cumplida: ['pos', '✓', 'cumplida'], medias: ['warn', '◐', 'a medias'], no: ['neg', '✗', 'no cumplida'], retrocedio: ['neg', '✗', 'retrocedió'], sin: ['info', '◆', 'sin dato'] };
   const ORDEN_V = { retrocedio: 0, no: 1, medias: 2, sin: 3, cumplida: 4 };
+  /* Margen mínimo del eje cuando base, meta y valor coinciden: una unidad razonable de cada escala. */
+  const MARGEN_MIN = { pct: 0.01, p2: 0.05, n1: 0.5, signo: 0.5 };
+  /** La diferencia entre dos valores, en la unidad de la métrica (los % van en puntos porcentuales). */
+  function brechaTexto(e, a, b) {
+    const d = Math.abs(a - b);
+    if (e.unidad === 'pct') return n(d * 100, 1) + ' pp';
+    return n(d, e.unidad === 'p2' ? 2 : 1);
+  }
+  /** Qué dice la fila de una meta evaluada, sin porcentajes fuera de 0-100. PURA: { texto, tono }. */
+  function lecturaMeta(e) {
+    const [tono, gl, txt] = VEREDICTO[e.veredicto] || VEREDICTO.sin;
+    if (e.veredicto === 'sin' || !esNum(e.valor)) return { texto: '◆ sin dato', tono: 'info' };
+    /* «Cero» según la unidad: una brecha que se lee 0,0 pp / 0,00 / 0,0 no se dice como ventaja. */
+    const cero = b => /^0([,.]0+)?( pp)?$/.test(b);
+    /* Siempre en términos de «mejor / peor»: con dir −1 (pérdidas, PPP concedido) «sobre» se leería al revés. */
+    const mejor = (e.valor - e.meta) * e.dir > 0;
+    if (e.tipo === 'sostener') {
+      const b = brechaTexto(e, e.valor, e.meta);
+      if (cero(b)) return { texto: e.veredicto === 'cumplida' ? '✓ sostenida · justo en el piso' : '✗ no se sostuvo · justo en el piso', tono };
+      return { texto: e.veredicto === 'cumplida' ? `✓ sostenida · ${b} ${mejor ? 'mejor' : 'peor'} que el piso` : `✗ no se sostuvo · ${b} ${mejor ? 'mejor' : 'peor'} que el piso`, tono };
+    }
+    if (e.veredicto === 'cumplida') {
+      const b = brechaTexto(e, e.valor, e.meta);
+      if (cero(b)) return { texto: '✓ cumplida · justo en la meta', tono };
+      /* base == meta: evaluar() da cumplida sin mirar el valor; si quedó peor, se dice. */
+      if (!mejor) return { texto: `✓ cumplida · ${b} peor que la meta${Math.abs(e.meta - e.base) < 1e-9 ? ' (meta igual a la base)' : ''}`, tono };
+      return { texto: `✓ cumplida · ${b} mejor que la meta`, tono };
+    }
+    if (e.veredicto === 'retrocedio') return { texto: `✗ retrocedió · ${brechaTexto(e, e.valor, e.base)} peor que la base`, tono };
+    /* Math.floor y tope en 99: un 99,7 % redondeado diría «100 %» al lado de un ◐. */
+    const falta = brechaTexto(e, e.meta, e.valor);
+    return { texto: `${gl} ${txt} · ${Math.min(99, Math.floor(e.pct))} % del camino${cero(falta) ? '' : ` · faltó ${falta}`}`, tono };
+  }
   const TITULO_SEC = { principal: 'Principal', equipos: 'Equipos', jugadores: 'Jugadores', clasificacion: 'Clasificación', fixture: 'Fixture', plan: 'Plan de intervención' };
   /* § Evolución · lo que se pidió en el ciclo anterior contra lo que pasó en este. */
   function cardEvolucion(X) {
@@ -1857,15 +1890,35 @@ const SGADD_CICLOINFORME = (function () {
       return (orden || Object.keys(g)).filter(k => g[k]).map(k => `<div class="ci-evg ${!g[k].tot ? 'info' : g[k].ok === g[k].tot ? 'pos' : g[k].ok === 0 ? 'neg' : 'warn'}"><span>${esc(TITULO_SEC[k] || k)}</span><b>${g[k].tot ? g[k].ok + '/' + g[k].tot : '◆ sin dato'}</b></div>`).join(''); };
     const porSec = grupo(e => e.secciones || [], ['principal', 'equipos', 'jugadores', 'clasificacion', 'fixture', 'plan']);
     const porAsp = grupo(e => [e.aspecto || 'Otro']);
-    /* Una barra por meta: la marca vertical es la meta; el relleno, el % del camino (hasta 150 %). */
+    /* Una bala por meta (Few): eje en la unidad de la métrica, lo mejor a la derecha; punto = valor del ciclo. */
     const fmtU = (e, v) => (UNIDAD[e.unidad] || UNIDAD.n1)(v);
-    const fila = (e) => { const [t, gl, txt] = VEREDICTO[e.veredicto];
-      const ancho = esNum(e.pct) ? Math.max(0, Math.min(150, e.pct)) / 1.5 : (e.veredicto === 'cumplida' ? 100 / 1.5 : 0);
+    const bala = (e) => {
+      const base = e.base, meta = e.meta, v = esNum(e.valor) ? e.valor : null;
+      const pts = [base, meta].concat(v === null ? [] : [v]);
+      const lo0 = Math.min(...pts), hi0 = Math.max(...pts);
+      const minimo = MARGEN_MIN[e.unidad] || MARGEN_MIN.n1;
+      const span = hi0 - lo0, marg = span > 1e-9 ? 0.15 * span : minimo;
+      const lo = lo0 - marg, hi = hi0 + marg;
+      const pos = x => Math.max(0, Math.min(100, 100 * (e.dir < 0 ? hi - x : x - lo) / (hi - lo)));
+      const pb = pos(base), pm = pos(meta);
+      const zonas = e.tipo === 'sostener'
+        ? [['neg', 0, pm], ['pos', pm, 100]]
+        : [['neg', 0, Math.min(pb, pm)], ['warn', Math.min(pb, pm), Math.max(pb, pm)], ['pos', Math.max(pb, pm), 100]];
+      const z = zonas.filter(q => q[2] - q[1] > 0.01).map(q => `<i class="ci-bz ${q[0]}" style="--a:${q[1].toFixed(1)}%;--b:${(q[2] - q[1]).toFixed(1)}%"></i>`).join('');
+      const aria = `${e.label}: base ${fmtU(e, base)}, meta ${fmtU(e, meta)}, real ${v === null ? 'sin dato' : fmtU(e, v)}`;
+      return `<div class="ci-bala" role="img" aria-label="${esc(aria)}"><div class="ci-bpista">${z}<i class="ci-bbase" style="--x:${pb.toFixed(1)}%"></i><i class="ci-bmeta" style="--x:${pm.toFixed(1)}%"></i>${v === null ? '' : `<i class="ci-bpunto" style="--x:${pos(v).toFixed(1)}%"></i>`}</div>
+        <span class="ci-brot ci-brm" style="--x:${pm.toFixed(1)}%">meta</span><span class="ci-brot ci-brb" style="--x:${pb.toFixed(1)}%">base</span></div>`;
+    };
+    const fila = (e) => { const [t] = VEREDICTO[e.veredicto], L = lecturaMeta(e);
       const camino = e.tipo === 'sostener' ? `sostener ${e.dir > 0 ? '≥' : '≤'} ${fmtU(e, e.meta)}` : `${fmtU(e, e.base)} → ${fmtU(e, e.meta)}`;
-      return `<div class="ci-evm ${t}"><div class="ci-evh"><span>${esc(e.label)}</span><b>${gl} ${txt}${esNum(e.pct) && e.tipo !== 'sostener' ? ` · ${Math.round(e.pct)} % del camino` : ''}</b></div>
-        <div class="ci-evt"><i style="--w:${ancho.toFixed(1)}%"></i><em></em></div>
+      return `<div class="ci-evm ${t}"><div class="ci-evh"><span>${esc(e.label)}</span><b>${esc(L.texto)}</b></div>
+        ${bala(e)}
         <div class="ci-evd"><span>Meta: ${camino}</span><span>Real: <b>${esNum(e.valor) ? fmtU(e, e.valor) : '—'}</b></span><span class="ci-mut">${esc((e.secciones || []).map(x => TITULO_SEC[x] || x).join(' · '))}</span></div></div>`; };
-    const filas = E.slice().sort((a, b) => ORDEN_V[a.veredicto] - ORDEN_V[b.veredicto] || (b.pts || 0) - (a.pts || 0)).map(fila).join('');
+    const ordenadas = E.slice().sort((a, b) => ORDEN_V[a.veredicto] - ORDEN_V[b.veredicto] || (b.pts || 0) - (a.pts || 0));
+    /* Por excepción: lo abierto a la vista; lo cumplido, plegado (abierto si no hay nada abierto). */
+    const abiertasV = ordenadas.filter(e => e.veredicto !== 'cumplida'), cumplidasV = ordenadas.filter(e => e.veredicto === 'cumplida');
+    const filas = (abiertasV.length ? `<div class="ci-evms">${abiertasV.map(fila).join('')}</div>` : '')
+      + (cumplidasV.length ? `<details class="ci-evok"${abiertasV.length ? '' : ' open'}><summary>✓ ${cumplidasV.length} ${cumplidasV.length === 1 ? 'meta cumplida' : 'metas cumplidas'} · ver el detalle</summary><div class="ci-evms">${cumplidasV.map(fila).join('')}</div></details>` : '');
     /* Impacto: el resultado antes y después, y lo que explicarían las metas (estimación). */
     const A0 = P.resultado || {}, A1 = resultadoDe(X);
     const expl = SOLAPE * sum(E.filter(e => e.tipo !== 'sostener' && esNum(e.pts) && esNum(e.pct)), e => e.pts * Math.max(0, Math.min(1, e.pct / 100)));
@@ -1880,9 +1933,9 @@ const SGADD_CICLOINFORME = (function () {
     const cierre = abiertas.length ? `<p class="ci-lee">Siguen abiertas para el Ciclo ${X.c.meta.numero + 1}: ${esc(abiertas.slice(0, 6).map(e => e.label.replace(/ \(.*\)$/, '')).join(', ').replace(/, ([^,]*)$/, ' y $1'))}${abiertas.length > 6 ? ` y ${abiertas.length - 6} más` : ''}.</p>` : `<p class="ci-lee">Todas las metas que se pudieron medir se cumplieron: el Ciclo ${X.c.meta.numero + 1} arranca con metas nuevas.</p>`;
     return card(`Evolución · metas del Ciclo ${num} contra el Ciclo ${X.c.meta.numero}`, `${rec}${verd}
       <h4>Por sección</h4><div class="ci-evgs">${porSec}</div><h4>Por aspecto</h4><div class="ci-evgs">${porAsp}</div>
-      <h4>Meta por meta · las que fallaron primero</h4><div class="ci-evms">${filas}</div>
+      <h4>Meta por meta · primero lo que quedó abierto</h4>${filas}
       <h4>Impacto en el rendimiento</h4>${imp}${cierre}
-      ${nota('% del camino = lo que se movió ÷ lo que había que moverse desde la base del ciclo anterior. ✓ 100 % o más · ◐ 40 a 99 % · ✗ menos de 40 % · ✗ retrocedió = peor que la base · ◆ sin muestra en este ciclo.')}`);
+      ${nota('Cada barra va en la unidad de la métrica, con lo mejor siempre a la derecha: el punto es el valor del ciclo, la raya clara la meta y el tick gris la base. El % del camino (lo recorrido entre la base y la meta) se muestra solo mientras está entre 0 y 100 %; por encima se dice cuánto se pasó de la meta y por debajo de cero cuánto empeoró desde la base. ✓ cumplida · ◐ a medias (40 a 99 %) · ✗ no cumplida o retrocedió · ◆ sin muestra.')}`);
   }
 
   function html(modelo, seccion) {
@@ -1925,13 +1978,18 @@ const SGADD_CICLOINFORME = (function () {
 .ci-jcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;margin-top:8px}.ci-jc{border:1px solid var(--ci-line);border-top:4px solid var(--ci-info);padding:10px 12px;min-width:0}.ci-jc.pos{border-top-color:var(--ci-pos)}.ci-jc.warn{border-top-color:var(--ci-warn)}.ci-jc.neg{border-top-color:var(--ci-neg)}.ci-jh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ci-jh .ci-chip{margin-left:auto}.ci-jt .ci-tv{font-size:20px}.ci-tri{padding-left:18px;margin:8px 0 0;font-size:12.5px}.ci-tri li{margin:4px 0}
 .ci-mv .ci-mvr{display:grid;grid-template-columns:1fr auto 1fr auto;gap:10px;align-items:center;border-bottom:1px solid var(--ci-line);padding:6px 0;font-size:13px}.ci-fl{color:var(--ci-mut);font-size:12px}
 .ci-vts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.ci-vt{border:1px solid var(--ci-line);padding:8px}.ci-vt.jug{background:var(--ci-infobg)}.ci-vd{font:800 18px 'Barlow Condensed',sans-serif}.ci-vr{font-size:11.5px}.ci-vn{font-size:17px;font-family:'Barlow Condensed',sans-serif;margin-top:4px}.ci-vn.pos{color:var(--ci-pos)}.ci-vn.info{color:var(--ci-info)}.ci-vn.warn{color:var(--ci-warn)}.ci-vn.neg{color:var(--ci-neg)}
-.ci-resp{display:flex;gap:2px;margin:8px 0;font-size:13px}.ci-rA{flex:0 0 var(--w);background:var(--ci-infobg);border:1px solid var(--ci-info);padding:6px 8px;min-width:0}.ci-rD{flex:0 0 var(--w);background:var(--ci-posbg);border:1px solid var(--ci-pos);padding:6px 8px;min-width:0}
+.ci-resp{display:flex;gap:2px;margin:8px 0;font-size:13px}.ci-rA{flex:var(--g) 1 0;background:var(--ci-infobg);border:1px solid var(--ci-info);padding:6px 8px;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}.ci-rD{flex:var(--g) 1 0;background:var(--ci-posbg);border:1px solid var(--ci-pos);padding:6px 8px;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
 .ci-evtop{margin:4px 0 10px}.ci-evn{font:800 30px/1.1 'Barlow Condensed',sans-serif}.ci-evn b{color:var(--ci-pos)}.ci-evbar{display:flex;height:16px;gap:2px;margin:8px 0;background:var(--ci-line)}.ci-evbar i{flex:0 0 var(--w);min-width:0}.ci-evbar i.pos{background:var(--ci-pos)}.ci-evbar i.warn{background:var(--ci-warn)}.ci-evbar i.neg{background:var(--ci-neg)}
 .ci-evley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px}.ci-evley .pos{color:var(--ci-pos)}.ci-evley .warn{color:var(--ci-warn)}.ci-evley .neg{color:var(--ci-neg)}
 .ci-evgs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.ci-evg{display:flex;gap:10px;align-items:baseline;border:1px solid var(--ci-line);border-left:4px solid var(--ci-warn);padding:5px 10px;font-size:12.5px}.ci-evg.pos{border-left-color:var(--ci-pos)}.ci-evg.info{border-left-color:var(--ci-info)}.ci-evg.neg{border-left-color:var(--ci-neg)}.ci-evg b{font:800 16px 'Barlow Condensed',sans-serif}
 .ci-evms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}.ci-evm{border:1px solid var(--ci-line);border-left:4px solid var(--ci-info);padding:8px 10px;min-width:0}.ci-evm.pos{border-left-color:var(--ci-pos)}.ci-evm.neg{border-left-color:var(--ci-neg)}.ci-evm.warn{border-left-color:var(--ci-warn)}
-.ci-evh{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}.ci-evh b{white-space:nowrap}.ci-evm.pos .ci-evh b{color:var(--ci-pos)}.ci-evm.neg .ci-evh b{color:var(--ci-neg)}.ci-evm.warn .ci-evh b{color:var(--ci-warn)}.ci-evm.info .ci-evh b{color:var(--ci-info)}
-.ci-evt{position:relative;height:10px;background:var(--ci-line);margin:6px 0}.ci-evt i{position:absolute;left:0;top:0;bottom:0;width:var(--w);background:var(--ci-info)}.ci-evm.pos .ci-evt i{background:var(--ci-pos)}.ci-evm.neg .ci-evt i{background:var(--ci-neg)}.ci-evm.warn .ci-evt i{background:var(--ci-warn)}.ci-evt em{position:absolute;left:66.67%;top:-3px;bottom:-3px;width:2px;background:var(--ci-fg)}
+.ci-evh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:12.5px}.ci-evh>span{flex:1 1 14ch;min-width:0}.ci-evh b{white-space:normal}.ci-evm.pos .ci-evh b{color:var(--ci-pos)}.ci-evm.neg .ci-evh b{color:var(--ci-neg)}.ci-evm.warn .ci-evh b{color:var(--ci-warn)}.ci-evm.info .ci-evh b{color:var(--ci-info)}
+.ci-bala{position:relative;width:100%;min-width:0;box-sizing:border-box;padding:13px 0;margin:4px 0}.ci-bpista{position:relative;height:14px;width:100%;background:var(--ci-line)}
+.ci-bz{position:absolute;top:0;bottom:0;left:var(--a);width:var(--b)}.ci-bz.neg{background:var(--ci-negbg)}.ci-bz.warn{background:var(--ci-warnbg)}.ci-bz.pos{background:var(--ci-posbg)}
+.ci-bbase{position:absolute;left:var(--x);top:3px;bottom:3px;width:2px;margin-left:-1px;background:var(--ci-mut)}.ci-bmeta{position:absolute;left:var(--x);top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--ci-fg);opacity:.55}
+.ci-bpunto{position:absolute;left:var(--x);top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--ci-info);border:2px solid var(--ci-card,#fff);box-sizing:border-box}.ci-evm.pos .ci-bpunto{background:var(--ci-pos)}.ci-evm.neg .ci-bpunto{background:var(--ci-neg)}.ci-evm.warn .ci-bpunto{background:var(--ci-warn)}
+.ci-brot{position:absolute;left:min(max(var(--x),7%),93%);transform:translateX(-50%);font-size:10px;line-height:1;color:var(--ci-mut)}.ci-brm{top:0}.ci-brb{bottom:0}
+.ci-evok{margin:10px 0}.ci-evok>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--ci-pos);padding:6px 0}.ci-evok[open]>summary{margin-bottom:6px}
 .ci-evd{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11.5px}
 @media screen and (max-width:560px){.ci-pr{grid-template-columns:104px 52px 1fr}.ci-mv .ci-mvr{grid-template-columns:1fr}.ci-resp{flex-direction:column}.ci-rA,.ci-rD{flex:none}}
 @media print{.ci{--ci-card:#fff;--ci-line:#cbd5e1;--ci-fg:#0f1b2e;--ci-mut:#475569;--ci-pos:#0e7a4f;--ci-posbg:#dff3ea;--ci-neg:#b4232c;--ci-negbg:#fbe4e4;--ci-info:#1d5fb4;--ci-infobg:#e1ecfa;--ci-warn:#8a5a06;--ci-warnbg:#fbf0d5}.ci *{print-color-adjust:exact;-webkit-print-color-adjust:exact}.ci-card{break-inside:avoid}}`;
@@ -1940,7 +1998,7 @@ const SGADD_CICLOINFORME = (function () {
     const s = document.createElement('style'); s.id = 'ci-estilo'; s.textContent = CSS; document.head.appendChild(s);
   }
 
-  return { armar, html, metasDelCiclo, evaluar, valorIndicador, ubicar, rotacion, porPeriodo, relojDelCiclo, jugadoresDelCiclo, semaforo, metas, corto, puntosEntre, detalleDe, ritmoCuarto, CSS };
+  return { armar, html, metasDelCiclo, evaluar, lecturaMeta, brechaTexto, cardEvolucion, valorIndicador, ubicar, rotacion, porPeriodo, relojDelCiclo, jugadoresDelCiclo, semaforo, metas, corto, puntosEntre, detalleDe, ritmoCuarto, CSS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SGADD_CICLOINFORME;
