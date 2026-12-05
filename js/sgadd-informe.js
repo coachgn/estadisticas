@@ -368,6 +368,17 @@ const SGADD_INFORME = (function () {
           ${concl ? `<div class="mt-4" data-subcard="equipo.ficha.conclusiones">${concl}</div>` : ''}`;
   }
 
+  /* LOS IDS DE CANVAS DEL INFORME NO SON LOS DE LA PANTALLA (2026-12-05).
+     `SGADD_CHARTS.crear(id)` usa getElementById: si la pantalla ya tiene
+     `chTermometro` / `chEvolucion` (pestaña General abierta al exportar), el
+     gráfico se dibujaba ahí —oculto en el papel— y el canvas del informe
+     quedaba en blanco. Mismo patrón que la ficha: se encola con prefijo y se
+     renombran los <canvas> con el mismo. Réplica de `SGADD_FICHA.prefijarCanvas`
+     (sgadd-ficha.js): ficha no se carga en los tests de Node de este módulo. */
+  const PREFIJO_CANVAS = 'inf-';
+  const prefijarCanvas = (html, p) => String(html || '').replace(/(<canvas\b[^>]*?\sid=")([^"]+)"/g, (m, a, id) => a + p + id + '"');
+  const conCharts = (fn) => (typeof SGADD_CHARTS !== 'undefined' && SGADD_CHARTS.conPrefijo ? SGADD_CHARTS.conPrefijo(PREFIJO_CANVAS, fn) : fn());
+
   function armar(idx, e, rival, selArg) {
     /* El PDF no puede salir con «calculando la forma…»: se calcula acá, sincrónico. */
     if (typeof equiposFormaLiga === 'function') equiposFormaLiga(idx, true);
@@ -394,9 +405,9 @@ const SGADD_INFORME = (function () {
 
     est.filter(x => seccionEntra(x, sel) && disponible(idx, e, x)).forEach((x) => {
       let cuerpo = '';
-      if (x.virtual === 'ficha') cuerpo = podarHtml(fichaGeneral(idx, e, p), act);
+      if (x.virtual === 'ficha') cuerpo = podarHtml(conCharts(() => fichaGeneral(idx, e, p)), act);
       else if (x.virtual === 'insight') cuerpo = p && p.insight ? equiposInsight(p.insight) : '';
-      else cuerpo = podarHtml(equiposTab(idx, e, x.tab), act);
+      else cuerpo = podarHtml(conCharts(() => equiposTab(idx, e, x.tab)), act);
       if (!cuerpo || !String(cuerpo).trim()) return;
       const titulo = x.virtual === 'insight' ? 'Patrón de las victorias' : x.virtual === 'ficha' ? 'Ficha general' : x.label;
       bloques.push(`
@@ -411,14 +422,14 @@ const SGADD_INFORME = (function () {
        `SGADD_UI.pieInforme()`, compartido por las exportaciones a PDF. */
     bloques.push(`<footer class="informe-pie">${SGADD_UI.pieInforme(fecha)}</footer>`);
 
-    return bloques.join('');
+    return prefijarCanvas(bloques.join(''), PREFIJO_CANVAS);
   }
 
   /* `SECCIONES` queda por compatibilidad: las secciones de la estructura. */
   return {
     get SECCIONES() { return estructura(); },
     ATAJOS, estructura, seleccionPorDefecto, seleccionAtajo, elegidas, activos, seccionEntra, disponible,
-    armar, abrir, cerrar, generar, atajo, marcarTodas,
+    armar, abrir, cerrar, generar, atajo, marcarTodas, prefijarCanvas, PREFIJO_CANVAS,
   };
 })();
 

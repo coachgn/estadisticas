@@ -260,18 +260,21 @@ function equiposFichas(idx, e, claves) {
    ===================================================================== */
 function equiposFormaFecha(ms) { return SGADD.formatearFecha(new Date(ms)); }
 
-/* LA TABLA DE «ESE DÍA» ES LA DE LA FASE REGULAR del torneo del partido (punto
-   176: ningún total junta instancias de postemporada), de los equipos de la
-   zona de este libro (el índice de la temporada ya trae solo a los que
-   juegan su regular). Un cuarto de final se mide contra la regular. */
+/* LA TABLA DE «ESE DÍA» ES LA DE LA FASE REGULAR COMPLETA de la categoría, sumando
+   TODOS sus torneos (punto 176 sigue en pie: ninguna instancia de postemporada
+   se mezcla; un cuarto de final se mide contra la regular). IDA y VUELTA son
+   ruedas de la MISMA regular: filtrar por el torneo del partido dejaba la
+   primera fecha de la vuelta sin tabla («el rival no jugó», SP. SUARDI del
+   01/12) y la segunda con un puesto armado con UN solo partido. Es lo mismo
+   que muestra Clasificación por defecto (el tramo GENERAL|REGULAR). */
 const equiposFormaEsRegular = (p) => /REGULAR/i.test(String((p && p['FASE']) || ''));
 
-function equiposFormaSoloRegular(base, torneo, memo) {
-  if (memo.has(torneo)) return memo.get(torneo);
+function equiposFormaSoloRegular(base, memo) {
+  if (memo.has('regular')) return memo.get('regular');
   const lista = base.lista().map(e => Object.assign({}, e, {
-    partidos: (e.partidos || []).filter(p => equiposFormaEsRegular(p) && String(p['TORNEO'] || '') === torneo) })).filter(e => e.partidos.length);
+    partidos: (e.partidos || []).filter(p => equiposFormaEsRegular(p)) })).filter(e => e.partidos.length);
   const v = { lista: () => lista, agregarPartidos: (c, ps) => base.agregarPartidos(c, ps) };
-  memo.set(torneo, v);
+  memo.set('regular', v);
   return v;
 }
 
@@ -284,14 +287,14 @@ function equiposFormaPuestoAntes(base, reglas, manuales) {
   const manualesTabla = (!faseAbierta || /REGULAR|TOTAL/i.test(faseAbierta)) ? (manuales || []) : [];
   return function (fechaMs, claveRival, ctx) {
     if (!ctx || !String(ctx.fase || '').trim()) return { motivo: 'no se pudo determinar la fase del partido' };
-    const torneo = String(ctx.torneo || '');
-    const k = fechaMs + '|' + torneo;
+    /* El torneo ya no cambia la tabla: el caché es solo por fecha. */
+    const k = String(fechaMs);
     let t = porFecha.get(k);
     if (t === undefined) {
       t = null;
       try {
         const corte = fechaMs - 1;
-        const previo = SGADD_CLASIF.idxHasta(equiposFormaSoloRegular(base, torneo, regulares), corte);
+        const previo = SGADD_CLASIF.idxHasta(equiposFormaSoloRegular(base, regulares), corte);
         const manPrev = manualesTabla.filter((p) => {
           const f = SGADD.fecha(p && p.fecha);
           return f && f.getTime() <= corte;
@@ -309,7 +312,7 @@ function equiposFormaPuestoAntes(base, reglas, manuales) {
     if (!t) return { motivo: 'no se pudo armar la tabla de ese día' };
     const f = t.porClave.get(claveDe(claveRival));
     return f ? { puesto: f.puesto, de: t.de, pjRival: f.pj, pjMediana: t.pjMediana }
-      : { motivo: 'el rival todavía no jugó la fase regular de esa zona' };
+      : { motivo: 'el rival todavía no había jugado en la fase regular' };
   };
 }
 

@@ -3543,7 +3543,7 @@ function jugadoresTabTiro(idx, j) {
 function jugadoresTabRendimiento(j) {
   if (typeof SGADD_PBP === 'undefined' || !SGADD_PBP.activa() || !j || !SGADD_PBP.espacioRendimiento) return '';
   return `
-    <div class="card-rendimiento">
+    <div class="card-rendimiento" data-subcard="rendimiento.card">
       <h4 class="font-display uppercase tracking-wide text-sm text-white mb-2">📊 Card de rendimiento · ${escapeHtml(j['NOMBRES'])}</h4>
       ${SGADD_PBP.espacioRendimiento(j['NOMBRES'], j['EQUIPO'])}
     </div>`;

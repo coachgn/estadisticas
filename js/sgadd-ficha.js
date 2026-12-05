@@ -71,6 +71,11 @@ const SGADD_FICHA = (function () {
         { id: 'tiro.carta', label: cartaDe('tiro', 'Tiro · volumen y eficiencia') },
         { id: 'tiro.graficos', label: 'Volumen y acierto por zona · gráficos' },
       ] }),
+      /* La card de Rendimiento (punto 140) sigue el orden de las pestañas:
+         después de Tiro, antes de Evolución. Sin la capa pbp no entra. */
+      sec('rendimiento', { pre: true, soloPbp: true, subs: [
+        { id: 'rendimiento.card', label: 'Card de rendimiento · play-by-play', pbp: true },
+      ] }),
       sec('evolucion', { pre: true, metricas: true }),
       /* El log va DESTILDADO: con 13 fechas se lleva media hoja y la charla
          arranca por el perfil, no por la planilla. */

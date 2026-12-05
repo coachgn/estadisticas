@@ -193,5 +193,37 @@ seccion('6 · El papel · sin hojas huérfanas (medido en el PDF real)');
     (fs.readFileSync('js/sgadd-equipos.js', 'utf8').match(/data-hoja/g) || []).length === 3);
 }
 
+seccion('7 · Los canvas del informe no chocan con los de la pantalla (2026-12-05)');
+{
+  const tabAnt = global.equiposTab;
+  global.equiposTab = (idx, e, tab) => (tab === 'general'
+    ? '<div class="chart-box"><canvas id="chEvolucion"></canvas></div><div class="chart-box"><canvas id="chTermometro" class="x"></canvas></div>'
+    : '<div>TAB ' + tab + '</div>');
+  global.equiposTabDisponible = () => true;
+  const idx = { liga: { n: 12 }, leer: () => ({ formateado: '1,0' }), ranking: () => null };
+  const e = { clave: 'ATENAS A', nombre: 'ATENAS A', record: { ganados: 5, perdidos: 3 }, pj: 8 };
+  const html = I.armar(idx, e, '', I.seleccionAtajo('completo', est));
+  const ids = [...html.matchAll(/<canvas\b[^>]*?\sid="([^"]+)"/g)].map(m => m[1]);
+  check('General aporta sus dos canvas', ids.length >= 2, ids.join(','));
+  check('ningún <canvas id="ch..."> queda sin el prefijo del informe', !/<canvas\b[^>]*?\sid="ch/.test(html) && ids.every(i => i.indexOf(I.PREFIJO_CANVAS) === 0));
+  check('chTermometro y chEvolucion salen prefijados', ids.includes('inf-chTermometro') && ids.includes('inf-chEvolucion'));
+  check('prefijarCanvas no toca otros atributos ni otros ids', I.prefijarCanvas('<div id="a"></div><canvas class="c" id="z"></canvas>', 'p-') === '<div id="a"></div><canvas class="c" id="p-z"></canvas>');
+  const IN = fs.readFileSync('js/sgadd-informe.js', 'utf8');
+  const cuerpoArmar = IN.slice(IN.indexOf('function armar('), IN.indexOf('/* `SECCIONES`'));
+  check('armar encola con SGADD_CHARTS.conPrefijo (ficha general y tabs) y prefija el HTML final',
+    /SGADD_CHARTS\.conPrefijo\(PREFIJO_CANVAS/.test(IN) && /conCharts\(\(\) => fichaGeneral/.test(cuerpoArmar)
+    && /conCharts\(\(\) => equiposTab/.test(cuerpoArmar) && /return prefijarCanvas\(bloques\.join\(''\), PREFIJO_CANVAS\)/.test(cuerpoArmar));
+  global.equiposTab = tabAnt;
+}
+
+seccion('8 · Personalidad abre hoja en el papel');
+{
+  const css = fs.readFileSync('index.html', 'utf8');
+  check('existe el salto antes de data-bloque="personalidad" dentro de modo-impresion',
+    /body\.modo-impresion #informeSalida \.informe-bloque\[data-bloque="personalidad"\] \{\s*break-before: page; page-break-before: always;/.test(css));
+  check('pegada a la portada no deja una hoja casi vacía',
+    /\.informe-cabecera \+ \.informe-bloque\[data-bloque="personalidad"\] \{\s*break-before: auto/.test(css));
+}
+
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');
 process.exit(mal ? 1 : 0);

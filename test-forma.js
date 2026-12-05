@@ -761,8 +761,18 @@ titulo('17 · el tercio: la REGULAR de ese torneo, y null con motivo si no se pu
     { fecha: 2, local: 'B', visitante: 'A', margenLocal: 5, fase: 'CUARTOS', torneo: '' },
     { fecha: 3, local: 'B', visitante: 'A', margenLocal: 5, fase: 'REGULAR', torneo: 'CLAUSURA' }]);
   const r1 = pp(10, 'A', { fase: 'REGULAR', torneo: '' });
-  check('solo cuenta la regular del torneo del partido: A 1-0 y B 0-1', r1.puesto === 1 && r1.pjRival === 1 && r1.de === 2, r1);
-  check('un rival que no jugó la regular de esa zona: motivo', /todavía no jugó la fase regular/.test(pp(10, 'Z', { fase: 'REGULAR', torneo: '' }).motivo)
+  check('cuenta TODA la regular (sin importar el torneo) y no la postemporada: A 1-0 y B 1-1', r1.pjRival === 2 && r1.de === 2, r1);
+  /* El caso SP. SUARDI: IDA para todos y el partido evaluado es de la VUELTA. */
+  const ppIV = FO.puestoPorVictorias([
+    { fecha: 1, local: 'A', visitante: 'S', margenLocal: 5, fase: 'REGULAR', torneo: 'IDA' },
+    { fecha: 2, local: 'S', visitante: 'B', margenLocal: 5, fase: 'REGULAR', torneo: 'IDA' },
+    { fecha: 3, local: 'S', visitante: 'A', margenLocal: 5, fase: 'REGULAR', torneo: 'VUELTA' },
+    { fecha: 4, local: 'S', visitante: 'B', margenLocal: 5, fase: 'CUARTOS', torneo: 'VUELTA' }]);
+  const rv1 = ppIV(3, 'S', { fase: 'REGULAR', torneo: 'VUELTA' });
+  check('primer partido de la VUELTA: el rival tiene puesto con sus partidos de IDA', rv1 && !rv1.motivo && rv1.pjRival === 2, rv1);
+  const rv2 = ppIV(10, 'S', { fase: 'REGULAR', torneo: 'VUELTA' });
+  check('segundo de la VUELTA: suma IDA + VUELTA previos y NO el playoff', rv2.pjRival === 3, rv2);
+  check('un rival que no jugó ninguna regular antes: motivo', /todavía no había jugado/.test(pp(10, 'Z', { fase: 'REGULAR', torneo: '' }).motivo)
     && /no se pudo determinar/.test(pp(10, 'A', { fase: '', torneo: '' }).motivo));
 }
 
@@ -875,10 +885,12 @@ titulo('19 · el pegamento de Equipos: render diferido, fallo por índice, firma
   sandbox.simuladorPrediccionesCargadas = () => [{ fecha: '2026-05-12', localClave: 'ATENAS A', visitanteClave: 'UNIVERSAL', margen: 4, congeladaEl: '2026-05-11T11:00:00.000Z' }];
   check('y otro margen en el mismo cupo cambia la firma', firma() !== f1);
 
-  /* La tabla del tercio se corta a la REGULAR del torneo del partido. */
+  /* La tabla del tercio se corta a la REGULAR (todos sus torneos). */
   const filtrado = ctx('equiposFormaSoloRegular')({ lista: () => [{ clave: 'A', partidos: [{ FASE: 'REGULAR', TORNEO: '' }, { FASE: 'CUARTOS', TORNEO: '' }, { FASE: 'REGULAR', TORNEO: 'CLAUSURA' }] }, { clave: 'B', partidos: [{ FASE: 'CUARTOS', TORNEO: '' }] }],
-    agregarPartidos: () => null }, '', new Map());
-  check('equiposFormaSoloRegular: solo la fase regular de ese torneo, y sin los equipos que no la jugaron', filtrado.lista().length === 1 && filtrado.lista()[0].partidos.length === 1);
+    agregarPartidos: () => null }, new Map());
+  check('equiposFormaSoloRegular: toda la regular (IDA+VUELTA, cualquier torneo), sin postemporada y sin los equipos que no la jugaron', filtrado.lista().length === 1 && filtrado.lista()[0].partidos.length === 2);
+  const fv = ctx('equiposFormaSoloRegular')({ lista: () => [{ clave: 'S', partidos: [{ FASE: 'REGULAR', TORNEO: 'IDA' }, { FASE: 'REGULAR', TORNEO: 'VUELTA' }, { FASE: 'REGULAR', TORNEO: 'IDA' }] }], agregarPartidos: () => null }, new Map());
+  check('con el partido de la VUELTA el rival conserva sus partidos de IDA', fv.lista().length === 1 && fv.lista()[0].partidos.length === 3);
   check('sin fase, puestoAntes devuelve el motivo y no inventa una tabla', /no se pudo determinar la fase/.test(ctx('equiposFormaPuestoAntes')({ lista: () => [], agregarPartidos: () => null }, null, [])(1, 'A', { fase: '', torneo: '' }).motivo));
 }
 

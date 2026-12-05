@@ -79,9 +79,9 @@ node test-fichajes.js      # 221 tests · Fichajes: ficha manual, padrón, filtr
                            #             · y PADRON J del libro, que completa las fichas sin pisarlas
 node test-padron-j.js      #  35 tests · la pestaña PADRON J → fichas: fechas, claves, campos inválidos, fusión,
                            #             fotos y dorsales (punto 96)
-node test-ficha-pdf.js     #  47 tests · la ficha en PDF a elección: las marcas data-subcard del render contra la
+node test-ficha-pdf.js     #  53 tests · la ficha en PDF a elección: las marcas data-subcard del render contra la
                            #             estructura, la poda sin huecos, la titularidad con el dato y el Pack PLANTEL (129)
-node test-equipo-pdf.js    #  45 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
+node test-equipo-pdf.js    #  52 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
                            #             contra la estructura, los atajos, la poda y el papel sin hojas huérfanas (131)
 node test-pdf-layout.js    #  37 tests · claves arriba del resto, el flujo continuo, la
                            #             tabla que se parte por filas y que ningún :hover
@@ -204,7 +204,7 @@ node test-conclusiones.js  # 113 tests · la card de conclusiones clínicas de E
                            #             de posesión del PBP y la terna de logos del PDF (punto 141)
                            #             · y la matriz de trade-offs con las metas escalonadas (punto 173)
 
-node test-forma.js          # 292 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
+node test-forma.js          # 295 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
                            #             las etiquetas, el tercio del rival, los textos de Equipos y el emergente (punto 185)
 
 node test-unidades.js       # 105 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
@@ -358,7 +358,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=404`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=407`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

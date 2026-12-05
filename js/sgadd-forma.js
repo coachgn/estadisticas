@@ -108,15 +108,16 @@ const SGADD_FORMA = (function () {
 
   /** El respaldo PURO: la tabla por % de victorias con los partidos previos.
       En la app se inyecta la tabla real (con sus reglas y desempates).
-      Con `ctx = { fase, torneo }` cuenta SOLO la fase regular de ese torneo
-      (punto 176: ningún total junta instancias de postemporada); sin `ctx`
-      cuenta todo (los tests puros). */
+      Con `ctx = { fase }` cuenta TODA la fase regular, sumando todos sus
+      torneos (IDA + VUELTA son ruedas de la misma regular: filtrar por torneo
+      dejaba la primera fecha de la vuelta sin tabla). Punto 176 sigue: la
+      postemporada no se mezcla. Sin `ctx` cuenta todo (los tests puros). */
   function puestoPorVictorias(partidos) {
     const cache = new Map();
     return function (fecha, claveRival, ctx) {
       if (!esNum(fecha)) return null;
       if (ctx && !String(ctx.fase || '').trim()) return { motivo: 'no se pudo determinar la fase del partido' };
-      const k = fecha + '|' + (ctx ? String(ctx.torneo || '') : '*');
+      const k = fecha + '|' + (ctx ? 'regular' : '*');
       let t = cache.get(k);
       if (!t) {
         const reg = new Map();
@@ -127,7 +128,7 @@ const SGADD_FORMA = (function () {
         };
         partidos.forEach((g) => {
           if (!esNum(g.fecha) || g.fecha >= fecha || !esNum(g.margenLocal) || g.margenLocal === 0) return;
-          if (ctx && !(esRegular(g.fase) && String(g.torneo || '') === String(ctx.torneo || ''))) return;
+          if (ctx && !esRegular(g.fase)) return;
           suma(g.local, g.margenLocal > 0); suma(g.visitante, g.margenLocal < 0);
         });
         const lista = Array.from(reg.entries()).map(([c, r]) => ({ c: c, pj: r.pj, pct: r.pg / r.pj }));
@@ -135,7 +136,7 @@ const SGADD_FORMA = (function () {
         cache.set(k, t);
       }
       const r = t.reg.get(claveRival);
-      if (!r || !t.lista.length) return ctx ? { motivo: 'el rival todavía no jugó la fase regular de esa zona' } : null;
+      if (!r || !t.lista.length) return ctx ? { motivo: 'el rival todavía no había jugado en la fase regular' } : null;
       const pct = r.pg / r.pj;
       return { puesto: 1 + t.lista.filter(x => x.pct > pct).length, de: t.lista.length, pjRival: r.pj, pjMediana: t.pjMediana };
     };
@@ -542,8 +543,8 @@ const SGADD_FORMA = (function () {
         /* El tercio se calcula LA PRIMERA VEZ que se lee: pedirlo exige la
            tabla de ese día (una por fecha distinta) y la ventana y las filas
            que se muestran son una fracción de las 500 de la liga. Va con la
-           FASE y el TORNEO del partido: el puesto sale de la REGULAR de ese
-           torneo (punto 176). Si no se puede determinar, null y su motivo. */
+           FASE y el TORNEO del partido: el puesto sale de TODA la regular
+           (IDA + VUELTA suman; punto 176 no mezcla postemporada). Si no se puede determinar, null y su motivo. */
         let tercio, tercioMotivo = null, calculado = false;
         const calcular = () => {
           if (calculado) return;
@@ -556,7 +557,7 @@ const SGADD_FORMA = (function () {
           }
           const info = puestoAntes(p.fecha, rival, { fase: p.fase, torneo: p.torneo || '' });
           tercio = tercioDeInfo(info);
-          if (!tercio) tercioMotivo = (info && info.motivo) || 'el rival todavía no jugó la fase regular de esa zona';
+          if (!tercio) tercioMotivo = (info && info.motivo) || 'el rival todavía no había jugado en la fase regular';
         };
         Object.defineProperty(fila, 'tercio', { enumerable: true, configurable: true, get: function () { calcular(); return tercio; } });
         Object.defineProperty(fila, 'tercioMotivo', { enumerable: true, configurable: true, get: function () { calcular(); return tercioMotivo; } });

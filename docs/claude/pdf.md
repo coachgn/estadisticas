@@ -1937,6 +1937,8 @@ Pedido del club: elegir de a una las cards y sub-cards de la ficha del
 jugador, y bajar el plantel entero en un solo PDF. Assets en `?v=288`.
 `test-ficha-pdf.js` fija todo lo de acá.
 
+**Rendimiento (2026-12-05, `?v=406`):** la card de Rendimiento del play-by-play (punto 140) entra a la ficha en PDF y al Pack PLANTEL como sección `rendimiento` (`soloPbp`, sub-card `rendimiento.card`), entre Tiro y Evolución; sin la capa pbp no entra.
+
 ### La lista sale de las marcas del render real, no de memoria
 
 Cada bloque de la vista lleva `data-subcard="<pestaña>.<id>"` en su render:
@@ -2056,6 +2058,19 @@ Solo Tiro / Mapa      5      4   la portada ya no queda sola
 - **No medido con la capa `pbp`**: la demo no la tiene. Las marcas se
   verificaron sobre un paquete real de la ingesta (`html` y `mapaCard`).
 
+
+### Canvas con el mismo id en la pantalla y en el informe · y Personalidad abre hoja (2026-12-05, `?v=405`)
+
+`SGADD_CHARTS.crear(id)` usa `getElementById`: con la pestaña General abierta al
+exportar, `chEvolucion` y `chTermometro` ya existían en la pantalla, el gráfico
+se dibujaba ahí (oculta en el papel) y los canvas del informe quedaban en
+blanco. Ahora `armar()` encola cada sección con `SGADD_CHARTS.conPrefijo('inf-', …)`
+y renombra los `<canvas id>` del HTML final con el mismo prefijo, igual que la
+ficha del jugador (`prefijarCanvas` está replicada en `sgadd-informe.js`: la
+ficha no se carga en el test de Node de ese módulo). Además
+`[data-bloque="personalidad"]` abre hoja en el papel para que el radar quede con
+sus 8 ejes; pegado a la portada fluye sin salto, y el radar no se parte por la
+regla general de `[data-subcard]`. Cubierto en `test-equipo-pdf.js` (7 y 8).
 ---
 
 ## 141. CONCLUSIONES CLÍNICAS, EQUIPOS EN BENTO Y LA TERNA DEL PDF (2026-10-26)
