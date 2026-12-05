@@ -2198,3 +2198,14 @@ Assets en `?v=324`. En el pack con la capa `pbp`, la ficha de cada jugador salí
 
 ---
 
+
+## El papel replica la grilla de pantalla (v408)
+
+Pedido: «el PDF debe ser una réplica de cómo se ven las cosas en la página». El caso que lo destapó fue **Quintetos** en la ficha: «Mejor 5 con él» y «Más usado · 5 con él» (`.uni-cards`) salían apiladas y la segunda caía a otra hoja.
+
+- **Causa**: las grillas de pantalla pasan a varias columnas en `@media screen and (min-width: 768px)` y con `sm:/md:/lg:/xl:` de Tailwind, que se evalúan contra el ancho de la HOJA (punto 49: ~718–794 px en A4 vertical). En el papel nunca se activan.
+- **Propias**: `.uni-cards` pasa a 2 columnas y `.uni-mets-6` a 6 en `@media print`; `.rend-grid` (2), `.concl-ejes` (3), `.concl-dims-grid` y `.concl-palancas` ya lo tenían. `.plan-grid` es de la landing, no va al papel.
+- **Tailwind**: en `#fichaSalida` (ficha y Pack PLANTEL comparten contenedor) y en `#informeSalida`, cada `sm:/md:/lg:/xl:grid-cols-N` toma su N de escritorio. Van en orden de breakpoint con igual especificidad: gana el más alto, como en pantalla.
+- **Informe**: se sacó el respaldo que aplanaba TODO `.lg:grid-cols-2`; solo se aplana `.grid:has(> [data-hoja])` (los bloques que abren hoja, punto 131), porque `:has()` lo soporta Chromium, que es donde se imprime.
+- **Cards hijas** de esas grillas: `break-inside: avoid`, para que una fila de dos no se parta. Excepción: el bloque `partidos` del informe, cuyas tablas se parten por filas (punto 65).
+- Tests: `test-ficha-pdf.js`, `test-equipo-pdf.js` y `test-informe.js`. No se midió el PDF real, solo el CSS.

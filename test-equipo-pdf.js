@@ -225,5 +225,25 @@ seccion('8 · Personalidad abre hoja en el papel');
     /\.informe-cabecera \+ \.informe-bloque\[data-bloque="personalidad"\] \{\s*break-before: auto/.test(css));
 }
 
+seccion('9 · El papel del informe replica la grilla de pantalla (v408)');
+{
+  const css = fs.readFileSync('index.html', 'utf8');
+  const raiz = 'body\\.modo-impresion #informeSalida';
+  const R = (cls, n) => new RegExp(raiz + ' \\.' + cls + '.:grid-cols-' + n + ' \\{ display: grid !important; grid-template-columns: repeat\\(' + n + ', minmax').test(css);
+  check('md:grid-cols-2, lg:grid-cols-2 y xl:grid-cols-2 tienen sus columnas en el informe', R('md', 2) && R('lg', 2) && R('xl', 2));
+  check('sm:grid-cols-3 y lg:grid-cols-4 también', R('sm', 3) && R('lg', 4));
+  check('el informe ya NO aplana .lg:grid-cols-2 sin data-hoja',
+    !/#informeSalida \.lg.:grid-cols-2 \{ display: block/.test(css) && !/#informeSalida \.lg.:grid-cols-2 > \* \+ \*/.test(css));
+  check('sigue aplanando la grilla que contiene un data-hoja',
+    /#informeSalida \.grid:has\(> \[data-hoja\]\) \{\s*display: block !important;/.test(css));
+  check('.uni-cards (2), .rend-grid (2) y .concl-ejes (3) van en columnas en @media print (valen también en el informe)',
+    /\.uni-cards \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important/.test(css)
+    && /\.rend-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important/.test(css)
+    && /\.concl-ejes \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\) !important/.test(css));
+  check('las cards hijas no se parten, salvo las tablas de Partidos (punto 65)',
+    new RegExp(raiz + ' \\[class\\*="lg:grid-cols-"\\] > \\*').test(css)
+    && /\[data-bloque="partidos"\] \[class\*="grid-cols-"\] > \* \{\s*page-break-inside: auto !important/.test(css));
+}
+
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');
 process.exit(mal ? 1 : 0);

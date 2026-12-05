@@ -186,5 +186,24 @@ seccion('6 · TOP 3 del PLANTEL · arriba del plantel y elegible en el pack');
   check('la pregunta de la seccion no se despega de su contenido', /\.ficha-jugador \.informe-pregunta \{[^}]*break-after: avoid/.test(H));
 }
 
+seccion('El papel replica la grilla de pantalla (v408)');
+{
+  const H = fs.readFileSync('index.html', 'utf8');
+  const raiz = 'body\\.modo-ficha-print #fichaSalida';
+  const R = (cls, n) => new RegExp(raiz + ' \\.' + cls + '.:grid-cols-' + n + ' \\{ display: grid !important; grid-template-columns: repeat\\(' + n + ', minmax').test(H);
+  check('md:grid-cols-2 tiene su columna en la ficha', R('md', 2));
+  check('sm:grid-cols-3 y xl:grid-cols-2 también', R('sm', 3) && R('xl', 2));
+  check('lg:grid-cols-6 (Diagnóstico) también', R('lg', 6));
+  const print = H.slice(H.indexOf('.uni-cards {'));
+  check('.uni-cards va en 2 columnas en @media print (Mejor 5 / Más usado una al lado de la otra)',
+    /@media print \{\s*\.uni-cards \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important/.test(print));
+  check('las cards de Quintetos no se parten', /\.uni-cards > \* \{ break-inside: avoid/.test(print));
+  check('.rend-grid va en 2 columnas y .concl-ejes en 3 en @media print',
+    /\.rend-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\) !important/.test(H)
+    && /\.concl-ejes \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\) !important/.test(H));
+  check('la card hija de una grilla responsive no se parte',
+    new RegExp(raiz + ' \\[class\\*="md:grid-cols-"\\] > \\*').test(H));
+}
+
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');
 process.exit(mal ? 1 : 0);

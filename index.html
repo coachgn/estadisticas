@@ -2653,10 +2653,61 @@
     body.modo-impresion #informeSalida .grid:has(> [data-hoja]) {
       display: block !important;
     }
-    /* Respaldo para navegadores sin `:has()`: los grids de dos columnas del
-       informe se aplanan igual, que en A3 apaisada no aprieta nada. */
-    body.modo-impresion #informeSalida .lg\:grid-cols-2 { display: block !important; }
-    body.modo-impresion #informeSalida .lg\:grid-cols-2 > * + * { margin-top: 4mm; }
+    /* Solo se aplana la grilla que CONTIENE un `data-hoja` (regla de arriba;
+       `:has()` lo soporta Chromium, que es donde se imprime). Antes había un
+       respaldo que aplanaba TODO `.lg:grid-cols-2` del informe: contradecía la
+       réplica de la pantalla (Quintetos, Rendimiento… salían apilados). */
+
+    /* EL PAPEL REPLICA LA GRILLA DE PANTALLA (v408). Los `sm:/md:/lg:/xl:`
+       de Tailwind se evalúan contra el ancho de la HOJA (punto 49): en una
+       A4 vertical de ~718–794px nunca se activan y todo caía en una columna
+       (caso Quintetos: «Mejor 5» y «Más usado» apilados, la segunda en otra
+       hoja). Acá cada variante toma su N de ESCRITORIO, en la ficha, el Pack
+       PLANTEL (mismo #fichaSalida) y el informe del equipo. Van en orden de
+       breakpoint y con igual especificidad: gana el más alto, como en
+       pantalla. Sin `gap`: cada grilla conserva el suyo. */
+    body.modo-ficha-print #fichaSalida .sm\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .sm\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .sm\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .md\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .md\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .md\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .lg\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .lg\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .lg\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .lg\:grid-cols-6 { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .xl\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .xl\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-ficha-print #fichaSalida .xl\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .sm\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .sm\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .sm\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .md\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .md\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .md\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .lg\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .lg\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .lg\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .lg\:grid-cols-6 { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .xl\:grid-cols-2 { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .xl\:grid-cols-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .xl\:grid-cols-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    /* Una fila de dos no se parte: cada card hija baja entera. */
+    body.modo-ficha-print #fichaSalida [class*="sm:grid-cols-"] > *,
+    body.modo-ficha-print #fichaSalida [class*="md:grid-cols-"] > *,
+    body.modo-ficha-print #fichaSalida [class*="lg:grid-cols-"] > *,
+    body.modo-ficha-print #fichaSalida [class*="xl:grid-cols-"] > *,
+    body.modo-impresion #informeSalida [class*="sm:grid-cols-"] > *,
+    body.modo-impresion #informeSalida [class*="md:grid-cols-"] > *,
+    body.modo-impresion #informeSalida [class*="lg:grid-cols-"] > *,
+    body.modo-impresion #informeSalida [class*="xl:grid-cols-"] > * {
+      page-break-inside: avoid; break-inside: avoid;
+    }
+    /* Excepción del punto 65: las tablas de Partidos SÍ se parten por filas;
+       un avoid en la card que las contiene las bajaba enteras. */
+    body.modo-impresion #informeSalida [data-bloque="partidos"] [class*="grid-cols-"] > * {
+      page-break-inside: auto !important; break-inside: auto !important;
+    }
 
     /* EL FLUJO DEL INFORME MODULAR (2026-10-19, medido en el PDF real).
        La regla general le pone `avoid` a todo `.informe-bloque`, y una
@@ -3945,6 +3996,14 @@
   .uni-tams { margin-bottom: .75rem; }
   .uni-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
   @media screen and (min-width: 768px) { .uni-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* PAPEL (v408): la regla de 768px es solo `screen`; en la hoja A4 las dos
+     cards (Mejor 5 / Más usado) quedaban apiladas. Igual que en pantalla,
+     una al lado de la otra, y cada una entera. */
+  @media print {
+    .uni-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .uni-cards > * { break-inside: avoid; page-break-inside: avoid; }
+    .uni-mets-6 { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  }
   .uni-card, .uni-juntos { min-width: 0; border: 1px solid #374151; border-top: 4px solid #e2e8f0; border-radius: .25rem .25rem .5rem .5rem;
     padding: 1rem 1.1rem; background: rgba(255,255,255,.025); }
   .uni-card-usada { border-top-color: var(--acento, #f7941e); }
@@ -4028,7 +4087,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=407" />
+<link rel="stylesheet" href="sgadd.css?v=408" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4236,70 +4295,70 @@
 <script>window.SGADD_API = "https://estadisticas-backend.vercel.app";</script>
 <!-- La medición después del clic (punto 180): ANTES del club, para leer los UTM
      antes de que cualquier script reescriba la barra. -->
-<script src="js/sgadd-medicion.js?v=407"></script>
-<script src="js/sgadd-club.js?v=407"></script>
+<script src="js/sgadd-medicion.js?v=408"></script>
+<script src="js/sgadd-club.js?v=408"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=407"></script>
-<script src="js/sgadd-core.js?v=407"></script>
-<script src="js/sgadd-auth.js?v=407"></script>
+<script src="js/sgadd-config.js?v=408"></script>
+<script src="js/sgadd-core.js?v=408"></script>
+<script src="js/sgadd-auth.js?v=408"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=407"></script>
-<script src="js/sgadd-tour.js?v=407"></script>
-<script src="js/sgadd-glosario.js?v=407"></script>
-<script src="js/sgadd-glosarioui.js?v=407"></script>
-<script src="js/sgadd-comparativa.js?v=407"></script>
-<script src="js/sgadd-comparativaui.js?v=407"></script>
-<script src="js/sgadd-confirmar.js?v=407"></script>
-<script src="js/sgadd-landing.js?v=407"></script>
-<script src="js/sgadd-login.js?v=407"></script>
-<script src="js/sgadd-cortesia.js?v=407"></script>
-<script src="js/sgadd-data.js?v=407"></script>
-<script src="js/sgadd-clientes.js?v=407"></script>
-<script src="js/sgadd-ui.js?v=407"></script>
-<script src="js/sgadd-muestra.js?v=407"></script>
-<script src="js/sgadd-app.js?v=407"></script>
-<script src="js/sgadd-clasificacion.js?v=407"></script>
+<script src="js/sgadd-demo.js?v=408"></script>
+<script src="js/sgadd-tour.js?v=408"></script>
+<script src="js/sgadd-glosario.js?v=408"></script>
+<script src="js/sgadd-glosarioui.js?v=408"></script>
+<script src="js/sgadd-comparativa.js?v=408"></script>
+<script src="js/sgadd-comparativaui.js?v=408"></script>
+<script src="js/sgadd-confirmar.js?v=408"></script>
+<script src="js/sgadd-landing.js?v=408"></script>
+<script src="js/sgadd-login.js?v=408"></script>
+<script src="js/sgadd-cortesia.js?v=408"></script>
+<script src="js/sgadd-data.js?v=408"></script>
+<script src="js/sgadd-clientes.js?v=408"></script>
+<script src="js/sgadd-ui.js?v=408"></script>
+<script src="js/sgadd-muestra.js?v=408"></script>
+<script src="js/sgadd-app.js?v=408"></script>
+<script src="js/sgadd-clasificacion.js?v=408"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=407"></script>
-<script src="js/sgadd-inscriptos.js?v=407"></script>
-<script src="js/sgadd-fases.js?v=407"></script>
-<script src="js/sgadd-torneos.js?v=407"></script>
-<script src="js/sgadd-hub.js?v=407"></script>
-<script src="js/sgadd-configui.js?v=407"></script>
-<script src="js/sgadd-estados.js?v=407"></script>
-<script src="js/sgadd-buzon.js?v=407"></script>
-<script src="js/sgadd-charts.js?v=407"></script>
-<script src="js/sgadd-personalidad.js?v=407"></script>
-<script src="js/sgadd-rankings.js?v=407"></script>
-<script src="js/sgadd-partido.js?v=407"></script>
-<script src="js/sgadd-informe.js?v=407"></script>
-<script src="js/sgadd-ficha.js?v=407"></script>
-<script src="js/sgadd-mercado.js?v=407"></script>
-<script src="js/sgadd-fichajes.js?v=407"></script>
-  <script src="js/sgadd-rankingpdf.js?v=407"></script>
-<script src="js/sgadd-equipos.js?v=407"></script>
+<script src="js/sgadd-fixture.js?v=408"></script>
+<script src="js/sgadd-inscriptos.js?v=408"></script>
+<script src="js/sgadd-fases.js?v=408"></script>
+<script src="js/sgadd-torneos.js?v=408"></script>
+<script src="js/sgadd-hub.js?v=408"></script>
+<script src="js/sgadd-configui.js?v=408"></script>
+<script src="js/sgadd-estados.js?v=408"></script>
+<script src="js/sgadd-buzon.js?v=408"></script>
+<script src="js/sgadd-charts.js?v=408"></script>
+<script src="js/sgadd-personalidad.js?v=408"></script>
+<script src="js/sgadd-rankings.js?v=408"></script>
+<script src="js/sgadd-partido.js?v=408"></script>
+<script src="js/sgadd-informe.js?v=408"></script>
+<script src="js/sgadd-ficha.js?v=408"></script>
+<script src="js/sgadd-mercado.js?v=408"></script>
+<script src="js/sgadd-fichajes.js?v=408"></script>
+  <script src="js/sgadd-rankingpdf.js?v=408"></script>
+<script src="js/sgadd-equipos.js?v=408"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=407"></script>
-<script src="js/sgadd-rachas.js?v=407"></script>
-<script src="js/sgadd-jugadores.js?v=407"></script>
-<script src="js/sgadd-4factores.js?v=407"></script>
-<script src="js/sgadd-predicciones.js?v=407"></script>
-<script src="js/sgadd-forma.js?v=407"></script>
-<script src="js/sgadd-scouting.js?v=407"></script>
-<script src="js/sgadd-cancha.js?v=407"></script>
-<script src="js/sgadd-ciclos.js?v=407"></script>
-<script src="js/sgadd-escalones.js?v=407"></script>
-<script src="js/sgadd-pwa.js?v=407"></script>
-<script src="js/sgadd-cicloinforme.js?v=407"></script>
-<script src="js/sgadd-ciclosui.js?v=407"></script>
-<script src="js/sgadd-ciclosadmin.js?v=407"></script>
-<script src="js/sgadd-unidades.js?v=407"></script>
-<script src="js/sgadd-pbp.js?v=407"></script>
-<script src="js/sgadd-rendimiento.js?v=407"></script>
-<script src="js/sgadd-conclusiones.js?v=407"></script>
-<script src="js/sgadd-diagnostico.js?v=407"></script>
+<script src="js/sgadd-niveles.js?v=408"></script>
+<script src="js/sgadd-rachas.js?v=408"></script>
+<script src="js/sgadd-jugadores.js?v=408"></script>
+<script src="js/sgadd-4factores.js?v=408"></script>
+<script src="js/sgadd-predicciones.js?v=408"></script>
+<script src="js/sgadd-forma.js?v=408"></script>
+<script src="js/sgadd-scouting.js?v=408"></script>
+<script src="js/sgadd-cancha.js?v=408"></script>
+<script src="js/sgadd-ciclos.js?v=408"></script>
+<script src="js/sgadd-escalones.js?v=408"></script>
+<script src="js/sgadd-pwa.js?v=408"></script>
+<script src="js/sgadd-cicloinforme.js?v=408"></script>
+<script src="js/sgadd-ciclosui.js?v=408"></script>
+<script src="js/sgadd-ciclosadmin.js?v=408"></script>
+<script src="js/sgadd-unidades.js?v=408"></script>
+<script src="js/sgadd-pbp.js?v=408"></script>
+<script src="js/sgadd-rendimiento.js?v=408"></script>
+<script src="js/sgadd-conclusiones.js?v=408"></script>
+<script src="js/sgadd-diagnostico.js?v=408"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */

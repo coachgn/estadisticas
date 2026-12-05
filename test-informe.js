@@ -140,8 +140,10 @@ check('los bloques marcados abren hoja nueva',
   /#informeSalida \[data-hoja\] \{[\s\S]{0,120}page-break-before: always/.test(html));
 /* El selector lleva la barra de escape de Tailwind: `.lg\:grid-cols-2`. */
 check('y la grilla que los contiene se aplana',
-  html.indexOf('#informeSalida .lg') !== -1 &&
-  /#informeSalida \.lg.:grid-cols-2 \{ display: block !important; \}/.test(html));
+  /#informeSalida \.grid:has\(> \[data-hoja\]\) \{\s*display: block !important;/.test(html));
+/* v408: el respaldo que aplanaba TODO .lg:grid-cols-2 se fue (el papel replica la pantalla). */
+check('ya no se aplana toda .lg:grid-cols-2 del informe, solo la que tiene data-hoja',
+  !/#informeSalida \.lg.:grid-cols-2 \{ display: block !important; \}/.test(html));
 /* El reloj de posesión tuvo su hoja en la Personalidad (punto 118) hasta que
    se mudó a la pestaña Mapa de tiro (2026-10-18, punto 127): quedan tres. */
 check('están marcados los tres: cómo ataca, dónde gana y 4 factores (el reloj ya no vive en la Personalidad)',
