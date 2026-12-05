@@ -90,6 +90,33 @@ const exL = U.unidades(conExacto, U.muestra(conExacto, { cond: 'LOCAL' }), 5).fi
 check('con un recorte, la misma unidad vuelve a ser estimada (el paquete es de la temporada)', exL && !exL.exacta && !isFinite(exL.efg));
 check('«Juntos» con la unidad exacta usa los números del motor', U.juntos(conExacto, muE, ['1', '2', '3', '4', '5']).exacta === true);
 
+console.log('\nLOS TRAMOS CON SU PRODUCCIÓN (ingesta del 2026-12-05)');
+/* El mismo paquete, con [7] pf · [8] pc · [9] posF · [10] posC en cada tramo.
+   Las posesiones NO son las del ritmo del cuarto: así se nota cuál manda. */
+const conProd = (() => {
+  const q = paquete();
+  q.partidosPbp.forEach(pp => pp.tramos.forEach((t, i) => { t.push(10 + i, 8 + i, 22 + i, 21); }));
+  return q;
+})();
+const muP = U.muestra(conProd, {});
+check('con la producción en el tramo, la muestra es exacta', muP.exactos === true && muP.tramos.every(t => t.exacta), muP.tramos[0]);
+const tP = muP.tramos.find(t => t.pp === 'p1' && t.desde === 0);
+check('los puntos y las posesiones son los del tramo, no los de la línea ni el ritmo', tP.pf === 10 && tP.pc === 8 && tP.posF === 22 && tP.posC === 21, tP);
+const tiP = U.unidades(conProd, muP, 5).find(u => u.ids.join() === '1,2,3,4,5');
+/* p2: los cuatro tramos (10..13 / 8..11 / 22..25); p1: tramos 0 y 2 (10+12 / 8+10 / 22+24). */
+check('el titular suma los tramos: 68 a favor, 56 en contra, 140 posesiones de ataque', tiP.pf === 68 && tiP.pc === 56 && cerca(tiP.posF, 140) && cerca(tiP.posC, 126), tiP);
+check('y es EXACTO aunque el paquete no lo traiga en su lista', tiP.exacta === true);
+const muPL = U.muestra(conProd, { cond: 'LOCAL' });
+const locP = U.unidades(conProd, muPL, 5).find(u => u.ids.join() === '1,2,3,4,5');
+check('con un recorte (de local) sigue exacto: 22 a favor en 46 posesiones', locP.exacta && locP.pf === 22 && cerca(locP.posF, 46), locP);
+check('«Juntos» también exacto con un recorte', U.juntos(conProd, muPL, ['1']).exacta === true);
+const mezcla = paquete();
+mezcla.partidosPbp[0].tramos.forEach(t => t.push(10, 8, 22, 21));
+check('si un partido viene viejo (sin producción), la muestra entera vuelve a ser estimada', U.muestra(mezcla, {}).exactos === false);
+const vP = U.html(conProd, { cond: 'LOCAL' }, {});
+check('la nota dice que los números son exactos en cualquier muestra, y no hay ≈', /exactos en cualquier muestra/.test(vP.unidades) && !/uni-aprox/.test(vP.unidades));
+check('con un paquete viejo, la nota sigue explicando la estimación', /posesiones son <b>estimadas<\/b>/.test(U.html(paq, { cond: 'LOCAL' }, {}).unidades));
+
 console.log('\nJUNTOS EN CANCHA');
 const j1 = U.juntos(paq, mu, ['1']);
 check('el base titular: 70 minutos en cualquier quinteto', j1.min === 70 && j1.pj === 2, j1);
@@ -186,6 +213,41 @@ check('no se pierde nada: inicial y cierre, cuartos, clutch y motor táctico sig
 const viejo = P.html(paquete({ partidosPbp: [] }), { contexto: 'equipo' });
 check('un paquete sin tramos sigue con las tablas de siempre', /Quintetos con más minutos/.test(viejo) && !/data-unidades/.test(viejo));
 check('Scouting no cambia', !/data-unidades/.test(P.html(paq, { contexto: 'scouting' })));
+
+console.log('\nLA FICHA DEL JUGADOR · LA MISMA LÓGICA QUE EQUIPOS');
+/* El suplente '7' jugó solo el 4.º del partido ganado, en el quinteto 2-3-4-6-7. */
+const sin7 = U.sinJugador(mu, '7');
+check('sin él: todos los tramos en que no estuvo (70\' en 2 PJ)', sin7.min === 70 && sin7.pj === 2, sin7);
+const vJ = U.html(paq, {}, { equipo: 'NAUTICO ENSENADA', fijo: '7' });
+check('la vista lleva al jugador fijo en la raíz (el clic lo encuentra)', /data-unidades="1" data-uni-equipo="NAUTICO ENSENADA" data-uni-fijo="7"/.test(vJ.unidades));
+check('las tarjetas son las unidades CON ÉL: «Mejor 5 con él» y el más usado con él', /Mejor 5 con él/.test(vJ.unidades) && /Más usado · 5 con él/.test(vJ.unidades));
+check('la tabla solo trae las unidades que lo incluyen', U.listaDe(paq, mu, U.estadoNormal({ fijo: '7' })).every(u => u.ids.indexOf('7') !== -1)
+  && U.listaDe(paq, mu, U.estadoNormal({ fijo: '7', tam: 2 })).length === 4);
+check('él va primero en las fotos y no se puede tocar; los demás sí', /data-uni-fijo-jug="7"/.test(vJ.unidades) && !/data-uni-jug="7"/.test(vJ.unidades)
+  && vJ.unidades.indexOf('data-uni-fijo-jug="7"') < vJ.unidades.indexOf('data-uni-jug="'));
+check('con él contra sin él, y la diferencia de la ventana', /data-uni-consin="1"/.test(vJ.unidades) && /data-uni-juntos="con"/.test(vJ.unidades) && /data-uni-juntos="sin"/.test(vJ.unidades) && /su On\/Off de la ventana/.test(vJ.unidades));
+check('el botón de limpiar dice «Solo él»', /data-uni-accion="limpiar"[^>]*>Solo él</.test(vJ.unidades));
+check('en las rotaciones su fila va arriba y resaltada', /uni-rf uni-rf-on/.test(vJ.rotaciones)
+  && vJ.rotaciones.indexOf('uni-rf uni-rf-on') < vJ.rotaciones.indexOf('class="uni-rf" data-pbp-fila'));
+let eJ = U.estadoNormal({ fijo: '7' });
+check('el estado arranca con él elegido', eJ.sel.join() === '7');
+eJ = U.aplicar(paq, eJ, { tipo: 'jug', valor: '7' });
+check('tocarlo no lo saca', eJ.sel.join() === '7');
+eJ = U.aplicar(paq, eJ, { tipo: 'jug', valor: '6' });
+check('tocar un compañero lo suma a él', eJ.sel.join() === '7,6');
+eJ = U.aplicar(paq, eJ, { tipo: 'limpiar' });
+check('«Solo él» vuelve a él', eJ.sel.join() === '7');
+eJ = U.aplicar(paq, eJ, { tipo: 'masusada' });
+check('«Más usado con él» elige su quinteto', eJ.sel.slice().sort().join() === '2,3,4,6,7');
+U.guardar('NAUTICO ENSENADA', { tam: 2 }, '7');
+check('la ficha guarda su estado aparte del de la card del equipo', U.estadoDe('NAUTICO ENSENADA', '7').tam === 2 && U.estadoDe('NAUTICO ENSENADA').tam === 3);
+const vJ2 = U.html(paq, { sel: ['6'] }, { fijo: '7' });
+check('con un compañero elegido, el panel dice «Con … y …»', /Con BASE y|Con [^<]* y [^<]*· NetRtg/.test(vJ2.unidades), (vJ2.unidades.match(/Con [^<]*· NetRtg/) || [])[0]);
+const hq7 = P.quintetosJugador(paq, 'BASE, SUPLENTE', 'NAUTICO ENSENADA');
+check('Jugadores · Quintetos usa la misma card, con su marca de PDF', /data-subcard="quintetos.jugador"/.test(hq7) && /data-uni-fijo="7"/.test(hq7)
+  && /data-pbp-seccion="q-jugador"[^>]* open/.test(hq7) && /data-pbp-seccion="rot-jugador"/.test(hq7));
+const hqViejo = P.quintetosJugador(paquete({ partidosPbp: [], quintetos: [{ ids: ['7', '2', '3', '4', '6'], min: 10, pj: 1, pf: 20, pc: 22, ortg: 90, drtg: 95, netPos: -5 }] }), 'BASE, SUPLENTE', 'X');
+check('sin tramos, la ficha sigue con las tablas de siempre', /Quintetos con él en cancha/.test(hqViejo) && !/data-unidades/.test(hqViejo));
 
 console.log('\nEL CABLEADO');
 const html = fs.readFileSync('index.html', 'utf8');

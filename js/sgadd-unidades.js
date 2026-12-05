@@ -152,8 +152,16 @@ const SGADD_UNIDADES = (function () {
 
   /**
    * La muestra: cada tramo de cada partido con sus cinco (ids del paquete),
-   * segundos, puntos a favor y en contra, y posesiones estimadas. PURA.
+   * segundos, puntos a favor y en contra, y posesiones. PURA.
    * Memo por paquete y recorte: la interacción repinta seguido.
+   *
+   * POSESIONES EXACTAS CUANDO VIAJAN (2026-12-05). Desde esa fecha la
+   * ingesta manda en cada tramo [7] puntos a favor, [8] en contra, [9]
+   * posesiones a favor y [10] en contra, con la misma cuenta que sus
+   * quintetos (POS = T2I + T3I + 0,44·T1I + PP − RO). Con eso cualquier
+   * ventana es una suma exacta. Un paquete anterior no los trae: ahí las
+   * posesiones se ESTIMAN repartiendo las del cuarto por los segundos del
+   * tramo (~8 % de error medido contra el motor) y la vista lo marca con ≈.
    */
   const memo = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   function muestra(paq, f0) {
@@ -170,16 +178,27 @@ const SGADD_UNIDADES = (function () {
         if (!(seg > 0) || !Array.isArray(x[2]) || x[2].length !== 5) return;
         const ids = x[2].map(i => String(pp.ids[i])).sort();
         const m0 = marcadorEn(pp.linea, x[0]), m1 = marcadorEn(pp.linea, x[1]);
+        if (tramoExacto(x)) {
+          tramos.push({ ids: ids, pp: String(pp.id), seg: seg, desde: x[0], hasta: x[1],
+            pf: x[7], pc: x[8], posF: x[9], posC: x[10], exacta: true });
+          return;
+        }
         const r = rit[x[6]] || rit[periodoDe(x[0])] || rit.prom;
         tramos.push({ ids: ids, pp: String(pp.id), seg: seg, desde: x[0], hasta: x[1],
-          pf: m1[0] - m0[0], pc: m1[1] - m0[1], posF: r.f * seg, posC: r.c * seg });
+          pf: m1[0] - m0[0], pc: m1[1] - m0[1], posF: r.f * seg, posC: r.c * seg, exacta: false });
       });
     });
-    const out = { filtro: f, partidos: partidos, total: partidosConTramos(paq).length, tramos: tramos, porTam: {} };
+    /* `exactos`: TODOS los tramos de la muestra traen su producción. Con un
+       solo tramo estimado, la suma ya es una estimación. */
+    const out = { filtro: f, partidos: partidos, total: partidosConTramos(paq).length, tramos: tramos, porTam: {},
+      exactos: tramos.length > 0 && tramos.every(t => t.exacta) };
     m[k] = out;
     if (memo && paq) memo.set(paq, m);
     return out;
   }
+
+  /** ¿El tramo trae sus puntos y posesiones (ingesta del 2026-12-05 en adelante)? */
+  const tramoExacto = (x) => x.length >= 11 && [7, 8, 9, 10].every(k => fin(x[k]));
 
   function combinaciones(lista, k) {
     const out = [];
@@ -231,7 +250,7 @@ const SGADD_UNIDADES = (function () {
     mu.tramos.forEach((t) => {
       (tam === 5 ? [t.ids] : combinaciones(t.ids, tam)).forEach((ids) => {
         const key = ids.join('-');
-        const e = acc.get(key) || { ids: ids, seg: 0, pf: 0, pc: 0, posF: 0, posC: 0, pjs: new Set(), exacta: false };
+        const e = acc.get(key) || { ids: ids, seg: 0, pf: 0, pc: 0, posF: 0, posC: 0, pjs: new Set(), exacta: mu.exactos };
         e.seg += t.seg; e.pf += t.pf; e.pc += t.pc; e.posF += t.posF; e.posC += t.posC; e.pjs.add(t.pp);
         acc.set(key, e);
       });
@@ -259,7 +278,7 @@ const SGADD_UNIDADES = (function () {
         return Object.assign({}, x, { unidades: cinco.size || null });
       }
     }
-    const e = { seg: 0, pf: 0, pc: 0, posF: 0, posC: 0, pjs: new Set(), cinco: new Set(), exacta: false };
+    const e = { seg: 0, pf: 0, pc: 0, posF: 0, posC: 0, pjs: new Set(), cinco: new Set(), exacta: mu.exactos };
     mu.tramos.forEach((t) => {
       if (!sel.every(id => t.ids.indexOf(id) !== -1)) return;
       e.seg += t.seg; e.pf += t.pf; e.pc += t.pc; e.posF += t.posF; e.posC += t.posC; e.pjs.add(t.pp); e.cinco.add(t.ids.join('-'));
@@ -323,6 +342,29 @@ const SGADD_UNIDADES = (function () {
     return out;
   }
 
+  /** Las unidades de la vista: con un jugador fijo, solo las que lo incluyen. PURA. */
+  function listaDe(paq, mu, est) {
+    const l = unidades(paq, mu, est.tam);
+    return est.fijo ? l.filter(u => u.ids.indexOf(est.fijo) !== -1) : l;
+  }
+
+  /**
+   * El equipo SIN este jugador en la muestra: todos los tramos en que no
+   * estuvo. PURA. Es el «Off» del On/Off, pero de la ventana elegida (el
+   * del motor es de la temporada).
+   */
+  function sinJugador(mu, id) {
+    const e = { seg: 0, pf: 0, pc: 0, posF: 0, posC: 0, pjs: new Set(), exacta: mu.exactos };
+    mu.tramos.forEach((t) => {
+      if (t.ids.indexOf(String(id)) !== -1) return;
+      e.seg += t.seg; e.pf += t.pf; e.pc += t.pc; e.posF += t.posF; e.posC += t.posC; e.pjs.add(t.pp);
+    });
+    if (!e.seg) return { seg: 0, min: 0, pj: 0, vacio: true };
+    cerrar(e);
+    delete e.pjs;
+    return e;
+  }
+
   /* ------------------------------------------------------- rotaciones */
 
   /**
@@ -363,11 +405,20 @@ const SGADD_UNIDADES = (function () {
 
   /* ============================================================ VISTA */
 
-  const ESTADO_DEF = { n: 0, cond: '', res: '', rival: '', tam: 5, sel: [], minimo: MINIMO_MIN, todas: false, orden: 'min', dir: -1, socios: false, rotModo: 'pres' };
+  /*
+   * `fijo` (2026-12-05): la MISMA card en la ficha del jugador. El jugador
+   * va siempre en la elección (no se puede sacar), las tarjetas y la tabla
+   * son las unidades que lo incluyen, y se suma el «sin él» de la muestra.
+   * Así el entrenador lee Equipos y Jugadores con la misma lógica.
+   */
+  const ESTADO_DEF = { n: 0, cond: '', res: '', rival: '', tam: 5, sel: [], minimo: MINIMO_MIN, todas: false, orden: 'min', dir: -1, socios: false, rotModo: 'pres', fijo: '' };
   function estadoNormal(e) {
     const o = Object.assign({}, ESTADO_DEF, e || {});
     o.tam = TAMANOS.indexOf(Number(o.tam)) !== -1 ? Number(o.tam) : 5;
-    o.sel = Array.isArray(o.sel) ? o.sel.map(String).slice(0, 5) : [];
+    o.fijo = o.fijo ? String(o.fijo) : '';
+    o.sel = Array.isArray(o.sel) ? o.sel.map(String) : [];
+    if (o.fijo) o.sel = [o.fijo].concat(o.sel.filter(id => id !== o.fijo));
+    o.sel = o.sel.slice(0, 5);
     o.minimo = fin(Number(o.minimo)) && Number(o.minimo) >= 0 ? Number(o.minimo) : MINIMO_MIN;
     o.dir = o.dir === 1 ? 1 : -1;
     o.rotModo = o.rotModo === 'mm' ? 'mm' : 'pres';
@@ -438,15 +489,15 @@ const SGADD_UNIDADES = (function () {
   }
 
   /** Una de las dos tarjetas de arriba (mejor y más usado). */
-  function tarjeta(paq, u, tipo, tam, mu, marca) {
-    const titulo = (tipo === 'mejor' ? 'Mejor ' : 'Más usado · ') + (tam === 5 ? '5' : CORTO[tam]);
+  function tarjeta(paq, u, tipo, tam, mu, marca, fijo) {
+    const titulo = (tipo === 'mejor' ? 'Mejor ' : 'Más usado · ') + (tam === 5 ? '5' : CORTO[tam]) + (fijo ? ' con él' : '');
     if (!u) return `<section class="uni-card uni-card-${tipo}"><p class="uni-card-k">${titulo}</p><p class="text-xs text-muted">Sin unidades en esta muestra.</p></section>`;
     const metrica = (k, v) => `<div><p class="uni-met-k">${k}</p><p class="uni-met-v">${v}</p></div>`;
     return `<section class="uni-card uni-card-${tipo}" data-uni-destacada="${tipo}">
       <p class="uni-card-k">${titulo}</p>
       <p class="uni-card-net ${tono(u.net)}">${u.exacta ? '' : '<span class="uni-aprox" title="Posesiones estimadas">≈</span>'}${signo(u.net)}</p>
       <p class="uni-card-k2">NetRtg · por 100 posesiones</p>
-      <ul class="uni-card-lista">${u.ids.map(id => `<li title="${esc(nombreDe(paq, id))}"><span class="uni-punto" aria-hidden="true"></span>${esc(nombreCorto(nombreDe(paq, id)))}</li>`).join('')}</ul>
+      <ul class="uni-card-lista">${u.ids.map(id => `<li title="${esc(nombreDe(paq, id))}"${id === fijo ? ' class="uni-li-fijo"' : ''}><span class="uni-punto" aria-hidden="true"></span>${esc(nombreCorto(nombreDe(paq, id)))}</li>`).join('')}</ul>
       <div class="uni-card-mets">
         ${metrica('ORTG', num(u.ortg))}${metrica('DRTG', num(u.drtg))}${metrica('MIN TOT', num(u.min))}
         ${metrica('MIN/PJ', num(u.pj ? u.min / u.pj : null))}${metrica('PJ', u.pj)}
@@ -507,7 +558,11 @@ const SGADD_UNIDADES = (function () {
 
   /** Las fotos del plantel, para tocar, y los botones de selección. */
   function plantelHtml(paq, mu, est, equipo, lista, tam) {
-    const jugadores = plantel(mu);
+    let jugadores = plantel(mu);
+    if (est.fijo) {
+      const f = jugadores.find(j => j.id === est.fijo);
+      jugadores = (f ? [f] : []).concat(jugadores.filter(j => j.id !== est.fijo));
+    }
     const bad = est.socios ? socios(paq, mu, est.sel, jugadores.map(j => j.id)) : {};
     const sinSel = est.socios && !est.sel.length;
     const individual = sinSel ? (() => { const o = {}; jugadores.forEach((j) => { const x = juntos(paq, mu, [j.id]); if (x && fin(x.net)) o[j.id] = x.net; }); return o; })() : {};
@@ -516,25 +571,36 @@ const SGADD_UNIDADES = (function () {
       const on = est.sel.indexOf(j.id) !== -1;
       const v = sinSel ? individual[j.id] : bad[j.id];
       const nombre = nombreDe(paq, j.id);
+      /* El jugador de la ficha no se toca: es el eje de la card. */
+      if (j.id === est.fijo) {
+        return `<span class="uni-jug uni-jug-on uni-jug-fijo" data-uni-fijo-jug="${esc(j.id)}" title="${esc(nombre)} · ${num(j.min)} min en ${j.pj} PJ · siempre en la elección">
+          ${avatar(paq, j.id, equipo, '')}
+          <span class="uni-jug-n">${esc(nombreCorto(nombre))}</span></span>`;
+      }
       return `<button type="button" class="uni-jug${on ? ' uni-jug-on' : ''}" data-uni-jug="${esc(j.id)}" aria-pressed="${on}"
           title="${esc(nombre)} · ${num(j.min)} min en ${j.pj} PJ">
           ${avatar(paq, j.id, equipo, '')}
           ${fin(v) ? `<span class="uni-badge ${v >= 0 ? 'uni-badge-pos' : 'uni-badge-neg'}">${signo(v)}</span>` : ''}
           <span class="uni-jug-n">${esc(nombreCorto(nombre))}</span></button>`;
     };
+    const conEl = est.fijo ? ' con él' : '';
+    const nota = sinSel ? 'Sin nadie elegido, cada foto dice el NetRtg del equipo con ese jugador en cancha.'
+      : est.fijo && est.sel.length === 1 ? 'Cada foto dice el NetRtg del equipo con él y ese compañero juntos en cancha (con al menos 1 minuto): sus mejores y peores socios.'
+      : 'Cada foto dice el NetRtg del equipo con los elegidos MÁS ese jugador juntos (con al menos 1 minuto).';
     return `<div class="uni-plantel" role="group" aria-label="Jugadores: tocá para elegir">${jugadores.map(tarjetaJ).join('')}</div>
       <div class="uni-acciones no-imprimir">
-        ${boton('data-uni-accion="mejor"', 'Mejor ' + (tam === 5 ? '5' : CORTO[tam]), !!(d.mejor && mismos(est.sel, d.mejor.ids)), '')}
-        ${boton('data-uni-accion="masusada"', 'Más usado ' + (tam === 5 ? '5' : CORTO[tam]), !!(d.masUsada && mismos(est.sel, d.masUsada.ids)), '')}
+        ${boton('data-uni-accion="mejor"', 'Mejor ' + (tam === 5 ? '5' : CORTO[tam]) + conEl, !!(d.mejor && mismos(est.sel, d.mejor.ids)), '')}
+        ${boton('data-uni-accion="masusada"', 'Más usado ' + (tam === 5 ? '5' : CORTO[tam]) + conEl, !!(d.masUsada && mismos(est.sel, d.masUsada.ids)), '')}
         ${boton('data-uni-accion="socios"', 'Mostrar NetRtg del compañero', est.socios, '')}
-        ${boton('data-uni-accion="limpiar"', 'Limpiar', false, '')}
+        ${boton('data-uni-accion="limpiar"', est.fijo ? 'Solo él' : 'Limpiar', false, '')}
       </div>
-      ${est.socios ? `<p class="text-[10px] dato-sec mt-1">${sinSel ? 'Sin nadie elegido, cada foto dice el NetRtg del equipo con ese jugador en cancha.' : 'Cada foto dice el NetRtg del equipo con los elegidos MÁS ese jugador juntos (con al menos 1 minuto).'}</p>` : ''}`;
+      ${est.socios ? `<p class="text-[10px] dato-sec mt-1">${nota}</p>` : ''}`;
   }
   const mismos = (a, b) => a.length === b.length && a.every(x => b.indexOf(x) !== -1);
 
   /** El panel «Juntos»: lo que rinde la elección, en cualquier unidad. */
   function juntosHtml(paq, mu, est) {
+    if (est.fijo) return conSinHtml(paq, mu, est);
     if (!est.sel.length) {
       return `<div class="uni-juntos uni-juntos-vacio" data-uni-juntos="0"><p class="text-xs text-muted">Tocá a los jugadores para ver cómo rinde el equipo cuando están juntos en la cancha, o elegí «Mejor» / «Más usado».</p></div>`;
     }
@@ -554,11 +620,48 @@ const SGADD_UNIDADES = (function () {
     </div>`;
   }
 
+  /**
+   * En la ficha del jugador, el panel «Juntos» se parte en dos: el equipo
+   * con la elección en cancha (él, o él y los compañeros que se toquen) y
+   * el equipo SIN él en la misma muestra. La diferencia es su On/Off de la
+   * ventana: la misma lectura que las fichas de arriba, pero con el recorte.
+   */
+  function conSinHtml(paq, mu, est) {
+    const con = juntos(paq, mu, est.sel);
+    const sin = sinJugador(mu, est.fijo);
+    const nombreFijo = nombreCorto(nombreDe(paq, est.fijo));
+    const otros = est.sel.filter(id => id !== est.fijo).map(id => nombreCorto(nombreDe(paq, id)));
+    const m = (k, v) => `<div><p class="uni-met-k">${k}</p><p class="uni-met-v">${v}</p></div>`;
+    const aprox = (x) => (x && x.exacta ? '' : '<span class="uni-aprox" title="Posesiones estimadas">≈</span>');
+    const lado = (x, titulo, clave) => (!x || x.vacio
+      ? `<div class="uni-juntos" data-uni-juntos="${clave}"><p class="uni-card-k">${titulo}</p><p class="text-xs text-ink">Sin minutos en esta muestra.</p></div>`
+      : `<div class="uni-juntos" data-uni-juntos="${clave}">
+          <p class="uni-card-k">${titulo}</p>
+          <p class="uni-card-net ${tono(x.net)}">${aprox(x)}${signo(x.net)}</p>
+          <div class="uni-card-mets uni-mets-6">
+            ${m('ORTG', num(x.ortg))}${m('DRTG', num(x.drtg))}${m('MIN', num(x.min))}${m('POS', num(x.posF, 0))}${m('PJ', x.pj)}${clave === 'con' ? m('UNIDADES', x.unidades == null ? '—' : x.unidades) : m('+/-', signo(x.mm, 0))}
+          </div></div>`);
+    const dif = con && !con.vacio && sin && !sin.vacio && fin(con.net) && fin(sin.net) ? con.net - sin.net : null;
+    const tituloCon = otros.length ? 'Con ' + nombreFijo + ' y ' + otros.join(', ') : 'Con ' + nombreFijo + ' en cancha';
+    return `<div class="uni-consin" data-uni-consin="1">
+      ${lado(con, tituloCon + ' · NetRtg', 'con')}
+      ${lado(sin, 'Sin ' + nombreFijo + ' · NetRtg', 'sin')}
+      <p class="text-xs text-ink uni-consin-dif" data-uni-dif="1">Diferencia en esta muestra:
+        <b class="${tono(dif)}">${dif == null ? '—' : signo(dif)}</b> por 100 posesiones${otros.length ? ' (con los elegidos, contra el equipo sin él)' : ' (su On/Off de la ventana)'}.
+        Cuenta todo el tiempo juntos, en cualquier quinteto y sin el mínimo de la tabla.</p>
+    </div>`;
+  }
+
   /** El mapa de calor de las rotaciones, a todo el ancho. */
   function rotacionesHtml(paq, mu, est) {
     const r = rotaciones(paq, mu);
     if (!r) return '';
-    const jugs = r.jugadores.filter(j => j.minProm >= 1).slice(0, 15);
+    let jugs = r.jugadores.filter(j => j.minProm >= 1).slice(0, 15);
+    /* En la ficha del jugador, su fila va arriba: es la que vino a mirar. */
+    if (est.fijo) {
+      const f = r.jugadores.find(j => j.id === est.fijo);
+      jugs = (f ? [f] : []).concat(jugs.filter(j => j.id !== est.fijo));
+    }
     if (!jugs.length) return '';
     const modo = est.rotModo;
     const maxMm = Math.max(1, ...jugs.map(j => Math.max(...j.mm.map(Math.abs))));
@@ -601,35 +704,39 @@ const SGADD_UNIDADES = (function () {
    */
   function html(paq, estado, opciones) {
     if (!partidosConTramos(paq).length) return null;
-    const est = estadoNormal(estado);
+    const fijo = opciones && opciones.fijo ? String(opciones.fijo) : '';
+    const est = estadoNormal(Object.assign({}, estado, fijo ? { fijo: fijo } : {}));
     const equipo = (opciones && opciones.equipo) || '';
     const mu = muestra(paq, est);
+    const attrFijo = est.fijo ? ` data-uni-fijo="${esc(est.fijo)}"` : '';
     const pie = `<p class="text-[11px] dato-sec mt-2 leading-snug" data-uni-nota="1">Tocá un encabezado para ordenar. NetRtg es ORTG menos DRTG, por cada 100 posesiones.
       Por defecto: al menos ${num(est.minimo, 0)} minutos juntos y ${MINIMO_POS} posesiones en cada lado. Las muestras chicas varían mucho: leelas con cuidado (con <b>~</b> y atenuadas, debajo del umbral del motor).
       Con la casilla marcada, las unidades con menos de 1 minuto juntas o sin posesión en un lado se agrupan en la última línea, con sus minutos totales.
-      ${filtroActivo(mu.filtro)
+      ${mu.exactos
+        ? 'Los puntos y las posesiones salen tramo a tramo del play-by-play, con la cuenta del motor: los números son exactos en cualquier muestra.' + (filtroActivo(mu.filtro) ? ' eFG% solo en Temporada.' : '')
+        : filtroActivo(mu.filtro)
         ? 'En esta muestra las posesiones son <b>estimadas</b>: las del cuarto, repartidas por los segundos de cada tramo (los minutos y los puntos son exactos). eFG% solo en Temporada.'
         : 'Temporada: las unidades que el motor calcula (las 15 con más minutos de cada tamaño) van con sus números exactos; las marcadas con <b>≈</b> tienen las posesiones estimadas por el ritmo del cuarto.'}
       ${mu.total < ((paq.partidos || {}).validados || 0) ? ' La cancha tramo a tramo llega en ' + mu.total + ' de los ' + paq.partidos.validados + ' partidos validados.' : ''}</p>`;
     if (!mu.partidos.length) {
       return {
-        unidades: `<div class="uni-raiz" data-unidades="1" data-uni-equipo="${esc(equipo)}">${barraMuestra(paq, est)}
+        unidades: `<div class="uni-raiz" data-unidades="1" data-uni-equipo="${esc(equipo)}"${attrFijo}>${barraMuestra(paq, est)}
           <p class="text-xs text-muted" data-uni-vacio="1">Ningún partido cumple el recorte (${esc(rotuloMuestra(mu))}).</p></div>`,
         rotaciones: '',
       };
     }
-    const lista = unidades(paq, mu, est.tam);
+    const lista = listaDe(paq, mu, est);
     const d = destacadas(lista, est.minimo, umbral(paq, mu, est.tam));
     const tabs = `<div class="uni-grupo uni-tams" role="group" aria-label="Tamaño de la unidad">${TAMANOS.map(t => boton(`data-uni-tam="${t}"`, t === 5 ? '5 en cancha' : t === 3 ? 'Tríos' : 'Dúos', est.tam === t, 'uni-btn-tam')).join('')}</div>`;
     const marcaMejor = d.mejorSinMinimo ? 'Ninguna llega a la muestra mínima: es la mejor con al menos 1 minuto. Muestra chica.'
       : 'Entre las que tienen al menos ' + num(Math.max(est.minimo, umbral(paq, mu, est.tam)), 0) + ' minutos juntos y ' + MINIMO_POS + ' posesiones por lado.';
-    const unidadesHtml = `<div class="uni-raiz" data-unidades="1" data-uni-equipo="${esc(equipo)}">
+    const unidadesHtml = `<div class="uni-raiz" data-unidades="1" data-uni-equipo="${esc(equipo)}"${attrFijo}>
       ${barraMuestra(paq, est)}
-      <p class="text-[11px] text-muted mb-2">El mejor por NetRtg y el más usado. PJ: partidos que la unidad jugó junta. <span class="dato-sec">${esc(rotuloMuestra(mu))}</span></p>
+      <p class="text-[11px] text-muted mb-2">${est.fijo ? 'Las unidades en las que está él: la mejor por NetRtg y la más usada.' : 'El mejor por NetRtg y el más usado.'} PJ: partidos que la unidad jugó junta. <span class="dato-sec">${esc(rotuloMuestra(mu))}</span></p>
       ${tabs}
-      <div class="uni-cards">${tarjeta(paq, d.mejor, 'mejor', est.tam, mu, marcaMejor)}${tarjeta(paq, d.masUsada, 'usada', est.tam, mu, '')}</div>
-      <h5 class="uni-h">Todas las unidades · ${est.tam === 5 ? 'quintetos' : est.tam === 3 ? 'tríos' : 'dúos'}</h5>
-      <p class="text-[11px] text-muted mb-2">Tocá a los jugadores para ver cómo rinde el equipo cuando están juntos en la cancha.</p>
+      <div class="uni-cards">${tarjeta(paq, d.mejor, 'mejor', est.tam, mu, marcaMejor, est.fijo)}${tarjeta(paq, d.masUsada, 'usada', est.tam, mu, '', est.fijo)}</div>
+      <h5 class="uni-h">${est.fijo ? 'Sus unidades' : 'Todas las unidades'} · ${est.tam === 5 ? 'quintetos' : est.tam === 3 ? 'tríos' : 'dúos'}</h5>
+      <p class="text-[11px] text-muted mb-2">${est.fijo ? 'Él va siempre. Tocá a sus compañeros para ver cómo rinde el equipo con ellos juntos en la cancha.' : 'Tocá a los jugadores para ver cómo rinde el equipo cuando están juntos en la cancha.'}</p>
       ${plantelHtml(paq, mu, est, equipo, lista, est.tam)}
       ${juntosHtml(paq, mu, est)}
       <div class="uni-minimo no-imprimir">
@@ -647,18 +754,21 @@ const SGADD_UNIDADES = (function () {
 
   /* El estado de cada equipo sobrevive a cambiar de pestaña y de categoría. */
   const estados = new Map();
-  const claveEstado = (equipo) => norm(equipo);
-  function estadoDe(equipo) { return estadoNormal(estados.get(claveEstado(equipo))); }
-  function guardar(equipo, cambio) {
-    const e = estadoNormal(Object.assign({}, estadoDe(equipo), cambio));
-    estados.set(claveEstado(equipo), e);
+  /* Con jugador fijo, su propia clave: la ficha no pisa la card del equipo. */
+  const claveEstado = (equipo, fijo) => norm(equipo) + (fijo ? '|' + fijo : '');
+  function estadoDe(equipo, fijo) {
+    return estadoNormal(Object.assign({}, estados.get(claveEstado(equipo, fijo)), fijo ? { fijo: String(fijo) } : {}));
+  }
+  function guardar(equipo, cambio, fijo) {
+    const e = estadoNormal(Object.assign({}, estadoDe(equipo, fijo), cambio));
+    estados.set(claveEstado(equipo, fijo), e);
     return e;
   }
 
   /** Aplica una acción al estado. PURA salvo por `guardar` (el Map de arriba). */
   function aplicar(paq, est, accion) {
     const mu = muestra(paq, est);
-    const lista = unidades(paq, mu, est.tam);
+    const lista = listaDe(paq, mu, est);
     const d = destacadas(lista, est.minimo, umbral(paq, mu, est.tam));
     const c = {};
     switch (accion.tipo) {
@@ -666,6 +776,7 @@ const SGADD_UNIDADES = (function () {
       case 'filtro': c[accion.campo] = accion.valor; break;
       case 'tam': c.tam = accion.valor; break;
       case 'jug': {
+        if (accion.valor === est.fijo) break;
         const s = est.sel.slice(), i = s.indexOf(accion.valor);
         if (i !== -1) s.splice(i, 1); else if (s.length < 5) s.push(accion.valor);
         c.sel = s; break;
@@ -720,9 +831,10 @@ const SGADD_UNIDADES = (function () {
     const paq = paqueteDe ? paqueteDe() : null;
     if (!raiz || !paq) return true;
     const equipo = raiz.getAttribute('data-uni-equipo') || '';
-    const est = aplicar(paq, estadoDe(equipo), accion);
-    guardar(equipo, est);
-    const r = html(paq, est, { equipo: equipo });
+    const fijo = raiz.getAttribute('data-uni-fijo') || '';
+    const est = aplicar(paq, estadoDe(equipo, fijo), accion);
+    guardar(equipo, est, fijo);
+    const r = html(paq, est, { equipo: equipo, fijo: fijo });
     if (!r) return true;
     /* Se reemplazan los dos bloques (unidades y rotaciones), y el foco
        vuelve al control que se tocó: con teclado no se pierde el lugar. */
@@ -743,7 +855,7 @@ const SGADD_UNIDADES = (function () {
 
   return {
     TAMANOS, VENTANAS, MINIMO_MIN, MINIMO_POS,
-    partidosConTramos, partidosDelFiltro, filtro, marcadorEn, ritmoPorPeriodo, muestra, unidades, exactas, juntos,
+    partidosConTramos, partidosDelFiltro, filtro, marcadorEn, ritmoPorPeriodo, muestra, unidades, exactas, juntos, listaDe, sinJugador,
     destacadas, plantel, socios, rotaciones, fotoDe, pasa, residual, umbral, estadoNormal, aplicar, accionDe, nombreCorto,
     html, manejar, estadoDe, guardar,
   };

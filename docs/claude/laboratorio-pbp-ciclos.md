@@ -1807,3 +1807,28 @@ Rediseño de la card de **Quintetos** de Equipos sobre la página de referencia 
 **Las fotos** (vuelta 2, misma fecha): en la revisión del club salían solo dorsales. `torneoFotoJugador` depende del archivo del torneo (`torneos/<id>.json`), que se pide recién la primera vez que alguien busca una foto y llega después: la card ya estaba pintada. Y una categoría sin torneo enganchado no trae `fotos` del padrón. Como el play-by-play es de Gesdeportiva y sus ids de jugador son los de la liga, `fotoDe` usa primero la del padrón y, si no está, `https://www.laliganacional.com.ar/fotos/<id>` (la misma ruta que trae el padrón, 234 de 234 en LAB Norte; LNB y Liga Argentina publican en el mismo sitio). Un id sin foto devuelve una silueta; si la imagen no carga queda el dorsal. Sin `loading="lazy"`: al repintar por un toque, la foto cacheada aparece en el acto. Verificado en el navegador: 12 de 12 fotos de Jujuy cargadas.
 
 **Verificación**: con el paquete real de Jujuy (LAB 2026-27 Norte) en una página de prueba local, en el navegador: el «Mejor 5» (+19,3) coincide con el del motor táctico; las rotaciones recalculadas coinciden con las del paquete (31,8' contra 31,2'). NO se verificó dentro de la app con login ni en el PDF.
+
+## 188 · POSESIONES EXACTAS POR TRAMO Y JUGADORES · QUINTETOS CON LA LÓGICA DE EQUIPOS (2026-12-05)
+
+**El problema.** El paquete traía la cancha tramo a tramo, pero no la producción de cada tramo. Fuera de «Temporada» sin filtros, la card de unidades del punto 187 estimaba las posesiones repartiendo las del cuarto por los segundos de cada tramo. Medido contra el motor: ~8 % de error en posesiones y el NetRtg corrido unos 11 puntos en promedio.
+
+**La ingesta** (`motorstats-ingestion/src/pbp/avanzado.js`, `produccionPorTramo`). Cada tramo de `partidosPbp[].tramos` suma cuatro posiciones: `[7]` puntos a favor, `[8]` puntos en contra, `[9]` posesiones a favor y `[10]` posesiones en contra. La cuenta es la de `combinaciones.js`: POS = T2I + T3I + 0,44·T1I + PP − RO. Las primeras siete posiciones no cambian, así que un panel viejo lee el paquete nuevo sin romperse.
+- **La acción va al tramo de SU quinteto.** `segmentar()` atribuye la acción al quinteto en cancha con los cambios del mismo instante. Por eso se busca el tramo del mismo período con ese quinteto propio, el más cercano en el tiempo: una acción cargada con el reloj unos segundos atrás (`RELOJ_HACIA_ATRAS`) queda fuera del intervalo de su quinteto.
+- **Un quinteto que existió 0 segundos** (el cambio del mismo instante de un libre técnico) no tiene tramo. Su acción va al tramo de su reloj, para que los tramos de un partido sumen todo lo que pasó.
+- **El test** (`test/test-jujuy-pbp.js`, sobre la conferencia real) verifica que los tramos de cada quinteto con 1 minuto o más sumen lo mismo que `combinaciones` (±3, por esos quintetos de 0 segundos) y que los puntos cierren con el marcador final de cada partido.
+- Las posesiones de un tramo corto pueden ser negativas: el rebote ofensivo cae en un tramo y el tiro en el siguiente. La suma es la que vale.
+
+**Los paquetes de LAB Norte y Sur se regeneraron en local** (`exportar-web.js`, respaldo en `web.respaldo-2026-12-05_tramos`). Contra el respaldo, el paquete es idéntico salvo los tramos (+3 KB en Jujuy). **Subirlos a KV pide OK.** Hasta entonces, el panel sigue estimando.
+
+**El panel** (`sgadd-unidades.js`). Si el tramo trae `[7..10]`, `muestra()` los usa tal cual y lo marca `exacta`. `mu.exactos` vale solo si TODOS los tramos de la muestra son exactos: con uno solo estimado, la suma ya es una estimación. Con la muestra exacta se va el ≈ de las tarjetas, de «Juntos» y de la tabla, y la nota dice que los números son exactos en cualquier muestra. Con un paquete viejo, todo sigue como en el 187.
+
+**Jugadores · Quintetos** (`quintetosJugador(paq, nombre, equipo)`). Con tramos, usa la MISMA card de Equipos, con `fijo` = el id del jugador:
+- Mismo selector de muestra, 5 / tríos / dúos, y «Mejor 5 con él» / «Más usado con él». Son las unidades que lo incluyen.
+- Su foto va primero y no se puede tocar. Tocando compañeros se suman a él: «Solo él» vuelve a él, y «NetRtg del compañero» muestra a sus mejores y peores socios.
+- «Juntos» se parte en «Con él» y «Sin él» en la misma ventana (`sinJugador`), con la diferencia: su On/Off de la ventana.
+- Tabla con el mínimo y «todas», y rotaciones con su fila arriba y resaltada.
+- Las fichas de arriba siguen siendo el On/Off de la temporada del motor, con «Alineaciones», que espera `test-conclusiones`. Sigue la marca `data-subcard="quintetos.jugador"`.
+- El estado de la ficha se guarda aparte del de la card del equipo (`equipo|id`).
+- Sin tramos, quedan las tablas de siempre.
+
+**Verificación.** Se verificó en el navegador con el paquete regenerado de Jujuy, en una página de prueba local. NO se verificó dentro de la app con login ni en el PDF.

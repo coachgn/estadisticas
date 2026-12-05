@@ -3590,7 +3590,7 @@ const SGADD_PBP = (function () {
     return { minOn: R.on[0] / 60, minOff: R.off[0] / 60, netOn: on, netOff: off,
       dif: on != null && off != null ? on - off : null, pj: R.pjOnOff || R.pj || null };
   }
-  function quintetosJugador(paq, nombre) {
+  function quintetosJugador(paq, nombre, equipo) {
     if (!paq || !paq.esquema) return vacio('Sin análisis de play-by-play.');
     const id = Object.keys(paq.jugadores || {}).find(k => norm(paq.jugadores[k].n) === norm(nombre));
     if (!id) return vacio('No aparece en los partidos con play-by-play de ' + esc(paq.equipo) + '.');
@@ -3606,6 +3606,22 @@ const SGADD_PBP = (function () {
       V.ficha({ label: 'Net sin él', valor: oo.netOff == null ? '—' : signo(oo.netOff), sub: num(oo.minOff, 0) + ' min en el banco', tono: 'info' }),
       V.ficha({ label: 'Alineaciones', valor: String(q.length), sub: t.length + ' tríos · ' + d.length + ' dúos con él', tono: 'info' }),
     ].join('')}</div></div>` : '';
+    /* LA MISMA LÓGICA QUE EQUIPOS (2026-12-05): con la cancha tramo a tramo,
+       la ficha usa la card de unidades con él FIJO: muestra, 5 / tríos /
+       dúos, mejor y más usado CON ÉL, fotos para sumar compañeros, con él
+       contra sin él en la ventana, tabla con el mínimo y su fila arriba en
+       las rotaciones. Las fichas de arriba siguen siendo el On/Off de la
+       temporada del motor. Sin tramos, las tablas de siempre. */
+    const U = moduloUnidades();
+    const uni = U ? U.html(paq, U.estadoDe(equipo || paq.equipo, id), { equipo: equipo || paq.equipo || '', fijo: id }) : null;
+    if (uni) {
+      return `<div class="pbp-bloque" data-pbp-listo="1" data-subcard="quintetos.jugador">
+      ${notaLaboratorio(paq)}
+      ${fichas}
+      ${seccion('q-jugador', 'Quintetos, tríos y dúos con él · mejor, más usado y a elección', uni.unidades, { abierta: true })}
+      ${uni.rotaciones ? seccion('rot-jugador', 'Rotaciones · minuto a minuto (su fila, arriba)', uni.rotaciones, { abierta: true }) : ''}
+    </div>`;
+    }
     return `<div class="pbp-bloque" data-pbp-listo="1" data-subcard="quintetos.jugador">
       ${notaLaboratorio(paq)}
       ${fichas}
@@ -3762,7 +3778,7 @@ const SGADD_PBP = (function () {
           /* El mapa del jugador lleva su barra de filtros (2026-11-27). */
           if (nombreJugador && !nombreTramos && !nombreQuintetos && !nombreRendimiento) { pintarJugador(nodo, paq); return; }
           nodo.innerHTML = nombreTramos ? relojTramosAdn(paq, nombreTramos)
-            : nombreQuintetos ? quintetosJugador(paq, nombreQuintetos)
+            : nombreQuintetos ? quintetosJugador(paq, nombreQuintetos, nodo.getAttribute('data-pbp-equipo') || '')
             : nombreRendimiento ? (typeof SGADD_RENDIMIENTO !== 'undefined' ? SGADD_RENDIMIENTO.html(paq, nombreRendimiento) : '')
             : nombreJugador ? jugador(paq, nombreJugador)
             : tipo === 'partido-mapa' ? mapaPartido(paq, pp)
