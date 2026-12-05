@@ -1229,6 +1229,12 @@ const SGADD_PBP = (function () {
 
   /* ------------------------------------------------------------- todo */
 
+  /* sgadd-unidades.js se carga antes que este archivo; en Node se pide. */
+  function moduloUnidades() {
+    if (typeof SGADD_UNIDADES !== 'undefined') return SGADD_UNIDADES;
+    try { return require('./sgadd-unidades.js'); } catch (e) { return null; }
+  }
+
   /**
    * La card de QUINTETOS de un equipo. PURO. El mapa de tiro es otra card
    * (`mapaCard`) y el motor táctico va al final, a pedido del club.
@@ -1241,6 +1247,7 @@ const SGADD_PBP = (function () {
    */
   function html(paq, opciones) {
     if (!paq || !paq.esquema) return vacio('Sin análisis de play-by-play.');
+    const o = opciones || {};
     const u = paq.umbrales || {};
     const v2 = !!(paq.tiros && paq.tiros.detalle);
     const notaClutch = 'Últimos 5 minutos del 4.º cuarto o del suplementario con el partido a 5 o menos, medido antes de cada acción.';
@@ -1255,17 +1262,34 @@ const SGADD_PBP = (function () {
     }
     const trios = `<details class="pbp-detalle pbp-sub mt-3"><summary class="pbp-resumen text-[11px] uppercase tracking-wider text-muted cursor-pointer select-none">Tríos con más minutos</summary>${tablaCombos(paq, paq.trios, 'Trío')}</details>
       <details class="pbp-detalle pbp-sub mt-2"><summary class="pbp-resumen text-[11px] uppercase tracking-wider text-muted cursor-pointer select-none">Dúos con más minutos</summary>${tablaCombos(paq, paq.duos, 'Dúo')}</details>`;
+    /* LAS UNIDADES A ELECCIÓN (punto 187, 2026-12-05): con la cancha tramo a
+       tramo en el paquete, la card arranca con el mejor y el más usado, las
+       fotos para tocar, la tabla ordenable y las rotaciones a todo el ancho
+       (sgadd-unidades.js). Sin tramos —paquete viejo— siguen las tablas del
+       paquete y el minuto a minuto de siempre. Las dos van ABIERTAS: son lo
+       primero que el DT viene a ver. */
+    const U = moduloUnidades();
+    let uni = null;
+    try { uni = U ? U.html(paq, U.estadoDe(o.equipo || paq.equipo), { equipo: o.equipo || '' }) : null; } catch (e) {
+      if (typeof console !== 'undefined' && console.warn) console.warn('[pbp] las unidades no se pudieron pintar:', e && e.message);
+      uni = null;
+    }
+    const notaUmbral = 'NET/pos: puntos a favor menos en contra cada 100 posesiones. Con ~ y atenuados, menos de '
+      + (u[5] || 15) + ' minutos juntos: se muestran, pero todavía no dicen mucho.';
+    const bloqueUnidades = uni
+      ? seccion('quintetos', 'Quintetos, tríos y dúos · mejor, más usado y a elección', uni.unidades, { subcard: 'equipo.pbp.quintetos', abierta: true })
+        + (v2 ? seccion('rotaciones', 'Rotaciones · minuto a minuto', uni.rotaciones || heatmapRotaciones(paq), { subcard: 'equipo.pbp.rotaciones', abierta: true }) : '')
+      : seccion('quintetos', 'Quintetos con más minutos', tablaCombos(paq, paq.quintetos, 'Quinteto') + trios, { subcard: 'equipo.pbp.quintetos', nota: notaUmbral })
+        + (v2 ? seccion('rotaciones', 'Rotaciones · minuto a minuto', heatmapRotaciones(paq), { subcard: 'equipo.pbp.rotaciones' }) : '');
     return `<div class="pbp-bloque" data-pbp-listo="1">
       ${notaLaboratorio(paq)}
+      ${uni ? bloqueUnidades : ''}
       ${seccion('clave', 'Quinteto inicial y de cierre', `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <div>${subtitulo('Quinteto inicial')}${tablaClave(paq, paq.iniciales)}</div>
           <div>${subtitulo('Cierre · más minutos en los últimos 5\'')}${tablaClave(paq, paq.cierre && paq.cierre.ultimos5)}</div>
           <div>${subtitulo('Cierre · en cancha al final')}${tablaClave(paq, paq.cierre && paq.cierre.alFinal)}</div>
         </div>${v2 ? `<div class="mt-3">${subtitulo('Últimos 5 partidos · inicial contra cierre')}${tablaUltimos5(paq)}</div>` : ''}`, { subcard: 'equipo.pbp.clave' })}
-      ${seccion('quintetos', 'Quintetos con más minutos', tablaCombos(paq, paq.quintetos, 'Quinteto') + trios,
-        { subcard: 'equipo.pbp.quintetos', nota: 'NET/pos: puntos a favor menos en contra cada 100 posesiones. Con ~ y atenuados, menos de '
-          + (u[5] || 15) + ' minutos juntos: se muestran, pero todavía no dicen mucho.' })}
-      ${v2 ? seccion('rotaciones', 'Rotaciones · minuto a minuto', heatmapRotaciones(paq), { subcard: 'equipo.pbp.rotaciones' }) : ''}
+      ${uni ? '' : bloqueUnidades}
       ${v2 ? seccion('cuartos', 'Cuartos y momentum', bloqueCuartos(paq), { subcard: 'equipo.pbp.cuartos' }) : ''}
       ${seccion('clutch', 'Clutch · quién decide los finales', bloqueClutch(paq),
         { subcard: 'equipo.pbp.clutch', nota: notaClutch + ' Usos = PLAYS del motor.' })}
@@ -3749,7 +3773,7 @@ const SGADD_PBP = (function () {
             : tipo === 'partido-quintetos' ? quintetosPartido(paq, pp)
             : tipo === 'partido-reloj' ? relojPartido(paq, pp)
             : tipo === 'rotaciones' ? rotacionesCard(paq)
-            : tipo === 'mapa' ? mapaCard(paq, { propio: paqPropio, fijo: contexto === 'scouting', identidad: leerIdentidad(nodo) }) : html(paq, { contexto: contexto });
+            : tipo === 'mapa' ? mapaCard(paq, { propio: paqPropio, fijo: contexto === 'scouting', identidad: leerIdentidad(nodo) }) : html(paq, { contexto: contexto, equipo: nodo.getAttribute('data-pbp-equipo') || '' });
           /* Post-partido sin datos del play-by-play: la sección no se muestra (v331). */
           if (/^partido-/.test(tipo || '') && sinDatosPartido(nodo)) { quitarSeccionPartido(nodo, tipo); return; }
           activar(nodo, paq);
@@ -3853,13 +3877,18 @@ const SGADD_PBP = (function () {
     nodo.addEventListener('focusout', apagar);
 
     /* La barra de filtros del mapa del jugador (2026-11-27). */
+    /* Las unidades a elección (punto 187) se atienden desde estos mismos
+       handlers: un listener por tipo en el nodo, como el resto. */
+    const unidades = (ev) => { const U = moduloUnidades(); return !!(U && U.manejar && U.manejar(ev, nodo, paqueteDe)); };
     nodo.addEventListener('change', (ev) => {
+      if (unidades(ev)) return;
       const sel = cerca(ev, '[data-pbp-jfiltro]');
       if (!sel) return;
       const c = {}; c[sel.getAttribute('data-pbp-jfiltro')] = sel.value;
       cambiarFiltroJugador(nodo, c);
     });
     nodo.addEventListener('click', (ev) => {
+      if (unidades(ev)) return;
       const ven = cerca(ev, '[data-pbp-jventana]');
       if (ven) { cambiarFiltroJugador(nodo, { n: Number(ven.getAttribute('data-pbp-jventana')) }); return; }
       const acc = cerca(ev, '[data-pbp-accion]');

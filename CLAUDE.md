@@ -207,6 +207,9 @@ node test-conclusiones.js  # 113 tests · la card de conclusiones clínicas de E
 node test-forma.js          # 292 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
                            #             las etiquetas, el tercio del rival, los textos de Equipos y el emergente (punto 185)
 
+node test-unidades.js       #  79 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
+                           #             juntos, el mejor con el umbral, «todas», las rotaciones, la foto por id y el cableado (punto 187)
+
 node test-escalones.js      #  22 tests · el criterio ÚNICO de meta por tercios (P0-33 · P34-66 · P67-100) que usan el Diagnóstico y Ciclos (punto 174)
 
 node test-pwa.js            #  23 tests · la PWA instalable: manifest, íconos, service worker (red primero), registro y botón de instalar (punto 175)
@@ -312,6 +315,7 @@ js/
   sgadd-auth.js         ← roles, planes y permisos. Motor PURO. Punto 19.
                           NO es seguridad: leer el punto 19 antes de tocarlo.
   sgadd-diagnostico.js  ← auditoría de datos, visible en la app
+  sgadd-unidades.js     ← quintetos, tríos y dúos a elección: mejor, más usado, juntos y rotaciones (punto 187)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
   sgadd-fases.js        ← fases, cruces y series: la llave de playoffs (punto 75). Motor PURO
@@ -353,7 +357,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=402`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=403`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -650,3 +654,4 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 184 · EL MOVIMIENTO EN LA TABLA · ▲N / ▼N / – contra la jornada anterior (2026-11-28) | [docs/claude/competencia-fases-fixture.md](docs/claude/competencia-fases-fixture.md) |
 | 185 · LA FORMA CONTRA LO PROYECTADO · desvío, volatilidad y calendario (2026-11-29) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
 | 186 · EVOLUCIÓN EN BALAS · los % que explotaban y la barra del Plan que desbordaba (2026-12-04) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
+| 187 · QUINTETOS A ELECCIÓN · mejor y más usado, fotos para tocar y rotaciones a todo el ancho (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |

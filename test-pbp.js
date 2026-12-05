@@ -711,7 +711,7 @@ function paquete(equipo) {
     && /function jugadoresPintar[\s\S]*?SGADD_PBP\.montarPendientes\(root\)/.test(srcJug));
   const srcPbp = fs.readFileSync('./js/sgadd-pbp.js', 'utf8');
   check('el montaje pasa el contexto: Scouting pide la card acotada y el mapa fijo',
-    /mapaCard\(paq, \{ propio: paqPropio, fijo: contexto === 'scouting', identidad: leerIdentidad\(nodo\) \}\)/.test(srcPbp) && /html\(paq, \{ contexto: contexto \}\)/.test(srcPbp));
+    /mapaCard\(paq, \{ propio: paqPropio, fijo: contexto === 'scouting', identidad: leerIdentidad\(nodo\) \}\)/.test(srcPbp) && /html\(paq, \{ contexto: contexto[,\s}]/.test(srcPbp));
   check('post-partido sin play-by-play: la sección se quita en vez de mostrar el aviso (v331)',
     /function sinDatosPartido/.test(srcPbp) && /function quitarSeccionPartido/.test(srcPbp) && /data-pbp-vacio="1"/.test(srcPbp)
     && /partido-\/\.test\(tipo \|\| ''\) && sinDatosPartido\(nodo\)/.test(srcPbp));
