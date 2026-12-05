@@ -170,5 +170,14 @@ t(idxHtml.indexOf('sgadd-cicloinforme.js') >= 0 && idxHtml.indexOf('sgadd-cicloi
 const ui = fs.readFileSync(path.join(__dirname, 'js', 'sgadd-ciclosui.js'), 'utf8');
 t(/CIN\.armar\(/.test(ui) && /CIN\.html\(/.test(ui),'la sección Ciclos pinta con el informe nuevo');
 
+/* 5 bis · las casillas que vienen no heredan la .jug de la landing: ahí es grilla de
+   2 columnas con padding (rompía las casillas azules) y display:none al imprimir. */
+{
+  const fuente = fs.readFileSync(path.join(__dirname, 'js', 'sgadd-cicloinforme.js'), 'utf8');
+  t(!/'jug'/.test(fuente) && /'ci-vfut'/.test(fuente), 'Ventanas: la casilla futura usa ci-vfut, no la clase global jug');
+  const reglasJug = idxHtml.match(/[^\n{}]*\.jug\s*[{,][^\n]*/g) || [];
+  t(reglasJug.length >= 3 && reglasJug.every(r => /ol\.jug/.test(r)), 'index.html: toda regla .jug de la landing va acotada a ol.jug');
+}
+
 console.log(`\n${ok} pasan · ${fail} fallan`);
 process.exit(fail ? 1 : 0);
