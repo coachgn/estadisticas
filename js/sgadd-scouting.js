@@ -1608,9 +1608,14 @@ const SGADD_SCOUT = (function () {
       const propio = sub.tiro[k];
       const ligaMed = idx.leer(e.clave, k);
       const med = ligaMed ? ligaMed.tipo : null;
+      /* Intentos del subconjunto (T1I/T2I/T3I): la matriz y las alertas los
+         piden para no sacar conclusiones de 3 libres. `null` si la planilla
+         no trae la columna (sumar() la dejaría en 0 y 0 no es «sin dato»). */
+      const iv = sub.propio[k.replace('%', 'I')];
       return {
         clave: k, valor: propio, formateado: pct(propio),
         delta: (propio !== null && med !== null) ? propio - med : null,
+        intentos: (typeof iv === 'number' && isFinite(iv) && iv > 0) ? iv : null,
       };
     });
 
@@ -1619,6 +1624,12 @@ const SGADD_SCOUT = (function () {
       ratingOff: r.off !== null ? r.off * 100 : null,
       ratingDef: r.def !== null ? r.def * 100 : null,
       netRating: net,
+      /* Los números que ya se calculaban para escribir las oraciones, ahora
+         también sin escribir: la matriz Gana vs Pierde y las alertas (v410)
+         leen ESTOS, no parsean texto. `dOff`/`dDef` van por 100 plays. */
+      dOff: dOff, dDef: dDef,
+      efg: sub.tiro['eFG%'], dEfg: dEfg,
+      ro: sub.tiro['RO%'], dRo: dRo,
       fugas: fugas, identidad: identidad, lineaTiro: lineaTiro,
     };
   }
@@ -1636,6 +1647,207 @@ const SGADD_SCOUT = (function () {
       ganados: analizarSubset(idx, e, ganados, 'Partidos ganados'),
       perdidos: analizarSubset(idx, e, perdidos, 'Partidos perdidos'),
     };
+  }
+
+  /* =====================================================================
+     5 bis. LA CARD DE ESCENARIOS · Gana vs Pierde (v410)
+
+     Tres piezas PURAS sobre lo que ya devuelve `analisisCiclo`:
+       matrizEscenarios  → la tabla Métrica | Cuando gana | Cuando pierde
+       alertasCiclo      → solo las anomalías, por impacto, tope 3
+       bajadaTactica     → 1 o 2 líneas de entrenador a entrenador
+
+     Todas las reglas son umbrales con nombre acá abajo: se cambian en un
+     solo lugar y el test los toca en el borde. Ninguna lee el DOM ni el módulo de la forma;
+     el dato de calendario (forma) llega por argumento.
+     ===================================================================== */
+  const UMBRAL_ESC = {
+    /* Tono de las celdas: los DELTA de arriba para lo que se mide contra la
+       propia media, y ±3 pp para el tiro contra la liga (un 3 % de T2 sobre
+       cuatro partidos es el mínimo que se despega del ruido de muestra). */
+    tiroLiga: 0.03,
+    /* Alarma de localía: un split con 4+ PJ y ≤25 % o ≥75 % de victorias, y 40 pp
+       o más de distancia con el otro (si los dos son malos no es de localía). */
+    localiaPJ: 4, localiaBajo: 0.25, localiaAlto: 0.75, localiaBrecha: 0.40,
+    /* Colapso ofensivo / defensa que se cae, en las derrotas, por 100 plays. */
+    colapsoOff: -8, caidaDef: 8,
+    /* Punto débil de tiro en derrotas: contra la liga y con volumen. Sin
+       intentos conocidos NO dispara: no se acusa a un tirador con una muestra
+       que no se puede ver. */
+    tiroDebilT1: -0.10, tiroDebilT2: -0.06, tiroDebilT3: -0.06, intentosMin: 6,
+    /* Calendario exigente: la forma contra lo proyectado por debajo de −5 pts
+       y la mitad o más de la ventana contra el tercio alto. */
+    calendarioForma: -5, calendarioAlto: 0.5,
+    /* Bajada táctica: libres por debajo de 60 % (con 10+ intentos: en cuatro
+       partidos hay de sobra y 6 libres no hacen un porcentaje) y brecha de
+       eFG% de 7 pp entre ganar y perder. */
+    libresBajo: 0.60, libresIntentosMin: 10, brechaEfg: 0.07,
+    maxAlertas: 3, maxBajadas: 2,
+  };
+
+  /** Número con signo y coma decimal: «+3,2» / «−4,0» (el menos tipográfico no se confunde con un guion). */
+  function signado(v, dec) {
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    const t = Math.abs(v).toFixed(dec === undefined ? 1 : dec).replace('.', ',');
+    /* −0,04 redondea a «0,0»: no se le pone un menos a un cero. */
+    return (v < 0 && Number(t.replace(',', '.')) !== 0 ? '−' : '+') + t;
+  }
+  /** Puntos porcentuales con signo: 0,034 → «+3,4». */
+  function signadoPP(v) { return v === null || v === undefined || !isFinite(v) ? '—' : signado(v * 100, 1); }
+  function pctEntero(v) { return Math.round(v * 100) + ' %'; }
+
+  /** pos / neg / nulo según un delta y su umbral; `mejorMenos` invierte (rating DEF: menos es mejor). */
+  function tonoDe(delta, umbral, mejorMenos) {
+    if (delta === null || delta === undefined || !isFinite(delta)) return null;
+    const d = mejorMenos ? -delta : delta;
+    if (d >= umbral) return 'pos';
+    if (d <= -umbral) return 'neg';
+    return 'nulo';
+  }
+
+  /**
+   * La matriz de la card: filas × {gana, pierde}. Cada celda { valor, fmt, delta,
+   * deltaFmt, tono } o null si ese escenario no tiene partidos. Los tonos: verde
+   * mejor que su referencia, rojo peor, gris en la media (sin atención táctica);
+   * `tono: null` si no hay referencia para medir (el valor se muestra igual).
+   */
+  function matrizEscenarios(ciclo) {
+    if (!ciclo || (!ciclo.ganados && !ciclo.perdidos)) return null;
+    const celda = (valor, fmt, delta, deltaFmt, tono) => ({ valor: valor, fmt: fmt, delta: delta, deltaFmt: deltaFmt, tono: tono });
+    const filaDe = (id, rotulo, grupo, f) => ({
+      id: id, rotulo: rotulo, grupo: grupo,
+      gana: ciclo.ganados ? f(ciclo.ganados) : null,
+      pierde: ciclo.perdidos ? f(ciclo.perdidos) : null,
+    });
+    const sinValor = (v) => v === null || v === undefined || !isFinite(v);
+    const rating = (campo, dCampo, mejorMenos) => (s) => sinValor(s[campo]) ? null :
+      celda(s[campo], num1(s[campo]), s[dCampo], signado(s[dCampo], 1), tonoDe(s[dCampo], DELTA.ratingRelevante, mejorMenos));
+    const porcentaje = (campo, dCampo, umbral) => (s) => sinValor(s[campo]) ? null :
+      celda(s[campo], pct(s[campo]), s[dCampo], signadoPP(s[dCampo]), tonoDe(s[dCampo], umbral, false));
+    const tiro = (clave) => (s) => {
+      const l = (s.lineaTiro || []).find(x => x.clave === clave);
+      if (!l || sinValor(l.valor)) return null;
+      const c = celda(l.valor, pct(l.valor), l.delta, signadoPP(l.delta), tonoDe(l.delta, UMBRAL_ESC.tiroLiga, false));
+      c.intentos = l.intentos === undefined ? null : l.intentos;
+      return c;
+    };
+    return {
+      pj: ciclo.pj,
+      nGana: ciclo.ganados ? ciclo.ganados.pj : 0,
+      nPierde: ciclo.perdidos ? ciclo.perdidos.pj : 0,
+      sinGanadas: !ciclo.ganados, sinPerdidas: !ciclo.perdidos,
+      filas: [
+        filaDe('off', 'Rating OFF', 'media', rating('ratingOff', 'dOff', false)),
+        filaDe('def', 'Rating DEF', 'media', rating('ratingDef', 'dDef', true)),
+        filaDe('efg', 'eFG%', 'media', porcentaje('efg', 'dEfg', DELTA.efgRelevante)),
+        filaDe('ro', 'Rebote of.', 'media', porcentaje('ro', 'dRo', DELTA.reboteRelevante)),
+        filaDe('t1', 'T1% · libres', 'liga', tiro('T1%')),
+        filaDe('t2', 'T2%', 'liga', tiro('T2%')),
+        filaDe('t3', 'T3%', 'liga', tiro('T3%')),
+      ],
+    };
+  }
+
+  /** Un tiro con volumen suficiente para opinar: sin intentos conocidos, no. */
+  function tiroConVolumen(l, minimo) {
+    return !!l && l.valor !== null && l.valor !== undefined && l.delta !== null && l.delta !== undefined
+      && typeof l.intentos === 'number' && l.intentos >= minimo;
+  }
+
+  /**
+   * Las anomalías de un equipo, ordenadas por impacto (el desvío dividido por su
+   * propio umbral: 1 = justo en el borde, 2 = el doble) y con tope de 3.
+   * `splits` = { local: {pj, ganados, perdidos}, visitante: {...} }.
+   * `extra` (opcional, lo trae la capa de UI porque sale de el módulo de forma):
+   *   { forma: pts contra lo proyectado, calendario: { n, alto } }.
+   * Si nada dispara devuelve [] y la card no pinta la sección.
+   */
+  function alertasCiclo(ciclo, splits, extra) {
+    const U2 = UMBRAL_ESC, out = [];
+    const rate = (s) => (s && s.pj > 0) ? s.ganados / s.pj : null;
+
+    if (splits && splits.local && splits.visitante) {
+      [['local', 'visitante', 'Local'], ['visitante', 'local', 'Visitante']].forEach(([k, otro, nombre]) => {
+        const s = splits[k], o = splits[otro], r = rate(s), ro = rate(o);
+        if (r === null || ro === null || s.pj < U2.localiaPJ) return;
+        const brecha = Math.abs(r - ro);
+        if (brecha < U2.localiaBrecha - 1e-9) return;
+        const registro = s.ganados + 'G-' + s.perdidos + 'P';
+        if (r <= U2.localiaBajo + 1e-9) {
+          out.push({ id: 'alarma-' + k, icono: '🚨', rotulo: 'Alarma ' + nombre.toLowerCase(), valor: registro, tono: 'neg', impacto: brecha / U2.localiaBrecha });
+        } else if (r >= U2.localiaAlto - 1e-9) {
+          out.push({ id: 'fortaleza-' + k, icono: '💪', rotulo: 'Fortaleza ' + nombre.toLowerCase(), valor: registro, tono: 'pos', impacto: brecha / U2.localiaBrecha });
+        }
+      });
+    }
+
+    const p = ciclo && ciclo.perdidos;
+    if (p) {
+      if (p.dOff !== null && p.dOff !== undefined && p.dOff <= U2.colapsoOff) {
+        out.push({ id: 'colapso-ataque', icono: '📉', rotulo: 'Colapso ofensivo', valor: signado(p.dOff, 1) + ' pts/100', tono: 'neg', impacto: Math.abs(p.dOff) / Math.abs(U2.colapsoOff) });
+      }
+      if (p.dDef !== null && p.dDef !== undefined && p.dDef >= U2.caidaDef) {
+        out.push({ id: 'defensa-cae', icono: '🧱', rotulo: 'Defensa que se cae', valor: signado(p.dDef, 1) + ' pts/100', tono: 'neg', impacto: p.dDef / U2.caidaDef });
+      }
+      /* Un solo aviso de tiro: el peor por impacto. Tres chips de tiro se
+         comerían el tope de 3 y taparían lo demás. */
+      const umbrales = { 'T1%': U2.tiroDebilT1, 'T2%': U2.tiroDebilT2, 'T3%': U2.tiroDebilT3 };
+      let peor = null;
+      (p.lineaTiro || []).forEach(l => {
+        const um = umbrales[l.clave];
+        if (um === undefined || !tiroConVolumen(l, U2.intentosMin) || l.delta > um + 1e-9) return;
+        const imp = l.delta / um;
+        if (!peor || imp > peor.impacto) peor = { l: l, impacto: imp };
+      });
+      if (peor) {
+        out.push({ id: 'tiro-debil', icono: '🎯', rotulo: 'Punto débil de tiro', valor: peor.l.clave.replace('%', '') + ' ' + pctEntero(peor.l.valor) + ' · ' + signadoPP(peor.l.delta) + ' pp', tono: 'neg', impacto: peor.impacto });
+      }
+    }
+
+    const cal = extra && extra.calendario;
+    if (extra && typeof extra.forma === 'number' && cal && cal.n > 0 && extra.forma < U2.calendarioForma
+        && cal.alto / cal.n >= U2.calendarioAlto - 1e-9) {
+      out.push({ id: 'calendario', icono: '📆', rotulo: 'Bache con calendario exigente', valor: cal.alto + ' de ' + cal.n + ' contra el tercio alto', tono: 'aviso', impacto: Math.abs(extra.forma) / Math.abs(U2.calendarioForma) });
+    }
+
+    /* Orden estable: a igual impacto, el orden de aparición (localía primero). */
+    return out.map((a, i) => ({ a: a, i: i })).sort((x, y) => (y.a.impacto - x.a.impacto) || (x.i - y.i))
+      .slice(0, U2.maxAlertas).map(x => x.a);
+  }
+
+  /**
+   * La bajada táctica: 0, 1 o 2 líneas. Si no dispara nada devuelve [] (no se
+   * inventa una frase de relleno). Voz de entrenador, sin jerga estadística.
+   */
+  function bajadaTactica(ciclo) {
+    if (!ciclo) return [];
+    const U2 = UMBRAL_ESC, out = [];
+
+    /* Libres: el peor escenario con volumen. */
+    let peor = null;
+    [ciclo.ganados, ciclo.perdidos].forEach(sub => {
+      const l = sub && (sub.lineaTiro || []).find(x => x.clave === 'T1%');
+      if (l && l.valor !== null && l.valor !== undefined && typeof l.intentos === 'number'
+          && l.intentos >= U2.libresIntentosMin && l.valor < U2.libresBajo - 1e-9 && (!peor || l.valor < peor.valor)) peor = l;
+    });
+    if (peor) {
+      out.push({ id: 'libres', texto: 'Libres flojos (T1 ' + pctEntero(peor.valor) + '): en el cierre, cortar con falta y mandarlo a la línea.',
+        impacto: (U2.libresBajo - peor.valor) / 0.10 });
+    }
+
+    const g = ciclo.ganados, p = ciclo.perdidos;
+    if (g && p && g.efg !== null && g.efg !== undefined && p.efg !== null && p.efg !== undefined && (g.efg - p.efg) > U2.brechaEfg + 1e-9) {
+      out.push({ id: 'porcentajes', texto: 'Equipo dependiente de porcentajes: priorizar defensa del tiro exterior (cerrar, negar el triple en transición).',
+        impacto: (g.efg - p.efg) / U2.brechaEfg });
+    }
+
+    if (p && p.dOff !== null && p.dOff !== undefined && p.dOff <= U2.colapsoOff) {
+      out.push({ id: 'sin-plan-b', texto: 'Cuando se le corta el ataque no tiene plan B: negarle la primera opción y obligarlo a resolver tarde en el reloj.',
+        impacto: Math.abs(p.dOff) / Math.abs(U2.colapsoOff) });
+    }
+
+    return out.map((a, i) => ({ a: a, i: i })).sort((x, y) => (y.a.impacto - x.a.impacto) || (x.i - y.i))
+      .slice(0, U2.maxBajadas).map(x => x.a);
   }
 
   /* =====================================================================
@@ -3419,6 +3631,7 @@ const SGADD_SCOUT = (function () {
     celdaMatriz, referenciaLiga, filaMatriz, matrizComparativa, rankingsLiga,
     detallePartido, fichaEquipo, historialDirecto,
     analizarSubset, analisisCiclo,
+    UMBRAL_ESC, matrizEscenarios, alertasCiclo, bajadaTactica,
     perfilJugador, rolFuncional, marcaSugerida, jugadoresClave, plantelOrdenado,
     MIN_MINUTOS_TABLA_RESTO, restoDelPlantel, viaDeGolLider, enumerar,
     fortalezasJugador, fugasJugador, fichaRival,
@@ -3478,7 +3691,7 @@ const SCOUT_CARDS = [
   { id: 'duelos', label: '⚔ Duelos cruzados y volúmenes de umbral' },
   { id: 'foda', label: '🧭 FODA del partido' },
   { id: 'matriz', label: '📊 Métricas avanzadas y ranking en la liga' },
-  { id: 'ciclo', label: '🔀 Splits local/visitante y tendencia reciente' },
+  { id: 'ciclo', label: '🔀 Splits local/visitante, forma y tendencia reciente' },
   { id: 'resumen', label: '🧠 Resumen de criterio estratégico' },
   { id: 'marcas', label: '🛡 Plan defensivo · marca asignada' },
   { id: 'jugadores', label: '👥 Jugadores clave' },
@@ -3629,6 +3842,13 @@ function scoutRestaurarEscudos() { SGADD_UI.restaurarImagenes('#scoutInforme'); 
 
 function scoutImprimir() {
   scoutCerrarExport();
+  /* LA FORMA TIENE QUE ESTAR CALCULADA (punto 185, fase 3): el PDF no puede
+     salir con «calculando…». Se calcula acá, sincrónico, y se reescriben solo
+     los nodos de la forma (no se repinta: se perdería el laboratorio montado). */
+  if (typeof equiposFormaLiga === 'function') {
+    try { equiposFormaLiga(scoutBase(), true); } catch (e) { /* queda el estado «no se pudo calcular» */ }
+    scoutFormaRefrescar();
+  }
   scoutCardsVisibles().forEach(c => scoutCard(c.id, SCOUT_UI.cards[c.id]));
   scoutActualizarCabeceraImpresa();
   scoutEmbeberEscudos();
@@ -4432,54 +4652,216 @@ function scoutBloqueMatriz(inf) {
 
 /* ===================== BLOQUE 3 · SPLITS Y CICLO RECIENTE ===================== */
 
-function scoutTarjetaCiclo(sub) {
-  if (!sub) return '';
-  const linea = sub.lineaTiro.map(l => {
-    const d = l.delta === null ? '' :
-      ` <span class="${l.delta >= 0 ? 'tono-alto' : 'tono-bajo'}" style="color:${l.delta >= 0 ? '#22c55e' : '#ef4444'}">(${l.delta >= 0 ? '+' : ''}${(l.delta * 100).toFixed(1).replace('.', ',')})</span>`;
-    return escapeHtml(l.clave.replace('%', '')) + ': ' + escapeHtml(l.formateado) + d;
-  }).join(' | ');
-  /* La clase de resultado permite pintarle el borde en verde o rojo al
-     imprimir: en papel, el color del borde es lo que separa de un vistazo
-     el bloque de ganados del de perdidos. */
-  const tono = /perdid/i.test(sub.etiqueta) ? 'ciclo-perdido' : 'ciclo-ganado';
+/* =====================================================================
+   LA CARD DE ESCENARIOS · Gana vs Pierde (v410)
+
+   Reemplaza las dos tarjetas de texto (ganados / perdidos). La pregunta del
+   cuerpo técnico es el CONTRASTE —¿qué cambia cuando pierde?—, así que va
+   una matriz de dos columnas lado a lado y no tabs (que lo esconderían
+   detrás de un clic). Arriba, solo las anomalías; abajo, la bajada táctica.
+   Las reglas viven en el motor (alertasCiclo / bajadaTactica /
+   matrizEscenarios); acá solo se arma el HTML.
+
+   Color = significado, nunca decoración: verde mejor que su referencia,
+   rojo peor, ámbar aviso, gris en la media. Y nunca solo color: ▲ / ▼.
+   ===================================================================== */
+
+/** Splits como chips: «L 9-7 · V 8-8». El detalle largo va en el title. */
+function scoutSplitsChips(ficha) {
+  const chip = (letra, nombre, s) => {
+    if (!s) return '';
+    return `<span class="esc-chip" title="${escapeAttr('De ' + nombre + ': ' + s.pj + ' PJ (' + scoutRecord(s) + ')')}">${letra} <span class="esc-num">${s.ganados}-${s.perdidos}</span></span>`;
+  };
+  return `<div class="esc-chips">${chip('L', 'local', ficha.local)}${chip('V', 'visitante', ficha.visitante)}</div>`;
+}
+
+/** Una celda de la matriz: valor + ▲/▼ con su Δ, o «—» si ese escenario no tiene dato. */
+function scoutCeldaEscenario(c) {
+  if (!c) return '<td class="esc-c esc-t-nulo"><span class="esc-v">—</span></td>';
+  const tono = c.tono || 'nulo';
+  const flecha = tono === 'pos' ? '▲ ' : tono === 'neg' ? '▼ ' : '';
+  const tit = c.intentos ? ` title="${escapeAttr(c.intentos + ' intentos')}"` : '';
+  const d = c.deltaFmt && c.deltaFmt !== '—' ? `<span class="esc-d">${flecha}${escapeHtml(c.deltaFmt)}</span>` : '';
+  return `<td class="esc-c esc-t-${tono}"${tit}><span class="esc-v">${escapeHtml(c.fmt)}</span>${d}</td>`;
+}
+
+/** La matriz Métrica | Cuando gana | Cuando pierde. '' si no hay ningún partido con resultado. */
+function scoutMatrizEscenarios(ciclo) {
+  const m = SGADD_SCOUT.matrizEscenarios(ciclo);
+  if (!m) return '';
+  const grupos = { media: 'Contra su propia media', liga: 'Tiro contra la mediana de la liga' };
+  let ultimo = null;
+  const filas = m.filas.map((f) => {
+    const sub = f.grupo !== ultimo ? `<tr class="esc-grupo"><th colspan="3" scope="colgroup">${grupos[f.grupo]}</th></tr>` : '';
+    ultimo = f.grupo;
+    return `${sub}<tr><th scope="row" class="esc-rot">${escapeHtml(f.rotulo)}</th>${scoutCeldaEscenario(f.gana)}${scoutCeldaEscenario(f.pierde)}</tr>`;
+  }).join('');
+  const aviso = m.sinPerdidas ? `Sin derrotas en los últimos ${m.pj} partidos.` : m.sinGanadas ? `Sin victorias en los últimos ${m.pj} partidos.` : '';
   return `
-    <div class="scout-ciclo-card ${tono} bg-surface2/40 rounded-lg p-3">
-      <p class="text-[11px] font-display uppercase tracking-wide text-white mb-1.5">
-        📋 ${escapeHtml(sub.etiqueta)} (${sub.pj} part.)
-      </p>
-      <p class="text-[11px] leading-snug mb-1"><span class="text-red-400">🚩 Puntos de fuga:</span>
-        <span class="text-ink">${sub.fugas.map(escapeHtml).join(' ')}</span></p>
-      <p class="text-[11px] leading-snug mb-1"><span class="text-green-400">✅ Valores de identidad:</span>
-        <span class="text-ink">${sub.identidad.map(escapeHtml).join(' ')}</span></p>
-      <p class="text-[11px] leading-snug font-mono"><span class="dato-sec">📊 Línea de tiro vs liga:</span> ${linea}</p>
-    </div>`;
+    <table class="esc-matriz" data-scout-matriz>
+      <thead><tr>
+        <th scope="col" class="esc-rot">Últimos ${m.pj}</th>
+        <th scope="col" class="esc-col esc-t-pos">Cuando gana<span class="esc-n">${m.nGana} PJ</span></th>
+        <th scope="col" class="esc-col esc-t-neg">Cuando pierde<span class="esc-n">${m.nPierde} PJ</span></th>
+      </tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+    ${aviso ? `<p class="esc-sin" data-scout-sin-escenario>${escapeHtml(aviso)}</p>` : ''}`;
+}
+
+/** Las alertas (solo anomalías): chips con ícono, rótulo corto y número. '' si no hay ninguna. */
+function scoutAlertasHtml(alertas) {
+  if (!alertas || !alertas.length) return '';
+  const lis = alertas.map(a => `<li class="esc-alerta esc-t-${a.tono}" data-alerta="${escapeAttr(a.id)}"><span aria-hidden="true">${a.icono}</span> <span class="esc-alerta-rot">${escapeHtml(a.rotulo)}</span> <span class="esc-alerta-val esc-num">${escapeHtml(a.valor)}</span></li>`).join('');
+  return `<ul class="esc-alertas" data-scout-alertas-lista aria-label="Alertas">${lis}</ul>`;
+}
+
+/* El ciclo y los splits de cada equipo, para reescribir SOLO las alertas cuando
+   llega la forma (el cálculo es diferido): un repintado entero tiraría el
+   laboratorio ya montado, igual que con la línea de forma. */
+const SCOUT_CICLO_CTX = {};
+
+function scoutAlertasInterior(clave) {
+  const c = SCOUT_CICLO_CTX[clave];
+  if (!c) return '';
+  let extra = null;
+  const f = scoutFormaDe(clave);
+  if (f && f.res && f.res.ventana) extra = { forma: f.res.ventana.forma, calendario: f.res.ventana.calendario };
+  return scoutAlertasHtml(SGADD_SCOUT.alertasCiclo(c.ciclo, c.splits, extra));
+}
+
+function scoutBajadaHtml(ciclo) {
+  const b = SGADD_SCOUT.bajadaTactica(ciclo);
+  if (!b.length) return '';
+  return `<div class="esc-bajada" data-scout-bajada>${b.map(x => `<p data-bajada="${escapeAttr(x.id)}"><span aria-hidden="true">🧭</span> ${escapeHtml(x.texto)}</p>`).join('')}</div>`;
+}
+
+/** El `?` de la card: lo que antes era un párrafo fijo arriba, ahora a pedido. */
+function scoutAyudaCiclo() {
+  if (typeof SGADD_FORMA === 'undefined' || typeof SGADD_FORMA.botonAyudaHtml !== 'function') return '';
+  const U = SGADD_SCOUT.UMBRAL_ESC, D = SGADD_SCOUT.DELTA;
+  return SGADD_FORMA.botonAyudaHtml('Gana vs Pierde', [
+    { t: 'Qué se compara con qué', d: 'Ataque, defensa, eFG% y rebote ofensivo se miden contra el promedio de ese mismo equipo en la temporada: ¿jugó como él mismo? El tiro (T1, T2, T3) se mide contra la mediana de la liga: ¿tiró bien en términos absolutos?' },
+    { t: 'Los colores', d: 'Verde: mejor que su referencia. Rojo: peor. Gris: en su media, nada para ajustar. «—»: ese escenario no tiene partidos o falta el dato. Se tiñe a partir de ±' + D.ratingRelevante + ' pts por 100 jugadas (ataque y defensa), ±' + Math.round(D.efgRelevante * 100) + ' pp de eFG%, ±' + Math.round(D.reboteRelevante * 100) + ' pp de rebote ofensivo y ±' + Math.round(U.tiroLiga * 100) + ' pp de tiro contra la liga.' },
+    { t: 'Las alertas', d: 'Solo aparecen anomalías, de mayor a menor impacto y hasta ' + U.maxAlertas + ': una localía de 25 % o menos (o 75 % o más) con ' + U.localiaPJ + '+ partidos, un ataque o una defensa que se cae en las derrotas, un tiro por debajo de la liga con volumen y un bache que puede ser calendario. Si no hay ninguna, no se muestra nada.' },
+    { t: 'La bajada táctica', d: 'Una o dos líneas, solo si una regla se cumple: libres flojos, dependencia de que le entren los tiros o un ataque sin plan B cuando se lo cortan.' },
+  ]);
+}
+
+/* =====================================================================
+   LA FORMA CONTRA LO PROYECTADO, EN EL SCOUTING (punto 185 · fase 3)
+
+   El informe trabaja con números de TEMPORADA; esto le dice al cuerpo técnico
+   si cada equipo llega por encima o por debajo de ese nivel. La línea es LA
+   MISMA de Equipos (`SGADD_FORMA.cabeceraHtml`), con la misma base de liga
+   (`equiposFormaLiga` usa siempre el índice de la temporada): el número no
+   puede cambiar entre una sección y otra.
+
+   Vive acá, en el pegamento, y NO en el motor puro: `informePrePartido` se
+   testea en Node sin SGADD_FORMA y no tiene que enterarse de que existe.
+
+   El cálculo es diferido (≈0,7 s la primera vez): mientras tanto la línea
+   dice «calculando…» y, al terminar, `equiposFormaLiga` llama a
+   `scoutFormaRefrescar`. Se reescriben SOLO los nodos de la forma y no se
+   repinta el informe entero: un repintado tira el laboratorio ya montado y
+   el foco de los inputs de las marcas.
+   ===================================================================== */
+function scoutFormaLineaVacia(texto, paraPapel) {
+  /* `data-forma-vacia` es la marca que el papel descarta (v409): un
+     «calculando…» impreso es ruido que ya no se va a actualizar. */
+  return `<p class="text-[11px] text-muted mt-1.5" ${paraPapel ? '' : 'data-forma-vacia '}data-scout-forma-estado>${escapeHtml(texto)}</p>`;
+}
+
+/** { estado, html, lectura } de un equipo. estado: ok | calculando | fallo | otra-zona | sin-proyeccion | no-disponible. */
+function scoutFormaDe(clave) {
+  if (typeof equiposFormaLiga !== 'function' || typeof SGADD_FORMA === 'undefined') return { estado: 'no-disponible', html: '', lectura: null };
+  let idx = null;
+  try { idx = scoutBase(); } catch (e) { idx = null; }
+  if (!idx) return { estado: 'no-disponible', html: '', lectura: null };
+  const liga = equiposFormaLiga(idx);
+  if (!liga) {
+    const calculando = typeof equiposFormaCalculando === 'function' && equiposFormaCalculando();
+    if (calculando) return { estado: 'calculando', html: scoutFormaLineaVacia('Forma: calculando…'), lectura: null };
+    return { estado: 'fallo', html: scoutFormaLineaVacia('Forma: no se pudo calcular contra lo proyectado.'), lectura: null };
+  }
+  const res = liga.porEquipo.get(clave) || null;
+  if (!res) {
+    /* El rival de otra zona (punto 169) se inyecta desde su propio libro: su
+       forma no está en la liga de ESTA zona. Pendiente 13 del punto 185: no
+       se proyecta, se dice. Va al papel (no lleva `data-forma-vacia`): es
+       información sobre el alcance del número. */
+    if (typeof SCOUT_EXT !== 'undefined' && SCOUT_EXT.datos && SCOUT_EXT.datos[clave]) {
+      return { estado: 'otra-zona', html: scoutFormaLineaVacia('Forma: sin proyección (equipo de otra zona: no está en el libro de esta zona)', true), lectura: null };
+    }
+    return { estado: 'sin-proyeccion', html: scoutFormaLineaVacia('Forma: sin proyección (el equipo no tiene partidos en la temporada)'), lectura: null };
+  }
+  const fecha = typeof equiposFormaFecha === 'function' ? equiposFormaFecha : null;
+  return { estado: 'ok', html: SGADD_FORMA.cabeceraHtml(res, liga, fecha), lectura: SGADD_FORMA.lectura(res), res: res };
+}
+
+function scoutFormaInterior(clave) {
+  const f = scoutFormaDe(clave);
+  return f.html + (f.lectura ? `<p class="text-[11px] text-ink leading-snug mt-1.5" data-forma-lectura>${escapeHtml(f.lectura)}</p>` : '');
+}
+
+/** El contenedor que `scoutFormaRefrescar` reescribe. Sin módulo de forma no deja ni el nodo. */
+function scoutFormaBloque(clave) {
+  if (typeof equiposFormaLiga !== 'function' || typeof SGADD_FORMA === 'undefined') return '';
+  return `<div data-scout-forma="${escapeAttr(clave)}">${scoutFormaInterior(clave)}</div>`;
+}
+
+/** «<Rival>: el número de temporada …», o '' si no hay lectura. */
+function scoutLecturaRivalInterior(clave, nombre) {
+  const f = scoutFormaDe(clave);
+  if (!f.lectura) return '';
+  const t = f.lectura.charAt(0).toLowerCase() + f.lectura.slice(1);
+  return `<p class="text-[12px] text-ink leading-relaxed mt-2" data-forma-lectura-rival>${escapeHtml(nombre)}: ${escapeHtml(t)}</p>`;
+}
+
+/** Vuelve a escribir la forma ya pintada (terminó el cálculo diferido o se va a imprimir). */
+function scoutFormaRefrescar() {
+  if (typeof document === 'undefined') return;
+  /* Las alertas llevan la del calendario, que sale de la forma: cuando ésta
+     termina de calcularse hay que reescribirlas (y solo ellas). */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-scout-alertas]'), (n) => {
+    n.innerHTML = scoutAlertasInterior(n.getAttribute('data-scout-alertas'));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-scout-forma]'), (n) => {
+    n.innerHTML = scoutFormaInterior(n.getAttribute('data-scout-forma'));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-scout-lectura-rival]'), (n) => {
+    n.innerHTML = scoutLecturaRivalInterior(n.getAttribute('data-scout-lectura-rival'), n.getAttribute('data-scout-nombre') || '');
+  });
 }
 
 function scoutBloqueCiclo(inf) {
-  const columna = (ficha, ciclo) => `
-    <div class="space-y-3">
+  const columna = (ficha, ciclo) => {
+    const splits = { local: ficha.local, visitante: ficha.visitante };
+    SCOUT_CICLO_CTX[ficha.clave] = { ciclo: ciclo, splits: splits };
+    const hayEscenario = ciclo && (ciclo.ganados || ciclo.perdidos);
+    return `
+    <div class="space-y-3 esc-columna">
       <div>
         <p class="font-display text-sm text-white">${scoutNombreConLogo(ficha.nombre, 16)}</p>
-        <p class="text-[11px] font-mono dato-sec">
-          De local: ${ficha.local.pj} PJ (${scoutRecord(ficha.local)}) ·
-          De visitante: ${ficha.visitante.pj} PJ (${scoutRecord(ficha.visitante)})
-        </p>
+        ${scoutSplitsChips(ficha)}
       </div>
-      ${ciclo ? `<p class="text-[10px] uppercase tracking-wider text-muted font-display">Análisis últimos ${ciclo.pj} partidos</p>` : ''}
-      ${ciclo ? scoutTarjetaCiclo(ciclo.ganados) : ''}
-      ${ciclo ? scoutTarjetaCiclo(ciclo.perdidos) : ''}
-      ${ciclo && !ciclo.ganados && !ciclo.perdidos ? `<p class="text-[11px] text-muted">Sin partidos con resultado cargado en la ventana.</p>` : ''}
+      ${scoutFormaBloque(ficha.clave)}
+      <div data-scout-alertas="${escapeAttr(ficha.clave)}">${scoutAlertasInterior(ficha.clave)}</div>
+      ${hayEscenario ? scoutMatrizEscenarios(ciclo) : ''}
+      ${hayEscenario ? scoutBajadaHtml(ciclo) : ''}
+      ${ciclo && !hayEscenario ? `<p class="text-[11px] text-muted">Sin partidos con resultado cargado en la ventana.</p>` : ''}
     </div>`;
+  };
 
+  /* El párrafo metodológico fijo se fue a un `?` (divulgación progresiva):
+     la card se lee en cinco segundos sin él. */
   return `
     <section class="scout-card card rounded-xl p-4 sm:p-5 border border-hairline" data-bloque="ciclo">
-      <h4 class="font-display uppercase tracking-wide text-xs text-accent mb-1">🔀 Splits local/visitante y tendencia reciente</h4>
-      <p class="text-[11px] text-muted mb-3">
-        Fugas e identidad se miden contra el <strong>propio promedio</strong> del equipo (¿jugó como él mismo?);
-        la línea de tiro, contra la <strong>mediana de la liga</strong> (¿tiró bien en términos absolutos?).
-      </p>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h4 class="font-display uppercase tracking-wide text-xs text-accent">🔀 Splits local/visitante, forma y tendencia reciente</h4>
+        ${scoutAyudaCiclo()}
+      </div>
+      <div class="esc-equipos grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${columna(inf.local, inf.cicloLocal)}
         ${columna(inf.visitante, inf.cicloVisitante)}
       </div>
@@ -5029,12 +5411,25 @@ function scoutBloqueCuartos(inf) {
     </section>`;
 }
 
+/* La lectura del momento del RIVAL, solo si el cruce tiene equipo propio: sin
+   «nosotros» no hay a quién compararlo y el resumen es del scouteado. Se mira
+   el rival que no es del club (el que se scoutea); si el DT dio vuelta el
+   objetivo y scoutea al propio, no se agrega nada. */
+function scoutLecturaRivalBloque(inf) {
+  if (typeof equiposFormaLiga !== 'function' || typeof SGADD_FORMA === 'undefined') return '';
+  if (!inf.claveRival || !inf.claveNuestro) return '';
+  if (!SGADD.esEquipoPropio(inf.claveNuestro) || SGADD.esEquipoPropio(inf.claveRival)) return '';
+  const nombre = scoutNombreRival(inf);
+  return `<div data-scout-lectura-rival="${escapeAttr(inf.claveRival)}" data-scout-nombre="${escapeAttr(nombre)}">${scoutLecturaRivalInterior(inf.claveRival, nombre)}</div>`;
+}
+
 function scoutBloqueResumen(inf) {
   if (!inf.resumen) return '';
   return `
     <section class="scout-card card rounded-xl p-4 sm:p-5 border border-hairline" data-bloque="resumen">
       <h4 class="font-display uppercase tracking-wide text-xs text-accent mb-2">🧠 Resumen de criterio estratégico</h4>
       <p class="text-[12px] text-ink leading-relaxed">${scoutNegritas(inf.resumen)}</p>
+      ${scoutLecturaRivalBloque(inf)}
     </section>`;
 }
 
@@ -5271,7 +5666,7 @@ function scoutInforme(idx) {
 
         1. Reporte de scouting (encabezado y récord)
         2. Métricas avanzadas y ranking en la liga
-        3. Splits local/visitante y tendencia reciente
+        3. Splits local/visitante, forma y tendencia reciente
         4. Resumen de criterio estratégico
         5. Plan defensivo · marca asignada (plan colectivo)
         6. Jugadores clave

@@ -207,6 +207,12 @@ node test-conclusiones.js  # 113 tests · la card de conclusiones clínicas de E
 node test-forma.js          # 295 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
                            #             las etiquetas, el tercio del rival, los textos de Equipos y el emergente (punto 185)
 
+node test-forma-scouting.js  #  35 tests · la forma en el Scouting (punto 185, fase 3): la línea de cada equipo en la card «Splits, forma y tendencia»,
+                           #             los estados (calculando, otra zona, sin proyección), la lectura del rival en el resumen y el papel
+
+node test-ciclo-escenarios.js # 95 tests · la card de escenarios del Scouting «Gana vs Pierde» (v410): matriz, alertas por impacto con tope de 3,
+                           #             bajada táctica, bordes de cada umbral, el `?`, el papel y la forma de la fase 3 en su lugar
+
 node test-unidades.js       # 105 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
                            #             juntos, el mejor con el umbral, «todas», las rotaciones, la foto por id y el cableado (punto 187)
                            #             · y los tramos con puntos y posesiones exactos y la ficha del jugador con él fijo (punto 188)
@@ -358,7 +364,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=409`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=410`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

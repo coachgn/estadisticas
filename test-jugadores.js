@@ -1324,7 +1324,8 @@ check('las tarjetas van blancas con borde sólido en las cuatro exportaciones',
   /\.scout-card,[\s\S]{0,700}background: #ffffff !important;\s*border: 1\.4px solid #94a3b8 !important/.test(htmlApp));
 check('y las que ya traen un borde de color lo conservan',
   /\.scout-grupo\.grupo-foco *\{ border-color: #b91c1c !important; \}/.test(htmlApp) &&
-  /\.scout-ciclo-card\.ciclo-ganado \{ border-color: #15803d !important; \}/.test(htmlApp));
+  /\.scout-grupo\.grupo-intocable *\{ border-color: #15803d !important; \}/.test(htmlApp));
+/* v410: las tarjetas ganados/perdidos del ciclo ya no existen (card de escenarios) */
 
 /* =====================================================================
    B-3 · EL PORCENTAJE SOLO NO ALCANZA: CONVERTIDOS SOBRE INTENTOS

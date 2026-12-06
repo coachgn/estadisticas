@@ -370,10 +370,13 @@ function equiposFormaLiga(idx, sincrono) {
         EQUIPOS_FORMA_PENDIENTE.base = null; EQUIPOS_FORMA_PENDIENTE.firma = null;
         const repintar = () => {
           if (typeof equiposPintar === 'function' && EQUIPOS.equipo && document.getElementById('equiposRoot')) equiposPintar();
+          /* El Scouting (fase 3) usa la misma forma: si está a la vista se
+             reescriben sus líneas (solo esos nodos, sin repintar el informe). */
+          if (typeof scoutFormaRefrescar === 'function' && document.getElementById('scoutInforme')) scoutFormaRefrescar();
         };
         /* Si se está imprimiendo, repintar ahora ensuciaría el papel: se repinta al
            terminar (si no, la ficha queda en «calculando…» hasta el próximo clic). */
-        if (document.body.classList.contains('modo-impresion')) {
+        if (document.body.classList.contains('modo-impresion') || document.body.classList.contains('modo-scout-print')) {
           const alTerminar = () => { window.removeEventListener('afterprint', alTerminar); repintar(); };
           window.addEventListener('afterprint', alTerminar);
         } else repintar();

@@ -358,6 +358,15 @@ check('la línea de tiro compara T1, T2 y T3', ciclo.ganados.lineaTiro.length ==
 check('la línea de tiro trae el delta contra la mediana de la LIGA (no contra sí mismo)',
   ciclo.ganados.lineaTiro.every(l => l.delta === null || typeof l.delta === 'number'));
 check('un equipo sin partidos no revienta el ciclo', S.analisisCiclo(idx, 'NO_EXISTE') === null);
+/* v410: los números estructurados que lee la matriz Gana vs Pierde (además de las oraciones). */
+check('el subconjunto trae dOff, dDef, efg, dEfg, ro y dRo como números',
+  ['dOff', 'dDef', 'efg', 'dEfg', 'ro', 'dRo'].every(k => typeof ciclo.perdidos[k] === 'number'),
+  JSON.stringify(ciclo.perdidos));
+check('la caída ofensiva de las derrotas es negativa y coincide con la oración de fuga',
+  ciclo.perdidos.dOff < 0 && ciclo.perdidos.fugas.some(f => /producción ofensiva/i.test(f)));
+check('la línea de tiro trae los intentos del subconjunto (T1I = 17 por partido)',
+  ciclo.perdidos.lineaTiro[0].intentos === 17 && ciclo.ganados.lineaTiro[0].intentos === 34,
+  JSON.stringify(ciclo.ganados.lineaTiro.map(l => l.intentos)));
 
 /* Un subconjunto vacío (equipo invicto en la ventana) no puede romper. */
 const cicloBajo = S.analisisCiclo(idx, 'NAUTICO ENSENADA', 2);
@@ -1747,7 +1756,7 @@ check('el modal ofrece las 14 cards (las 10 de siempre, los duelos y el FODA del
 check('y cada opción lleva el título de su card',
   diez.map(c => c.label).join(' | ') === ['Reporte de scouting', '⏱ Tiempo muerto · las 3 cosas', '🩺 Diagnóstico del rival y su versión perdedora', '⚔ Duelos cruzados y volúmenes de umbral',
     '🧭 FODA del partido', '📊 Métricas avanzadas y ranking en la liga',
-    '🔀 Splits local/visitante y tendencia reciente', '🧠 Resumen de criterio estratégico',
+    '🔀 Splits local/visitante, forma y tendencia reciente', '🧠 Resumen de criterio estratégico',
     '🛡 Plan defensivo · marca asignada', '👥 Jugadores clave', '🧩 Resto del plantel',
     '🎯 Claves estratégicas y anticipación', '🛡 Marcas · jugador por jugador',
     '📋 Ficha de análisis por jugador'].join(' | '), diez.map(c => c.label).join(' | '));
@@ -1919,15 +1928,14 @@ check('el top 3 se repinta con tonos que se leen en papel',
 check('y la celda lleva la clase de su puesto',
   /' top-' \+ cel\.puestoInterno/.test(scoutJs));
 
-check('las tarjetas del ciclo van en blanco, como el resto del papel',
-  /body \.scout-ciclo-card \{[\s\S]{0,120}background: #ffffff !important/.test(idxHtml));
-/* El borde las distingue de un vistazo, que es para lo que el DT las mira. */
-check('con borde verde las de ganados y rojo las de perdidos',
-  /\.scout-ciclo-card\.ciclo-ganado \{ border-color: #15803d !important; \}/.test(idxHtml) &&
-  /\.scout-ciclo-card\.ciclo-perdido \{ border-color: #b91c1c !important; \}/.test(idxHtml));
-check('y el motor las marca según el resultado',
-  /ciclo-perdido' : 'ciclo-ganado'/.test(scoutJs) &&
-  /scout-ciclo-card \$\{tono\}/.test(scoutJs));
+/* v410: las tarjetas «ganados / perdidos» (.scout-ciclo-card) se reemplazaron por la
+   matriz de escenarios. Sus reglas de papel se cambiaron por las de la card nueva
+   en vez de quedar como CSS muerto; el detalle se prueba en test-ciclo-escenarios.js. */
+check('las tarjetas viejas del ciclo no quedan como CSS ni como markup muerto',
+  !/scout-ciclo-card|ciclo-ganado|ciclo-perdido/.test(idxHtml) && !/scout-ciclo-card|ciclo-ganado|ciclo-perdido/.test(scoutJs));
+check('el papel repinta los tonos de la card de escenarios con los oscuros',
+  /html\.modo-scout-print \.esc-t-pos \{ --et: #15803d; \}/.test(idxHtml) &&
+  /html\.modo-scout-print \.esc-t-neg \{ --et: #b91c1c; \}/.test(idxHtml));
 
 /* TRANSPARENTE y no blanco: la tarjeta ya trae su gris de papel, y un
    blanco duro dibujaba un recuadro que no cerraba con la fila. */

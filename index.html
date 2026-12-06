@@ -340,6 +340,41 @@
   .hub-plegable[open] > summary::before { transform: rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { .hub-plegable > summary::before { transition: none; } }
 
+  /* CARD DE ESCENARIOS DEL SCOUTING · Gana vs Pierde (v410). Clases a mano:
+     son markup inyectado y el CSS de Tailwind es compilado (punto 12), así que
+     nada de acá depende de una clase que quizá no esté generada.
+     El tono vive en --et: verde mejor que su referencia, rojo peor, ámbar
+     aviso, gris en la media. Nunca solo color: la celda lleva ▲ / ▼. */
+  .esc-t-pos { --et: #4ade80; } .esc-t-neg { --et: #f87171; }
+  .esc-t-aviso { --et: #fbbf24; } .esc-t-nulo { --et: var(--muted, #8a8a8a); }
+  .esc-num { font-variant-numeric: tabular-nums; }
+  .esc-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+  .esc-chip { font-size: 11px; padding: .1rem .55rem; border-radius: 999px; color: var(--muted, #8a8a8a);
+    border: 1px solid var(--hairline, rgba(255,255,255,.14)); white-space: nowrap; }
+  .esc-chip .esc-num { color: var(--ink, #f5f4f2); font-weight: 600; }
+  .esc-alertas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .esc-alerta { font-size: 11px; line-height: 1.3; padding: .2rem .6rem; border-radius: 999px; color: var(--et);
+    border: 1px solid color-mix(in srgb, var(--et) 55%, transparent);
+    background: color-mix(in srgb, var(--et) 12%, transparent); }
+  .esc-alerta-val { opacity: .9; }
+  [data-scout-alertas]:empty { display: none; }
+  .esc-matriz { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .esc-matriz th, .esc-matriz td { padding: .3rem .4rem; text-align: left; vertical-align: middle; }
+  .esc-matriz thead th { font-weight: 600; color: var(--et, var(--muted, #8a8a8a)); border-bottom: 1px solid var(--hairline, rgba(255,255,255,.14)); line-height: 1.2; }
+  .esc-matriz thead th.esc-rot { color: var(--muted, #8a8a8a); width: 34%; }
+  .esc-matriz .esc-n { display: block; font-weight: 400; color: var(--muted, #8a8a8a); }
+  .esc-matriz tbody th.esc-rot { font-weight: 500; color: var(--ink, #f5f4f2); }
+  .esc-matriz .esc-grupo th { padding-top: .6rem; font-size: 10px; font-weight: 500; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--muted, #8a8a8a); }
+  .esc-c.esc-t-pos, .esc-c.esc-t-neg { background: color-mix(in srgb, var(--et) 11%, transparent); }
+  .esc-v { color: var(--ink, #f5f4f2); white-space: nowrap; }
+  .esc-d { color: var(--et); margin-left: .35rem; white-space: nowrap; }
+  .esc-c.esc-t-nulo .esc-v { color: var(--muted, #8a8a8a); }
+  .esc-sin { font-size: 11px; color: var(--muted, #8a8a8a); margin-top: .35rem; }
+  .esc-bajada { border-left: 2px solid var(--accent, #f7941e); padding-left: .6rem; }
+  .esc-bajada p { font-size: 12px; line-height: 1.4; color: var(--ink, #f5f4f2); }
+  .esc-bajada p + p { margin-top: .3rem; }
+
   /* CARD DE RENDIMIENTO · Bento Grid (2026-10-26). Cada bloque es una
      micro-card. El tono vive en --rt: verde / ámbar / rojo contra la
      competencia, azul informativo para lo que no tiene lado bueno (RCA).
@@ -2368,6 +2403,23 @@
     }
     body.modo-impresion #informeSalida [data-forma-cabecera] .text-muted { color: #475569 !important; }
     body.modo-impresion #informeSalida [data-forma-cabecera] .forma-trigger { text-decoration: none !important; cursor: auto; }
+    /* Mismas reglas dentro del Scouting (v410). Aparte y no con selectores compartidos: el
+       informe de Equipos las fija con tests de su propio bloque y no se toca. */
+    html.modo-scout-print #scoutInforme [data-forma-cabecera],
+    html.modo-scout-print #scoutInforme [data-forma-cabecera] * {
+      -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    }
+    html.modo-scout-print #scoutInforme [data-forma-cabecera] {
+      color: #111 !important; break-inside: avoid !important; page-break-inside: avoid !important;
+    }
+    html.modo-scout-print #scoutInforme [data-forma-cabecera] .text-muted { color: #475569 !important; }
+    html.modo-scout-print #scoutInforme [data-forma-cabecera] .forma-trigger { text-decoration: none !important; cursor: auto; }
+    /* SCOUTING (v410): la forma sin dato («calculando…», «sin proyección») no se imprime,
+       igual que en el informe de Equipos; la lectura queda legible en papel. */
+    html.modo-scout-print #scoutInforme [data-forma-vacia] { display: none !important; }
+    html.modo-scout-print #scoutInforme [data-forma-lectura],
+    html.modo-scout-print #scoutInforme [data-forma-lectura-rival],
+    html.modo-scout-print #scoutInforme [data-scout-forma-estado] { color: #111 !important; break-inside: avoid !important; page-break-inside: avoid !important; }
 
     /* -----------------------------------------------------------------
        LOS GRÁFICOS NO SE MONTAN SOBRE LO QUE VIENE DESPUÉS
@@ -2799,23 +2851,31 @@
     }
 
     /* -----------------------------------------------------------------
-       LAS TARJETAS ANIDADAS DEL CICLO
+       LA CARD DE ESCENARIOS (v410) · Gana vs Pierde
 
-       "Partidos ganados / perdidos" viven DENTRO de la card de splits y
-       usan `bg-surface2/40`. El aplanado general las alcanza, pero pierde:
-       el `<style>` del CDN de Tailwind se inyecta DESPUÉS del nuestro, así
-       que a igual especificidad (0,1,0) y con `!important` en las dos, gana
-       la que viene última en el documento. Salían en gris oscuro sobre la
-       tarjeta clara. Con `body` adelante sube a 0,1,1 y gana el papel.
-
-       El BORDE las distingue de un vistazo, que es para lo que el DT las
-       mira: verde el bloque de ganados, rojo el de perdidos. */
-    body .scout-ciclo-card {
-      background: #ffffff !important;
-      border: 1.4px solid #94a3b8 !important;
-    }
-    body .scout-ciclo-card.ciclo-ganado { border-color: #15803d !important; }
-    body .scout-ciclo-card.ciclo-perdido { border-color: #b91c1c !important; }
+       Reemplaza a las tarjetas «ganados / perdidos» (las viejas,
+       que ya no existen). Los tonos de pantalla son los claros del tema
+       oscuro y sobre papel blanco no se leen: se repintan con los oscuros
+       del resto del papel. `html.modo-scout-print` (0,1,1) gana a las
+       reglas de pantalla (0,1,0) sin `!important` en ellas. El ▲ / ▼ de la
+       celda sigue ahí: el papel en blanco y negro no pierde el significado. */
+    html.modo-scout-print .esc-t-pos { --et: #15803d; }
+    html.modo-scout-print .esc-t-neg { --et: #b91c1c; }
+    html.modo-scout-print .esc-t-aviso { --et: #a16207; }
+    html.modo-scout-print .esc-t-nulo { --et: #475569; }
+    /* Papel: las media queries se evaluan contra la @page por defecto (A4 vertical,
+       ~726px), asi que `lg:` nunca se activa y los dos equipos salian apilados. La hoja
+       es A3 apaisada: se fuerzan dos columnas, como en pantalla. Solo esta grilla. */
+    html.modo-scout-print [data-bloque="ciclo"] > .esc-equipos { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    html.modo-scout-print [data-bloque="ciclo"] > .esc-equipos > * { break-inside: avoid; page-break-inside: avoid; }
+    html.modo-scout-print .esc-matriz,
+    html.modo-scout-print .esc-alertas { break-inside: avoid; }
+    html.modo-scout-print .esc-v, html.modo-scout-print .esc-matriz tbody th.esc-rot,
+    html.modo-scout-print .esc-bajada p, html.modo-scout-print .esc-chip .esc-num { color: #111 !important; }
+    html.modo-scout-print .esc-chip, html.modo-scout-print .esc-matriz .esc-n,
+    html.modo-scout-print .esc-matriz .esc-grupo th, html.modo-scout-print .esc-sin,
+    html.modo-scout-print .esc-c.esc-t-nulo .esc-v { color: #475569 !important; }
+    html.modo-scout-print .esc-chip, html.modo-scout-print .esc-matriz thead th { border-color: #94a3b8; }
 
     /* -----------------------------------------------------------------
        LOS CUATRO GRUPOS DEL PLAN COLECTIVO · borde sólido
@@ -4100,7 +4160,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=409" />
+<link rel="stylesheet" href="sgadd.css?v=410" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4308,70 +4368,70 @@
 <script>window.SGADD_API = "https://estadisticas-backend.vercel.app";</script>
 <!-- La medición después del clic (punto 180): ANTES del club, para leer los UTM
      antes de que cualquier script reescriba la barra. -->
-<script src="js/sgadd-medicion.js?v=409"></script>
-<script src="js/sgadd-club.js?v=409"></script>
+<script src="js/sgadd-medicion.js?v=410"></script>
+<script src="js/sgadd-club.js?v=410"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=409"></script>
-<script src="js/sgadd-core.js?v=409"></script>
-<script src="js/sgadd-auth.js?v=409"></script>
+<script src="js/sgadd-config.js?v=410"></script>
+<script src="js/sgadd-core.js?v=410"></script>
+<script src="js/sgadd-auth.js?v=410"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=409"></script>
-<script src="js/sgadd-tour.js?v=409"></script>
-<script src="js/sgadd-glosario.js?v=409"></script>
-<script src="js/sgadd-glosarioui.js?v=409"></script>
-<script src="js/sgadd-comparativa.js?v=409"></script>
-<script src="js/sgadd-comparativaui.js?v=409"></script>
-<script src="js/sgadd-confirmar.js?v=409"></script>
-<script src="js/sgadd-landing.js?v=409"></script>
-<script src="js/sgadd-login.js?v=409"></script>
-<script src="js/sgadd-cortesia.js?v=409"></script>
-<script src="js/sgadd-data.js?v=409"></script>
-<script src="js/sgadd-clientes.js?v=409"></script>
-<script src="js/sgadd-ui.js?v=409"></script>
-<script src="js/sgadd-muestra.js?v=409"></script>
-<script src="js/sgadd-app.js?v=409"></script>
-<script src="js/sgadd-clasificacion.js?v=409"></script>
+<script src="js/sgadd-demo.js?v=410"></script>
+<script src="js/sgadd-tour.js?v=410"></script>
+<script src="js/sgadd-glosario.js?v=410"></script>
+<script src="js/sgadd-glosarioui.js?v=410"></script>
+<script src="js/sgadd-comparativa.js?v=410"></script>
+<script src="js/sgadd-comparativaui.js?v=410"></script>
+<script src="js/sgadd-confirmar.js?v=410"></script>
+<script src="js/sgadd-landing.js?v=410"></script>
+<script src="js/sgadd-login.js?v=410"></script>
+<script src="js/sgadd-cortesia.js?v=410"></script>
+<script src="js/sgadd-data.js?v=410"></script>
+<script src="js/sgadd-clientes.js?v=410"></script>
+<script src="js/sgadd-ui.js?v=410"></script>
+<script src="js/sgadd-muestra.js?v=410"></script>
+<script src="js/sgadd-app.js?v=410"></script>
+<script src="js/sgadd-clasificacion.js?v=410"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=409"></script>
-<script src="js/sgadd-inscriptos.js?v=409"></script>
-<script src="js/sgadd-fases.js?v=409"></script>
-<script src="js/sgadd-torneos.js?v=409"></script>
-<script src="js/sgadd-hub.js?v=409"></script>
-<script src="js/sgadd-configui.js?v=409"></script>
-<script src="js/sgadd-estados.js?v=409"></script>
-<script src="js/sgadd-buzon.js?v=409"></script>
-<script src="js/sgadd-charts.js?v=409"></script>
-<script src="js/sgadd-personalidad.js?v=409"></script>
-<script src="js/sgadd-rankings.js?v=409"></script>
-<script src="js/sgadd-partido.js?v=409"></script>
-<script src="js/sgadd-informe.js?v=409"></script>
-<script src="js/sgadd-ficha.js?v=409"></script>
-<script src="js/sgadd-mercado.js?v=409"></script>
-<script src="js/sgadd-fichajes.js?v=409"></script>
-  <script src="js/sgadd-rankingpdf.js?v=409"></script>
-<script src="js/sgadd-equipos.js?v=409"></script>
+<script src="js/sgadd-fixture.js?v=410"></script>
+<script src="js/sgadd-inscriptos.js?v=410"></script>
+<script src="js/sgadd-fases.js?v=410"></script>
+<script src="js/sgadd-torneos.js?v=410"></script>
+<script src="js/sgadd-hub.js?v=410"></script>
+<script src="js/sgadd-configui.js?v=410"></script>
+<script src="js/sgadd-estados.js?v=410"></script>
+<script src="js/sgadd-buzon.js?v=410"></script>
+<script src="js/sgadd-charts.js?v=410"></script>
+<script src="js/sgadd-personalidad.js?v=410"></script>
+<script src="js/sgadd-rankings.js?v=410"></script>
+<script src="js/sgadd-partido.js?v=410"></script>
+<script src="js/sgadd-informe.js?v=410"></script>
+<script src="js/sgadd-ficha.js?v=410"></script>
+<script src="js/sgadd-mercado.js?v=410"></script>
+<script src="js/sgadd-fichajes.js?v=410"></script>
+  <script src="js/sgadd-rankingpdf.js?v=410"></script>
+<script src="js/sgadd-equipos.js?v=410"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=409"></script>
-<script src="js/sgadd-rachas.js?v=409"></script>
-<script src="js/sgadd-jugadores.js?v=409"></script>
-<script src="js/sgadd-4factores.js?v=409"></script>
-<script src="js/sgadd-predicciones.js?v=409"></script>
-<script src="js/sgadd-forma.js?v=409"></script>
-<script src="js/sgadd-scouting.js?v=409"></script>
-<script src="js/sgadd-cancha.js?v=409"></script>
-<script src="js/sgadd-ciclos.js?v=409"></script>
-<script src="js/sgadd-escalones.js?v=409"></script>
-<script src="js/sgadd-pwa.js?v=409"></script>
-<script src="js/sgadd-cicloinforme.js?v=409"></script>
-<script src="js/sgadd-ciclosui.js?v=409"></script>
-<script src="js/sgadd-ciclosadmin.js?v=409"></script>
-<script src="js/sgadd-unidades.js?v=409"></script>
-<script src="js/sgadd-pbp.js?v=409"></script>
-<script src="js/sgadd-rendimiento.js?v=409"></script>
-<script src="js/sgadd-conclusiones.js?v=409"></script>
-<script src="js/sgadd-diagnostico.js?v=409"></script>
+<script src="js/sgadd-niveles.js?v=410"></script>
+<script src="js/sgadd-rachas.js?v=410"></script>
+<script src="js/sgadd-jugadores.js?v=410"></script>
+<script src="js/sgadd-4factores.js?v=410"></script>
+<script src="js/sgadd-predicciones.js?v=410"></script>
+<script src="js/sgadd-forma.js?v=410"></script>
+<script src="js/sgadd-scouting.js?v=410"></script>
+<script src="js/sgadd-cancha.js?v=410"></script>
+<script src="js/sgadd-ciclos.js?v=410"></script>
+<script src="js/sgadd-escalones.js?v=410"></script>
+<script src="js/sgadd-pwa.js?v=410"></script>
+<script src="js/sgadd-cicloinforme.js?v=410"></script>
+<script src="js/sgadd-ciclosui.js?v=410"></script>
+<script src="js/sgadd-ciclosadmin.js?v=410"></script>
+<script src="js/sgadd-unidades.js?v=410"></script>
+<script src="js/sgadd-pbp.js?v=410"></script>
+<script src="js/sgadd-rendimiento.js?v=410"></script>
+<script src="js/sgadd-conclusiones.js?v=410"></script>
+<script src="js/sgadd-diagnostico.js?v=410"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */

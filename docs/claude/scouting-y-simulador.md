@@ -1990,3 +1990,50 @@ Assets en `?v=367`. `js/sgadd-4factores.js` (`impactoBajas`, `reemplazoLiga`, `p
 - Quintetos combinados (qué pasa con LOS CINCO sin él) no: el paquete trae el On/Off individual, no alineaciones contrafácticas.
 - **No verificado en el navegador**: el Simulador es de admin y la demo entra como PLATA; la pantalla se ejerció en un `vm`.
 
+
+---
+
+**Ver también · punto 185** (`docs/claude/equipos-y-diagnostico.md`, «Fase 3 · la forma en el Scouting», v410): la card «Splits local/visitante, forma y tendencia reciente» muestra la forma de cada equipo contra lo proyectado y el resumen suma la lectura del rival. El motor `informePrePartido` no la conoce: es capa de UI.
+
+---
+
+## La card de escenarios · Gana vs Pierde (v410)
+
+Rediseño de la card `data-bloque="ciclo"` («🔀 Splits local/visitante, forma y tendencia reciente»; mismo id, mismo título, misma entrada en `SCOUT_CARDS`). Reemplaza las dos tarjetas de texto «Partidos ganados / perdidos» (oraciones «🚩 Puntos de fuga / ✅ Valores de identidad / 📊 Línea de tiro vs liga»). Código: `matrizEscenarios`, `alertasCiclo`, `bajadaTactica` (puras, en el motor `SGADD_SCOUT`, sin DOM ni módulo de forma) y `scoutBloqueCiclo`, `scoutMatrizEscenarios`, `scoutAlertasHtml`, `scoutBajadaHtml`, `scoutAyudaCiclo` (pegamento). Tests: `test-ciclo-escenarios.js` (94) + 3 checks en la sección 4 de `test-scouting.js`.
+
+### Por qué una matriz (opción A) con alertas (C) y no tabs (B)
+La pregunta del cuerpo técnico es el CONTRASTE: «¿qué cambia cuando pierde?». Con tabs Gana / Pierde ese contraste queda escondido detrás de un clic y hay que recordar el número de la pestaña anterior. La matriz lo pone en dos columnas lado a lado y el patrón se ve sin leer (regla de los 5 segundos). Las alertas (solo anomalías) responden «¿qué miro primero?» sin obligar a recorrer la tabla.
+
+### Jerarquía, por equipo (las dos columnas siguen en `lg:grid-cols-2`)
+1. **Cabecera**: escudo + nombre; splits como chips `L 9-7` · `V 8-8` (el detalle «De local: 16 PJ (9 - 7)» va en el `title`). Debajo, la línea de forma de la fase 3, sin cambios.
+2. **Alertas** (`data-scout-alertas`): chips con ícono + rótulo + número, por impacto, tope 3. Sin disparos no hay lista (el contenedor queda vacío y `:empty` lo oculta). Se reescriben solas cuando llega la forma (`scoutFormaRefrescar`), porque la alerta de calendario sale de ahí.
+3. **Matriz** `Métrica | Cuando gana (n) | Cuando pierde (n)` sobre los últimos 4, con `—` donde no hay dato o no hay partidos. Si falta un escenario: «Sin derrotas / victorias en los últimos 4 partidos.».
+4. **Bajada táctica**: 0, 1 o 2 líneas (`🧭`), en orden de impacto. Si nada dispara no hay bajada: no se inventa relleno.
+5. **`?`** (`SGADD_FORMA.botonAyudaHtml`) junto al título: lo que era el párrafo fijo «Fugas e identidad se miden contra…» más los colores, las alertas y la bajada. No se imprime.
+
+**Papel**: el div de los dos equipos lleva la clase `esc-equipos` y en `html.modo-scout-print` se fuerzan 2 columnas con `break-inside: avoid` por columna. En papel `lg:` no se activa (la media query ve la @page por defecto, A4 vertical) y salían apilados; es la misma regla de «el papel replica la pantalla» de `pdf.md` (v408), acotada a esta card.
+
+### Umbrales (`SGADD_SCOUT.UMBRAL_ESC` y `DELTA`)
+| Regla | Umbral | Nota |
+|---|---|---|
+| Tono de celda · ataque / defensa | ±2,0 pts por 100 plays (`DELTA.ratingRelevante`) | DEF al revés: menos es verde |
+| Tono de celda · eFG% | ±2 pp (`efgRelevante`) | contra su propia media |
+| Tono de celda · rebote ofensivo | ±5 pp (`reboteRelevante`) | contra su propia media |
+| Tono de celda · T1 / T2 / T3 | ±3 pp contra la mediana de la liga (`tiroLiga`) | decisión de esta entrega: sobre 4 partidos menos de 3 pp es ruido de muestra |
+| 🚨 Alarma / 💪 Fortaleza de localía | split con ≥ 4 PJ y ≤ 25 % o ≥ 75 % de victorias, y ≥ 40 pp de brecha con el otro split | el otro split debe tener PJ; si los dos son malos no es de localía |
+| 📉 Colapso ofensivo | dOff ≤ −8 en derrotas | por 100 plays contra su media |
+| 🧱 Defensa que se cae | dDef ≥ +8 en derrotas | por 100 plays contra su media |
+| 🎯 Punto débil de tiro | derrotas: T1 ≤ −10 pp, T2 / T3 ≤ −6 pp contra la liga, con ≥ 6 intentos | un solo aviso: el de mayor impacto. **Sin intentos conocidos NO dispara** (los trae `agregarPartidos` en `T1I/T2I/T3I`; `lineaTiro[].intentos` es `null` si la planilla no los tiene) |
+| 📆 Bache por calendario | forma (punto 185) < −5 y ≥ 50 % de la ventana contra el tercio alto | badge ámbar; la forma llega por argumento (`extra`), el motor no la conoce |
+| Bajada · libres | T1 < 60 % en cualquier escenario con ≥ 10 intentos | piso de 10 propio: en 4 partidos sobran y 6 libres no hacen un porcentaje |
+| Bajada · dependencia de porcentajes | eFG% de victorias − eFG% de derrotas > 7 pp | necesita los dos escenarios |
+| Bajada · sin plan B | dOff ≤ −8 en derrotas | misma regla que la alerta |
+
+**Impacto** = desvío / su umbral (1 = justo en el borde, 2 = el doble). Orden descendente; a igual impacto, el orden de aparición. Alertas: tope 3; bajada: tope 2.
+
+### Color y papel
+Verde = mejor que su referencia, rojo = peor, ámbar = aviso, gris = en la media (sin atención táctica); nunca solo color: la celda lleva ▲ / ▼. Tonos en `--et` (`.esc-t-pos/neg/aviso/nulo`, clases a mano en el `<style>`; no hay clases de Tailwind nuevas). Papel: `html.modo-scout-print .esc-t-*` repinta con los oscuros (`#15803d`, `#b91c1c`, `#a16207`, `#475569`) bajo el `print-color-adjust: exact` del modo. La matriz usa `table-layout: fixed` y 11 px con números tabulares para entrar a 375 px sin scroll horizontal.
+
+### Lo que se fue
+- `scoutTarjetaCiclo` y las reglas `.scout-ciclo-card` / `.ciclo-ganado` / `.ciclo-perdido` (pantalla y papel): se borraron, no quedaron como CSS muerto; los tests de `test-scouting.js` y `test-jugadores.js` que las verificaban pasaron a verificar las reglas del componente nuevo.
+- Las oraciones «Rendimiento alineado o superior a su propia media» y «Sin una fortaleza…» ya no se ven. **El motor las sigue generando** (`fugas`, `identidad`, `lineaTiro`, `etiqueta`, `pj` no cambiaron) porque `test-scouting.js` y otros consumidores las leen; lo que se agregó a `analizarSubset` es solo aditivo (`dOff`, `dDef`, `efg`, `dEfg`, `ro`, `dRo` y `intentos` en cada `lineaTiro`).
