@@ -2355,6 +2355,19 @@
     body.modo-impresion #informeSalida .text-accent {
       color: var(--acento-papel, #a16014) !important; font-weight: 700;
     }
+    /* LA LÍNEA DE FORMA EN EL PAPEL (v409): los colores del semáforo y de los badges
+       (verde/rojo, borde amarillo del desvío grande) tienen que imprimirse tal cual,
+       sin que el navegador los quite como «fondo». Texto oscuro sobre blanco, sin el
+       subrayado punteado del disparador (en papel no hay emergente) y sin partirse. */
+    body.modo-impresion #informeSalida [data-forma-cabecera],
+    body.modo-impresion #informeSalida [data-forma-cabecera] * {
+      -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    }
+    body.modo-impresion #informeSalida [data-forma-cabecera] {
+      color: #111 !important; break-inside: avoid !important; page-break-inside: avoid !important;
+    }
+    body.modo-impresion #informeSalida [data-forma-cabecera] .text-muted { color: #475569 !important; }
+    body.modo-impresion #informeSalida [data-forma-cabecera] .forma-trigger { text-decoration: none !important; cursor: auto; }
 
     /* -----------------------------------------------------------------
        LOS GRÁFICOS NO SE MONTAN SOBRE LO QUE VIENE DESPUÉS
@@ -4087,7 +4100,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=408" />
+<link rel="stylesheet" href="sgadd.css?v=409" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4295,70 +4308,70 @@
 <script>window.SGADD_API = "https://estadisticas-backend.vercel.app";</script>
 <!-- La medición después del clic (punto 180): ANTES del club, para leer los UTM
      antes de que cualquier script reescriba la barra. -->
-<script src="js/sgadd-medicion.js?v=408"></script>
-<script src="js/sgadd-club.js?v=408"></script>
+<script src="js/sgadd-medicion.js?v=409"></script>
+<script src="js/sgadd-club.js?v=409"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=408"></script>
-<script src="js/sgadd-core.js?v=408"></script>
-<script src="js/sgadd-auth.js?v=408"></script>
+<script src="js/sgadd-config.js?v=409"></script>
+<script src="js/sgadd-core.js?v=409"></script>
+<script src="js/sgadd-auth.js?v=409"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=408"></script>
-<script src="js/sgadd-tour.js?v=408"></script>
-<script src="js/sgadd-glosario.js?v=408"></script>
-<script src="js/sgadd-glosarioui.js?v=408"></script>
-<script src="js/sgadd-comparativa.js?v=408"></script>
-<script src="js/sgadd-comparativaui.js?v=408"></script>
-<script src="js/sgadd-confirmar.js?v=408"></script>
-<script src="js/sgadd-landing.js?v=408"></script>
-<script src="js/sgadd-login.js?v=408"></script>
-<script src="js/sgadd-cortesia.js?v=408"></script>
-<script src="js/sgadd-data.js?v=408"></script>
-<script src="js/sgadd-clientes.js?v=408"></script>
-<script src="js/sgadd-ui.js?v=408"></script>
-<script src="js/sgadd-muestra.js?v=408"></script>
-<script src="js/sgadd-app.js?v=408"></script>
-<script src="js/sgadd-clasificacion.js?v=408"></script>
+<script src="js/sgadd-demo.js?v=409"></script>
+<script src="js/sgadd-tour.js?v=409"></script>
+<script src="js/sgadd-glosario.js?v=409"></script>
+<script src="js/sgadd-glosarioui.js?v=409"></script>
+<script src="js/sgadd-comparativa.js?v=409"></script>
+<script src="js/sgadd-comparativaui.js?v=409"></script>
+<script src="js/sgadd-confirmar.js?v=409"></script>
+<script src="js/sgadd-landing.js?v=409"></script>
+<script src="js/sgadd-login.js?v=409"></script>
+<script src="js/sgadd-cortesia.js?v=409"></script>
+<script src="js/sgadd-data.js?v=409"></script>
+<script src="js/sgadd-clientes.js?v=409"></script>
+<script src="js/sgadd-ui.js?v=409"></script>
+<script src="js/sgadd-muestra.js?v=409"></script>
+<script src="js/sgadd-app.js?v=409"></script>
+<script src="js/sgadd-clasificacion.js?v=409"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=408"></script>
-<script src="js/sgadd-inscriptos.js?v=408"></script>
-<script src="js/sgadd-fases.js?v=408"></script>
-<script src="js/sgadd-torneos.js?v=408"></script>
-<script src="js/sgadd-hub.js?v=408"></script>
-<script src="js/sgadd-configui.js?v=408"></script>
-<script src="js/sgadd-estados.js?v=408"></script>
-<script src="js/sgadd-buzon.js?v=408"></script>
-<script src="js/sgadd-charts.js?v=408"></script>
-<script src="js/sgadd-personalidad.js?v=408"></script>
-<script src="js/sgadd-rankings.js?v=408"></script>
-<script src="js/sgadd-partido.js?v=408"></script>
-<script src="js/sgadd-informe.js?v=408"></script>
-<script src="js/sgadd-ficha.js?v=408"></script>
-<script src="js/sgadd-mercado.js?v=408"></script>
-<script src="js/sgadd-fichajes.js?v=408"></script>
-  <script src="js/sgadd-rankingpdf.js?v=408"></script>
-<script src="js/sgadd-equipos.js?v=408"></script>
+<script src="js/sgadd-fixture.js?v=409"></script>
+<script src="js/sgadd-inscriptos.js?v=409"></script>
+<script src="js/sgadd-fases.js?v=409"></script>
+<script src="js/sgadd-torneos.js?v=409"></script>
+<script src="js/sgadd-hub.js?v=409"></script>
+<script src="js/sgadd-configui.js?v=409"></script>
+<script src="js/sgadd-estados.js?v=409"></script>
+<script src="js/sgadd-buzon.js?v=409"></script>
+<script src="js/sgadd-charts.js?v=409"></script>
+<script src="js/sgadd-personalidad.js?v=409"></script>
+<script src="js/sgadd-rankings.js?v=409"></script>
+<script src="js/sgadd-partido.js?v=409"></script>
+<script src="js/sgadd-informe.js?v=409"></script>
+<script src="js/sgadd-ficha.js?v=409"></script>
+<script src="js/sgadd-mercado.js?v=409"></script>
+<script src="js/sgadd-fichajes.js?v=409"></script>
+  <script src="js/sgadd-rankingpdf.js?v=409"></script>
+<script src="js/sgadd-equipos.js?v=409"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=408"></script>
-<script src="js/sgadd-rachas.js?v=408"></script>
-<script src="js/sgadd-jugadores.js?v=408"></script>
-<script src="js/sgadd-4factores.js?v=408"></script>
-<script src="js/sgadd-predicciones.js?v=408"></script>
-<script src="js/sgadd-forma.js?v=408"></script>
-<script src="js/sgadd-scouting.js?v=408"></script>
-<script src="js/sgadd-cancha.js?v=408"></script>
-<script src="js/sgadd-ciclos.js?v=408"></script>
-<script src="js/sgadd-escalones.js?v=408"></script>
-<script src="js/sgadd-pwa.js?v=408"></script>
-<script src="js/sgadd-cicloinforme.js?v=408"></script>
-<script src="js/sgadd-ciclosui.js?v=408"></script>
-<script src="js/sgadd-ciclosadmin.js?v=408"></script>
-<script src="js/sgadd-unidades.js?v=408"></script>
-<script src="js/sgadd-pbp.js?v=408"></script>
-<script src="js/sgadd-rendimiento.js?v=408"></script>
-<script src="js/sgadd-conclusiones.js?v=408"></script>
-<script src="js/sgadd-diagnostico.js?v=408"></script>
+<script src="js/sgadd-niveles.js?v=409"></script>
+<script src="js/sgadd-rachas.js?v=409"></script>
+<script src="js/sgadd-jugadores.js?v=409"></script>
+<script src="js/sgadd-4factores.js?v=409"></script>
+<script src="js/sgadd-predicciones.js?v=409"></script>
+<script src="js/sgadd-forma.js?v=409"></script>
+<script src="js/sgadd-scouting.js?v=409"></script>
+<script src="js/sgadd-cancha.js?v=409"></script>
+<script src="js/sgadd-ciclos.js?v=409"></script>
+<script src="js/sgadd-escalones.js?v=409"></script>
+<script src="js/sgadd-pwa.js?v=409"></script>
+<script src="js/sgadd-cicloinforme.js?v=409"></script>
+<script src="js/sgadd-ciclosui.js?v=409"></script>
+<script src="js/sgadd-ciclosadmin.js?v=409"></script>
+<script src="js/sgadd-unidades.js?v=409"></script>
+<script src="js/sgadd-pbp.js?v=409"></script>
+<script src="js/sgadd-rendimiento.js?v=409"></script>
+<script src="js/sgadd-conclusiones.js?v=409"></script>
+<script src="js/sgadd-diagnostico.js?v=409"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */

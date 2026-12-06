@@ -2025,6 +2025,8 @@ los dos sentidos.
 - **El insight de la Personalidad arranca destildado**: el informe ya lo
   abre arriba y salía dos veces.
 
+- **La racha va en la ficha del PDF (v409)**: la línea «Últimos 4 partidos» de la cabecera de Equipos (`equiposFormaCabecera`) se imprime dentro de la sub-card `equipo.ficha.kpis`, debajo de los 4 indicadores (la poda y la estructura no cambian). Si la forma está vacía («Calculando…» / «Sin proyección») no se imprime: en papel no se va a actualizar. CSS: colores exactos, texto oscuro, sin subrayado punteado y sin partirse.
+
 ### El modal, la poda y los atajos
 
 El árbol es el MISMO `SGADD_FICHA.arbolHtml` y la poda la MISMA

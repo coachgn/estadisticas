@@ -245,5 +245,31 @@ seccion('9 · El papel del informe replica la grilla de pantalla (v408)');
     && /\[data-bloque="partidos"\] \[class\*="grid-cols-"\] > \* \{\s*page-break-inside: auto !important/.test(css));
 }
 
+seccion('10 · La racha («Últimos 4 partidos») va en la ficha del PDF (v409)');
+{
+  const css = fs.readFileSync('index.html', 'utf8');
+  const idx = { liga: { n: 12 }, leer: () => ({ formateado: '1,0' }), ranking: () => null };
+  const e = { clave: 'ATENAS A', nombre: 'ATENAS A', record: { ganados: 5, perdidos: 3 }, pj: 8 };
+  const FORMA = '<div class="rend-raiz"><div class="rend-ficha rend-t-aviso" data-forma-cabecera>ULTIMOS 4 PARTIDOS</div></div>';
+  global.equiposTabDisponible = () => true;
+  global.equiposTab = (i, eq, tab) => '<div>TAB ' + tab + '</div>';
+  global.equiposFormaCabecera = () => FORMA;
+  const s = I.seleccionPorDefecto(est);
+  const html = I.armar(idx, e, '', s);
+  const m = html.match(/<div data-subcard="equipo\.ficha\.kpis">([\s\S]*?data-forma-cabecera[\s\S]*?)<\/div><\/div><\/div>/);
+  check('la ficha del informe imprime la línea de forma', /data-forma-cabecera/.test(html));
+  check('y va DENTRO de la sub-card equipo.ficha.kpis, después de los indicadores', !!m && m[1].indexOf('class="kpi"') !== -1 && m[1].indexOf('class="kpi"') < m[1].indexOf('data-forma-cabecera'));
+  s.subs['equipo.ficha.kpis'] = false;
+  check('al desmarcar los indicadores la línea se va con ellos (poda)', !/data-forma-cabecera/.test(I.armar(idx, e, '', s)));
+  global.equiposFormaCabecera = () => '<div data-forma-cabecera data-forma-vacia>Calculando…</div>';
+  const vacia = I.armar(idx, e, '', I.seleccionPorDefecto(est));
+  check('sin forma calculada no se imprime «Calculando…» en papel', !/data-forma-cabecera|Calculando/.test(vacia) && /class="kpi"/.test(vacia));
+  delete global.equiposFormaCabecera;
+  check('sin la función (módulo no cargado) el informe sigue armando', /class="kpi"/.test(I.armar(idx, e, '', I.seleccionPorDefecto(est))));
+  check('el CSS de impresión fuerza los colores exactos de la línea', /#informeSalida \[data-forma-cabecera\],\s*body\.modo-impresion #informeSalida \[data-forma-cabecera\] \* \{\s*-webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;/.test(css));
+  check('texto oscuro, sin partirse', /#informeSalida \[data-forma-cabecera\] \{\s*color: #111 !important; break-inside: avoid !important/.test(css));
+  check('sin el subrayado punteado del disparador en papel', /\[data-forma-cabecera\] \.forma-trigger \{ text-decoration: none !important/.test(css));
+}
+
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');
 process.exit(mal ? 1 : 0);

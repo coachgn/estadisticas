@@ -360,11 +360,18 @@ const SGADD_INFORME = (function () {
     const kpis = (typeof equiposFichas === 'function') ? equiposFichas(idx, e, claves)
       : `<div class="grid grid-cols-4 gap-3">${claves.map(k => SGADD_UI.statCard(idx.leer(e.clave, k), { ranking: idx.ranking(e.clave, k) })).join('')}</div>`;
     const concl = (typeof equiposConclusiones === 'function') ? equiposConclusiones(idx, e) : '';
+    /* LA RACHA TAMBIÉN VA EN EL PAPEL (v409): la línea «Últimos 4 partidos» de la
+       cabecera de Equipos va dentro de la sub-card de los indicadores (así la poda y
+       la estructura no cambian). Si la forma no se pudo calcular, `cabeceraVacia`
+       trae «Calculando…» o «Sin proyección»: en papel eso es ruido sin valor (no se
+       va a actualizar), así que no se imprime. */
+    let forma = (typeof equiposFormaCabecera === 'function') ? equiposFormaCabecera(idx, e) : '';
+    if (/data-forma-vacia/.test(forma)) forma = '';
     return `${p ? `<div class="informe-arquetipo" data-subcard="equipo.ficha.arquetipo">
             <p class="informe-arquetipo-titulo">${esc(p.arquetipo.titulo)}</p>
             <p>${esc(p.arquetipo.frase)}</p>
           </div>` : ''}
-          <div data-subcard="equipo.ficha.kpis">${kpis}</div>
+          <div data-subcard="equipo.ficha.kpis">${kpis}${forma}</div>
           ${concl ? `<div class="mt-4" data-subcard="equipo.ficha.conclusiones">${concl}</div>` : ''}`;
   }
 
