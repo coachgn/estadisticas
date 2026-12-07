@@ -158,11 +158,50 @@ let IDX = null, R = null;
   check('recencia: la de hoy 9,13, plano 9,10 (la diferencia es ruido: 0,03 pts)',
     cerca(rec('actual').mae, 9.13, 0.005) && cerca(rec('plano').mae, 9.10, 0.005), R.recencia.map(v => [v.id, v.mae]));
   check('la variante «actual» es el mismo backtest que el por partido', rec('actual').mae === P.mae);
+  const ch = rec('plano').contraHoy;
+  check('plano contra la de hoy, pareado: −0,035 ± 0,028, t ≈ −1,2 → ruido',
+    ch && ch.n === 231 && cerca(ch.dMae, -0.035, 0.001) && cerca(ch.ee, 0.028, 0.001) && Math.abs(ch.t) < 2 && !rec('actual').contraHoy, ch);
   const txt = M.informe(R);
+  check('el informe marca la diferencia como ruido', /contra la de hoy −0,035 ± 0,028 \(t −1,2\d, ruido\)/.test(txt) || /contra la de hoy -0,035 ± 0,028 \(t -1,2\d, ruido\)/.test(txt), txt.split('\n').filter(l => /plano/.test(l)));
   check('el informe trae las cinco secciones', ['1 · Error', '2 · Incertidumbre', '3 · ¿La forma', '4 · Corregir por forma', '5 · Recencia'].every(s => txt.indexOf(s) !== -1));
   check('el backtest expone el σ del modelo de cada día', F4.backtest(F4.extraerJuegos(IDX), { minPrevios: 250 }).filas.every(f => f.sigma > 5 && f.sigma < 20 && f.fecha > 0 && IDX.get(f.local) && IDX.get(f.visitante) && f.local !== f.visitante));
 }
 
+/* ===================================================================== */
+titulo('4 bis · un libro real (--libro), sin red: dependencias inyectadas');
+{
+  const pd = M.pareada([{ id: 'a', real: 10, pred: 5 }, { id: 'b', real: 0, pred: 4 }, { id: 'c', real: -3, pred: 1 }, { id: 'x', real: 1, pred: 1 }],
+    [{ id: 'a', real: 10, pred: 7 }, { id: 'b', real: 0, pred: 4 }, { id: 'c', real: -3, pred: -1 }]);
+  check('pareada: solo los partidos de los dos, media y t exactos', pd.n === 3 && cerca(pd.dMae, -4 / 3) && cerca(pd.t, (-4 / 3) / (Math.sqrt(4 / 3) / Math.sqrt(3))), pd);
+  check('pareada con menos de 3 partidos: sin t', M.pareada([{ id: 'a', real: 1, pred: 0 }], [{ id: 'a', real: 1, pred: 1 }]).t === null);
+  check('--libro club/categoria', JSON.stringify(M.libroDeArgs(['--rapido', '--libro', 'jujuy/jujuy-primera'])) === JSON.stringify({ club: 'jujuy', categoria: 'jujuy-primera' }));
+  check('sin --libro: null', M.libroDeArgs(['--rapido']) === null);
+  let tiro = null; try { M.libroDeArgs(['--libro', 'jujuy']); } catch (e) { tiro = e.message; }
+  check('--libro mal escrito lo dice', /club\/categoria/.test(tiro || ''), tiro);
+
+  /* El libro: las hojas de la demo en forma de matriz, como las devuelve la API. */
+  const DEMO = JSON.parse(fs.readFileSync('./demo/datos-demo.json', 'utf8'));
+  const pedidos = [];
+  const deps = {
+    cargarCatalogo: async () => ({ clubes: 'catalogo' }),
+    resolver: (cat, club, categoria) => { pedidos.push([cat.clubes, club, categoria]); return club === 'jujuy' ? { sheetId: 'ID-SECRETO' } : null; },
+    obtenerLibro: async (id) => { pedidos.push(['libro', id]); return { hojas: Object.fromEntries(Object.entries(DEMO.hojas).map(([h, v]) => [h, [v.cols].concat(v.filas)])) }; },
+    matrizAFilas: require('./js/sgadd-data.js').matrizAFilas,
+  };
+  (async () => {
+    const idx = await M.indiceDeLibro('jujuy', 'jujuy-primera', deps);
+    check('resuelve por el catálogo y baja el libro por su sheetId', JSON.stringify(pedidos) === JSON.stringify([['catalogo', 'jujuy', 'jujuy-primera'], ['libro', 'ID-SECRETO']]));
+    check('arma el mismo índice que el snapshot (17 equipos, mismos partidos)', idx.lista().length === 17
+      && F4.extraerJuegos(idx).length === F4.extraerJuegos(IDX).length);
+    let msg = null; try { await M.indiceDeLibro('otro', 'x', deps); } catch (e) { msg = e.message; }
+    check('sin libro en el catálogo lo dice, sin mostrar ningún sheetId', /no tiene libro para otro\/x/.test(msg || '') && !/ID-SECRETO/.test(msg || ''), msg);
+    const src = fs.readFileSync('./medir-simulador.js', 'utf8');
+    check('solo lectura: el script no escribe planillas, KV ni Drive', !/cargarParaEscribir|escribir\w*\(|guardar\w*\(|\.set\(\s*['"]|drive/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
+    fin();
+  })().catch((e) => { check('indiceDeLibro no lanza', false, e.message); fin(); });
+}
+
+function fin() {
 /* ===================================================================== */
 titulo('5 · la pantalla: la forma en el Simulador es contexto');
 {
@@ -206,5 +245,6 @@ titulo('5 · la pantalla: la forma en el Simulador es contexto');
   check('la copia del servidor está al día', fs.readFileSync('./server/lib/compartido/sgadd-4factores.js', 'utf8').indexOf(src) !== -1);
 }
 
-console.log('\n' + ok + ' ok · ' + mal + ' mal');
-if (mal) process.exit(1);
+  console.log('\n' + ok + ' ok · ' + mal + ' mal');
+  if (mal) process.exitCode = 1;
+}

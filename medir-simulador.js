@@ -9,6 +9,9 @@
      node medir-simulador.js                 la demo (17 equipos, 272 partidos)
      node medir-simulador.js libro.json      un snapshot como el de la demo
                                              (o las hojas ya armadas)
+     node medir-simulador.js --libro jujuy/jujuy-primera
+                                             un libro REAL del catálogo (solo lectura;
+                                             necesita las credenciales de server/.env)
      node medir-simulador.js --rapido        sin las variantes de recencia
      node medir-simulador.js --json          el resultado crudo
 
@@ -115,6 +118,19 @@ const SGADD_MEDIR = (function () {
       brier: nb ? brier / nb : null,
       bandas: porBanda.map(x => ({ desde: x.desde, hasta: x.hasta, n: x.n, dijo: x.n ? media(x.dijo) : null, gano: x.n ? media(x.gano) : null })),
     };
+  }
+
+  /** ¿La variante le gana a la de hoy por más que el ruido? Diferencia
+      PAREADA partido a partido de |error| (variante − hoy): media, su error
+      estándar y t. Negativo = la variante erra menos. Con |t| < 2 es ruido. */
+  function pareada(filasHoy, filasVar) {
+    const porId = new Map(filasVar.map(f => [f.id, f]));
+    const d = filasHoy.filter(f => porId.has(f.id)).map(f => Math.abs(f.real - porId.get(f.id).pred) - Math.abs(f.real - f.pred));
+    if (d.length < 3) return { n: d.length, dMae: null, ee: null, t: null };
+    const m = media(d);
+    const sd = Math.sqrt(d.reduce((s, x) => s + (x - m) * (x - m), 0) / (d.length - 1));
+    const ee = sd / Math.sqrt(d.length);
+    return { n: d.length, dMae: m, ee: ee, t: ee > 0 ? m / ee : null };
   }
 
   /** Las filas de cada equipo con desvío, en orden. */
@@ -232,7 +248,8 @@ const SGADD_MEDIR = (function () {
       const r = v.recencia ? F4.backtest(copia(), Object.assign({ recencia: v.recencia }, o.minPrevios ? { minPrevios: o.minPrevios } : {})) : bt;
       /* El acierto con `errores` (excluye proyección 0), igual que el «Por partido». */
       const e = errores((r.filas || []).map(f => ({ real: f.real, pred: f.pred })));
-      return { id: v.id, texto: v.texto, recencia: v.recencia, n: r.n, mae: r.mae, rmse: r.rmse, acierto: e.acierto };
+      return Object.assign({ id: v.id, texto: v.texto, recencia: v.recencia, n: r.n, mae: r.mae, rmse: r.rmse, acierto: e.acierto },
+        v.recencia ? { contraHoy: pareada(bt.filas || [], r.filas || []) } : {});
     });
 
     return {
@@ -289,7 +306,8 @@ const SGADD_MEDIR = (function () {
     if (R.recencia.length) {
       L.push('');
       L.push('5 · Recencia del modelo (backtest por partido)');
-      R.recencia.forEach(v => L.push('    ' + v.texto + ': MAE ' + n2(v.mae) + ' · RMSE ' + n2(v.rmse) + ' · acierto ' + pc(v.acierto)));
+      R.recencia.forEach(v => L.push('    ' + v.texto + ': MAE ' + n2(v.mae) + ' · RMSE ' + n2(v.rmse) + ' · acierto ' + pc(v.acierto)
+        + (v.contraHoy && v.contraHoy.t !== null ? ' · contra la de hoy ' + sg(v.contraHoy.dMae, 3) + ' ± ' + n2(v.contraHoy.ee, 3) + ' (t ' + sg(v.contraHoy.t) + (Math.abs(v.contraHoy.t) < 2 ? ', ruido)' : ')') : '')));
     }
     return L.join('\n');
   }
@@ -306,7 +324,46 @@ const SGADD_MEDIR = (function () {
     return SGADD.construirIndice(hojas, { fase: tramo.fase, torneo: tramo.torneo });
   }
 
-  return { medir, informe, indiceDeSnapshot, errores, calibracion, senalForma, correccionForma, pearson, VARIANTES, KS, Z90, MIN_PARES_BETA };
+  /**
+   * Un libro REAL, por la misma vía que `generar-contenido.js`: el catálogo
+   * resuelve club/categoría → sheetId (que nunca se imprime) y la API de
+   * Sheets lo baja. SOLO LECTURA: no escribe planillas, KV ni Drive.
+   * `deps` = { cargarCatalogo, resolver, obtenerLibro, matrizAFilas } para
+   * testear sin red. `tramo` opcional ({ torneo, fase }); si no, el de
+   * siempre (`tramoPorDefecto`).
+   */
+  async function indiceDeLibro(club, categoria, deps, tramo) {
+    let d = deps;
+    if (!d) {
+      require('./server/lib/env.js').cargar();
+      const CAT = require('./server/lib/catalogo.js');
+      const SHEETS = require('./server/lib/google-sheets.js');
+      const DATOS = require('./js/sgadd-data.js');
+      d = { cargarCatalogo: async () => (await CAT.cargar()).catalogo, resolver: CAT.resolver,
+        obtenerLibro: SHEETS.obtenerLibro, matrizAFilas: DATOS.matrizAFilas };
+    }
+    const cat = await d.cargarCatalogo();
+    const r = d.resolver(cat, club, categoria);
+    if (!r || !r.sheetId) throw new Error('El catálogo no tiene libro para ' + club + '/' + categoria);
+    const libro = await d.obtenerLibro(r.sheetId);
+    const hojas = {};
+    Object.keys(libro.hojas || {}).forEach((h) => { hojas[h] = d.matrizAFilas(libro.hojas[h]); });
+    const t = tramo || SGADD.tramoPorDefecto(SGADD.combinacionesTorneoFase(hojas));
+    if (!t) throw new Error('El libro ' + club + '/' + categoria + ' no tiene ningún tramo con datos.');
+    return SGADD.construirIndice(hojas, { fase: t.fase, torneo: t.torneo });
+  }
+
+  /** `--libro club/categoria` → { club, categoria }, o null. */
+  function libroDeArgs(args) {
+    const i = args.indexOf('--libro');
+    if (i === -1) return null;
+    const v = String(args[i + 1] || '');
+    const partes = v.split('/');
+    if (partes.length !== 2 || !partes[0] || !partes[1]) throw new Error('`--libro` va como club/categoria (por ejemplo jujuy/jujuy-primera).');
+    return { club: partes[0], categoria: partes[1] };
+  }
+
+  return { medir, informe, indiceDeSnapshot, indiceDeLibro, libroDeArgs, pareada, errores, calibracion, senalForma, correccionForma, pearson, VARIANTES, KS, Z90, MIN_PARES_BETA };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -314,9 +371,17 @@ if (typeof module !== 'undefined' && module.exports) {
   if (require.main === module) {
     const fs = require('fs');
     const args = process.argv.slice(2);
-    const archivo = args.find(a => !a.startsWith('--')) || './demo/datos-demo.json';
-    const idx = SGADD_MEDIR.indiceDeSnapshot(JSON.parse(fs.readFileSync(archivo, 'utf8')));
-    const R = SGADD_MEDIR.medir(idx, { variantes: args.indexOf('--rapido') === -1 ? undefined : false });
-    console.log(args.indexOf('--json') !== -1 ? JSON.stringify(R, null, 2) : SGADD_MEDIR.informe(R));
+    (async () => {
+      const libro = SGADD_MEDIR.libroDeArgs(args);
+      let idx;
+      if (libro) idx = await SGADD_MEDIR.indiceDeLibro(libro.club, libro.categoria);
+      else {
+        const archivo = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--libro') || './demo/datos-demo.json';
+        idx = SGADD_MEDIR.indiceDeSnapshot(JSON.parse(fs.readFileSync(archivo, 'utf8')));
+      }
+      const R = SGADD_MEDIR.medir(idx, { variantes: args.indexOf('--rapido') === -1 ? undefined : false });
+      if (libro) R.libro = libro.club + '/' + libro.categoria;
+      console.log(args.indexOf('--json') !== -1 ? JSON.stringify(R, null, 2) : (libro ? 'Libro ' + R.libro + String.fromCharCode(10) : '') + SGADD_MEDIR.informe(R));
+    })().catch((e) => { console.error(e.message); process.exitCode = 1; });
   }
 }

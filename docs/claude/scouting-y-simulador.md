@@ -2018,7 +2018,23 @@ Qué informa, y lo medido en la demo (17 equipos):
 - **La corrección por forma encogida** es `β·max(0, 1 − 1/t²)`, t = β/ee(β) con los partidos previos: sin señal se anula sola. Es un encogimiento de parte positiva al estilo James-Stein (con un solo coeficiente no domina: es heurístico) y ee(β) supone errores independientes —las ventanas de forma se solapan—, así que t sale algo optimista: si con una liga real t queda cerca de 1, no alcanza para meter la corrección.
 - **El `n` de la señal de forma, la volatilidad y los tercios cuenta cada partido desde los dos lados** (≈ 2 × partidos): la r casi no cambia, pero la precisión real es la de la mitad.
 - **Los números del informe dependen del snapshot de la demo**: si se regenera `demo/datos-demo.json`, `test-medir-simulador.js` (sección 4) se actualiza con los nuevos y se dice. En una liga sintética con señal plantada aparece y baja el error (test); en la demo da 0. Por eso la Fase 4 del punto 185 es solo contexto.
-- **Tests**: `test-medir-simulador.js` (58): la recencia por defecto intacta, las piezas puras con casos exactos, la corrección con y sin señal plantada, la demo contra estos números y la ficha de forma del Simulador.
+### Los libros reales (2026-12-06)
+`node medir-simulador.js --libro club/categoria` lee un libro del catálogo por la misma vía que `generar-contenido.js` (catálogo → sheetId, que nunca se imprime → API de Sheets), SOLO LECTURA, con las credenciales de `server/.env`. La sección 5 ahora trae la diferencia PAREADA de |error| de cada variante contra la recencia de hoy, con su error estándar y t (|t| < 2 = ruido).
+
+| | Demo | Jujuy `jujuy/jujuy-primera` (Conf. Norte 2025-26) | LAB 2026-27 Norte | LAB 2026-27 Sur |
+|---|---|---|---|---|
+| Partidos | 273 | 273 | 76 | 81 |
+| Por partido: n · MAE · acierto (local) | 231 · 9,13 · 62,8 % (62,3) | idéntico | 35 · 11,00 · 62,9 % (62,9) | 41 · 8,24 · 68,3 % (65,9) |
+| Por jornada: MAE (localía media previa) | 9,36 (9,69) | idéntico | 10,76 (11,12) | 8,40 (8,35) |
+| Cobertura P10–P90 | 86,1 % | idéntico | 68,6 % | 85,4 % |
+| Forma k = 4: r (n) | +0,04 (406) | idéntico | −0,19 (16) | 0,00 (18) |
+| Corrección por forma | β encogido = 0 (174/179) | idéntico | no se puede estimar | no se puede estimar |
+| Plano − hoy (dMAE, t) | −0,035, t −1,22 | idéntico | −0,010, t −0,09 | +0,034, t +0,81 |
+
+- **La demo ES el libro de Jujuy 2025-26 anonimizado**: da los mismos números al centésimo. La auditoría hecha sobre la demo ya era sobre datos reales de una temporada completa.
+- **LAB 2026-27 tiene 4 o 5 partidos por equipo**: la forma de 4 partidos casi no existe (n 16 y 18), β no llega al piso de 20 partidos previos con forma y la recencia apenas cambia algo porque el refuerzo arranca con más de 5 partidos. En la Sur el modelo por jornada todavía no le gana a la localía media previa (8,40 contra 8,35); en la Norte el P10–P90 cubre 68,6 % (rango corto con muestra chica). Se vuelve a medir a mitad de la regular.
+- **Decisión**: la forma queda solo como contexto (sin señal en la temporada completa y sin muestra en la actual) y la recencia no se toca (ninguna variante supera el ruido en ningún libro).
+- **Tests**: `test-medir-simulador.js` (69): la recencia por defecto intacta, las piezas puras con casos exactos, la corrección con y sin señal plantada, la demo contra estos números y la ficha de forma del Simulador.
 
 ---
 
