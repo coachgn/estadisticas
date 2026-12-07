@@ -74,6 +74,29 @@ titulo('2 · las piezas puras de la medición');
     C.bandas[2].n === 1 && C.bandas[2].gano === 0 && cerca(C.bandas[2].dijo, F4.probabilidadLocal(6, 10)) && C.bandas[3].n === 1 && C.bandas[3].gano === 1, C.bandas);
   check('Brier entre 0 y 1', C.brier > 0 && C.brier < 1);
   check('Z90 es el cuantil 90 de la normal', cerca(F4.probabilidadLocal(M.Z90, 1), 0.9, 1e-6));
+  check('el ee de cada banda es el binomial de lo que DIJO (no da 0 con 1 de 1)', C.bandas[3].n === 1 && C.bandas[3].ee > 0.2, C.bandas[3]);
+
+  /* ¿Recalibrar? Dos ligas sintéticas donde la de hoy está MAL a propósito. */
+  check('cuantil conformal: el (n+1)·p-ésimo', M.cuantil([1, 2, 3, 4, 5, 6, 7, 8, 9], 0.8) === 8 && M.cuantil([5], 0.8) === 5);
+  const pl0 = M.ajustarPlatt([], 20);
+  check('Platt sin partidos devuelve el previo (a 0, c 1,702): la normal de hoy', cerca(pl0.a, 0) && cerca(pl0.c, 1.702));
+  const r = rng(7), filasAncho = [], filasConf = [];
+  for (let i = 0; i < 300; i++) {
+    const pred = 8 * normal(r);
+    /* σ declarado 6 con dispersión real 12: el rango de hoy se queda corto. */
+    filasAncho.push({ fecha: i + 1, pred: pred, real: pred + 12 * normal(r), sigma: 6 });
+    /* el % se cree el doble de seguro: margen real = la mitad del proyectado. */
+    filasConf.push({ fecha: i + 1, pred: pred, real: pred / 2 + 3 * normal(r), sigma: 3 });
+  }
+  const VA = M.variantesCalibracion(filasAncho);
+  const rg = (V, id) => V.rango.find(x => x.id === id);
+  check('σ corto: el conformal se acerca al 80 % y le gana a la de hoy fuera del ruido',
+    rg(VA, 'hoy').cobertura < 0.55 && Math.abs(rg(VA, 'conformal').cobertura - 0.8) < 0.08 && rg(VA, 'conformal').contraHoy.t < -2,
+    { hoy: rg(VA, 'hoy').cobertura, conf: rg(VA, 'conformal').cobertura, t: rg(VA, 'conformal').contraHoy.t });
+  const VC = M.variantesCalibracion(filasConf);
+  const pp = VC.probabilidad.find(x => x.id === 'platt');
+  check('% que confía de más: Platt baja el log loss fuera del ruido y achica la pendiente', pp.contraHoy.t < -2 && pp.platt.c < 1.702, pp);
+  check('sin fechas ni σ no rompe', M.variantesCalibracion([{ real: 1, pred: 1 }]).probabilidad.length === 0);
 }
 
 /* ===================================================================== */
@@ -164,6 +187,19 @@ let IDX = null, R = null;
   const txt = M.informe(R);
   check('el informe marca la diferencia como ruido', /contra la de hoy −0,035 ± 0,028 \(t −1,2\d, ruido\)/.test(txt) || /contra la de hoy -0,035 ± 0,028 \(t -1,2\d, ruido\)/.test(txt), txt.split('\n').filter(l => /plano/.test(l)));
   check('el informe trae las cinco secciones', ['1 · Error', '2 · Incertidumbre', '3 · ¿La forma', '4 · Corregir por forma', '5 · Recencia'].every(s => txt.indexOf(s) !== -1));
+  /* Recalibrar en la demo (= Jujuy 2025-26): ninguna variante le gana a la
+     de hoy. Si un día alguna lo hace fuera del ruido, este check avisa que
+     hay algo para implementar. */
+  const V = R.variantesCalibracion;
+  const vp = (id) => V.probabilidad.find(x => x.id === id), vr = (id) => V.rango.find(x => x.id === id);
+  check('el 64 % → 57 % de la banda 60–70 está dentro del ruido (1,5 ee)',
+    C.bandas[1].n === 105 && cerca(C.bandas[1].dijo, 0.64, 0.005) && cerca(C.bandas[1].gano, 0.57, 0.005) && Math.abs(C.bandas[1].gano - C.bandas[1].dijo) < 2 * C.bandas[1].ee, C.bandas[1]);
+  check('Platt con los previos EMPEORA el %: log loss +0,0031, t +2,10',
+    cerca(vp('platt').contraHoy.d, 0.0031, 0.0001) && cerca(vp('platt').contraHoy.t, 2.10, 0.01), vp('platt').contraHoy);
+  check('el rango conformal: −0,10 ± 0,18 de puntaje, t −0,54 → ruido',
+    cerca(vr('conformal').contraHoy.d, -0.10, 0.005) && Math.abs(vr('conformal').contraHoy.t) < 2, vr('conformal').contraHoy);
+  check('el rango por RMSE previo empeora (t > 2)', vr('rms').contraHoy.t > 2, vr('rms').contraHoy);
+  check('el informe dice «¿Recalibrar?» con las dos familias', /¿Recalibrar\?/.test(txt) && /% · Platt/.test(txt) && /rango · cuantil 80/.test(txt));
   check('el backtest expone el σ del modelo de cada día', F4.backtest(F4.extraerJuegos(IDX), { minPrevios: 250 }).filas.every(f => f.sigma > 5 && f.sigma < 20 && f.fecha > 0 && IDX.get(f.local) && IDX.get(f.visitante) && f.local !== f.visitante));
 }
 

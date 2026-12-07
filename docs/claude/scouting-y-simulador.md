@@ -2036,6 +2036,27 @@ Qué informa, y lo medido en la demo (17 equipos):
 - **Decisión**: la forma queda solo como contexto (sin señal en la temporada completa y sin muestra en la actual) y la recencia no se toca (ninguna variante supera el ruido en ningún libro).
 - **Tests**: `test-medir-simulador.js` (69): la recencia por defecto intacta, las piezas puras con casos exactos, la corrección con y sin señal plantada, la demo contra estos números y la ficha de forma del Simulador.
 
+### ¿Recalibrar el % o el rango? No (2026-12-07)
+La sección 2 del informe ahora prueba, sin mirar el futuro (cada partido con los anteriores del backtest solamente, previo de 30 partidos), si conviene recalibrar:
+- **el %**: Platt sobre z = margen/σ (previo a = 0, c = 1,702, la normal de hoy en escala logística), medido con log loss pareado;
+- **el rango P10–P90**: el cuantil 80 de los |errores| previos (conformal) y el RMSE previo, los dos mezclados con el 1,28σ del modelo, medidos con el puntaje de intervalo de Winkler (ancho + 10 × lo que queda afuera: premia cubrir sin inflar). La cobertura sola no alcanza: se llega al 80 % ensanchando, y eso también cuesta.
+
+Y cada banda del favorito trae su error estándar binomial (con lo que DIJO, no con lo que ganó), para no leer ruido como descalibración.
+
+| (piso 40) | Jujuy 2025-26 (= demo) | LAB 2026-27 Norte | LAB 2026-27 Sur |
+|---|---|---|---|
+| Banda 60–70 %: dijo → ganó ± ee | 64 → 57 ± 5 (ruido) | 65 → 71 ± 17 | 63 → 67 ± 8 |
+| % · Platt − hoy (log loss, t) | +0,0031, t +2,10 **empeora** | +0,0054, t +0,63 | +0,0010, t +0,30 |
+| Rango de hoy: cobertura · ± | 86,1 % · 15,38 | 70,3 % · 13,88 | 86,0 % · 16,67 |
+| Rango conformal − hoy (puntaje, t) | −0,10, t −0,54 (cob. 84,0 %) | −0,31, t −0,38 (cob. 73,0 %) | −0,23, t −0,31 (cob. 88,4 %) |
+| Rango por RMSE previo − hoy | +0,12, t +3,23 **empeora** | +0,29, t +0,65 | −0,49, t −0,69 |
+
+- **El % ya está calibrado.** El Platt que se ajusta con toda la temporada de Jujuy da a −0,08 y c 1,75: casi el previo. El «64 % → 57 %» de la banda 60–70 que parecía optimista está a 1,5 ee: ruido. Recalibrar lo empeora fuera del ruido en el único libro con muestra.
+- **El σ del modelo es el error real**: en Jujuy (backtest desde 10 partidos previos), σ medio 11,8 contra RMSE fuera de muestra 11,8. El 86 % de cobertura sale de la forma de los errores (el cuantil 80 de |error| es 14,0 y 1,28σ es 15,1: muchos errores chicos y algunas palizas), no de un σ inflado. Achicar el rango a 80 % con el conformal no mejora el puntaje fuera del ruido.
+- **LAB Norte cubre 70 %** (±7 de ee con n 37): el conformal lo lleva a 73 %, pero el puntaje no mejora (t −0,38). Los partidos que quedan afuera son palizas que ningún ensanche razonable atrapa.
+- **Decisión**: ni el % ni el rango se tocan. Las pruebas quedan en el script, y el test avisa si alguna variante empieza a ganar fuera del ruido (Jujuy) o si deja de detectar una descalibración plantada (sintéticas: σ a la mitad y % el doble de seguro, las dos detectadas con t < −2). Se vuelve a medir LAB a mitad de la regular.
+- **Tests**: `test-medir-simulador.js` (80).
+
 ---
 
 **Ver también · punto 185** (`docs/claude/equipos-y-diagnostico.md`, «Fase 4 · la forma en el Simulador, como contexto», v411): la card «📈 Cómo llegan» del Simulador muestra la forma de cada equipo y dice que no mueve la proyección.

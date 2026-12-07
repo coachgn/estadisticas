@@ -234,9 +234,10 @@ node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la l
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
                            #             personales, el embudo de admin y el cableado (punto 180)
 
-node test-medir-simulador.js # 69 tests · la vara del Simulador (medir-simulador.js): la recencia parametrizable sin cambiar el default, la
+node test-medir-simulador.js # 80 tests · la vara del Simulador (medir-simulador.js): la recencia parametrizable sin cambiar el default, la
                            #             corrección por forma encogida con y sin señal plantada, la demo contra la auditoría y la forma
-                           #             del Simulador como contexto (punto 185, fase 4), `--libro club/categoria` sin red y la diferencia pareada contra la recencia de hoy.
+                           #             del Simulador como contexto (punto 185, fase 4), `--libro club/categoria` sin red y la diferencia pareada contra la recencia de hoy,
+                           #             y «¿recalibrar?»: Platt para el % y conformal/RMSE para el rango, sin mirar el futuro (no ganan: no se tocan).
                            #             `node medir-simulador.js` antes y después de cada cambio
 
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV

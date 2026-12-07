@@ -116,7 +116,101 @@ const SGADD_MEDIR = (function () {
     return {
       n: con.length, cobertura: dentro / con.length, sigmaMedio: media(con.map(f => f.sigma)),
       brier: nb ? brier / nb : null,
-      bandas: porBanda.map(x => ({ desde: x.desde, hasta: x.hasta, n: x.n, dijo: x.n ? media(x.dijo) : null, gano: x.n ? media(x.gano) : null })),
+      /* `ee`: el error estándar binomial de lo que ganaría la banda SI el
+         modelo estuviera calibrado (con lo que dijo, no con lo que ganó:
+         con n 2 y 2 de 2 el ee observado da 0 y todo parece «fuera»), para
+         no leer ruido como descalibración: 64 % → 57 % con n 105 es 1,5 ee. */
+      bandas: porBanda.map(x => { const d = x.n ? media(x.dijo) : null;
+        return { desde: x.desde, hasta: x.hasta, n: x.n, dijo: d, gano: x.n ? media(x.gano) : null, ee: x.n ? Math.sqrt(d * (1 - d) / x.n) : null }; }),
+    };
+  }
+
+  /** Media, error estándar y t de una lista de diferencias pareadas. */
+  function mediaT(d) {
+    if (d.length < 3) return { n: d.length, d: null, ee: null, t: null };
+    const m = media(d);
+    const sd = Math.sqrt(d.reduce((s, x) => s + (x - m) * (x - m), 0) / (d.length - 1));
+    const ee = sd / Math.sqrt(d.length);
+    return { n: d.length, d: m, ee: ee, t: ee > 0 ? m / ee : null };
+  }
+
+  function cuantil(a, p) {
+    const s = a.slice().sort((x, y) => x - y);
+    const k = Math.ceil(p * (s.length + 1)) - 1;   // el del conformal: (n+1)·p
+    return s[Math.min(s.length - 1, Math.max(0, k))];
+  }
+
+  /** Platt sobre z = pred/σ con un previo (a = 0, c = 1,702: la normal de
+      hoy en escala logística) de peso `lam`. Newton, pocos pasos. */
+  function ajustarPlatt(filas, lam) {
+    const c0 = 1.702;
+    let a = 0, c = c0;
+    for (let it = 0; it < 50; it++) {
+      let ga = -lam * a, gc = -lam * (c - c0), haa = lam, hcc = lam, hac = 0;
+      filas.forEach((g) => {
+        const z = g.pred / g.sigma, y = g.real > 0 ? 1 : 0;
+        const p = 1 / (1 + Math.exp(-(a + c * z))), w = p * (1 - p);
+        ga += y - p; gc += (y - p) * z; haa += w; hcc += w * z * z; hac += w * z;
+      });
+      const det = haa * hcc - hac * hac;
+      if (!(det > 0)) break;
+      const da = (hcc * ga - hac * gc) / det, dc = (haa * gc - hac * ga) / det;
+      a += da; c += dc;
+      if (Math.abs(da) + Math.abs(dc) < 1e-9) break;
+    }
+    return { a: a, c: c };
+  }
+
+  /**
+   * ¿CONVIENE RECALIBRAR EL % O EL RANGO? Cada variante se arma, para cada
+   * partido, SOLO con los partidos anteriores del backtest (sin mirar el
+   * futuro), y se compara contra la de hoy partido a partido:
+   *  · el %: log loss (lo que castiga confiar de más) contra Platt;
+   *  · el rango P10–P90: puntaje de intervalo de Winkler (ancho + 10 × lo que
+   *    queda afuera; premia cubrir sin inflar) contra el cuantil 80 de los
+   *    |errores| previos (conformal) y contra el RMSE previo, los dos
+   *    mezclados con el 1,28σ del modelo con N0 partidos de peso.
+   * Negativo = la variante mejora. Con |t| < 2 es ruido.
+   */
+  const N0_CAL = 30, LAMBDA_PLATT = 20, ALFA_RANGO = 0.2;
+  function variantesCalibracion(filasEnt) {
+    const filas = filasEnt.filter(f => esNum(f.sigma) && f.sigma > 0 && esNum(f.fecha)).slice().sort((a, b) => a.fecha - b.fecha);
+    if (filas.length < 3) return { n: filas.length, probabilidad: [], rango: [] };
+    const recorte = (p) => Math.min(Math.max(p, 1e-4), 1 - 1e-4);
+    const ll = (p, y) => -(y * Math.log(recorte(p)) + (1 - y) * Math.log(1 - recorte(p)));
+    const prob = { hoy: [], platt: [] }, br = { hoy: [], platt: [] };
+    const rangos = { hoy: [], conformal: [], rms: [] }, dentro = { hoy: 0, conformal: 0, rms: 0 }, anchos = { hoy: [], conformal: [], rms: [] };
+    let ultimoPlatt = null;
+    filas.forEach((f) => {
+      const prev = filas.filter(g => g.fecha < f.fecha);
+      const e = Math.abs(f.real - f.pred);
+      const w0 = Z90 * f.sigma, n = prev.length;
+      const w = {
+        hoy: w0,
+        conformal: n ? (n * cuantil(prev.map(g => Math.abs(g.real - g.pred)), 0.8) + N0_CAL * w0) / (n + N0_CAL) : w0,
+        rms: Z90 * Math.sqrt((prev.reduce((s, g) => s + (g.real - g.pred) * (g.real - g.pred), 0) + N0_CAL * f.sigma * f.sigma) / (n + N0_CAL)),
+      };
+      Object.keys(w).forEach((k) => {
+        rangos[k].push(2 * w[k] + (2 / ALFA_RANGO) * Math.max(0, e - w[k]));
+        if (e <= w[k]) dentro[k]++;
+        anchos[k].push(w[k]);
+      });
+      if (f.real === 0) return;
+      const y = f.real > 0 ? 1 : 0;
+      const pHoy = F4.probabilidadLocal(f.pred, f.sigma);
+      const pl = ajustarPlatt(prev.filter(g => g.real !== 0), LAMBDA_PLATT);
+      ultimoPlatt = pl;
+      const pPl = 1 / (1 + Math.exp(-(pl.a + pl.c * f.pred / f.sigma)));
+      prob.hoy.push(ll(pHoy, y)); prob.platt.push(ll(pPl, y));
+      br.hoy.push((pHoy - y) * (pHoy - y)); br.platt.push((pPl - y) * (pPl - y));
+    });
+    const textos = { hoy: 'el de hoy', platt: 'Platt con los partidos previos', conformal: 'cuantil 80 de los |errores| previos (conformal)', rms: 'RMSE de los errores previos' };
+    return {
+      n: filas.length, n0: N0_CAL,
+      probabilidad: Object.keys(prob).map(k => Object.assign({ id: k, texto: textos[k], logloss: media(prob[k]), brier: media(br[k]) },
+        k === 'hoy' ? {} : { contraHoy: mediaT(prob[k].map((x, i) => x - prob.hoy[i])) }, k === 'platt' && ultimoPlatt ? { platt: ultimoPlatt } : {})),
+      rango: Object.keys(rangos).map(k => Object.assign({ id: k, texto: textos[k], cobertura: dentro[k] / filas.length, ancho: media(anchos[k]), puntaje: media(rangos[k]) },
+        k === 'hoy' ? {} : { contraHoy: mediaT(rangos[k].map((x, i) => x - rangos.hoy[i])) })),
     };
   }
 
@@ -257,6 +351,7 @@ const SGADD_MEDIR = (function () {
       porPartido: Object.assign(errores(filasBt), { minPrevios: o.minPrevios || 40, bases: bases(filasBt, historial) }),
       porJornada: Object.assign(errores(filasJor), { minPrevios: liga.minPrevios, modelos: liga.modelosAjustados, bases: bases(filasJor, historial) }),
       calibracion: calibracion(filasBt),
+      variantesCalibracion: variantesCalibracion(filasBt),
       forma: senalForma(series),
       correccionForma: correccionForma(liga, o.ventanaForma),
       recencia: recencia,
@@ -288,7 +383,16 @@ const SGADD_MEDIR = (function () {
     const C = R.calibracion;
     L.push('2 · Incertidumbre');
     L.push('  Cobertura P10–P90 con el σ del modelo de ese día: ' + pc(C.cobertura) + ' (lo honesto es 80 %) · σ medio ' + n2(C.sigmaMedio) + ' · Brier ' + n2(C.brier, 3));
-    C.bandas.forEach(b => L.push('    favorito ' + b.desde + '–' + b.hasta + ' %: n ' + b.n + ' · dijo ' + pc(b.dijo, 0) + ' → ganó ' + pc(b.gano, 0)));
+    C.bandas.forEach(b => L.push('    favorito ' + b.desde + '–' + b.hasta + ' %: n ' + b.n + ' · dijo ' + pc(b.dijo, 0) + ' → ganó ' + pc(b.gano, 0)
+      + (esNum(b.ee) && b.n ? ' ± ' + n2(100 * b.ee, 0) + (Math.abs(b.gano - b.dijo) < 2 * b.ee ? ' (dentro del ruido)' : ' (fuera del ruido)') : '')));
+    const V = R.variantesCalibracion;
+    if (V && V.probabilidad.length) {
+      const dif = (c, d) => (c && esNum(c.t) ? ' · contra el de hoy ' + sg(c.d, d) + ' ± ' + n2(c.ee, d) + ' (t ' + sg(c.t) + (Math.abs(c.t) < 2 ? ', ruido)' : c.d < 0 ? ', mejora)' : ', empeora)') : '');
+      L.push('  ¿Recalibrar? Cada variante con los partidos anteriores solamente (previo de ' + V.n0 + ' partidos):');
+      V.probabilidad.forEach(p => L.push('    % · ' + p.texto + ': log loss ' + n2(p.logloss, 4) + ' · Brier ' + n2(p.brier, 4) + dif(p.contraHoy, 4)
+        + (p.platt ? ' · último a ' + sg(p.platt.a, 3) + ', c ' + n2(p.platt.c, 3) + ' (sin recalibrar: 0 y 1,702)' : '')));
+      V.rango.forEach(r => L.push('    rango · ' + r.texto + ': cobertura ' + pc(r.cobertura) + ' · ± ' + n2(r.ancho) + ' · puntaje ' + n2(r.puntaje) + dif(r.contraHoy, 2)));
+    }
     L.push('');
     const F = R.forma;
     L.push('3 · ¿La forma predice el desvío siguiente? (cada partido cuenta desde los dos lados: n ≈ 2 × partidos)');
@@ -363,7 +467,7 @@ const SGADD_MEDIR = (function () {
     return { club: partes[0], categoria: partes[1] };
   }
 
-  return { medir, informe, indiceDeSnapshot, indiceDeLibro, libroDeArgs, pareada, errores, calibracion, senalForma, correccionForma, pearson, VARIANTES, KS, Z90, MIN_PARES_BETA };
+  return { medir, informe, indiceDeSnapshot, indiceDeLibro, libroDeArgs, pareada, errores, calibracion, variantesCalibracion, ajustarPlatt, cuantil, senalForma, correccionForma, pearson, VARIANTES, KS, Z90, MIN_PARES_BETA };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
