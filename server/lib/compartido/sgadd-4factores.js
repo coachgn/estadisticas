@@ -201,11 +201,17 @@ const SGADD_4F = (function () {
       sola diluye demasiado esa racha entre todo el historial. Con pocos
       partidos (≤ ventana) no hay "resto" del que despegarse: la rampa
       base ya representa toda la temporada, así que no se refuerza nada. */
-  function pesoTemporalPartido(indice, total) {
+  function pesoTemporalPartido(indice, total, recencia) {
     if (total <= 1) return 1;
-    const base = 0.8 + 0.4 * (indice / (total - 1));
-    const enVentanaReciente = total > VENTANA_RECIENTE && (total - indice) <= VENTANA_RECIENTE;
-    return enVentanaReciente ? base * REFUERZO_RECIENTE : base;
+    /* `recencia` = { min, max, refuerzo, ventana }: SOLO para medir variantes
+       (medir-simulador.js). Sin él, la rampa 0.8→1.2 y el ×1.5 de siempre. */
+    const r = recencia || {};
+    const min = esNum(r.min) ? r.min : 0.8, max = esNum(r.max) ? r.max : 1.2;
+    const ventana = esNum(r.ventana) ? r.ventana : VENTANA_RECIENTE;
+    const refuerzo = esNum(r.refuerzo) ? r.refuerzo : REFUERZO_RECIENTE;
+    const base = min + (max - min) * (indice / (total - 1));
+    const enVentanaReciente = total > ventana && (total - indice) <= ventana;
+    return enVentanaReciente ? base * refuerzo : base;
   }
 
   /** Promedio ponderado genérico. `null` (no NaN) si no hay datos o el
@@ -524,12 +530,12 @@ const SGADD_4F = (function () {
     return filas;
   }
 
-  function agruparPorEquipo(juegos) {
+  function agruparPorEquipo(juegos, recencia) {
     const m = new Map();
     juegos.forEach(g => { if (!m.has(g.clave)) m.set(g.clave, []); m.get(g.clave).push(g); });
     m.forEach(arr => {
       arr.sort((a, b) => (a.fecha === null ? Infinity : a.fecha) - (b.fecha === null ? Infinity : b.fecha));
-      const w = arr.map((g, i) => pesoTemporalPartido(i, arr.length));
+      const w = arr.map((g, i) => pesoTemporalPartido(i, arr.length, recencia));
       const mw = mediaDe(w);
       arr.forEach((g, i) => { g.peso = w[i] / mw; });   // media 1: Σpeso = n
     });
@@ -726,10 +732,10 @@ const SGADD_4F = (function () {
    * eso aprende solo: cada paquete nuevo de partidos mueve los ratings, la
    * localía de cada club y la dispersión sin tocar una constante.
    */
-  function ajustarModelo(juegosTodos) {
+  function ajustarModelo(juegosTodos, opts) {
     const juegos = juegosTodos.filter(g => g.ortg !== null && g.drtg !== null);
     if (!juegos.length) return null;
-    const grupos = agruparPorEquipo(juegos);
+    const grupos = agruparPorEquipo(juegos, opts && opts.recencia);
     const pares = [{ p: 'ortg', c: 'drtg', getP: g => g.ortg, getC: g => g.drtg }].concat(
       FACTORES_NET.map(d => ({ p: d.id, c: d.idOpp, getP: g => g.f[d.id], getC: g => g.f[d.idOpp] })));
     const sh = ajustarPorRival(grupos, pares, ITERACIONES_RIVAL);
@@ -1166,7 +1172,8 @@ const SGADD_4F = (function () {
   }
 
   /** Backtest hacia adelante: cada partido se predice con la liga hasta el
-      día anterior. Mide el modelo sin hacerle trampa. */
+      día anterior. Mide el modelo sin hacerle trampa. `opts.recencia` pasa
+      al ajuste (ver `pesoTemporalPartido`); sin él, el modelo de siempre. */
   function backtest(juegos, opts) {
     const minPrevios = (opts && opts.minPrevios) || 40;
     const ids = new Map();
@@ -1178,9 +1185,11 @@ const SGADD_4F = (function () {
       if (new Set(previos.map(g => g.id)).size < minPrevios) return;
       const L = juegos.find(g => g.id === id && g.local);
       if (!L || !L.rival) return;
-      const m = ajustarModelo(previos);
+      const m = ajustarModelo(previos, opts);
       const pred = m ? predecirCruce(m, L.clave, L.rival) : null;
-      if (pred) res.push({ id: id, real: L.margen, pred: pred.margen });
+      /* `sigma`: la dispersión que el modelo de ESE día declaraba, para medir
+         la cobertura del rango P10–P90 y la calibración sin mirar el futuro. */
+      if (pred) res.push({ id: id, fecha: fecha, local: L.clave, visitante: L.rival, real: L.margen, pred: pred.margen, sigma: m.sigma });
     });
     if (!res.length) return { n: 0 };
     return { n: res.length, mae: mediaDe(res.map(r => Math.abs(r.real - r.pred))),
@@ -1571,6 +1580,69 @@ function filaComparativa(etiqueta, valL, valV, nombreL, nombreV, formatear) {
     </div>`;
 }
 
+/* =====================================================================
+   LA FORMA, COMO CONTEXTO (punto 185 · fase 4)
+
+   La misma línea de Equipos y del Scouting (`SGADD_FORMA.cabeceraHtml`, con
+   la base de la temporada de `equiposFormaLiga`): el número no cambia de una
+   sección a otra. NO MUEVE LA PROYECCIÓN, y la ficha lo dice: medido
+   walk-forward con `medir-simulador.js`, la forma de los últimos partidos no
+   anticipa el desvío del siguiente y sumarla al margen no bajó el error (con
+   β encogido queda en 0 sola). Si con datos reales eso cambia, la medición
+   lo va a mostrar antes que nadie.
+
+   El cálculo es diferido: la ficha dice «calculando…» y, al terminar,
+   `equiposFormaLiga` llama a `simuladorFormaRefrescar`, que reescribe SOLO
+   este nodo (repintar el Simulador relanzaría el Monte Carlo).
+   ===================================================================== */
+const SIMULADOR_FORMA_NOTA = 'No mueve la proyección: es contexto. Se midió sin mirar el futuro en la liga de referencia de la plataforma (237 partidos, no en esta liga): la forma de los últimos partidos no anticipó el desvío del siguiente (correlación entre −0,02 y +0,06) y sumarla al margen no bajó el error (9,36 → 9,37 pts de error medio). El modelo ya pesa más lo reciente.';
+
+function simuladorFormaEquipo(idx, liga, clave) {
+  if (!liga) return SGADD_FORMA.cabeceraVacia(typeof equiposFormaAusente === 'function' ? equiposFormaAusente(idx) : 'Sin proyección de la forma en este momento.');
+  const res = liga.porEquipo.get(clave) || null;
+  if (!res) return SGADD_FORMA.cabeceraVacia('Sin proyección (el equipo no tiene partidos en la temporada).');
+  const fecha = typeof equiposFormaFecha === 'function' ? equiposFormaFecha : null;
+  const lec = SGADD_FORMA.lectura(res);
+  return SGADD_FORMA.cabeceraHtml(res, liga, fecha)
+    + (lec ? `<p class="text-[11px] text-ink leading-snug mt-1.5" data-forma-lectura>${escapeHtml(lec)}</p>` : '');
+}
+
+function simuladorFormaInterior(idx, claveL, claveV) {
+  let liga = null;
+  try { liga = equiposFormaLiga(idx); } catch (e) { liga = null; }
+  const lado = (clave) => {
+    const e = idx.get(clave);
+    return `<div data-sim-forma-equipo="${escapeAttr(clave)}"><p class="text-[11px] uppercase tracking-wider text-white font-display truncate">${escapeHtml(e ? e.nombre : clave)}</p>${simuladorFormaEquipo(idx, liga, clave)}</div>`;
+  };
+  return `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">${lado(claveL)}${lado(claveV)}</div>`;
+}
+
+/** La ficha. Sin el módulo de forma (o sin Equipos) no deja ni el nodo. */
+function simuladorFormaFicha(idx, claveL, claveV) {
+  if (typeof SGADD_FORMA === 'undefined' || typeof equiposFormaLiga !== 'function') return '';
+  return `
+    <div class="card rounded-xl p-4 sm:p-5 border border-hairline" data-sim-forma-card>
+      <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-1">📈 Cómo llegan · forma contra lo proyectado</h5>
+      <p class="text-[11px] text-muted mb-1">Cuánto rindió cada uno en sus últimos partidos por encima o por debajo de lo que el modelo esperaba esa noche.</p>
+      <div data-sim-forma="${escapeAttr(claveL)}|${escapeAttr(claveV)}">${simuladorFormaInterior(idx, claveL, claveV)}</div>
+      <p class="text-[10px] dato-sec mt-2 leading-snug" data-sim-forma-nota>${escapeHtml(SIMULADOR_FORMA_NOTA)}</p>
+    </div>`;
+}
+
+/** Reescribe la ficha ya pintada (terminó el cálculo diferido de la forma). */
+function simuladorFormaRefrescar() {
+  if (typeof document === 'undefined' || typeof SGADD_APP === 'undefined' || !SGADD_APP.estado) return;
+  const nodos = document.querySelectorAll('[data-sim-forma]');
+  if (!nodos.length) return;
+  const reg = (typeof SGADD_APP.idxRegular === 'function') ? SGADD_APP.idxRegular() : null;
+  const idx = reg || SGADD_APP.estado.idx;
+  if (!idx) return;
+  Array.prototype.forEach.call(nodos, (n) => {
+    const par = String(n.getAttribute('data-sim-forma') || '').split('|');
+    if (par.length === 2) n.innerHTML = simuladorFormaInterior(idx, par[0], par[1]);
+  });
+}
+
 function simuladorResultado(idx) {
   if (!SIMULADOR.equipoLocal || !SIMULADOR.equipoVisitante) return '';
 
@@ -1734,6 +1806,7 @@ function simuladorResultado(idx) {
       ${cabecera}
       ${graficoComparativo}
       ${fichaMonteCarlo}
+      ${simuladorFormaFicha(idx, r.claveLocal, r.claveVisitante)}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${fichaLocalia}
         ${fichaNetRating}

@@ -373,6 +373,8 @@ function equiposFormaLiga(idx, sincrono) {
           /* El Scouting (fase 3) usa la misma forma: si está a la vista se
              reescriben sus líneas (solo esos nodos, sin repintar el informe). */
           if (typeof scoutFormaRefrescar === 'function' && document.getElementById('scoutInforme')) scoutFormaRefrescar();
+          /* Y el Simulador (fase 4): solo su ficha de forma, sin relanzar el Monte Carlo. */
+          if (typeof simuladorFormaRefrescar === 'function' && document.getElementById('simuladorRoot')) simuladorFormaRefrescar();
         };
         /* Si se está imprimiendo, repintar ahora ensuciaría el papel: se repinta al
            terminar (si no, la ficha queda en «calculando…» hasta el próximo clic). */

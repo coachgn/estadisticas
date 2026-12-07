@@ -1991,7 +1991,38 @@ Assets en `?v=367`. `js/sgadd-4factores.js` (`impactoBajas`, `reemplazoLiga`, `p
 - **No verificado en el navegador**: el Simulador es de admin y la demo entra como PLATA; la pantalla se ejerció en un `vm`.
 
 
+## La vara del Simulador · `medir-simulador.js` (v411, 2026-12-06)
+
+**Regla: nada entra al Simulador si no mejora la predicción, su honestidad o su lectura.** Se mide antes y después y se dice con números; si no mejora, no se implementa y se documenta por qué.
+
+`node medir-simulador.js` corre sobre la demo (`demo/datos-demo.json` → `SGADD_DEMO.rehidratar` → `construirIndice` con `tramoPorDefecto`, igual que la sección 13 de `test-forma.js`); `node medir-simulador.js libro.json` sobre otro snapshot u hojas ya armadas; `--rapido` saltea las variantes de recencia; `--json`, el crudo. Desde código: `require('./medir-simulador.js').medir(idx, opciones)`. PURO: cada ajuste va sobre copias y el modelo de la app no cambia (hay un test). Tarda ≈ 25 s con las cuatro variantes.
+
+Qué informa, y lo medido en la demo (17 equipos):
+
+| | Demo |
+|---|---|
+| Backtest por partido (`SGADD_4F.backtest`, piso 40) | n 231 · MAE 9,13 · RMSE 11,51 · sesgo +0,03 · acierto 62,8 % (siempre el local 62,3 %; localía media previa MAE 9,61) |
+| Walk-forward por jornada (`SGADD_FORMA.deLiga`, piso 34, 20 modelos) | n 237 · MAE 9,36 · RMSE 11,77 · sesgo −0,11 · acierto 60,8 % contra 61,6 % de «siempre el local»; localía media previa MAE 9,69, la de la temporada (+4,4, mira el futuro) 9,61 |
+| Cobertura P10–P90 (±1,2816 σ del modelo DE ESE DÍA) | 86,1 % · Brier 0,222 |
+| Calibración del favorito | 50–60: dijo 56 → ganó 56 · 60–70: 64 → 57 · 70–80: 74 → 84 · 80+: 84 → 92 |
+| Forma (media de los últimos k desvíos → desvío siguiente) | r −0,02 · +0,04 · 0,00 · +0,04 · +0,06 · +0,05 para k = 1, 2, 3, 4, 6, 8 |
+| Volatilidad (|desvío| medio de los 4 previos → |desvío| siguiente) | r −0,07 |
+| Desvío medio por tercio del rival | alto −0,62 · medio −0,12 · bajo +1,03 |
+| Corregir por forma (β solo con partidos previos) | base 9,36 · β crudo 9,43 · β encogido 9,37 (en cero 174 de 179) |
+| Recencia (backtest por partido) | hoy (0,8→1,2 + ×1,5) 9,13 · sin refuerzo 9,12 · plano 9,10 · ×2,5 9,16 |
+
+- **La recencia se parametriza solo para medir**: `pesoTemporalPartido(i, n, recencia)`, `ajustarModelo(juegos, { recencia })` y `backtest(juegos, { recencia })` con `{ min, max, refuerzo, ventana }`. Sin `recencia`, el modelo de siempre (test). `backtest` suma a cada fila `fecha`, `local`, `visitante` y el `sigma` del modelo de ese día, para la cobertura y la calibración.
+- **Plano 9,10 contra 9,13 no alcanza para cambiar el default**: 0,03 pts en 231 partidos es ruido. Se vuelve a medir con libros reales antes de tocarlo.
+- **Las dos «localías medias»**: la previa (solo partidos anteriores) es la base honesta; la de la temporada mira el futuro y se informa aparte. La auditoría previa había usado +4,3 fijo (MAE 9,60).
+- **La auditoría previa daba 81,9 % de cobertura y otra volatilidad (r 0,04)** con definiciones que no quedaron escritas; el script fija las suyas (arriba) y son las que se comparan de acá en adelante.
+- **La corrección por forma encogida** es `β·max(0, 1 − 1/t²)`, t = β/ee(β) con los partidos previos: sin señal se anula sola. Es un encogimiento de parte positiva al estilo James-Stein (con un solo coeficiente no domina: es heurístico) y ee(β) supone errores independientes —las ventanas de forma se solapan—, así que t sale algo optimista: si con una liga real t queda cerca de 1, no alcanza para meter la corrección.
+- **El `n` de la señal de forma, la volatilidad y los tercios cuenta cada partido desde los dos lados** (≈ 2 × partidos): la r casi no cambia, pero la precisión real es la de la mitad.
+- **Los números del informe dependen del snapshot de la demo**: si se regenera `demo/datos-demo.json`, `test-medir-simulador.js` (sección 4) se actualiza con los nuevos y se dice. En una liga sintética con señal plantada aparece y baja el error (test); en la demo da 0. Por eso la Fase 4 del punto 185 es solo contexto.
+- **Tests**: `test-medir-simulador.js` (58): la recencia por defecto intacta, las piezas puras con casos exactos, la corrección con y sin señal plantada, la demo contra estos números y la ficha de forma del Simulador.
+
 ---
+
+**Ver también · punto 185** (`docs/claude/equipos-y-diagnostico.md`, «Fase 4 · la forma en el Simulador, como contexto», v411): la card «📈 Cómo llegan» del Simulador muestra la forma de cada equipo y dice que no mueve la proyección.
 
 **Ver también · punto 185** (`docs/claude/equipos-y-diagnostico.md`, «Fase 3 · la forma en el Scouting», v410): la card «Splits local/visitante, forma y tendencia reciente» muestra la forma de cada equipo contra lo proyectado y el resumen suma la lectura del rival. El motor `informePrePartido` no la conoce: es capa de UI.
 

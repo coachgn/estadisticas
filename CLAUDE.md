@@ -234,6 +234,10 @@ node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la l
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
                            #             personales, el embudo de admin y el cableado (punto 180)
 
+node test-medir-simulador.js # 58 tests · la vara del Simulador (medir-simulador.js): la recencia parametrizable sin cambiar el default, la
+                           #             corrección por forma encogida con y sin señal plantada, la demo contra la auditoría y la forma
+                           #             del Simulador como contexto (punto 185, fase 4). `node medir-simulador.js` antes y después de cada cambio
+
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
@@ -364,7 +368,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=410`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=411`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -663,3 +667,4 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 186 · EVOLUCIÓN EN BALAS · los % que explotaban y la barra del Plan que desbordaba (2026-12-04) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 187 · QUINTETOS A ELECCIÓN · mejor y más usado, fotos para tocar y rotaciones a todo el ancho (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 188 · POSESIONES EXACTAS POR TRAMO Y JUGADORES · QUINTETOS CON LA LÓGICA DE EQUIPOS (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
+| La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |
