@@ -4,7 +4,12 @@
    página. Todo lo que muestra sale de /api/agencia; las acciones van a
    /api/agencia/*. Nada se publica desde acá.
    ===================================================================== */
-const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verTodas: false, verDec: false, enVuelo: new Set(), desdeElegido: {}, filtro: 'todos', temporizador: null, dlg: null, seq: 0, lect: 0, mut: 0, vivas: 0, descartada: false, respondidas: new Set(), proponiendo: false, errProp: '', editandoRegla: null, borrandoRegla: null, confirmaIgual: null };
+const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verTodas: false, verDec: false, enVuelo: new Set(), desdeElegido: {}, filtro: 'todos', temporizador: null, dlg: null, seq: 0, lect: 0, mut: 0, vivas: 0, descartada: false, respondidas: new Set(), proponiendo: false, errProp: '', editandoRegla: null, borrandoRegla: null, confirmaIgual: null, errRef: {}, propArchivos: [] };
+/* Las referencias y los perfiles viajan DENTRO del estado (AG.est.refs): una sola lectura, y cada mutación del tablero las trae frescas. */
+const refsAg = () => (AG.est && AG.est.refs) || null;
+const ETIQ_REF = ['estilo', 'ritmo', 'tipografía', 'formato', 'otra'];
+const ACEPTA_REF = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm';
+const TOPE_REF_BYTES = 50 * 1024 * 1024;
 /* El pedido fijo con el que «Pedir que la completen» le habla al Content Manager: completa lo vacío según el criterio vigente. */
 const PEDIDO_COMPLETAR = 'Esta idea la propuso la dirección y tiene campos vacíos. Completá el dolor del entrenador, el dato de MotorStats, la lectura táctica, el límite del dato y el ejercicio sugerido, respetando el criterio vigente. Dejá cada propuesta en «cambios»; si un dato no se puede verificar, decilo en la respuesta y no lo inventes.';
 
@@ -43,6 +48,20 @@ const PEDIDO_COMPLETAR = 'Esta idea la propuso la dirección y tiene campos vac�
   #ag-prop { border:1px solid var(--cel); border-radius:10px; padding:10px 12px; margin:0 0 10px; }
   #ag-prop label { display:block; margin:6px 0; }
   .ag-trab { font-size:13px; padding:4px 0; border-bottom:1px solid var(--borde); }
+  .ag-refs { margin-top:8px; min-width:0; }
+  .ag-ref { display:flex; gap:10px; flex-wrap:wrap; border:1px solid var(--borde); border-radius:8px; padding:8px; margin:6px 0; min-width:0; }
+  .ag-th { width:96px; max-width:100%; height:72px; border-radius:6px; background:#06101f; flex:none; display:flex; align-items:center; justify-content:center; text-align:center; font-size:12px; color:var(--tinta); text-decoration:none; overflow:hidden; }
+  img.ag-th { display:block; object-fit:cover; }
+  .ag-th small { display:block; color:var(--tenue); }
+  .ag-ref-inf { flex:1 1 220px; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+  .ag-ref-inf textarea, .ag-linkrow input, .ag-perfil-alta input, #ag-prop input[type=file] { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
+  .ag-ref button, .ag-linkrow button, .ag-perfil-alta button, .ag-asoc button { min-height:40px; min-width:40px; padding:4px 12px; font-size:13px; }
+  .ag-ref .ag-chips button[aria-pressed=true] { background:var(--cel); color:#08162b; border-color:var(--cel); }
+  .ag-linkrow, .ag-asoc, .ag-perfil-alta { display:flex; gap:8px; flex-wrap:wrap; margin:6px 0; align-items:center; }
+  .ag-linkrow input, .ag-perfil-alta input { flex:1 1 180px; min-height:40px; } .ag-asoc select { flex:1 1 180px; min-width:0; max-width:100%; }
+  .ag-subir { display:block; min-height:40px; margin:6px 0; } .ag-subir input { max-width:100%; min-height:40px; }
+  .ag-video video { max-width:100%; border-radius:6px; background:#000; } .ag-video figure { margin:6px 0; }
+  .ag-archivos { margin:4px 0; padding:0; list-style:none; } .ag-archivos li { display:flex; gap:8px; align-items:center; flex-wrap:wrap; overflow-wrap:anywhere; min-width:0; }
   .ag-barra1 { display:flex; gap:10px; align-items:center; margin:0 0 10px; min-width:0; }
   @media (max-width: 700px) { .ag-barra1 { flex-wrap:wrap; } .ag-resumen { order:3; flex-basis:100%; } .ag-prin .ag-txt { display:none; } .ag-prin button, .ag-prin a.btn { min-width:40px; padding:4px 8px; } .ag-desp { padding-left:6px; } }
   .ag-resumen { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--tenue); font-size:14px; }
@@ -116,9 +135,11 @@ async function cargarAgencia() {
   if (!vieja()) { AG.est = est; if (consumo !== undefined) AG.consumo = consumo; podarRespondidas(est, false); pintarAgencia(); }
   reprogramar();
 }
+/* Videos procesándose o links bajándose: mientras haya alguno se sigue leyendo (el servidor ya marca «cortado» lo que no tiene proceso vivo). */
+const refsEnProceso = () => !!(refsAg() && (refsAg().referencias || []).some((r) => (r.video && r.video.estado === 'procesando') || (r.descarga && r.descarga.estado === 'bajando')));
 /* El polling no muere por descartar una lectura: se decide con el AG.est vigente. */
 function reprogramar() {
-  const corre = AG.est && AG.est.trabajos.some((t) => t.estado === 'corriendo');
+  const corre = AG.est && (AG.est.trabajos.some((t) => t.estado === 'corriendo') || refsEnProceso());
   clearTimeout(AG.temporizador);
   if (corre) AG.temporizador = setTimeout(() => { if (TAB === 'agencia') cargarAgencia(); }, 4000);
 }
@@ -249,7 +270,7 @@ function costoTxt(tipo) {
   return c && c.n && isFinite(c.usd) ? '~' + Number(c.usd).toFixed(2).replace('.', ',') + ' USD' : 'sin historial';
 }
 /* Una tarea pesada por idea (el servidor lo vuelve a exigir): borrador, puertas o producción corriendo, o el POST en vuelo. */
-const TIPOS_PESADOS = ['borrador', 'puertas', 'produccion'];
+const TIPOS_PESADOS = ['borrador', 'puertas', 'produccion', 'video'];
 const pesadaIdea = (i) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && TIPOS_PESADOS.includes(t.tipo)) || AG.enVuelo.has('p' + i.id);
 
 function botonesDe(i, modo) {
@@ -281,16 +302,18 @@ function botonesDe(i, modo) {
     ? '<span class="aviso">¿Revisar igual? Gasta otra corrida de puertas. <button class="pri" data-ag="igual-ok" data-id="' + id + '">Sí, revisar igual</button> <button data-ag="igual-no" data-id="' + id + '">No</button></span>'
     : '<button data-ag="igual" data-id="' + id + '">Revisar igual</button>') : '';
   const rehacer = !falta.length ? bpg('borrador', '📝 Rehacer borrador', 'borrador') : '';
+  /* «Producir video» solo con el borrador completo (el servidor lo vuelve a exigir) y pide confirmar el gasto en un segundo paso. */
+  const video = !falta.length ? bpg('producir-video', '🎬 Producir video', 'producir-video') : '';
   let principal = '', resto = '';
-  if (modo === 'nueva') { principal = botonPuertas('Elegir y pasar por las puertas', '✅', true); resto = aviso + igual + rehacer + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
-  else if (modo === 'curso') { principal = bp('aprobar', '✅', 'Aprobar (P11 · no publica)'); resto = aviso + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
+  if (modo === 'nueva') { principal = botonPuertas('Elegir y pasar por las puertas', '✅', true); resto = aviso + igual + rehacer + video + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
+  else if (modo === 'curso') { principal = bp('aprobar', '✅', 'Aprobar (P11 · no publica)'); resto = aviso + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
   else if (modo === 'banco') { principal = bp('restaurar', '↩️', 'Restaurar'); resto = b('hablar', '💬 Pedir algo a un agente'); }
   else if (modo === 'aprobada') {
     if (arch.length) {
       principal = arch.includes('carrusel.html') ? enlp('carrusel.html', '👁', 'Ver la pieza') : bpp('producir', '▶', 'Producir de nuevo', 'producir');
       resto = (arch.includes('copy.md') ? enl('copy.md', '📝 Copy') : '') + (arch.includes('notas.md') ? enl('notas.md', '🔎 Cómo se validó') : '') + (arch.includes('carrusel.html') ? bpg('producir', '🔁 Producir de nuevo', 'producir') : '');
     } else principal = bpp('producir', '▶', 'Producir la pieza', 'producir');
-    resto += b('devolver', '↩️ Devolver a trabajo');
+    resto += video + b('devolver', '↩️ Devolver a trabajo');
   }
   return { principal, resto };
 }
@@ -310,7 +333,63 @@ function filaIdea(i, modo) {
     (abierta ? '<div class="ag-desp" id="ag-desp-' + esc(i.id) + '"><p style="margin:0 0 6px">' + esc(d.dolor || '') + '</p>' + chipsPuertas(i) + propuestaDe(i) + notasDe(i, corre) +
       (corre ? '<div class="aviso">⏳ Los agentes están trabajando en esta idea…</div>' : '') +
       '<div class="tenue" style="font-size:13px">' + diaLindo(i.dia) + ' · ' + esc(d.formato || '') + ' · ' + esc((d.ejercicio || {}).formato || '') + '</div>' +
-      detalle(i) + '<div class="ag-btns">' + bt.resto + '</div></div>' : '') + '</div>';
+      detalle(i) + referenciasDe(i) + videoDe(i) + '<div class="ag-btns">' + bt.resto + '</div></div>' : '') + '</div>';
+}
+
+/* ------------------------- referencias de la dirección (imágenes, videos, links) -------------------------
+   Todo texto de la dirección o del servidor pasa por esc(); los href salen del servidor (carpeta y nombre ya saneados) o de un link
+   http(s) validado en el servidor, y aun así se vuelve a chequear acá. */
+const urlRef = (r, nombre, cuadro) => '/agencia/referencias/' + encodeURIComponent(r.carpeta) + (cuadro ? '/cuadros/' : '/') + encodeURIComponent(nombre);
+const mmss = (s) => { const n = Math.round(Number(s) || 0); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+const archivoDe = (r) => (r.tipo === 'archivo' ? r.archivo : (r.descarga && r.descarga.estado === 'lista' ? r.descarga.archivo || '' : ''));
+function miniRef(r) {
+  const arch = archivoDe(r), v = r.video;
+  if (!arch) return '<span class="ag-th" aria-hidden="true">🔗</span>';
+  if (!v) return '<a href="' + esc(urlRef(r, arch)) + '" target="_blank" rel="noopener" aria-label="Abrir ' + esc(r.nombre || arch) + '"><img class="ag-th" loading="lazy" src="' + esc(urlRef(r, arch)) + '" alt="' + esc(r.nombre || arch) + '"></a>';
+  const dur = v.duracion ? ' · ' + mmss(v.duracion) : '';
+  const cuadro = (v.cuadros || [])[0];
+  if (v.estado === 'listo' && cuadro) return '<a class="ag-th" href="' + esc(urlRef(r, arch)) + '" target="_blank" rel="noopener" aria-label="Ver el video"><img class="ag-th" loading="lazy" src="' + esc(urlRef(r, String(cuadro).split('/').pop(), true)) + '" alt="Primer cuadro del video"><small>▶' + esc(dur) + '</small></a>';
+  const txt = v.estado === 'procesando' ? 'procesando…' : v.estado === 'sin-ffmpeg' ? 'sin ffmpeg' : 'error';
+  return '<a class="ag-th" href="' + esc(urlRef(r, arch)) + '" target="_blank" rel="noopener" title="' + esc(v.error || '') + '">🎬<small>' + esc(txt + dur) + '</small></a>';
+}
+/* ctx: el id de la idea donde se pinta la tarjeta, o «bib» en la biblioteca (para que los ids del DOM no se repitan). */
+function tarjetaRef(r, ctx, ideaId) {
+  const id = esc(r.id), k = esc(ctx), nombre = r.tipo === 'link' ? r.url : (r.nombre || r.archivo);
+  const etq = ETIQ_REF.map((e) => '<button class="ag-chico" data-ag="ref-etq" data-id="' + id + '" data-e="' + esc(e) + '" aria-pressed="' + ((r.etiquetas || []).includes(e)) + '">' + esc(e) + '</button>').join('');
+  const des = r.descarga || {};
+  const baja = r.tipo === 'link'
+    ? (des.estado === 'bajando' ? '<span class="tenue">⏳ bajando el video…</span>' : des.estado === 'lista' ? '<span class="tenue">✓ descargado</span>' : '<button data-ag="ref-bajar" data-id="' + id + '" title="Baja el video con yt-dlp a esta PC (hasta 200 MB)">⬇ Descargar</button>' + (des.estado === 'error' ? ' <span class="tenue">' + esc(des.error || 'falló') + '</span>' : ''))
+    : '';
+  const enlace = r.tipo === 'link' ? (/^https?:\/\//i.test(String(r.url)) ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener" style="color:var(--cel)">' + esc(r.url) + '</a>' : esc(r.url)) : esc(nombre);
+  const quitar = ideaId && r.biblioteca ? '<button data-ag="ref-desasociar" data-id="' + id + '" data-k="' + esc(ideaId) + '">Quitar de la idea</button>' : '<button data-ag="ref-borrar" data-id="' + id + '">' + (ctx === 'bib' ? 'Borrar de la biblioteca' : 'Quitar') + '</button>';
+  const asociar = ctx === 'bib' ? '<div class="ag-asoc"><select id="ag-asoc-' + id + '" data-persist="1" aria-label="Idea a la que asociar">' + ideasAsociables().map((x) => '<option value="' + esc(x.id) + '">' + esc(String((x.datos || {}).titulo || x.id).slice(0, 60)) + '</option>').join('') + '</select><button data-ag="ref-asoc" data-id="' + id + '">Asociar a la idea</button></div>' + ((r.ideas || []).length ? '<span class="tenue" style="font-size:12px">Asociada a ' + r.ideas.length + (r.ideas.length === 1 ? ' idea' : ' ideas') + '</span>' : '') : '';
+  return '<div class="ag-ref">' + miniRef(r) + '<div class="ag-ref-inf"><div>' + (r.tipo === 'link' ? '🔗 ' : '') + enlace + ' ' + baja + '</div>' +
+    '<div class="ag-chips" role="group" aria-label="Etiquetas de la referencia">' + etq + '</div>' +
+    '<label>Nota (qué te gusta de esta referencia)<textarea id="ag-rn-' + k + '-' + id + '" data-persist="1" maxlength="500" rows="2">' + esc(r.nota || '') + '</textarea></label>' +
+    '<div class="ag-btns"><button data-ag="ref-nota" data-id="' + id + '" data-k="' + k + '">Guardar nota</button>' + quitar + '</div>' + asociar + '</div></div>';
+}
+function ideasAsociables() {
+  const e = AG.est || {};
+  return [].concat(e.ideasHoy || [], e.enCurso || [], e.anteriores || [], e.aprobadas || [], e.banco || []).filter((v, k, a) => a.findIndex((z) => z.id === v.id) === k);
+}
+function referenciasDe(i) {
+  const idq = esc(i.id), errR = AG.errRef[i.id] ? '<div class="aviso error" role="alert">' + esc(AG.errRef[i.id]) + '</div>' : '';
+  const usadas = Array.isArray(i.referenciasUsadas) && i.referenciasUsadas.length ? '<p><b>Qué toma el borrador de cada referencia</b></p><ul class="ag-placas">' + i.referenciasUsadas.map((x) => '<li><b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(x.id) + '</b> · toma: ' + esc(x.toma || '—') + ' · NO toma: ' + esc(x.noToma || '—') + '</li>').join('') + '</ul>' : '';
+  if (!refsAg()) return '<div class="ag-refs">' + (AG.est.errRefs ? '<div class="aviso error">No pude leer las referencias: ' + esc(AG.est.errRefs) + '</div>' : '') + '</div>';
+  const todas = refsAg().referencias || [];
+  const mias = todas.filter((r) => (r.ideas || []).includes(i.id));
+  const bib = todas.filter((r) => r.biblioteca && !(r.ideas || []).includes(i.id));
+  return '<div class="ag-refs" id="ag-refs-' + idq + '"><p><b>Referencias de la dirección · ' + mias.length + '</b></p>' + usadas +
+    (mias.length ? mias.map((r) => tarjetaRef(r, i.id, i.id)).join('') : '<p class="tenue">Sin referencias todavía: subí imágenes o videos, o pegá un link. Los agentes las miran antes de armar el borrador y de revisar el arte.</p>') + errR +
+    '<label class="ag-subir">Subir imágenes o videos (hasta 10 archivos, 50 MB c/u)<input type="file" multiple accept="' + ACEPTA_REF + '" data-ag-subir="' + idq + '"></label>' +
+    '<div class="ag-linkrow"><input id="ag-link-' + idq + '" data-persist="1" maxlength="500" placeholder="https://… (link de referencia)" aria-label="Link de referencia" autocomplete="off"><button data-ag="ref-link" data-id="' + idq + '">Agregar link</button></div>' +
+    (bib.length ? '<div class="ag-asoc"><select id="ag-bib-' + idq + '" data-persist="1" aria-label="Referencia de la biblioteca">' + bib.map((r) => '<option value="' + esc(r.id) + '">' + esc(String(r.tipo === 'link' ? r.url : (r.nombre || r.archivo)).slice(0, 60)) + '</option>').join('') + '</select><button data-ag="ref-asoc-idea" data-id="' + idq + '">Asociar de la biblioteca</button></div>' : '') + '</div>';
+}
+function videoDe(i) {
+  const v = i.video, fs = v && Array.isArray(v.archivos) ? v.archivos : [];
+  if (!fs.length) return '';
+  return '<div class="ag-video"><p><b>Video producido · ' + fechaCorta(v.fecha) + ' · nada se publicó</b></p>' + fs.map((f) => '<figure><video controls preload="metadata" src="/agencia/piezas/' + encodeURIComponent(i.id) + '/video/' + encodeURIComponent(f.ruta) + '"></video><figcaption class="tenue">' + esc(f.ruta) + (f.duracion ? ' · ' + esc(f.duracion) + ' s' : '') + (f.resolucion ? ' · ' + esc(f.resolucion) : '') + '</figcaption></figure>').join('') +
+    ((v.pendientes || []).length ? '<ul class="ag-placas">' + v.pendientes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + '</div>';
 }
 
 /* «Proponer»: una idea propia de la dirección entra al mismo circuito (elegir → puertas → producir → aprobar). */
@@ -321,6 +400,9 @@ function formProponer() {
     '<label>Formato<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option></select></label>' +
     '<label>Tu postura (opcional)<textarea id="ag-p-postura" maxlength="800" rows="2"></textarea></label>' +
     '<label>Referencias (opcional, una por línea, hasta 10: links o rutas; no se abren desde acá)<textarea id="ag-p-refs" rows="3"></textarea></label>' +
+    '<label>Imágenes o videos de referencia (opcional, hasta 10, 50 MB c/u)<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
+    (AG.propArchivos.length ? '<ul class="ag-archivos">' + AG.propArchivos.map((f, k) => '<li>' + esc(f.name) + ' <span class="tenue">(' + Math.max(1, Math.round(f.size / 1024)) + ' KB)</span> <button type="button" class="ag-chico" data-ag="prop-quitar" data-k="' + k + '" aria-label="Quitar ' + esc(f.name) + '">✕</button></li>').join('') + '</ul>' : '') +
+    '<label>Links de referencia para guardar (opcional, uno por línea, hasta 10; después se pueden bajar con yt-dlp)<textarea id="ag-p-links" rows="3"></textarea></label>' +
     (AG.errProp ? '<div class="aviso error" role="alert">' + esc(AG.errProp) + '</div>' : '') +
     '<div class="ag-btns"><button type="button" class="pri" data-ag="proponer-enviar">Proponer</button><button type="button" data-ag="proponer-cerrar">Cancelar</button></div></form>';
 }
@@ -367,7 +449,7 @@ function panelDecisiones(e) {
 
 function filaTrabajo(t) {
   const e = AG.est;
-  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
+  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'video' ? 'Video' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
 }
 function panelTrabajos(e) {
   const todos = e.trabajos.slice().reverse(); // el servidor los entrega del más viejo al más nuevo
@@ -429,9 +511,30 @@ function plegables(e) {
     '<div class="grilla"><label>Agente<select id="ag-agente">' + Object.keys(e.agentes).map((k) => '<option value="' + k + '">' + esc(e.agentes[k]) + '</option>').join('') + '</select></label>' +
     '<label>Sobre qué idea<select id="ag-sobre"><option value="">Ninguna en particular</option>' + todas.map((i) => '<option value="' + esc(i.id) + '">' + (i.origen === 'direccion' ? 'Tuya' : '#' + i.rank) + ' · ' + esc(String((i.datos || {}).titulo || '').slice(0, 70)) + '</option>').join('') + '</select></label></div>' +
     '<label style="margin-top:8px">Qué querés<textarea id="ag-texto" maxlength="1500" placeholder="Ej.: Revisá si esta idea no expone a ningún club cliente. / Proponé otro juego reducido. / Recomiendo que la serie arranque con el reloj de posesión."></textarea></label>' +
-    '<div class="ag-btns"><button class="pri" data-ag="enviar">Enviar al agente</button><button data-ag="instruccion" title="Se suma a «Mi criterio» como regla vigente: llega a todos los agentes y a la rutina diaria">📌 Dejar como regla vigente</button></div></details>' + panelCriterio(e) +
+    '<div class="ag-btns"><button class="pri" data-ag="enviar">Enviar al agente</button><button data-ag="instruccion" title="Se suma a «Mi criterio» como regla vigente: llega a todos los agentes y a la rutina diaria">📌 Dejar como regla vigente</button></div></details>' + panelCriterio(e) + panelBiblioteca() + panelPerfiles() +
     '<details class="ag-pleg ag-card card" data-pleg="consumo"' + abiertoSi('consumo') + '><summary>Consumo de la rutina (plan de Claude)</summary>' + (cs.length ? cs.map((c) => '<div class="ag-fila"><b>' + esc(c.fecha) + '</b> · ' + esc(c.tipo) + ' · ' + esc(c.modelo || '') + ' · ' + Math.round((Number(c.entrada || 0) + Number(c.cacheLeido || 0) + Number(c.cacheEscrito || 0) + Number(c.salida || 0)) / 1000) + ' mil tokens · ' + Math.round(Number(c.segundos || 0) / 60) + ' min</div>').join('') : '<p>Todavía no hay corridas registradas con el ejecutor nuevo.</p>') + '<p style="margin:6px 0 0">Sola corre una vez por día (la semanal, los lunes). Repetirla el mismo día pide confirmación.</p></details>' +
     '<details class="ag-pleg ag-card card" data-pleg="informes"' + abiertoSi('informes') + '><summary>Informes completos · ' + e.informes.length + '</summary>' + (e.informes.length ? '<p class="tenue" style="font-size:12px">En contenido/vigilancia/: ' + e.informes.map(esc).join(' · ') + '</p>' : '<p class="tenue">Sin informes todavía.</p>') + '</details>';
+}
+
+/* La biblioteca general (referencias que sirven para varias ideas) y los perfiles que los agentes tienen en cuenta. Cerrados por defecto. */
+function panelBiblioteca() {
+  if (!refsAg()) return AG.est.errRefs ? '<div class="aviso error">No pude leer las referencias: ' + esc(AG.est.errRefs) + '</div>' : '';
+  const bib = (refsAg().referencias || []).filter((r) => r.biblioteca);
+  return '<details class="ag-pleg ag-card card ag-refs" id="ag-biblioteca" data-pleg="biblioteca"' + abiertoSi('biblioteca') + '><summary>Biblioteca de referencias · ' + bib.length + '</summary>' +
+    '<p class="tenue" style="margin-top:0">Material que sirve para más de una idea. Subilo una vez, ponele etiquetas y una nota, y asocialo a las ideas que quieras. Se queda en esta PC: nada se publica.</p>' +
+    (bib.length ? bib.map((r) => tarjetaRef(r, 'bib', null)).join('') : '<p class="tenue">La biblioteca está vacía.</p>') +
+    (AG.errRef._biblioteca ? '<div class="aviso error" role="alert">' + esc(AG.errRef._biblioteca) + '</div>' : '') +
+    '<label class="ag-subir">Subir imágenes o videos (50 MB c/u)<input type="file" multiple accept="' + ACEPTA_REF + '" data-ag-subir="_biblioteca"></label>' +
+    '<div class="ag-linkrow"><input id="ag-link-bib" data-persist="1" maxlength="500" placeholder="https://… (link de referencia)" aria-label="Link para la biblioteca" autocomplete="off"><button data-ag="ref-link" data-id="_biblioteca">Agregar link</button></div></details>';
+}
+function panelPerfiles() {
+  if (!refsAg()) return '';
+  const pf = refsAg().perfiles || [];
+  return '<details class="ag-pleg ag-card card" id="ag-perfiles" data-pleg="perfiles"' + abiertoSi('perfiles') + '><summary>Perfiles a tener en cuenta · ' + pf.length + '</summary>' +
+    '<p class="tenue" style="margin-top:0">Cuentas de referencia que los agentes consideran al armar el borrador y revisar el arte.' + (refsAg().perfilesPorDefecto ? ' Hoy es la lista fija de la rutina de Instagram: la primera vez que la cambies queda guardada acá.' : '') + '</p>' +
+    (pf.length ? pf.map((x) => '<div class="ag-regla"><span class="ag-regla-t">@' + esc(x.usuario) + (x.nota ? ' <span class="tenue">· ' + esc(x.nota) + '</span>' : '') + (refsAg().perfilesPorDefecto ? ' <span class="chip">lista fija</span>' : '') + '</span>' +
+      '<button data-ag="perfil-nota" data-id="' + esc(x.usuario) + '">Nota</button><button data-ag="perfil-baja" data-id="' + esc(x.usuario) + '">Quitar</button></div>').join('') : '<p class="tenue">No hay perfiles.</p>') +
+    '<div class="ag-perfil-alta"><input id="ag-perfil-u" data-persist="1" maxlength="31" placeholder="@usuario" aria-label="Usuario del perfil" autocomplete="off"><input id="ag-perfil-n" data-persist="1" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota del perfil" autocomplete="off"><button class="pri" data-ag="perfil-alta">Agregar el perfil</button></div></details>';
 }
 
 function kpiAg(v, titulo, n, extra, activo) {
@@ -447,14 +550,16 @@ function selectorDeFoco(el) {
   if (el.id) return '#' + escCss(el.id);
   if (el.dataset.agDesde) return '[data-ag-desde="' + el.dataset.agDesde + '"]';
   if (!el.dataset.ag) return '';
-  return '[data-ag="' + el.dataset.ag + '"]' + ['id', 'v', 'f', 'r'].filter((k) => el.dataset[k]).map((k) => '[data-' + k + '="' + el.dataset[k] + '"]').join('');
+  return '[data-ag="' + el.dataset.ag + '"]' + ['id', 'v', 'f', 'r', 'e', 'k'].filter((k) => el.dataset[k]).map((k) => '[data-' + k + '="' + el.dataset[k] + '"]').join('');
 }
 /* Un valor solo se restaura si la opción sigue existiendo: si no, el select quedaba en blanco y mandaba desde = ''. */
 const tieneOpcion = (el, v) => !el.options || Array.prototype.some.call(el.options, (o) => o.value === v);
 function guardarForm() {
   const act = document.activeElement;
   const g = { campos: {}, foco: selectorDeFoco(act), sel: null };
-  ['ag-texto', 'ag-sobre', 'ag-agente', 'ag-c-nueva', 'ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs'].concat(AG.editandoRegla ? ['ag-c-ed-' + AG.editandoRegla] : []).forEach((id) => { const el = $(id); if (el) g.campos[id] = el.value; });
+  ['ag-texto', 'ag-sobre', 'ag-agente', 'ag-c-nueva', 'ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-p-links'].concat(AG.editandoRegla ? ['ag-c-ed-' + AG.editandoRegla] : []).forEach((id) => { const el = $(id); if (el) g.campos[id] = el.value; });
+  /* Notas, links y selects de referencias/perfiles: marcados con data-persist, también sobreviven al repintado del polling. */
+  document.querySelectorAll('#ag-raiz [data-persist]').forEach((el) => { if (el.id) g.campos[el.id] = el.value; });
   if (act && act.id === 'ag-texto' && act.selectionStart != null) g.sel = [act.selectionStart, act.selectionEnd];
   return g;
 }
@@ -512,6 +617,42 @@ function reglaLarga(t) {
 }
 const ideaPorId = (id) => [].concat(AG.est.ideasHoy, AG.est.enCurso, AG.est.anteriores, AG.est.banco, AG.est.aprobadas).find((i) => i.id === id);
 
+/* Las mutaciones de referencias devuelven el estado de las referencias: se guarda aparte de AG.est. Si mutar() devolvió el AG.est vigente (respuesta vieja), no trae `referencias` y se ignora. */
+async function mutarRefs(ruta, cuerpo) {
+  const r = await mutar(ruta, cuerpo);
+  if (r && Array.isArray(r.referencias) && AG.est) AG.est.refs = r;
+  return r;
+}
+/* La subida es la única llamada con cuerpo crudo (el archivo tal cual, application/octet-stream): no pasa por api(), que manda JSON.
+   Igual que mutar(), sube AG.seq al empezar y al terminar para que una lectura que salió antes no pise lo que vuelve. */
+async function subirArchivo(destino, file) {
+  if (file.size > TOPE_REF_BYTES) throw new Error(file.name + ': pesa más de 50 MB.');
+  AG.seq++; AG.vivas++;
+  try {
+    const r = await fetch('/api/agencia/referencias/subir?destino=' + encodeURIComponent(destino) + '&nombre=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    let j = {}; try { j = await r.json(); } catch (_) { /* un 413 de Express no trae JSON */ }
+    if (!r.ok) throw new Error(file.name + ': ' + (j.error || (r.status === 413 ? 'pesa más de 50 MB.' : 'el servidor contestó ' + r.status)));
+    if (Array.isArray(j.referencias) && AG.est) AG.est.refs = j;
+    return j;
+  } finally { AG.seq++; AG.vivas--; }
+}
+/* Un error por archivo, a la vista, sin cortar los demás. */
+async function subirVarios(destino, lista) {
+  const errores = [];
+  for (const f of Array.from(lista || [])) { try { await subirArchivo(destino, f); } catch (e) { errores.push(e.message); } }
+  AG.errRef[destino] = errores.join(' · ');
+  if (errores.length && destino !== '_biblioteca') AG.abiertas.add(destino);
+  return cargarAgencia();
+}
+async function subirPropuesta(idea, archivos, links) {
+  const errores = [];
+  for (const f of archivos) { try { await subirArchivo(idea, f); } catch (e) { errores.push(e.message); } }
+  for (const u of links) { try { await mutarRefs('/api/agencia/referencias/link', { destino: idea, url: u }); } catch (e) { errores.push(u.slice(0, 60) + ': ' + e.message); } }
+  AG.errRef[idea] = errores.join(' · ');
+  if (errores.length) AG.abiertas.add(idea);
+}
+const refPorId = (id) => ((refsAg() && refsAg().referencias) || []).find((r) => r.id === id);
+
 document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-ag]'); if (!b || !AG.est) return;
   const a = b.dataset.ag, id = b.dataset.id;
@@ -520,6 +661,19 @@ document.addEventListener('click', async (ev) => {
     /* Tareas pesadas: una por idea. Se ignora el clic si ya hay una corriendo o en vuelo (el servidor también lo rechaza). */
     const clave = 'p' + id, ocupadaPesada = () => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === id && TIPOS_PESADOS.includes(t.tipo)) || AG.enVuelo.has(clave);
     if (a === 'producir') { if (ocupadaPesada()) return; AG.enVuelo.add(clave); try { AG.est = await mutar('/api/agencia/producir', { id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); } return pintarAgencia(); }
+    if (a === 'producir-video') {
+      if (ocupadaPesada()) return;
+      AG.enVuelo.add(clave);
+      try {
+        /* Dos pasos: el primero solo pregunta (el servidor devuelve el costo y no lanza nada); el segundo, ya confirmado, produce. */
+        let r = await mutar('/api/agencia/producir-video', { idea: id });
+        if (r && r.necesitaConfirmar) {
+          const c = r.costo && isFinite(r.costo.usd) ? '~' + Number(r.costo.usd).toFixed(2).replace('.', ',') + ' USD' : 'sin historial de costo';
+          if (confirm('Producir el video gasta tokens de tu plan de Claude (' + c + ') y puede tardar hasta 40 minutos. NO publica nada. ¿Producir?')) await mutar('/api/agencia/producir-video', { idea: id, confirmar: true });
+        }
+      } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); }
+      return cargarAgencia();
+    }
     if (a === 'borrador') { if (ocupadaPesada()) return; AG.enVuelo.add(clave); try { AG.est = await mutar('/api/agencia/borrador', { idea: id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); } return cargarAgencia(); }
     if (a === 'igual') { AG.confirmaIgual = id; return pintarAgencia('[data-ag="igual-ok"][data-id="' + escCss(id) + '"]'); }
     if (a === 'igual-no') { AG.confirmaIgual = null; return pintarAgencia('[data-ag="igual"][data-id="' + escCss(id) + '"]'); }
@@ -593,14 +747,19 @@ document.addEventListener('click', async (ev) => {
     if (a === 'proponer-enviar') {
       const v = (k) => ($(k) ? $(k).value : ''), consigna = v('ag-p-consigna').trim();
       const refs = v('ag-p-refs').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-      const falla = !consigna ? 'Escribí la consigna.' : refs.length > 10 ? 'Máximo 10 referencias, una por línea.' : '';
+      const links = v('ag-p-links').split(/\r?\n/).map((x) => x.trim()).filter(Boolean), archivos = AG.propArchivos.slice();
+      const falla = !consigna ? 'Escribí la consigna.' : refs.length > 10 ? 'Máximo 10 referencias, una por línea.' : links.length > 10 ? 'Máximo 10 links de referencia, uno por línea.' : archivos.length > 10 ? 'Máximo 10 archivos de referencia.' : archivos.some((f) => f.size > TOPE_REF_BYTES) ? 'Un archivo pesa más de 50 MB.' : '';
       if (falla) { AG.errProp = falla; return pintarAgencia(!consigna ? '#ag-p-consigna' : '#ag-p-refs'); }
       if (AG.enVuelo.has('proponer')) return;
       AG.enVuelo.add('proponer');
-      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; }
+      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; }
       catch (err) { AG.errProp = err.message; return pintarAgencia('#ag-p-consigna'); } finally { AG.enVuelo.delete('proponer'); }
+      /* Archivos y links de la propuesta: a la idea recién creada (el servidor devuelve su id). */
+      const idNueva = AG.est && AG.est.idNueva;
+      if (idNueva && (archivos.length || links.length)) { try { await subirPropuesta(idNueva, archivos, links); } finally { await cargarAgencia(); } return; }
       return pintarAgencia('[data-ag="proponer-abrir"]');
     }
+    if (a === 'prop-quitar') { AG.propArchivos.splice(Number(b.dataset.k), 1); return pintarAgencia('#ag-p-archivos'); }
     if (a === 'crit-tog') { const r = ((AG.est.criterio || {}).reglas || []).find((x) => x.id === id); if (!r) return; AG.est = await mutar('/api/agencia/criterio', { accion: r.activa ? 'desactivar' : 'activar', id }); return pintarAgencia('[data-ag="crit-tog"][data-id="' + escCss(id) + '"]'); }
     if (a === 'crit-ed') { AG.editandoRegla = id; AG.borrandoRegla = null; return pintarAgencia('#ag-c-ed-' + escCss(id)); }
     if (a === 'crit-cancelar') { AG.editandoRegla = null; return pintarAgencia('[data-ag="crit-ed"][data-id="' + escCss(id) + '"]'); }
@@ -636,7 +795,44 @@ document.addEventListener('click', async (ev) => {
       try { AG.est = await mutar('/api/agencia/criterio', { accion: 'agregar', texto: x.texto }); } finally { AG.enVuelo.delete(clave); }
       return pintarAgencia();
     }
+    if (a === 'ref-etq') {
+      const r = refPorId(id); if (!r) return;
+      const e = b.dataset.e, ya = (r.etiquetas || []).includes(e), etiquetas = ya ? r.etiquetas.filter((x) => x !== e) : (r.etiquetas || []).concat(e);
+      await mutarRefs('/api/agencia/referencias/editar', { id, etiquetas });
+      return pintarAgencia('[data-ag="ref-etq"][data-id="' + escCss(id) + '"][data-e="' + escCss(e) + '"]');
+    }
+    if (a === 'ref-nota') { const el = $('ag-rn-' + b.dataset.k + '-' + id); if (!el) return; await mutarRefs('/api/agencia/referencias/editar', { id, nota: el.value }); return pintarAgencia('[data-ag="ref-nota"][data-id="' + escCss(id) + '"]'); }
+    if (a === 'ref-borrar') { if (!confirm('¿Borrar esta referencia y su archivo de esta PC? No se puede deshacer.')) return; await mutarRefs('/api/agencia/referencias/borrar', { id }); return pintarAgencia(); }
+    if (a === 'ref-desasociar') { await mutarRefs('/api/agencia/referencias/asociar', { id, idea: b.dataset.k, quitar: true }); return pintarAgencia(); }
+    if (a === 'ref-asoc') { const el = $('ag-asoc-' + id); if (!el || !el.value) return alert('Elegí una idea.'); await mutarRefs('/api/agencia/referencias/asociar', { id, idea: el.value }); return pintarAgencia('[data-ag="ref-asoc"][data-id="' + escCss(id) + '"]'); }
+    if (a === 'ref-asoc-idea') { const el = $('ag-bib-' + id); if (!el || !el.value) return; await mutarRefs('/api/agencia/referencias/asociar', { id: el.value, idea: id }); return pintarAgencia(); }
+    if (a === 'ref-link') {
+      const el = $('ag-link-' + (id === '_biblioteca' ? 'bib' : id)), url = el ? el.value.trim() : ''; if (!url) return alert('Pegá el link.');
+      if (AG.enVuelo.has('link' + id)) return;
+      AG.enVuelo.add('link' + id);
+      try { await mutarRefs('/api/agencia/referencias/link', { destino: id, url }); const n = $('ag-link-' + (id === '_biblioteca' ? 'bib' : id)); if (n) n.value = ''; AG.errRef[id] = ''; } finally { AG.enVuelo.delete('link' + id); }
+      return pintarAgencia();
+    }
+    if (a === 'ref-bajar') {
+      if (!confirm('Se baja el video de este link con yt-dlp (hasta 200 MB) a esta PC. Nada se publica. ¿Seguimos?')) return;
+      await mutarRefs('/api/agencia/referencias/descargar', { id });
+      return cargarAgencia();
+    }
+    if (a === 'perfil-alta') {
+      const u = $('ag-perfil-u'), n = $('ag-perfil-n'), usuario = u ? u.value.trim() : ''; if (!usuario) return alert('Escribí el usuario.');
+      await mutarRefs('/api/agencia/perfiles', { accion: 'alta', usuario, nota: n ? n.value.trim() : '' });
+      const u2 = $('ag-perfil-u'), n2 = $('ag-perfil-n'); if (u2) u2.value = ''; if (n2) n2.value = '';
+      return pintarAgencia('#ag-perfil-u');
+    }
+    if (a === 'perfil-baja') { if (!confirm('¿Sacar a @' + id + ' de los perfiles a tener en cuenta?')) return; await mutarRefs('/api/agencia/perfiles', { accion: 'baja', usuario: id }); return pintarAgencia('#ag-perfil-u'); }
+    if (a === 'perfil-nota') { const x = ((refsAg() && refsAg().perfiles) || []).find((p) => p.usuario === id), t = prompt('Nota para @' + id + ' (hasta 200 caracteres)', x ? x.nota || '' : ''); if (t === null) return; await mutarRefs('/api/agencia/perfiles', { accion: 'nota', usuario: id, nota: t }); return pintarAgencia('[data-ag="perfil-nota"][data-id="' + escCss(id) + '"]'); }
   } catch (err) { alert(err.message); }
 });
 
-document.addEventListener('change', (ev) => { const t = ev.target; if (t && t.dataset && t.dataset.agDesde) AG.desdeElegido[t.dataset.agDesde] = t.value; });
+document.addEventListener('change', (ev) => {
+  const t = ev.target; if (!t || !t.dataset) return;
+  if (t.dataset.agDesde) AG.desdeElegido[t.dataset.agDesde] = t.value;
+  /* Los archivos elegidos para una propuesta se guardan en AG (el input se vacía y el repintado del polling lo borraría). */
+  if (t.id === 'ag-p-archivos' && t.files) { AG.propArchivos = AG.propArchivos.concat(Array.from(t.files)); t.value = ''; pintarAgencia('#ag-p-archivos'); }
+  if (t.dataset.agSubir && t.files && t.files.length) { const lista = Array.from(t.files), destino = t.dataset.agSubir; t.value = ''; subirVarios(destino, lista).catch((e) => alert(e.message)); }
+});

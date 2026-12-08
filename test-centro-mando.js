@@ -1535,7 +1535,8 @@ titulo('Los agentes con Claude · la guarda numérica');
       check('agencia-ui.js: franja de 4 KPIs con aria-pressed y la grilla 2fr 1fr desde 1000 px', /ag-kpis/.test(srcAg) && ['Ideas por elegir', 'Decisiones', 'En trabajo', 'Por aprobar (P11)'].every((t) => srcAg.indexOf(t) !== -1) && /aria-pressed="' \+ activo/.test(srcAg) && /min-width: 1000px[^}]*2fr 1fr/.test(srcAg));
       check('agencia-ui.js: corte de 8 con «Ver N más», filas con aria-expanded y ellipsis', /AG_TOPE = 8/.test(srcAg) && /slice\(0, AG_TOPE\)/.test(srcAg) && /Ver ' \+ \(lista\.length - vis\.length\) \+ ' más/.test(srcAg) && /aria-expanded="' \+ abierta/.test(srcAg) && /\.ag-tit \{[^}]*text-overflow:ellipsis/.test(srcAg));
       check('agencia-ui.js: los <details> de abajo no llevan open fijo en el fuente', !/<details[^>]*\bopen\b/.test(srcAg) && /data-pleg="hablar"/.test(srcAg));
-      check('agencia-ui.js: ningún endpoint fuera de /api/agencia, sin fetch( propio, sin eval ni new Function', !/\bfetch\(/.test(srcAg) && !/\beval\(|new Function/.test(srcAg) && (srcAg.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
+      /* Una sola excepción a «sin fetch(»: la subida de archivos (cuerpo crudo, que api() no sabe mandar), en subirArchivo, a la ruta de subida. */
+      check('agencia-ui.js: ningún endpoint fuera de /api/agencia, el único fetch( es el de la subida de archivos, sin eval ni new Function', (srcAg.match(/\bfetch\(/g) || []).length === 1 && /async function subirArchivo[^]*?await fetch\('\/api\/agencia\/referencias\/subir\?destino='/.test(srcAg) && !/\beval\(|new Function/.test(srcAg) && (srcAg.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
       check('agencia-ui.js: siguen los confirm de correr y de aprobar (P11)', /confirm\('Corre la rutina completa ahora/.test(srcAg) && /confirm\('Vas a aprobar esta pieza \(puerta P11\)/.test(srcAg));
       const vmA = require('vm');
       const mkD = () => ({ nodos: [], createElement: () => ({}), head: { appendChild() {} }, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null });
@@ -1979,7 +1980,7 @@ titulo('Los agentes con Claude · la guarda numérica');
 
         /* Fuente: nada de fetch/eval y solo /api/agencia; las reglas no usan prompt() */
         const srcReglas = srcAg.slice(srcAg.indexOf('function filaRegla'), srcAg.indexOf('/* Cerrados por defecto'));
-        check('agencia-ui.js · el criterio y el formulario: sin prompt(), sin fetch( ni eval, y solo rutas /api/agencia/*', srcReglas.length > 500 && !/prompt\(/.test(srcReglas) && !/\bfetch\(|\beval\(/.test(srcAg) && ['/api/agencia/criterio', '/api/agencia/proponer'].every((r) => srcAg.indexOf("'" + r + "'") !== -1) && (srcAg.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
+        check('agencia-ui.js · el criterio y el formulario: sin prompt(), sin fetch( ni eval, y solo rutas /api/agencia/*', srcReglas.length > 500 && !/prompt\(/.test(srcReglas) && (srcAg.match(/\bfetch\(/g) || []).length === 1 && !/\beval\(/.test(srcAg) && ['/api/agencia/criterio', '/api/agencia/proponer'].every((r) => srcAg.indexOf("'" + r + "'") !== -1) && (srcAg.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
         check('agencia-ui.js · el interruptor y los botones de la regla miden al menos 40 px y el formulario se apila (usable a 375 px)', /\.ag-regla button, #ag-prop button \{[^}]*min-height:40px[^}]*min-width:40px/.test(srcAg) && /#ag-prop textarea[^{]*\{ width:100%/.test(srcAg) && /\.ag-regla-t \{[^}]*overflow-wrap:anywhere/.test(srcAg));
         /* ===== Bucle A · borrador, supuestos, «sin cambios» y la tarea pesada por idea ===== */
         const cuerpoDe = (ruta) => llamU.filter((x) => x.ruta === ruta);
@@ -2037,7 +2038,7 @@ titulo('Los agentes con Claude · la guarda numérica');
         hB = pintaB(ideaB({ puertas: { P1: { estado: 'ok', veredicto: 'V1' }, P2: { estado: 'supuestos', veredicto: 'V2', observacion: 'OBS_P2 <x>' } } }), { puertas: ['P1', 'P2', 'P3'] }, 'curso');
         check('agencia-ui.js · chip de puerta «supuestos»: tercer estilo (ag-pt sup, ⚠) con su observación, y la fila corta dice «2/3 ⚠»', /<span class="ag-pt sup" title="V2 · Observación: OBS_P2 &lt;x>">⚠ P2<\/span>/.test(hB) && /2\/3 ⚠/.test(hB) && /P2 pasa con supuestos: OBS_P2 &lt;x>/.test(hB) && !/ag-pt frena/.test(hB));
         check('agencia-ui.js · el «desde» sugerido avanza sobre una puerta en «supuestos» (P3)', /<option selected>P3<\/option>/.test(hB));
-        check('agencia-ui.js · fuente: el estilo .ag-pt.sup existe y los tipos pesados coinciden con los del servidor', /\.ag-pt\.sup \{/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion'\]/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion'\]/.test(fs.readFileSync('centro-mando/agencia.js', 'utf8')));
+        check('agencia-ui.js · fuente: el estilo .ag-pt.sup existe y los tipos pesados coinciden con los del servidor', /\.ag-pt\.sup \{/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(fs.readFileSync('centro-mando/agencia.js', 'utf8')));
         reponer();
         sA.api = o3.api; sA.alert = o3.alert; sA.CSS = o3.CSS; sA.confirm = o3.confirm; sA.prompt = o3.prompt; reponer(); sA.sA_AG.pleg.clear();
       }
@@ -2616,6 +2617,473 @@ titulo('Los agentes con Claude · la guarda numérica');
       const rg5 = fsx.readFileSync(logC, 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean).slice(-1)[0];
       check('consumo: con un modelo fuera de lista el log dice sonnet/medium, y lanzarClaude anota lo que devuelve modeloYEsfuerzo (no las opciones crudas)', rg5.modelo === 'sonnet' && rg5.esfuerzo === 'medium' && /const ef = modeloYEsfuerzo\(opciones\);\s*registrarConsumo\([^;]*ef\.modelo, ef\.esfuerzo\)/.test(srcAgB) && !/registrarConsumo\([^;]*opciones && opciones\.modelo/.test(srcAgB));
       instalar();
+      }
+
+      /* ===== Referencias de la dirección, perfiles, biblioteca y «Producir video» (2026-12-08) =====
+         Todo en la carpeta temporal: sin claude, sin red y sin ffmpeg/ffprobe/yt-dlp reales (los tres pasan por AGB.procesos, que se
+         reemplaza; los reales se cambian por funciones que LANZAN, así que un camino que llegue a un binario real hace caer el test). */
+      titulo('Agencia · referencias, perfiles, biblioteca y producir video');
+      {
+      const ideaR = (c) => AGB.proponer({ consigna: c, formato: 'reel' }).idNueva;
+      const ideaDeR = (id) => AGB.banco().ideas.find((x) => x.id === id);
+      const refsPath = pth.join(dirA, 'agencia', 'referencias.json');
+      const refsDisco = () => JSON.parse(fsx.readFileSync(refsPath, 'utf8')).referencias;
+      const refDe = (id) => refsDisco().find((r) => r.id === id);
+      const abs = (ruta) => pth.resolve(__dirname, ruta);
+      const archivosEn = (d) => { const dir = pth.join(dirA, 'agencia', 'referencias', d); try { return fsx.readdirSync(dir).filter((f) => !fsx.statSync(pth.join(dir, f)).isDirectory()); } catch (_) { return []; } };
+      const FIRMAS = {
+        jpg: Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(32)]), png: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32)]),
+        gif: Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(32)]), webp: Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(16)]),
+        mp4: Buffer.concat([Buffer.alloc(4), Buffer.from('ftypisom'), Buffer.alloc(16)]), mov: Buffer.concat([Buffer.alloc(4), Buffer.from('moov'), Buffer.alloc(24)]),
+        webm: Buffer.concat([Buffer.from([0x1A, 0x45, 0xDF, 0xA3]), Buffer.alloc(32)]),
+      };
+      /* Los procesos externos: falsos. Los reales lanzan si alguien los llama. */
+      const llProc = [];
+      let modoFF = 'ok', modoYT = 'ok';
+      const realLanza = () => { throw new Error('BINARIO_REAL: un test llegó a ffprobe/ffmpeg/yt-dlp de verdad'); };
+      AGB.procesos.real = { ffprobe: realLanza, ffmpeg: realLanza, ytdlp: realLanza };
+      const enoent = (p) => Object.assign(new Error('spawn ' + p + ' ENOENT'), { code: 'ENOENT' });
+      AGB.procesos.ffprobe = (args, op, cb) => { llProc.push({ prog: 'ffprobe', args, op }); setImmediate(() => (modoFF === 'enoent' ? cb(enoent('ffprobe')) : cb(null, '12.5\n', ''))); };
+      AGB.procesos.ffmpeg = (args, op, cb) => { llProc.push({ prog: 'ffmpeg', args, op }); setImmediate(() => { if (modoFF === 'enoent') return cb(enoent('ffmpeg')); fsx.writeFileSync(args[args.length - 1], Buffer.from('cuadro')); cb(null, '', ''); }); };
+      AGB.procesos.ytdlp = (args, op, cb) => { llProc.push({ prog: 'ytdlp', args, op }); setImmediate(() => { if (modoYT === 'enoent') return cb(enoent('yt-dlp')); if (modoYT === 'error') return cb(new Error('HTTP Error 403: Forbidden')); if (['falso', 'mkv', 'solopart'].includes(modoYT)) { const plantilla = args[args.indexOf('-o') + 1]; fsx.writeFileSync(plantilla.replace('%(ext)s', 'mp4.part'), 'x'); fsx.writeFileSync(plantilla.replace('%(ext)s', 'f4v.ytdl'), 'x'); if (modoYT !== 'solopart') fsx.writeFileSync(plantilla.replace('%(ext)s', modoYT === 'mkv' ? 'mkv' : 'mp4'), Buffer.from('esto no es un video de verdad')); return cb(null, '', ''); } fsx.writeFileSync(args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4'), FIRMAS.mp4); cb(null, '', ''); }); };
+      check('referencias · los procesos reales de ffprobe, ffmpeg y yt-dlp lanzan si se llaman (ningún test llega a un binario)', ['ffprobe', 'ffmpeg', 'ytdlp'].every((k) => /BINARIO_REAL/.test(lanza(() => AGB.procesos.real[k]([], {}, () => {})))) && AGB.procesos.ffprobe !== AGB.procesos.real.ffprobe);
+
+      /* 1 · subir: formatos, nombre saneado y firma */
+      const idF = ideaR('REFS_FORMATOS');
+      const rJpg = AGB.subirReferencia({ destino: idF, nombre: 'Mi Foto ñandú.jpg', buffer: FIRMAS.jpg });
+      const refJpg = rJpg.referencia;
+      check('subir: un jpg con firma correcta queda en la carpeta de la idea con el nombre saneado (sin tildes ni espacios) y prefijo único', /^[0-9a-f]{6}-Mi-Foto-nandu\.jpg$/.test(refJpg.archivo) && fsx.existsSync(abs(refJpg.ruta)) && refJpg.ruta.includes('/agencia/referencias/' + idF + '/') && refJpg.tipo === 'archivo' && refJpg.mime === 'image/jpeg' && refJpg.bytes === FIRMAS.jpg.length && refJpg.nombre === 'Mi Foto ñandú.jpg' && refJpg.ideas.length === 1 && refJpg.ideas[0] === idF && refJpg.biblioteca === false && refJpg.video === null);
+      check('subir: el índice se escribe de forma atómica (referencias.json válido, sin .tmp huérfano) y la respuesta trae el estado de las referencias', refDe(refJpg.id).archivo === refJpg.archivo && !fsx.existsSync(refsPath + '.tmp') && Array.isArray(rJpg.referencias) && Array.isArray(rJpg.perfiles));
+      const formatos = [['png', 'png'], ['webp', 'webp'], ['gif', 'gif'], ['jpeg', 'jpg'], ['mov', 'mov'], ['webm', 'webm'], ['mp4', 'mp4']];
+      const subidos = formatos.map(([ext, firma]) => lanza(() => AGB.subirReferencia({ destino: idF, nombre: 'ref.' + ext.toUpperCase(), buffer: FIRMAS[firma] })));
+      check('subir: png, webp, gif, jpeg, mov, webm y mp4 con su firma correcta se guardan (la extensión no distingue mayúsculas)', subidos.every((x) => x === null) && archivosEn(idF).length === 8);
+      await AGB.esperarProcesos();
+      const antesArch = archivosEn(idF).length, antesIdx = refsDisco().length;
+      const malas = [['png', 'jpg'], ['jpg', 'png'], ['mp4', 'webm'], ['gif', 'webp'], ['webm', 'mp4'], ['mov', 'gif']];
+      const rechazos = malas.map(([ext, firma]) => lanza(() => AGB.subirReferencia({ destino: idF, nombre: 'falso.' + ext, buffer: FIRMAS[firma] })));
+      check('subir: una extensión válida con la firma de OTRO tipo es un error, y no se escribe nada (ni archivo ni índice)', rechazos.every((m) => /no coincide con la extensión/.test(m || '')) && archivosEn(idF).length === antesArch && refsDisco().length === antesIdx);
+      check('subir: un contenido demasiado corto o vacío no pasa', /no coincide/.test(lanza(() => AGB.subirReferencia({ destino: idF, nombre: 'c.jpg', buffer: Buffer.from([0xFF, 0xD8, 0xFF]) }))) && /vacío/.test(lanza(() => AGB.subirReferencia({ destino: idF, nombre: 'v.jpg', buffer: Buffer.alloc(0) }))) && /vacío/.test(lanza(() => AGB.subirReferencia({ destino: idF, nombre: 'v.jpg', buffer: {} }))));
+      const nombresMalos = ['../x.jpg', '..\\x.jpg', 'a/b.jpg', 'a\\b.jpg', '/etc/passwd.jpg', '..', 'x..jpg', 'a\u0000b.jpg', '', null];
+      check('subir: nombres con «../», con barras (/ o \\), con «..», con NUL o vacíos son un error y no se escribe nada', nombresMalos.every((n) => /Nombre de archivo inválido/.test(lanza(() => AGB.subirReferencia({ destino: idF, nombre: n, buffer: FIRMAS.jpg })) || '')) && archivosEn(idF).length === antesArch);
+      check('subir: extensiones fuera de la lista (exe, html, svg, js, sin extensión) son un error', ['a.exe', 'a.html', 'a.svg', 'a.js', 'a', 'a.jpg.exe', 'a.php'].every((n) => /no permitido/.test(lanza(() => AGB.subirReferencia({ destino: idF, nombre: n, buffer: FIRMAS.jpg })) || '')) && archivosEn(idF).length === antesArch);
+      const destinosMalos = ['../x', '..', '2026-12-08-inexistente-zzz', 'no-es-una-idea', '', null, undefined, '2026-12-08-p1/../..', '_biblioteca/x', '_BIBLIOTECA'];
+      check('subir: un destino inválido o que no existe en el banco es un error y no crea carpetas ni entradas', destinosMalos.every((d) => /Destino inválido|No existe esa idea/.test(lanza(() => AGB.subirReferencia({ destino: d, nombre: 'a.jpg', buffer: FIRMAS.jpg })) || '')) && refsDisco().length === antesIdx && !fsx.existsSync(pth.join(dirA, 'agencia', 'referencias', 'no-es-una-idea')));
+      const grande = Buffer.alloc(50 * 1024 * 1024 + 1); FIRMAS.jpg.copy(grande);
+      check('subir: más de 50 MB es un error y no se escribe nada', /más de 50 MB/.test(lanza(() => AGB.subirReferencia({ destino: idF, nombre: 'g.jpg', buffer: grande }))) && refsDisco().length === antesIdx && archivosEn(idF).length === antesArch);
+      const idLim = ideaR('REFS_LIMITE');
+      const diez = Array.from({ length: 10 }, (_, k) => lanza(() => AGB.subirReferencia({ destino: idLim, nombre: 'f' + k + '.jpg', buffer: FIRMAS.jpg })));
+      check('subir: diez archivos por idea entran y el undécimo es un error (no se escribe)', diez.every((x) => x === null) && /Máximo 10 archivos/.test(lanza(() => AGB.subirReferencia({ destino: idLim, nombre: 'f11.jpg', buffer: FIRMAS.jpg }))) && archivosEn(idLim).length === 10);
+
+      /* 2 · video: procesando → listo con duración y 6 cuadros; sin ffmpeg la referencia sigue */
+      const idV = ideaR('REFS_VIDEO');
+      llProc.length = 0;
+      const rVid = AGB.subirReferencia({ destino: idV, nombre: 'clip.mp4', buffer: FIRMAS.mp4 });
+      check('video: la respuesta llega enseguida con estado «procesando» (el procesamiento corre en segundo plano) y sin cuadros', rVid.referencia.video.estado === 'procesando' && rVid.referencia.video.cuadros.length === 0 && AGB.estadoReferencias().referencias.find((r) => r.id === rVid.referencia.id).video.estado === 'procesando');
+      await AGB.esperarProcesos();
+      const vListo = refDe(rVid.referencia.id).video;
+      check('video: con ffprobe y ffmpeg falsos pasa a «listo» con la duración y 6 cuadros jpg que existen en la carpeta cuadros/', vListo.estado === 'listo' && vListo.duracion === 12.5 && vListo.cuadros.length === 6 && vListo.cuadros.every((c) => fsx.existsSync(c) && /\/cuadros\/[^/]+-[1-6]\.jpg$/.test(c)));
+      check('video: una llamada a ffprobe y seis a ffmpeg, con los argumentos como lista y sin shell, repartidas a lo largo de la duración', llProc.filter((x) => x.prog === 'ffprobe').length === 1 && llProc.filter((x) => x.prog === 'ffmpeg').length === 6 && llProc.every((x) => Array.isArray(x.args) && !('shell' in (x.op || {}))) && llProc.filter((x) => x.prog === 'ffmpeg').map((x) => Number(x.args[x.args.indexOf('-ss') + 1])).every((t, k, a) => t > 0 && t < 12.5 && (k === 0 || t > a[k - 1])));
+      modoFF = 'enoent';
+      const rSin = AGB.subirReferencia({ destino: idV, nombre: 'otro.webm', buffer: FIRMAS.webm });
+      await AGB.esperarProcesos();
+      check('video: sin ffmpeg (ENOENT) queda «sin-ffmpeg», sin cuadros, y la referencia y su archivo siguen ahí', refDe(rSin.referencia.id).video.estado === 'sin-ffmpeg' && refDe(rSin.referencia.id).video.cuadros.length === 0 && fsx.existsSync(abs(refDe(rSin.referencia.id).ruta)) && AGB.estadoReferencias().ffmpeg === false);
+      modoFF = 'ok';
+      const idxCortado = JSON.parse(fsx.readFileSync(refsPath, 'utf8'));
+      idxCortado.referencias.find((r) => r.id === rVid.referencia.id).video = { estado: 'procesando', duracion: null, cuadros: [], error: '' };
+      fsx.writeFileSync(refsPath, JSON.stringify(idxCortado));
+      check('video: un «procesando» sin proceso vivo (se reinició el servidor) se muestra como cortado, sin reescribir el índice', AGB.estadoReferencias().referencias.find((r) => r.id === rVid.referencia.id).video.estado === 'error' && refDe(rVid.referencia.id).video.estado === 'procesando');
+      idxCortado.referencias.find((r) => r.id === rVid.referencia.id).video = vListo;
+      fsx.writeFileSync(refsPath, JSON.stringify(idxCortado));
+
+      /* 3 · links y descarga con yt-dlp */
+      const idL = ideaR('REFS_LINKS');
+      const rLk = AGB.agregarLink({ destino: idL, url: ' https://example.com/ref?a=1 ', nota: '  qué me gusta  ' });
+      check('links: https se guarda (URL normalizada, nota recortada, tipo link, sin archivo) y http también, y una IP pública no se confunde con una privada', rLk.referencia.tipo === 'link' && rLk.referencia.url === 'https://example.com/ref?a=1' && rLk.referencia.nota === 'qué me gusta' && rLk.referencia.ruta === '' && AGB.agregarLink({ destino: idL, url: 'http://example.org/x' }).referencia.tipo === 'link' && AGB.agregarLink({ destino: idL, url: 'http://172.32.0.1/pub' }).referencia.url === 'http://172.32.0.1/pub');
+      const urlsMalas = ['javascript:alert(1)', 'JAVASCRIPT:alert(1)', 'file:///etc/passwd', 'data:text/html,hola', 'ftp://example.com/x', 'http://localhost:3000/x', 'http://LOCALHOST/x', 'http://127.0.0.1/x', 'http://127.1.2.3/x', 'http://0.0.0.0/x', 'http://[::1]/x', 'http://10.0.0.5/x', 'http://192.168.1.10/x', 'http://172.16.0.1/x', 'http://172.20.5.5/x', 'http://172.31.255.254/x', 'http://impresora.local/x', 'http://a.localhost/x', 'http://169.254.169.254/latest', 'http://2130706433/x', 'http://user:pass@example.com/x', 'http://localhost./x', 'http://foo.local./x', 'http://100.64.0.1/', 'http://100.127.255.255/', 'http://0.1.2.3/', 'http://x.internal/', 'no es una url', '', 'https://example.com/' + 'a'.repeat(500)];
+      const nIdxL = refsDisco().length;
+      check('links: javascript:, file:, data:, ftp:, localhost, 127.*, 0.0.0.0, [::1], 10.*, 192.168.*, 172.16-31.*, *.local, la metadata en la nube, con credenciales, inválidos y de más de 500 caracteres son un error', urlsMalas.every((u) => !!lanza(() => AGB.agregarLink({ destino: idL, url: u }))) && refsDisco().length === nIdxL);
+      const idL2 = ideaR('REFS_LINKS_TOPE');
+      const dl = Array.from({ length: 10 }, (_, k) => lanza(() => AGB.agregarLink({ destino: idL2, url: 'https://example.com/l' + k })));
+      check('links: diez por idea entran y el undécimo es un error', dl.every((x) => x === null) && /Máximo 10 links/.test(lanza(() => AGB.agregarLink({ destino: idL2, url: 'https://example.com/l11' }))));
+      llProc.length = 0;
+      const idLk = rLk.referencia.id;
+      const rDes = AGB.descargarReferencia({ id: idLk });
+      check('descargar: deja «bajando» al instante, y un segundo pedido mientras baja es un error (una descarga a la vez por referencia)', rDes.referencias.find((r) => r.id === idLk).descarga.estado === 'bajando' && /Ya se está bajando/.test(lanza(() => AGB.descargarReferencia({ id: idLk }))));
+      await AGB.esperarProcesos();
+      const yt = llProc.find((x) => x.prog === 'ytdlp');
+      check('descargar: llama al yt-dlp falso con la URL DESPUÉS de «--», los topes de tamaño y de playlist, el formato y sin shell', !!yt && yt.args[yt.args.length - 2] === '--' && yt.args[yt.args.length - 1] === 'https://example.com/ref?a=1' && yt.args.includes('--no-playlist') && yt.args[yt.args.indexOf('--max-filesize') + 1] === '200M' && yt.args[yt.args.indexOf('-f') + 1] === 'mp4/best[height<=1080]' && yt.op.timeout === 10 * 60 * 1000 && !('shell' in yt.op) && llProc.filter((x) => x.prog === 'ytdlp').length === 1);
+      const dLista = refDe(idLk);
+      check('descargar: deja «lista» con la ruta del archivo bajado y, siendo un video, lo procesa igual que una subida (6 cuadros)', dLista.descarga.estado === 'lista' && fsx.existsSync(abs(dLista.descarga.ruta)) && dLista.descarga.ruta.includes('/agencia/referencias/' + idL + '/') && dLista.video.estado === 'listo' && dLista.video.cuadros.length === 6 && dLista.mime === 'video/mp4');
+      const idLk2 = AGB.agregarLink({ destino: idL, url: 'https://example.com/otro' }).referencia.id;
+      modoYT = 'error'; AGB.descargarReferencia({ id: idLk2 }); await AGB.esperarProcesos();
+      check('descargar: si yt-dlp falla queda «error» con el motivo', refDe(idLk2).descarga.estado === 'error' && /HTTP Error 403/.test(refDe(idLk2).descarga.error));
+      modoYT = 'enoent'; AGB.descargarReferencia({ id: idLk2 }); await AGB.esperarProcesos();
+      check('descargar: sin yt-dlp instalado el error lo dice y se puede reintentar', refDe(idLk2).descarga.estado === 'error' && /yt-dlp no está instalado/.test(refDe(idLk2).descarga.error));
+      modoYT = 'ok';
+      const ixU = JSON.parse(fsx.readFileSync(refsPath, 'utf8')); ixU.referencias.find((r) => r.id === idLk2).url = 'file:///etc/passwd'; fsx.writeFileSync(refsPath, JSON.stringify(ixU));
+      const nAntesU = llProc.length, msgU = lanza(() => AGB.descargarReferencia({ id: idLk2 }));
+      ixU.referencias.find((r) => r.id === idLk2).url = 'https://example.com/otro'; fsx.writeFileSync(refsPath, JSON.stringify(ixU));
+      check('descargar: solo los links, y un link con URL insegura en el índice no se baja (se vuelve a validar)', /Solo se descargan los links/.test(lanza(() => AGB.descargarReferencia({ id: refJpg.id }))) && /No existe esa referencia/.test(lanza(() => AGB.descargarReferencia({ id: 'r-nada' }))) && !!msgU && llProc.length === nAntesU);
+
+      /* 4 · perfiles */
+      fsx.mkdirSync(pth.join(dirA, 'automatizacion'), { recursive: true });
+      fsx.writeFileSync(pth.join(dirA, 'automatizacion', 'instagram.js'), "const PERFILES = ['fdf.estadisticas', \"stats.arg\", 'mal usuario!', // 'comentado'\n  'otro_perfil', 'FDF.estadisticas'];\nconst OTRA = ['no_soy_perfil'];\n");
+      const pfPath = pth.join(dirA, 'agencia', 'perfiles.json'), pfDisco = () => JSON.parse(fsx.readFileSync(pfPath, 'utf8'));
+      const pf0 = AGB.estadoReferencias();
+      check('perfiles: sin perfiles.json la lista sale sembrada de instagram.js (solo textos válidos, sin duplicados ni comentarios), marcada porDefecto y SIN escribir el archivo', pf0.perfilesPorDefecto === true && JSON.stringify(pf0.perfiles.map((x) => x.usuario)) === JSON.stringify(['fdf.estadisticas', 'stats.arg', 'otro_perfil']) && !fsx.existsSync(pfPath));
+      const pf1 = AGB.perfiles({ accion: 'alta', usuario: '@nuevo.perfil', nota: 'N1' });
+      check('perfiles: la primera alta escribe el archivo con la lista completa (siembra + el nuevo, sin el @) y deja de ser «por defecto»', pf1.perfilesPorDefecto === false && pfDisco().perfiles.length === 4 && pfDisco().perfiles[3].usuario === 'nuevo.perfil' && pfDisco().perfiles[3].nota === 'N1' && !!pfDisco().perfiles[3].alta && !!pfDisco().actualizado && pfDisco().perfiles.slice(0, 3).map((x) => x.usuario).join() === 'fdf.estadisticas,stats.arg,otro_perfil');
+      check('perfiles: un duplicado (sin distinguir mayúsculas ni el @) es un error', /ya está/.test(lanza(() => AGB.perfiles({ accion: 'alta', usuario: 'NUEVO.perfil' }))) && /ya está/.test(lanza(() => AGB.perfiles({ accion: 'alta', usuario: '@Stats.Arg' }))) && pfDisco().perfiles.length === 4);
+      check('perfiles: usuarios inválidos (espacios, símbolos, vacío, más de 30, con «/» o URL) son un error', ['con espacio', 'raro!', '', '@', 'a'.repeat(31), 'a/b', 'https://instagram.com/x', '@@doble', null].every((u) => /Usuario inválido/.test(lanza(() => AGB.perfiles({ accion: 'alta', usuario: u })) || '')) && pfDisco().perfiles.length === 4);
+      AGB.perfiles({ accion: 'nota', usuario: 'stats.arg', nota: 'x'.repeat(300) });
+      check('perfiles: la nota se actualiza (con tope de 200 caracteres) y una baja saca el perfil', pfDisco().perfiles.find((x) => x.usuario === 'stats.arg').nota.length === 200 && AGB.perfiles({ accion: 'baja', usuario: '@otro_perfil' }).perfiles.length === 3 && pfDisco().perfiles.every((x) => x.usuario !== 'otro_perfil'));
+      check('perfiles: baja o nota de uno que no está, y una acción desconocida, son un error', /no está en la lista/.test(lanza(() => AGB.perfiles({ accion: 'baja', usuario: 'noexiste' }))) && /no está en la lista/.test(lanza(() => AGB.perfiles({ accion: 'nota', usuario: 'noexiste', nota: 'x' }))) && /desconocida/.test(lanza(() => AGB.perfiles({ accion: 'volar', usuario: 'stats.arg' }))));
+      const rotoP = '{"perfiles": [ rota';
+      fsx.writeFileSync(pfPath, rotoP);
+      check('perfiles: un perfiles.json roto NO se pisa (alta, baja y lectura dan el error) y el contenido queda intacto', /no se pudo leer/.test(lanza(() => AGB.perfiles({ accion: 'alta', usuario: 'otro.mas' }))) && /no se pudo leer/.test(lanza(() => AGB.estadoReferencias())) && fsx.readFileSync(pfPath, 'utf8') === rotoP);
+      check('perfiles: con un perfiles.json roto el tablero no se cae: refs queda en null y errRefs dice el motivo', (() => { const e = AGB.estado(); return e.refs === null && /no se pudo leer/.test(e.errRefs); })());
+      fsx.writeFileSync(pfPath, JSON.stringify({ perfiles: [{ usuario: 'stats.arg', nota: '', alta: null }, { usuario: 'fdf.estadisticas', nota: '', alta: null }, { usuario: 'nuevo.perfil', nota: 'N1', alta: null }] }));
+      const llenar = Array.from({ length: 57 }, (_, k) => lanza(() => AGB.perfiles({ accion: 'alta', usuario: 'p' + k })));
+      check('perfiles: el tope es 60 (el 61 es un error)', llenar.every((x) => x === null) && /Máximo 60/.test(lanza(() => AGB.perfiles({ accion: 'alta', usuario: 'sobra' }))));
+      fsx.writeFileSync(pfPath, JSON.stringify({ perfiles: [{ usuario: 'stats.arg', nota: 'NOTA_PERFIL', alta: null }, { usuario: 'nuevo.perfil', nota: '', alta: null }] }));
+      const refsBak = fsx.readFileSync(refsPath, 'utf8'), rotoR = 'esto no es json';
+      fsx.writeFileSync(refsPath, rotoR);
+      check('referencias: un referencias.json roto NO se pisa (subir, link, editar y borrar dan el error) y el contenido queda intacto', [() => AGB.subirReferencia({ destino: idF, nombre: 'z.jpg', buffer: FIRMAS.jpg }), () => AGB.agregarLink({ destino: idL, url: 'https://example.com/z' }), () => AGB.editarReferencia({ id: 'r-x', nota: 'x' }), () => AGB.borrarReferencia({ id: 'r-x' })].every((f) => /no se pudo leer/.test(lanza(f) || '')) && fsx.readFileSync(refsPath, 'utf8') === rotoR && !fsx.existsSync(refsPath + '.tmp') && archivosEn(idF).length === antesArch);
+      fsx.writeFileSync(refsPath, '[1,2]');
+      check('referencias: un índice con otro formato tampoco se pisa', /no tiene el formato/.test(lanza(() => AGB.estadoReferencias())) && fsx.readFileSync(refsPath, 'utf8') === '[1,2]');
+      fsx.writeFileSync(refsPath, refsBak);
+
+      /* 5 · biblioteca: etiquetas, nota, asociar y borrar */
+      const rBib = AGB.subirReferencia({ destino: '_biblioteca', nombre: 'estilo.png', buffer: FIRMAS.png }).referencia;
+      check('biblioteca: se sube a _biblioteca sin idea, marcada biblioteca', rBib.biblioteca === true && rBib.ideas.length === 0 && rBib.ruta.includes('/agencia/referencias/_biblioteca/') && fsx.existsSync(abs(rBib.ruta)));
+      AGB.editarReferencia({ id: rBib.id, etiquetas: ['estilo', 'Ritmo', 'estilo', 'Tipografia'], nota: '  me gusta el ritmo  ' });
+      check('biblioteca: las etiquetas válidas se guardan (sin repetir, normalizadas) y la nota se recorta', JSON.stringify(refDe(rBib.id).etiquetas) === JSON.stringify(['estilo', 'ritmo', 'tipografía']) && refDe(rBib.id).nota === 'me gusta el ritmo');
+      check('biblioteca: una etiqueta inválida (o que no viene como lista) es un error y no cambia nada', /Etiqueta inválida/.test(lanza(() => AGB.editarReferencia({ id: rBib.id, etiquetas: ['estilo', 'mala'] }))) && /lista/.test(lanza(() => AGB.editarReferencia({ id: rBib.id, etiquetas: 'estilo' }))) && JSON.stringify(refDe(rBib.id).etiquetas) === JSON.stringify(['estilo', 'ritmo', 'tipografía']));
+      AGB.editarReferencia({ id: rBib.id, nota: 'n'.repeat(700) });
+      check('biblioteca: la nota se recorta a 500 y editar solo la nota no toca las etiquetas', refDe(rBib.id).nota.length === 500 && refDe(rBib.id).etiquetas.length === 3);
+      const idAs = ideaR('REFS_ASOCIAR');
+      AGB.asociarReferencia({ id: rBib.id, idea: idAs }); AGB.asociarReferencia({ id: rBib.id, idea: idAs });
+      check('biblioteca: asociar suma la idea (una sola vez) y la referencia sale entre las de la idea', refDe(rBib.id).ideas.join() === idAs && AGB.estadoReferencias().referencias.filter((r) => r.ideas.includes(idAs)).length === 1);
+      AGB.asociarReferencia({ id: rBib.id, idea: idAs, quitar: true });
+      check('biblioteca: quitar la saca de la idea y NO borra la referencia ni su archivo', refDe(rBib.id).ideas.length === 0 && fsx.existsSync(abs(rBib.ruta)));
+      check('biblioteca: asociar a una idea que no existe o a «_biblioteca», o asociar una que no es de la biblioteca, es un error', /No existe esa idea/.test(lanza(() => AGB.asociarReferencia({ id: rBib.id, idea: '2026-12-08-nadie-zzz' }))) && /Elegí una idea/.test(lanza(() => AGB.asociarReferencia({ id: rBib.id, idea: '_biblioteca' }))) && /Solo se asocian/.test(lanza(() => AGB.asociarReferencia({ id: refJpg.id, idea: idAs }))));
+      const idTope = ideaR('REFS_ASOCIAR_TOPE');
+      for (let k = 0; k < 10; k++) AGB.subirReferencia({ destino: idTope, nombre: 't' + k + '.jpg', buffer: FIRMAS.jpg });
+      check('biblioteca: asociar cuenta para el tope de 10 archivos de la idea', /Máximo 10 archivos/.test(lanza(() => AGB.asociarReferencia({ id: rBib.id, idea: idTope }))) && refDe(rBib.id).ideas.length === 0);
+      const sentinela = pth.join(dirA, 'agencia', 'NO_BORRAR.txt'), cuadroFalso = pth.join(dirA, 'agencia', 'NO_BORRAR_CUADRO.txt');
+      fsx.writeFileSync(sentinela, 'vivo'); fsx.writeFileSync(cuadroFalso, 'vivo');
+      const ixB = JSON.parse(fsx.readFileSync(refsPath, 'utf8')); const rb = ixB.referencias.find((r) => r.id === rBib.id);
+      const rutaOriginal = rb.ruta;
+      rb.ruta = sentinela.replace(/\\/g, '/'); rb.video = { estado: 'listo', duracion: 1, cuadros: [cuadroFalso.replace(/\\/g, '/'), '../../../etc/passwd'], error: '' };
+      fsx.writeFileSync(refsPath, JSON.stringify(ixB));
+      AGB.borrarReferencia({ id: rBib.id });
+      check('biblioteca: borrar saca la entrada y NUNCA borra fuera de la carpeta de referencias (una ruta y unos cuadros trucados quedan en pie)', !refDe(rBib.id) && fsx.existsSync(sentinela) && fsx.existsSync(cuadroFalso));
+      fsx.unlinkSync(abs(rutaOriginal));
+      const rBib2 = AGB.subirReferencia({ destino: '_biblioteca', nombre: 'b2.jpg', buffer: FIRMAS.jpg }).referencia, rutaB2 = abs(rBib2.ruta);
+      AGB.borrarReferencia({ id: rBib2.id });
+      check('biblioteca: borrar una normal elimina la entrada y su archivo; una inexistente es un error', !refDe(rBib2.id) && !fsx.existsSync(rutaB2) && /No existe esa referencia/.test(lanza(() => AGB.borrarReferencia({ id: rBib2.id }))));
+      const rVidB = AGB.subirReferencia({ destino: idV, nombre: 'borrame.mp4', buffer: FIRMAS.mp4 }).referencia;
+      check('biblioteca: no se borra una referencia mientras se procesa', /Se está procesando/.test(lanza(() => AGB.borrarReferencia({ id: rVidB.id }))));
+      await AGB.esperarProcesos();
+      const cuadrosB = refDe(rVidB.id).video.cuadros.slice();
+      AGB.borrarReferencia({ id: rVidB.id });
+      check('biblioteca: borrar un video elimina también sus cuadros', cuadrosB.length === 6 && cuadrosB.every((c) => !fsx.existsSync(c)) && !refDe(rVidB.id));
+      const falsas = Array.from({ length: 200 }, (_, k) => ({ id: 'r-f' + k, tipo: 'link', nombre: '', carpeta: '_biblioteca', archivo: '', ruta: '', mime: '', bytes: 0, video: null, url: 'https://example.com/' + k, descarga: { estado: 'no' }, etiquetas: [], nota: '', ideas: [], biblioteca: true, creada: 'x' }));
+      const ixF = JSON.parse(fsx.readFileSync(refsPath, 'utf8')); const refsSinF = JSON.stringify(ixF); ixF.referencias = ixF.referencias.concat(falsas); fsx.writeFileSync(refsPath, JSON.stringify(ixF));
+      check('biblioteca: el tope es de 200 entradas (la 201 es un error, por subida o por link)', /biblioteca está llena/.test(lanza(() => AGB.subirReferencia({ destino: '_biblioteca', nombre: 'x.jpg', buffer: FIRMAS.jpg }))) && /biblioteca está llena/.test(lanza(() => AGB.agregarLink({ destino: '_biblioteca', url: 'https://example.com/x' }))));
+      fsx.writeFileSync(refsPath, refsSinF);
+
+      /* 6 · los prompts: el borrador y las puertas ven las referencias y dicen qué toman */
+      const idP = ideaR('REFS_PROMPTS'); conBorrador(idP);
+      const pImg = AGB.subirReferencia({ destino: idP, nombre: 'portada.jpg', buffer: FIRMAS.jpg }).referencia;
+      const pVid = AGB.subirReferencia({ destino: idP, nombre: 'ritmo.mp4', buffer: FIRMAS.mp4 }).referencia;
+      await AGB.esperarProcesos();
+      const pLnk = AGB.agregarLink({ destino: idP, url: 'https://referencias.test/reel-1', nota: 'NOTA_<LINK>' }).referencia;
+      AGB.editarReferencia({ id: pImg.id, etiquetas: ['estilo', 'formato'], nota: 'NOTA_IMAGEN' });
+      const idSin = ideaR('SIN_REFS_PROMPT');
+      const pVidListo = refDe(pVid.id);
+      const captura = (cuerpo) => { const op = []; AGB.corredor.fn = (prompt, o, cb) => { op.push({ prompt, o }); setImmediate(() => cb(null, cuerpo(), { herramientas: [], turnos: 1 })); }; return op; };
+      const BORR_REFS = { titulo: 'T', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { formato: 'juego reducido', variable: 'v', descripcion: 'desc' }, placas: [1, 2, 3].map((n) => ({ n, rol: 'evidencia', titulo: 'P' + n, texto: 'X' + n })), referenciasUsadas: [{ id: pImg.id, toma: 'el encuadre', noToma: 'la cara del jugador' }, { id: pLnk.id, toma: 'el ritmo', noToma: 'el contenido' }, { toma: 'sin id' }, 'basura', { id: 'r-x' }] };
+      let cap = captura(() => JSON.stringify(BORR_REFS));
+      AGB.armarBorrador({ idea: idP }); await espera();
+      const pB = cap[0].prompt;
+      check('prompts: el borrador lleva las rutas de las imágenes, de los cuadros del video, el link, las etiquetas y la nota de cada referencia', pB.includes(pImg.ruta) && pB.includes(pVid.ruta) && pVidListo.video.cuadros.length === 6 && pVidListo.video.cuadros.every((c) => pB.includes(c)) && pB.includes('https://referencias.test/reel-1') && /etiquetas: estilo, formato/.test(pB) && pB.includes('NOTA_IMAGEN') && pB.includes('NOTA_<LINK>') && pB.includes(pImg.id) && /dura 12\.5 s/.test(pB));
+      check('prompts: el borrador lleva los perfiles vigentes y pide abrir cada imagen con Read y decir qué TOMA y qué NO de cada referencia (y marcar clientes, menores o scouting privado para P5)', /Perfiles a tener en cuenta: @stats\.arg \(NOTA_PERFIL\), @nuevo\.perfil/.test(pB) && /abrí con Read cada imagen y cada cuadro/.test(pB) && /qué TOMÁS \(estilo, ritmo, tipografía, formato\) y qué NO/.test(pB) && /referenciasUsadas/.test(pB) && /club cliente, a menores o scouting privado/.test(pB) && /P5/.test(pB));
+      check('prompts: validarBorrador acepta referenciasUsadas opcional (sin id o sin toma/noToma se descartan) y armarBorrador lo guarda en la idea', JSON.stringify(ideaDeR(idP).referenciasUsadas) === JSON.stringify([{ id: pImg.id, toma: 'el encuadre', noToma: 'la cara del jugador' }, { id: pLnk.id, toma: 'el ritmo', noToma: 'el contenido' }]));
+      const vbA = AGB.validarBorrador(Object.assign({}, BORR_REFS, { referenciasUsadas: undefined })), vbB = AGB.validarBorrador(Object.assign({}, BORR_REFS, { referenciasUsadas: 'no es lista' })), vbC = AGB.validarBorrador(Object.assign({}, BORR_REFS, { referenciasUsadas: Array.from({ length: 30 }, (_, k) => ({ id: 'r' + k, toma: 'x'.repeat(500) })) }));
+      check('prompts: sin referenciasUsadas (o mal formado) el borrador valida igual y no trae esa clave; con más de 20 se corta y los textos se recortan', vbA && !('referenciasUsadas' in vbA) && vbB && !('referenciasUsadas' in vbB) && vbC.referenciasUsadas.length === 20 && vbC.referenciasUsadas[0].toma.length === 300 && vbA.datos.titulo === 'T');
+      editarBanco(idP, (i) => { i.datos = Object.assign({}, i.datos, JSON.parse(JSON.stringify(BORRADOR_OK))); });
+      cap = captura(() => JSON.stringify({ puertas: { P1: { estado: 'ok', veredicto: 'v' } }, frenaEn: '', resumen: 'R' }));
+      AGB.puertas({ id: idP }); await espera();
+      const pP = cap[0].prompt;
+      check('prompts: las puertas llevan las mismas rutas (imágenes, cuadros, links, perfiles) y la instrucción para P7 y P8 de decir qué toma cada referencia', pP.includes(pImg.ruta) && pVidListo.video.cuadros.every((c) => pP.includes(c)) && pP.includes('https://referencias.test/reel-1') && /Perfiles a tener en cuenta/.test(pP) && /mkt-director-arte \(P7\) y a mkt-editor-video \(P8\)/.test(pP) && /qué toman \(estilo, ritmo, tipografía, formato\) y qué NO/.test(pP) && /marquen para P5/.test(pP));
+      conBorrador(idSin); cap = captura(() => JSON.stringify(BORR_REFS));
+      AGB.armarBorrador({ idea: idSin }); await espera();
+      check('prompts: una idea SIN referencias no recibe la instrucción de abrir imágenes ni ninguna ruta, y las de otra idea no aparecen', !/qué TOMÁS/.test(cap[0].prompt) && !cap[0].prompt.includes('/agencia/referencias/') && /Sin referencias cargadas para esta idea/.test(cap[0].prompt) && !cap[0].prompt.includes(pImg.ruta) && AGB.bloqueReferencias({ id: idP }).includes(pImg.ruta));
+      const bakP = fsx.readFileSync(refsPath, 'utf8'); fsx.writeFileSync(refsPath, 'roto');
+      const bloqueRoto = AGB.bloqueReferencias({ id: idP }), chatRoto = AGB.promptChat(AGB.banco(), 'mkt-cmo', ideaDeR(idP), 'x');
+      fsx.writeFileSync(refsPath, bakP);
+      check('prompts: un índice ilegible no rompe los prompts: lo dice en una línea', /no se pudieron leer/.test(bloqueRoto) && /no se pudieron leer/.test(chatRoto));
+      check('prompts: la carpeta de referencias cuelga de «contenido», que el entorno aislado ya enlaza (el agente la lee con Read sin sumar herramientas a PERMITIDAS)', /const CARPETAS_ENLAZADAS = \[[^\]]*'contenido'[^\]]*'\.claude'/.test(srcAgB) && /path\.join\(RAIZ, 'contenido', 'vigilancia'\)/.test(srcAgB) && !/PERMITIDAS = \[[^\]]*Bash\(ff/.test(srcAgB));
+
+      /* 7 · «Producir video» */
+      const idPv = ideaR('PRODUCIR_VIDEO'), idPv2 = ideaR('PRODUCIR_VIDEO_FALTA_BORRADOR');
+      instalar(); const nLl0 = llamadas.length;
+      check('producir video: sin borrador completo es un error y NO lanza el corredor', /Falta el borrador/.test(lanza(() => AGB.producirVideo({ idea: idPv2, confirmar: true }))) && llamadas.length === nLl0);
+      conBorrador(idPv2); editarBanco(idPv2, (i) => { i.estado = 'descartada'; });
+      const msgDesc = lanza(() => AGB.producirVideo({ idea: idPv2, confirmar: true })); editarBanco(idPv2, (i) => { i.estado = 'nueva'; });
+      check('producir video: una idea inexistente o descartada es un error', /No existe esa idea/.test(lanza(() => AGB.producirVideo({ idea: 'nada', confirmar: true }))) && /descartada/.test(msgDesc || '') && llamadas.length === nLl0);
+      conBorrador(idPv);
+      fsx.appendFileSync(pth.join(dirA, 'logs', 'consumo.jsonl'), JSON.stringify({ tipo: 'producir-video', modelo: 'opus', costoUSD: 3 }) + '\n');
+      const sinConf = AGB.producirVideo({ idea: idPv });
+      check('producir video: sin «confirmar» devuelve {necesitaConfirmar, costo} (el promedio de las corridas anteriores) y NO llama al corredor ni abre un trabajo', sinConf.necesitaConfirmar === true && sinConf.costo.usd === 3 && sinConf.costo.n === 1 && llamadas.length === nLl0 && !AGB.estado().trabajos.some((t) => t.tipo === 'video' && t.idea === idPv) && ['si', 1, 'true', {}].every((c) => AGB.producirVideo({ idea: idPv, confirmar: c }).necesitaConfirmar === true) && llamadas.length === nLl0);
+      const pvDir = pth.join(dirA, 'agencia', 'piezas', idPv, 'video');
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); fsx.mkdirSync(pvDir, { recursive: true }); fsx.writeFileSync(pth.join(pvDir, 'reel.mp4'), FIRMAS.mp4); fsx.writeFileSync(pth.join(pvDir, 'notas.txt'), 'x'); setImmediate(() => cb(null, JSON.stringify({ archivos: [{ ruta: 'reel.mp4', duracion: '28', resolucion: '1080x1920' }], pendientes: ['Falta música'] }))); };
+      const rPv = AGB.producirVideo({ idea: idPv, confirmar: true });
+      const lPv = llamadas[llamadas.length - 1];
+      check('producir video: con confirmar llama al corredor UNA vez con opus, el tipo producir-video, 40 min y el extra de video (ffmpeg, ffprobe, auto-editor y npx, sobre PRODUCCION)', rPv.ok === true && llamadas.length === nLl0 + 1 && lPv.op.modelo === 'opus' && lPv.op.esfuerzo === AGB.ESFUERZO.producir && lPv.op.tipo === 'producir-video' && lPv.op.maxMs === 40 * 60 * 1000 && JSON.stringify(lPv.op.extra) === JSON.stringify(AGB.PRODUCCION_VIDEO) && ['Bash(node:*)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(auto-editor:*)', 'Bash(npx --no-install:*)'].every((x) => lPv.op.extra.includes(x)));
+      check('producir video: el prompt nombra al agente mkt-productor-video, la carpeta piezas/<id>/video/, el reel 1080×1920 y que no se publica', /mkt-productor-video/.test(lPv.prompt) && lPv.prompt.includes('piezas/' + idPv + '/video/') && /1080×1920/.test(lPv.prompt) && /No des me gusta/.test(lPv.prompt) && /NO publiques ni programes/.test(lPv.prompt));
+      check('producir video: el trabajo «video» corre, y un segundo pedido (o cualquier otra tarea pesada) sobre la misma idea es un error mientras tanto', AGB.estado().trabajos.some((t) => t.tipo === 'video' && t.idea === idPv && t.estado === 'corriendo') && /Ya se está produciendo el video/.test(lanza(() => AGB.producirVideo({ idea: idPv, confirmar: true }))) && /Ya hay una tarea corriendo/.test(lanza(() => AGB.armarBorrador({ idea: idPv }))) && /Ya hay una tarea corriendo/.test(lanza(() => AGB.puertas({ id: idPv }))));
+      await espera();
+      const vGuardado = ideaDeR(idPv).video;
+      check('producir video: guarda i.video con los videos que dejó en disco (con la duración y la resolución que informó el agente), los pendientes y la fecha, y el trabajo queda listo', vGuardado.archivos.length === 1 && vGuardado.archivos[0].ruta === 'reel.mp4' && vGuardado.archivos[0].duracion === '28' && vGuardado.archivos[0].resolucion === '1080x1920' && vGuardado.pendientes.join() === 'Falta música' && !!vGuardado.fecha && AGB.estado().trabajos.find((t) => t.tipo === 'video' && t.idea === idPv).estado === 'listo' && AGB.estado().ideasHoy.find((i) => i.id === idPv).video.archivos.length === 1);
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb('claude cayó')); };
+      AGB.producirVideo({ idea: idPv, confirmar: true }); await espera();
+      check('producir video: si una corrida posterior falla el trabajo queda en error, el historial lo dice y el video anterior NO se pierde', AGB.estado().trabajos.filter((t) => t.tipo === 'video' && t.idea === idPv).some((t) => t.estado === 'error') && /El video falló/.test(ideaDeR(idPv).historial.slice(-1)[0].que) && ideaDeR(idPv).video.archivos.length === 1 && ideaDeR(idPv).video.archivos[0].ruta === 'reel.mp4');
+      const idPv3 = ideaR('PRODUCIR_VIDEO_ERROR'); conBorrador(idPv3);
+      AGB.producirVideo({ idea: idPv3, confirmar: true }); await espera();
+      check('producir video: si falla la primera vez la idea no inventa un video (queda sin i.video)', !ideaDeR(idPv3).video && AGB.estado().trabajos.find((t) => t.tipo === 'video' && t.idea === idPv3).estado === 'error');
+      let soltar; const idPv4 = ideaR('PRODUCIR_VIDEO_PESADO'); conBorrador(idPv4);
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); soltar = () => cb(null, '{}'); };
+      AGB.armarBorrador({ idea: idPv4 });
+      check('producir video: con una tarea pesada (el borrador) corriendo sobre la idea es un error, aun confirmando', /Ya hay una tarea corriendo/.test(lanza(() => AGB.producirVideo({ idea: idPv4, confirmar: true }))));
+      soltar(); await espera();
+      check('producir video: «video» es un tipo pesado en servidor y en la UI (una sola tarea pesada por idea)', /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(srcAgB) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8')));
+      instalar();
+
+      /* 8 · las rutas: se registran todas, y las de archivos rechazan traversal */
+      const reg = { get: {}, post: {} };
+      AGB.montar({ get: (r, ...h) => { reg.get[r] = h; }, post: (r, ...h) => { reg.post[r] = h; } }, (f) => f);
+      const rutasPost = ['/api/agencia/referencias/subir', '/api/agencia/referencias/link', '/api/agencia/referencias/editar', '/api/agencia/referencias/asociar', '/api/agencia/referencias/borrar', '/api/agencia/referencias/descargar', '/api/agencia/perfiles', '/api/agencia/producir-video'];
+      const rutasGet = ['/api/agencia/referencias', '/agencia/referencias/:carpeta/:archivo', '/agencia/referencias/:carpeta/cuadros/:archivo', '/agencia/piezas/:id/video/:archivo', '/agencia/piezas/:id/:archivo'];
+      check('montar: registra todas las rutas nuevas (POST subir, link, editar, asociar, borrar, descargar, perfiles y producir-video; GET de referencias, de sus archivos, de los cuadros y del video producido)', rutasPost.every((r) => !!reg.post[r]) && rutasGet.every((r) => !!reg.get[r]));
+      check('montar: la subida lleva su parser crudo (parser y handler) y ninguna otra ruta lo lleva', reg.post['/api/agencia/referencias/subir'].length === 2 && typeof reg.post['/api/agencia/referencias/subir'][0] === 'function' && rutasPost.filter((r) => r !== '/api/agencia/referencias/subir').every((r) => reg.post[r].length === 1));
+      const subH = reg.post['/api/agencia/referencias/subir'][1];
+      const idRt = ideaR('RUTAS_SUBIR');
+      const rSub = await subH({ query: { destino: idRt, nombre: 'ruta.jpg' }, body: FIRMAS.jpg });
+      check('montar: la ruta de subida arma {destino, nombre, buffer} desde la query y el cuerpo crudo; sin cuerpo crudo (JSON) o sin destino es un error', rSub.ok === true && rSub.referencia.ideas[0] === idRt && /vacío/.test(lanza(() => subH({ query: { destino: idRt, nombre: 'x.jpg' }, body: {} }))) && /Destino inválido/.test(lanza(() => subH({ query: {}, body: FIRMAS.jpg }))));
+      const resFalsa = () => { const r = { codigo: 200, archivo: null, cabeceras: {} }; r.status = (c) => { r.codigo = c; return r; }; r.end = () => r; r.setHeader = (k, v) => { r.cabeceras[k] = v; }; r.sendFile = (p) => { r.archivo = p; return r; }; return r; };
+      const llamar = (ruta, params) => { const res = resFalsa(); reg.get[ruta][reg.get[ruta].length - 1]({ params }, res); return res; };
+      const cuadroOk = pth.basename(pVidListo.video.cuadros[0]);
+      const sOk = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: idP, archivo: pImg.archivo });
+      check('archivos: sirve una miniatura de la carpeta de la idea (sendFile con la ruta absoluta dentro de referencias/, con nosniff)', sOk.codigo === 200 && pth.resolve(sOk.archivo) === pth.resolve(dirA, 'agencia', 'referencias', idP, pImg.archivo) && sOk.cabeceras['X-Content-Type-Options'] === 'nosniff');
+      check('archivos: sirve el cuadro de un video desde cuadros/', pth.resolve(llamar('/agencia/referencias/:carpeta/cuadros/:archivo', { carpeta: idP, archivo: cuadroOk }).archivo || '') === pth.resolve(dirA, 'agencia', 'referencias', idP, 'cuadros', cuadroOk));
+      const trav = [['..', 'x.jpg'], ['../..', 'x.jpg'], [idP, '..'], [idP, '../x.jpg'], [idP, '..%2f..%2fbanco.json'], [idP, '.env'], [idP, '.hidden.jpg'], [idP, 'a/b.jpg'], [idP, 'a\\b.jpg'], [idP, 'x.exe'], [idP, 'x.html'], [idP, 'x.json'], ['no-es-idea', 'x.jpg'], ['2026-12-08-p1/..', 'x.jpg'], ['_biblioteca/..', 'x.jpg'], [idP, 'x'.repeat(120) + '.jpg']];
+      check('archivos: traversal, ocultos, extensiones fuera de lista y carpetas inválidas dan 400 y nunca llegan a sendFile (referencias y cuadros)', trav.every(([c, a]) => { const r1 = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: c, archivo: a }), r2 = llamar('/agencia/referencias/:carpeta/cuadros/:archivo', { carpeta: c, archivo: a }); return r1.codigo === 400 && r1.archivo === null && r2.codigo === 400 && r2.archivo === null; }));
+      check('archivos: un archivo que no existe es 404 y rutaReferenciaServible no deja pasar nada fuera de la carpeta', llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: idP, archivo: 'no-existe.jpg' }).codigo === 404 && AGB.rutaReferenciaServible(idP, 'ok.jpg', false) === pth.join(dirA, 'agencia', 'referencias', idP, 'ok.jpg') && AGB.rutaReferenciaServible('..', 'ok.jpg', false) === null);
+      const vidOk = llamar('/agencia/piezas/:id/video/:archivo', { id: idPv, archivo: 'reel.mp4' });
+      check('archivos: el video producido se sirve con sendFile (soporta rangos) desde piezas/<id>/video/ y rechaza traversal, ocultos y otras extensiones', pth.resolve(vidOk.archivo || '') === pth.resolve(pvDir, 'reel.mp4') && [[idPv, '..'], [idPv, '../pieza.json'], [idPv, 'notas.txt'], [idPv, '.x.mp4'], ['../x', 'reel.mp4'], [idPv, 'a/b.mp4']].every(([i, a]) => { const r = llamar('/agencia/piezas/:id/video/:archivo', { id: i, archivo: a }); return r.codigo === 400 && r.archivo === null; }) && llamar('/agencia/piezas/:id/video/:archivo', { id: idPv, archivo: 'no.mp4' }).codigo === 404);
+
+      /* 9 · fuente: sin shell nuevo, sin binarios reales en los tests y el parser crudo solo en la subida */
+      const srcSv = fsx.readFileSync('centro-mando/servidor.js', 'utf8');
+      const bloqueNuevo = srcAgB.slice(srcAgB.indexOf('REFERENCIAS DE LA DIRECCIÓN · imágenes'), srcAgB.indexOf('function montar'));
+      check('fuente: agencia.js no suma execSync, execFileSync ni shell:true, y los procesos externos van por execFile sin shell (la única opción «shell» del código es la de lanzarClaude, que ya estaba)', bloqueNuevo.length > 5000 && !/\bexecSync\b|\bexecFileSync\b|\bspawnSync\b/.test(srcAgB) && !/\bshell\s*:/.test(bloqueNuevo) && (srcAgB.match(/\bshell: process\.platform/g) || []).length === 1 && /execFile\(bin, args, \{ windowsHide: true, timeout:/.test(srcAgB) && !/execFile\([^)]*shell/.test(srcAgB));
+      check('fuente: los binarios salen de AGENCIA_FFMPEG / AGENCIA_FFPROBE / AGENCIA_YTDLP o del nombre a secas, y ningún test los llamó de verdad (procesos.real sigue siendo el que lanza)', /AGENCIA_FFPROBE \|\| 'ffprobe'/.test(srcAgB) && /AGENCIA_FFMPEG \|\| 'ffmpeg'/.test(srcAgB) && /AGENCIA_YTDLP \|\| 'yt-dlp'/.test(srcAgB) && llProc.length > 0 && Object.values(AGB.procesos.real).every((f) => f === realLanza));
+      check('fuente: express.raw aparece una sola vez (solo la ruta de subida, con tope de 50 MB) y servidor.js no cambió su parser JSON global', (srcAgB.match(/\.raw\(\{/g) || []).length === 1 && /type: 'application\/octet-stream', limit: '50mb'/.test(srcAgB) && !/\.raw\(/.test(srcSv) && /express\.json\(\{ limit: '2mb' \}\)/.test(srcSv));
+
+      /* ===== Vuelta 2 (2026-12-08): salidas nuevas, hosts, descargas validadas, npx, huella, cuadros y nombres ===== */
+      {
+        const NL2 = String.fromCharCode(10);
+        /* 1 · una corrida OK sin salidas NUEVAS no se da por buena ni pisa el video anterior */
+        const idN = ideaR('VIDEO_SIN_SALIDAS_NUEVAS'); conBorrador(idN);
+        const dirN = pth.join(dirA, 'agencia', 'piezas', idN, 'video');
+        AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); fsx.mkdirSync(dirN, { recursive: true }); fsx.writeFileSync(pth.join(dirN, 'reel.mp4'), FIRMAS.mp4); setImmediate(() => cb(null, JSON.stringify({ archivos: [{ ruta: 'reel.mp4' }], pendientes: [] }))); };
+        AGB.producirVideo({ idea: idN, confirmar: true }); await espera();
+        const video1 = JSON.stringify(ideaDeR(idN).video);
+        const pasado = new Date(Date.now() - 60000); fsx.utimesSync(pth.join(dirN, 'reel.mp4'), pasado, pasado);
+        AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, JSON.stringify({ archivos: [{ ruta: 'reel.mp4' }], pendientes: ['nada'] }))); };
+        AGB.producirVideo({ idea: idN, confirmar: true }); await espera();
+        const tN = AGB.estado().trabajos.filter((t) => t.tipo === 'video' && t.idea === idN);
+        check('vuelta 2 · una corrida que termina OK sin escribir un video NUEVO no pisa i.video, no dice «Video producido» y el trabajo no queda «listo» («sin salidas nuevas»)', !!JSON.parse(video1) && JSON.stringify(ideaDeR(idN).video) === video1 && tN.length === 2 && tN.filter((t) => t.estado === 'listo').length === 1 && tN.filter((t) => t.estado === 'error' && /sin salidas nuevas/i.test(t.error)).length === 1 && /sin salidas nuevas/i.test(ideaDeR(idN).historial.slice(-1)[0].que) && !/Video producido/.test(ideaDeR(idN).historial.slice(-1)[0].que));
+
+        /* 2 · hosts */
+        check('vuelta 2 · localhost., foo.local., CGNAT 100.64.0.0/10, 0.0.0.0/8 y *.internal se rechazan, y 100.63.0.1 y 100.128.0.1 (fuera del rango) siguen siendo válidas', ['http://localhost./x', 'http://foo.local./x', 'http://100.64.0.1/', 'http://100.127.255.255/', 'http://0.1.2.3/', 'http://x.internal/', 'http://x.internal./'].every((u) => !!lanza(() => AGB.urlSegura(u))) && !lanza(() => AGB.urlSegura('http://100.63.0.1/')) && !lanza(() => AGB.urlSegura('http://100.128.0.1/')));
+
+        /* 3 · descarga validada */
+        const idD = ideaR('DESCARGA_VALIDADA');
+        const dirD = pth.join(dirA, 'agencia', 'referencias', idD);
+        const bajar = async (modo) => { const l = AGB.agregarLink({ destino: idD, url: 'https://example.com/v-' + modo }).referencia; modoYT = modo; llProc.length = 0; AGB.descargarReferencia({ id: l.id }); await AGB.esperarProcesos(); modoYT = 'ok'; return l.id; };
+        const idFalso = await bajar('falso'), idMkv = await bajar('mkv'), idPart = await bajar('solopart');
+        check('vuelta 2 · una descarga con firma falsa o con extensión fuera de la lista queda en error con motivo, se borra el archivo inválido y NO pasa a ffmpeg; los .part y .ytdl no cuentan', refDe(idFalso).descarga.estado === 'error' && /no coincide/.test(refDe(idFalso).descarga.error) && refDe(idMkv).descarga.estado === 'error' && /no permitido/.test(refDe(idMkv).descarga.error) && refDe(idPart).descarga.estado === 'error' && /ningún archivo/.test(refDe(idPart).descarga.error) && !refDe(idFalso).video && !fsx.readdirSync(dirD).some((f) => f.includes('-dl.')) && llProc.filter((x) => x.prog !== 'ytdlp').length === 0);
+        const idOk = await bajar('ok'); const ytOk = llProc.find((x) => x.prog === 'ytdlp');
+        check('vuelta 2 · yt-dlp se llama con --ignore-config, la URL sigue después de «--» y una descarga válida (mp4 con firma) sigue funcionando', ytOk.args[0] === '--ignore-config' && ytOk.args[ytOk.args.length - 2] === '--' && ytOk.args[ytOk.args.length - 1] === 'https://example.com/v-ok' && refDe(idOk).descarga.estado === 'lista' && refDe(idOk).video.estado === 'listo');
+
+        /* 4 · npx */
+        check('vuelta 2 · PRODUCCION_VIDEO usa «npx --no-install» (nunca «npx» a secas)', AGB.PRODUCCION_VIDEO.includes('Bash(npx --no-install:*)') && !AGB.PRODUCCION_VIDEO.includes('Bash(npx:*)') && !AGB.PRODUCCION_VIDEO.some((x) => /^Bash\(npx:/.test(x)));
+
+        /* 5 · la huella incluye las referencias */
+        const idH = ideaR('HUELLA_REFERENCIAS'); conBorrador(idH);
+        const fijar = () => editarBanco(idH, (i, bb) => { i.huellaPuertas = AGB.huella(bb, i); });
+        const sinC = () => AGB.estado().ideasHoy.find((i) => i.id === idH).sinCambios;
+        fijar();
+        const base0 = sinC();
+        const lkH = AGB.agregarLink({ destino: idH, url: 'https://huella.test/a' }).referencia;
+        const trasAlta = sinC(); fijar(); const fija1 = sinC();
+        AGB.editarReferencia({ id: lkH.id, nota: 'otra nota' });
+        const trasNota = sinC(); fijar();
+        AGB.editarReferencia({ id: lkH.id, etiquetas: ['ritmo'] });
+        const trasEtq = sinC(); fijar();
+        AGB.borrarReferencia({ id: lkH.id });
+        const trasBorrar = sinC(); fijar();
+        const idH2 = ideaR('HUELLA_SIN_REFS'); conBorrador(idH2);
+        const canonico = (v) => (Array.isArray(v) ? '[' + v.map(canonico).join(',') + ']' : (v && typeof v === 'object') ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canonico(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v));
+        let hSinEsperada = '', hSinReal = '';
+        editarBanco(idH2, (i, bb) => { hSinReal = AGB.huella(bb, i, 'CRITERIO_FIJO'); hSinEsperada = require('crypto').createHash('sha1').update(canonico({ datos: i.datos || {}, supuestos: (i.supuestos || []).map((x) => ({ que: x.que, valor: x.valor, estado: x.estado })), pieza: (i.pieza && i.pieza.producida) || null, notas: (i.notas || []).filter((n) => n && n.quien === 'dirección' && !n.error && n.texto).map((n) => n.texto), criterio: 'CRITERIO_FIJO' })).digest('hex'); i.huellaPuertas = AGB.huella(bb, i); });
+        check('vuelta 2 · agregar, editar (nota o etiquetas) o quitar una referencia cambia la huella: «Volver a pasar por las puertas» deja de decir «sin cambios»', base0 === true && trasAlta === false && fija1 === true && trasNota === false && trasEtq === false && trasBorrar === false && sinC() === true);
+        check('vuelta 2 · una idea SIN referencias conserva su huella (la clave no existe) y sigue «sin cambios»', AGB.estado().ideasHoy.find((i) => i.id === idH2).sinCambios === true && hSinEsperada === hSinReal);
+
+        /* 6 · borrar saca los cuadros por patrón, y procesarVideo marca el error real */
+        const idC = ideaR('BORRAR_CUADROS');
+        const rC = AGB.subirReferencia({ destino: idC, nombre: 'cuadros.mp4', buffer: FIRMAS.mp4 }).referencia; await AGB.esperarProcesos();
+        const dirCu = pth.join(dirA, 'agencia', 'referencias', idC, 'cuadros'), baseC = pth.basename(rC.archivo, '.mp4');
+        fsx.writeFileSync(pth.join(dirCu, baseC + '-9.jpg'), 'huerfano'); fsx.writeFileSync(pth.join(dirCu, 'otro-1.jpg'), 'ajeno');
+        AGB.borrarReferencia({ id: rC.id });
+        check('vuelta 2 · borrar elimina también los cuadros <base>-*.jpg que no figuraban en el índice, y solo los suyos', !fsx.existsSync(pth.join(dirCu, baseC + '-9.jpg')) && !fsx.readdirSync(dirCu).some((f) => f.startsWith(baseC + '-')) && fsx.existsSync(pth.join(dirCu, 'otro-1.jpg')));
+        const idC2 = ideaR('PROCESAR_FALLA');
+        fsx.mkdirSync(pth.join(dirA, 'agencia', 'referencias', idC2), { recursive: true }); fsx.writeFileSync(pth.join(dirA, 'agencia', 'referencias', idC2, 'cuadros'), 'soy un archivo, no una carpeta');
+        const rC2 = AGB.subirReferencia({ destino: idC2, nombre: 'falla.mp4', buffer: FIRMAS.mp4 }).referencia; await AGB.esperarProcesos();
+        check('vuelta 2 · si procesar el video falla (por ejemplo el mkdir de cuadros/) queda estado «error» con el mensaje real en el índice, no «procesando» ni «se reinició»', refDe(rC2.id).video.estado === 'error' && refDe(rC2.id).video.error.length > 0 && !/reinici/.test(refDe(rC2.id).video.error) && /EEXIST|exist/i.test(refDe(rC2.id).video.error));
+
+        /* 7 · un solo criterio de nombre para listar y servir los videos producidos */
+        const idNm = ideaR('VIDEO_NOMBRES'); conBorrador(idNm);
+        const dirNm = pth.join(dirA, 'agencia', 'piezas', idNm, 'video');
+        AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); fsx.mkdirSync(dirNm, { recursive: true }); ['reel.mp4', '_final.mp4', '.x.mp4', 'ok-2.webm'].forEach((f) => fsx.writeFileSync(pth.join(dirNm, f), f.endsWith('.webm') ? FIRMAS.webm : FIRMAS.mp4)); setImmediate(() => cb(null, '{}')); };
+        AGB.producirVideo({ idea: idNm, confirmar: true }); await espera();
+        const resNm = (f) => llamar('/agencia/piezas/:id/video/:archivo', { id: idNm, archivo: f });
+        check('vuelta 2 · _final.mp4 y .x.mp4 no se listan en i.video ni se sirven (el mismo criterio en los dos lados: arranca con letra o número)', ideaDeR(idNm).video.archivos.map((f) => f.ruta).sort().join() === 'ok-2.webm,reel.mp4' && resNm('_final.mp4').codigo === 400 && resNm('.x.mp4').codigo === 400 && resNm('reel.mp4').codigo === 200 && (srcAgB.match(/RE_NOMBRE_VIDEO/g) || []).length >= 3 && !/\[\\w\.-\]\+\$/.test(srcAgB.slice(srcAgB.indexOf('function archivosDeVideo'), srcAgB.indexOf('function promptVideo'))));
+        instalar();
+      }
+
+      /* ===== Vuelta 3 (2026-12-08): cinco menores ===== */
+      {
+        /* 1 · el video listo (y sus cuadros) entra a la huella; el «procesando» transitorio no la mueve */
+        const idV = ideaR('HUELLA_VIDEO_REF'); conBorrador(idV);
+        const huellaDe = () => { let h = ''; editarBanco(idV, (i, bb) => { h = AGB.huella(bb, i, 'CRITERIO_FIJO'); }); return h; };
+        AGB.subirReferencia({ destino: idV, nombre: 'clip.mp4', buffer: FIRMAS.mp4 });
+        const hProc = huellaDe(), hProc2 = huellaDe();
+        await AGB.esperarProcesos();
+        const hListo = huellaDe();
+        check('vuelta 3 · la huella de las puertas cambia cuando el video de una referencia pasa de «procesando» a «listo» (con sus cuadros), y mientras procesa es estable', hProc === hProc2 && hListo !== hProc && /"estado":"listo"/.test(JSON.stringify(refsDisco().find((r) => r.ideas.includes(idV)).video)));
+
+        /* 2 · los cuadros se borran por `<base>-<número>.jpg` exacto */
+        const idQ = ideaR('BORRAR_CUADROS_EXACTO');
+        const rQ = AGB.subirReferencia({ destino: idQ, nombre: 'exacto.mp4', buffer: FIRMAS.mp4 }).referencia; await AGB.esperarProcesos();
+        const dirQ = pth.join(dirA, 'agencia', 'referencias', idQ, 'cuadros'), baseQ = pth.basename(rQ.archivo, '.mp4');
+        fsx.writeFileSync(pth.join(dirQ, baseQ + '-1.jpg'), 'mio'); fsx.writeFileSync(pth.join(dirQ, baseQ + '-b-1.jpg'), 'de otro');
+        AGB.borrarReferencia({ id: rQ.id });
+        check('vuelta 3 · borrar saca <base>-1.jpg pero no <base>-b-1.jpg (un archivo cuyo nombre empieza igual)', !fsx.existsSync(pth.join(dirQ, baseQ + '-1.jpg')) && fsx.existsSync(pth.join(dirQ, baseQ + '-b-1.jpg')));
+
+        /* 3 · no se vuelve a descargar lo ya descargado ni lo que se está bajando */
+        const idL = ideaR('DESCARGA_DOBLE');
+        const lk = AGB.agregarLink({ destino: idL, url: 'https://example.com/v-doble' }).referencia;
+        AGB.descargarReferencia({ id: lk.id }); await AGB.esperarProcesos();
+        const nLlam = llProc.filter((x) => x.prog === 'ytdlp').length;
+        const eLista = lanza(() => AGB.descargarReferencia({ id: lk.id }));
+        const idxB = JSON.parse(fsx.readFileSync(refsPath, 'utf8')); idxB.referencias.find((r) => r.id === lk.id).descarga = { estado: 'bajando', ruta: '', error: '' }; fsx.writeFileSync(refsPath, JSON.stringify(idxB));
+        const eBajando = lanza(() => AGB.descargarReferencia({ id: lk.id }));
+        check('vuelta 3 · descargar una referencia ya «lista» o «bajando» se rechaza con un error claro y no lanza yt-dlp otra vez', /ya se descarg/i.test(eLista || '') && /ya se está bajando/i.test(eBajando || '') && llProc.filter((x) => x.prog === 'ytdlp').length === nLlam);
+
+        /* 4 · una salida de video vacía o con firma falsa no es una salida */
+        const idT = ideaR('VIDEO_TRUNCADO'); conBorrador(idT);
+        const dirT = pth.join(dirA, 'agencia', 'piezas', idT, 'video');
+        AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); fsx.mkdirSync(dirT, { recursive: true }); fsx.writeFileSync(pth.join(dirT, 'vacio.mp4'), Buffer.alloc(0)); fsx.writeFileSync(pth.join(dirT, 'trunco.mp4'), Buffer.from('ftyp')); fsx.writeFileSync(pth.join(dirT, 'texto.webm'), 'esto no es un webm'); setImmediate(() => cb(null, '{}')); };
+        AGB.producirVideo({ idea: idT, confirmar: true }); await espera();
+        const tT = AGB.estado().trabajos.filter((t) => t.tipo === 'video' && t.idea === idT);
+        check('vuelta 3 · un .mp4 vacío o truncado y un .webm con firma falsa no cuentan: sin salidas nuevas, el trabajo cierra en error y no hay i.video', !ideaDeR(idT).video && tT.length === 1 && tT[0].estado === 'error' && /sin salidas nuevas/i.test(tT[0].error));
+        instalar();
+      }
+
+      /* 10 · la pantalla: se pinta con las referencias, escapa todo y sube por la ruta cruda */
+      {
+        const vmR = require('vm');
+        const srcUi = fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8');
+        const elsR = {}, lsR = {}, raizR = { set innerHTML(h) { this.h = h; } };
+        const docR = { createElement: () => ({}), head: { appendChild() {} }, addEventListener: (t, f) => { lsR[t] = f; }, querySelectorAll: () => [], querySelector: () => null, activeElement: null };
+        const llamR = [], fetchR = [], alertasR = [];
+        let respApi = () => ({}), confirmaR = true, respFetch = () => ({ ok: true, status: 200, json: async () => ({ ok: true, referencias: [] }) });
+        const ctxR = { R_AG: null, R_pintar: null, R_proc: null, document: docR, $: (id) => (id === 'ag-raiz' ? raizR : (elsR[id] || null)), esc: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+          api: async (ruta, cuerpo) => { llamR.push({ ruta, cuerpo }); return typeof respApi === 'function' ? respApi(ruta, cuerpo) : respApi; }, fetch: async (u, o) => { fetchR.push({ u, o }); return respFetch(u, o); },
+          TAB: 'agencia', setTimeout: () => 0, clearTimeout() {}, confirm: () => confirmaR, alert: (m) => alertasR.push(m), prompt: () => 'nota nueva', CSS: { escape: (x) => String(x) }, Date, Math, Object, Array, Number, String, isFinite };
+        vmR.runInNewContext(srcUi + '\nR_AG = AG; R_pintar = pintarAgencia; R_proc = refsEnProceso;', ctxR);
+        const AGR = ctxR.R_AG;
+        /* La nota y el nombre hostiles se guardan en el servidor y se pintan escapados. */
+        AGB.editarReferencia({ id: pImg.id, nota: '<img src=x onerror=alert(1)> "comillas"' });
+        AGB.subirReferencia({ destino: idP, nombre: '<b onmouseover=1>x<b>.png', buffer: FIRMAS.png });
+        const estR = () => JSON.parse(JSON.stringify(AGB.estado()));
+        AGR.est = estR(); AGR.abiertas.add(idP); AGR.verTodas = true; AGR.vista = 'curso'; ctxR.R_pintar();
+        const hR = raizR.h;
+        check('UI: la idea abierta pinta el bloque «Referencias» con la miniatura de la imagen, el primer cuadro del video (con su duración), el link y los controles', hR.includes('id="ag-refs-' + idP + '"') && hR.includes('src="/agencia/referencias/' + idP + '/' + pImg.archivo + '"') && hR.includes('src="/agencia/referencias/' + idP + '/cuadros/' + cuadroOk + '"') && hR.includes('▶ · 0:13') && hR.includes('href="https://referencias.test/reel-1"') && hR.includes('data-ag-subir="' + idP + '"') && hR.includes('data-ag="ref-link"') && hR.includes('data-ag="ref-bajar"'));
+        check('UI: todo texto de la dirección sale escapado (nota con HTML, nombre de archivo con HTML) y los enlaces externos llevan rel="noopener"', !hR.includes('<img src=x onerror') && hR.includes('&lt;img src=x onerror=alert(1)&gt; &quot;comillas&quot;') && !hR.includes('<b onmouseover') && /&lt;b onmouseover=1&gt;/.test(hR) && /href="https:\/\/referencias\.test\/reel-1" target="_blank" rel="noopener"/.test(hR));
+        check('UI: las etiquetas son botones con aria-pressed (estilo y formato encendidas) y las notas y links se guardan para que el polling no las pise (data-persist)', /data-ag="ref-etq" data-id="[^"]*" data-e="estilo" aria-pressed="true"/.test(hR) && /data-e="ritmo" aria-pressed="false"/.test(hR) && /<textarea id="ag-rn-[^"]*" data-persist="1"/.test(hR) && /id="ag-link-[^"]*" data-persist="1"/.test(hR));
+        check('UI: la biblioteca y los perfiles son plegables cerrados por defecto, con la lista y el alta', /<details class="ag-pleg ag-card card ag-refs" id="ag-biblioteca" data-pleg="biblioteca">/.test(hR) && /<details class="ag-pleg ag-card card" id="ag-perfiles" data-pleg="perfiles">/.test(hR) && /Perfiles a tener en cuenta · 2/.test(hR) && hR.includes('@stats.arg') && hR.includes('NOTA_PERFIL') && hR.includes('data-ag="perfil-alta"') && hR.includes('data-ag-subir="_biblioteca"') && !/<details[^>]*\bopen\b/.test(hR));
+        AGR.est = estR(); AGR.vista = 'hoy'; AGR.abiertas.add(idPv); AGR.abiertas.add(idPv2);
+        AGR.est.ideasHoy.forEach((i) => { if (i.id === idPv2) i.faltaBorrador = ['dolor']; });
+        ctxR.R_pintar();
+        const hPv = raizR.h, reBtn = (id) => new RegExp('data-ag="producir-video" data-id="' + id + '"');
+        check('UI: «Producir video» solo aparece con el borrador completo y dice el costo; sin borrador no se ofrece', reBtn(idPv).test(hPv) && /🎬 Producir video <span class="ag-costo">~3,00 USD/.test(hPv) && !reBtn(idPv2).test(hPv));
+        check('UI: la idea con video producido lo muestra en un <video controls> desde /agencia/piezas/<id>/video/, con duración y pendientes escapados', hPv.includes('<video controls preload="metadata" src="/agencia/piezas/' + idPv + '/video/reel.mp4">') && /reel\.mp4 · 28 s · 1080x1920/.test(hPv) && hPv.includes('Falta música'));
+        /* click · Producir video en dos pasos */
+        const clicR = (ds) => { const btn = { dataset: ds }; btn.closest = () => btn; return lsR.click({ target: btn }); };
+        AGR.est = estR(); llamR.length = 0;
+        respApi = (ruta, cuerpo) => (ruta === '/api/agencia/producir-video' ? (cuerpo.confirmar ? { ok: true } : { necesitaConfirmar: true, costo: { usd: 3, n: 1 } }) : estR());
+        confirmaR = false; await clicR({ ag: 'producir-video', id: idPv });
+        const pasos1 = llamR.filter((c) => c.ruta === '/api/agencia/producir-video');
+        confirmaR = true; llamR.length = 0; await clicR({ ag: 'producir-video', id: idPv });
+        const pasos2 = llamR.filter((c) => c.ruta === '/api/agencia/producir-video');
+        check('UI: «Producir video» pregunta primero (sin confirmar) y solo manda confirmar:true si la dirección acepta el gasto', pasos1.length === 1 && !pasos1[0].cuerpo.confirmar && pasos2.length === 2 && pasos2[1].cuerpo.confirmar === true && pasos2[1].cuerpo.idea === idPv);
+        /* subir: el archivo tal cual por la ruta cruda, con su error por archivo */
+        respApi = () => estR(); fetchR.length = 0; alertasR.length = 0;
+        respFetch = (u) => (/nombre=malo/.test(u) ? { ok: false, status: 400, json: async () => ({ error: 'El contenido no coincide con la extensión .jpg: no se guardó.' }) } : { ok: true, status: 200, json: async () => ({ ok: true, referencias: AGB.estadoReferencias().referencias, perfiles: [], perfilesPorDefecto: false, ffmpeg: null }) });
+        const fBien = { name: 'bien ñ.jpg', size: 1000 }, fMalo = { name: 'malo.jpg', size: 10 }, fGrande = { name: 'enorme.mp4', size: 51 * 1024 * 1024 };
+        const seq0 = AGR.seq;
+        lsR.change({ target: { dataset: { agSubir: idP }, files: [fBien, fMalo, fGrande], value: 'x' } });
+        for (let k = 0; k < 12; k++) await espera();
+        check('UI: elegir archivos los sube de a uno con cuerpo crudo application/octet-stream a /api/agencia/referencias/subir (destino y nombre en la query, codificados), sin pasar por JSON', fetchR.length === 2 && fetchR[0].u === '/api/agencia/referencias/subir?destino=' + encodeURIComponent(idP) + '&nombre=' + encodeURIComponent('bien ñ.jpg') && fetchR[0].o.method === 'POST' && fetchR[0].o.headers['Content-Type'] === 'application/octet-stream' && fetchR[0].o.body === fBien);
+        check('UI: un error de un archivo (el servidor lo rechaza, o pesa más de 50 MB y ni se manda) queda a la vista por archivo sin cortar los demás', /malo\.jpg: El contenido no coincide/.test(AGR.errRef[idP]) && /enorme\.mp4: pesa más de 50 MB/.test(AGR.errRef[idP]) && fetchR.every((c) => !/enorme/.test(c.u)) && AGR.abiertas.has(idP));
+        check('UI: la subida sube AG.seq al empezar y al terminar (una lectura que salió antes no pisa lo que vuelve) y no deja mutaciones vivas', AGR.vivas === 0 && AGR.seq - seq0 >= 4);
+        /* proponer con archivos y links: primero la idea, después sus referencias */
+        elsR['ag-p-consigna'] = { value: 'CONSIGNA UI', id: 'ag-p-consigna' }; elsR['ag-p-links'] = { value: 'https://a.test/x\n\n https://b.test/y ' };
+        AGR.propArchivos = [{ name: 'prop.png', size: 100 }]; AGR.proponiendo = true;
+        respApi = (ruta) => (ruta === '/api/agencia/proponer' ? Object.assign(estR(), { idNueva: idF }) : (/referencias\/link/.test(ruta) ? { ok: true, referencias: AGB.estadoReferencias().referencias } : estR()));
+        fetchR.length = 0; llamR.length = 0;
+        await clicR({ ag: 'proponer-enviar' });
+        const linksPost = llamR.filter((c) => /referencias\/link/.test(c.ruta));
+        check('UI: proponer con archivos y links crea la idea y después sube cada archivo y agrega cada link a la idea NUEVA (idNueva del servidor)', llamR[0].ruta === '/api/agencia/proponer' && fetchR.length === 1 && fetchR[0].u.includes('destino=' + encodeURIComponent(idF)) && linksPost.length === 2 && linksPost.every((c) => c.cuerpo.destino === idF) && linksPost.map((c) => c.cuerpo.url).join() === 'https://a.test/x,https://b.test/y' && AGR.propArchivos.length === 0);
+        AGR.proponiendo = true; AGR.propArchivos = Array.from({ length: 11 }, (_, k) => ({ name: 'f' + k + '.png', size: 1 })); llamR.length = 0; fetchR.length = 0;
+        await clicR({ ag: 'proponer-enviar' });
+        check('UI: más de 10 archivos en la propuesta se frena en la pantalla antes de crear nada', llamR.filter((c) => c.ruta === '/api/agencia/proponer').length === 0 && /Máximo 10 archivos/.test(AGR.errProp));
+        /* referencias: acciones por mutar() contra las rutas nuevas */
+        AGR.propArchivos = []; AGR.proponiendo = false; AGR.est = estR(); llamR.length = 0; confirmaR = true;
+        respApi = (ruta) => (/agencia\/referencias|agencia\/perfiles/.test(ruta) ? { ok: true, referencias: AGB.estadoReferencias().referencias, perfiles: [], perfilesPorDefecto: false } : estR());
+        await clicR({ ag: 'ref-etq', id: pImg.id, e: 'ritmo' });
+        await clicR({ ag: 'ref-borrar', id: pImg.id });
+        await clicR({ ag: 'ref-bajar', id: pLnk.id });
+        await clicR({ ag: 'perfil-baja', id: 'stats.arg' });
+        await clicR({ ag: 'perfil-nota', id: 'stats.arg' });
+        const cll = (r) => llamR.find((c) => c.ruta === r);
+        check('UI: etiquetar, borrar, descargar y los perfiles van por mutar() a sus rutas con el cuerpo esperado (la etiqueta se suma a las que ya tenía)', JSON.stringify(cll('/api/agencia/referencias/editar').cuerpo) === JSON.stringify({ id: pImg.id, etiquetas: ['estilo', 'formato', 'ritmo'] }) && cll('/api/agencia/referencias/borrar').cuerpo.id === pImg.id && cll('/api/agencia/referencias/descargar').cuerpo.id === pLnk.id && llamR.filter((c) => c.ruta === '/api/agencia/perfiles').map((c) => c.cuerpo.accion).join() === 'baja,nota' && llamR.filter((c) => c.ruta === '/api/agencia/perfiles')[1].cuerpo.nota === 'nota nueva');
+        confirmaR = false; llamR.length = 0; await clicR({ ag: 'ref-borrar', id: pImg.id }); await clicR({ ag: 'ref-bajar', id: pLnk.id }); await clicR({ ag: 'perfil-baja', id: 'stats.arg' });
+        check('UI: borrar, descargar y quitar un perfil piden confirmación y no hacen nada si se cancela', llamR.length === 0);
+        AGR.est = estR(); AGR.est.refs.referencias[0].video = { estado: 'procesando', cuadros: [] };
+        const procesando = ctxR.R_proc();
+        AGR.est.refs.referencias.forEach((r) => { r.video = null; r.descarga = { estado: 'no' }; });
+        const quieto = ctxR.R_proc();
+        AGR.est.refs.referencias[0].descarga = { estado: 'bajando' };
+        const bajando = ctxR.R_proc();
+        AGR.est = estR(); AGR.est.refs = null; AGR.est.errRefs = 'roto <x>'; ctxR.R_pintar();
+        check('UI: un video procesándose o un link bajándose mantiene el polling (refsEnProceso), y sin referencias (índice roto) el tablero se pinta igual y lo dice escapado', procesando === true && quieto === false && bajando === true && /No pude leer las referencias: roto &lt;x&gt;/.test(raizR.h));
+        check('UI: fuente · el CSS de las referencias no desborda a 375 px (min-width:0, flex-wrap, miniaturas con max-width) y los botones y campos miden 40 px', /\.ag-ref \{[^}]*flex-wrap:wrap[^}]*min-width:0/.test(srcUi) && /\.ag-th \{[^}]*max-width:100%/.test(srcUi) && /\.ag-ref-inf \{[^}]*min-width:0/.test(srcUi) && /\.ag-ref button[^{]*\{[^}]*min-height:40px/.test(srcUi) && /\.ag-linkrow input[^{]*\{[^}]*min-height:40px/.test(srcUi) && /\.ag-video video \{[^}]*max-width:100%/.test(srcUi));
+      }
       }
     } finally {
       if (envPrevio === undefined) delete process.env.AGENCIA_DATOS; else process.env.AGENCIA_DATOS = envPrevio;
