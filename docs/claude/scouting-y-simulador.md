@@ -2057,6 +2057,23 @@ Y cada banda del favorito trae su error estándar binomial (con lo que DIJO, no 
 - **Decisión**: ni el % ni el rango se tocan. Las pruebas quedan en el script, y el test avisa si alguna variante empieza a ganar fuera del ruido (Jujuy) o si deja de detectar una descalibración plantada (sintéticas: σ a la mitad y % el doble de seguro, las dos detectadas con t < −2). Se vuelve a medir LAB a mitad de la regular.
 - **Tests**: `test-medir-simulador.js` (80).
 
+### ¿Arrancar la temporada con la anterior como previo? No (2026-12-07)
+La idea: al principio de la temporada cada equipo se encoge hacia la media de la liga (`encoger`, k medido ≈ 5 partidos). En lugar de eso, encogerlo hacia la media **más ρ × su desvío de la temporada pasada** (ORTG, DRTG y ritmo ajustados por rival; equipos nuevos con desvío 0). Se probó con un prototipo en el scratchpad que carga una COPIA parcheada del motor (`encoger(grupos, get, metrica)` con el previo por clave, también en `sinPartido` y con k = ∞). El motor no se tocó.
+
+**Una sola pareja de temporadas en el catálogo**: `jujuy/jujuy-primera` (Conferencia Norte 2025-26, 273 partidos) → `liga-argentina-2026-27/lab-2026-27-norte` (78 partidos). Vuelven 12 de 17 equipos. LAB Sur no tiene la temporada anterior cargada.
+
+| LAB Norte · MAE pareado contra hoy | ρ 0,25 | ρ 0,5 | ρ 0,75 | ρ 1 |
+|---|---|---|---|---|
+| desde 8 partidos previos (n 63, hoy 10,53) | −0,01, t −0,19 | −0,01, t −0,09 | 0,00, t −0,03 | +0,01, t +0,05 |
+| desde 20 (n 55, hoy 10,12) | +0,01, t +0,19 | +0,02, t +0,19 | +0,03, t +0,20 | +0,06, t +0,26 |
+| desde 40 (n 37, hoy 10,85) | −0,03, t −0,41 | −0,05, t −0,40 | −0,08, t −0,38 | −0,09, t −0,33 |
+
+- **Ruido en todas las combinaciones.** La razón está en los datos: el net de la temporada pasada contra el de esta, en los 12 que vuelven, da **r = 0,09** (pendiente 0,18). Entre temporadas los planteles de la LAB cambian demasiado como para que el año anterior diga algo.
+- **Los ascendidos no son parejos**: net de los 5 nuevos, de +4,8 a −9,9 (media −1,4 contra +0,9 de los que vuelven). Un previo del tipo «el que sube es más flojo» movería alrededor de 1 punto: tampoco alcanza.
+- **El torneo anterior de la MISMA temporada ya está adentro**: el Simulador abre por el tramo `*TOTAL*` (`tramoPorDefecto`, punto 3 ter). En la Vuelta o el Clausura ya usa la Ida o el Apertura completos, con su peso entero, que es más que cualquier previo encogido.
+- **Lo que no se cubre**: 14 de los 78 partidos de LAB Norte tienen un equipo sin partidos previos (la primera fecha de cada uno). Esos el Simulador no los proyecta. Con r = 0,09, el previo los proyectaría casi como «gana el local por la localía»: no vale la pena.
+- **Decisión**: no se implementa. Se vuelve a medir cuando haya dos temporadas completas del mismo torneo con planteles más estables, o cuando el catálogo tenga la Conferencia Sur 2025-26.
+
 ---
 
 **Ver también · punto 185** (`docs/claude/equipos-y-diagnostico.md`, «Fase 4 · la forma en el Simulador, como contexto», v411): la card «📈 Cómo llegan» del Simulador muestra la forma de cada equipo y dice que no mueve la proyección.
