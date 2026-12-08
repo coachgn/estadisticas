@@ -19,7 +19,7 @@ Nunca escribas secretos, sheetIds ni mails reales en el repo (es público), ni l
 
 1. `slug` = la tarea en kebab-case, 4-5 palabras, sin tildes. `fecha` = hoy (AAAA-MM-DD).
 2. Carpeta de estado: `.bucle/<fecha>-<slug>/` en la raíz del repo (está en `.gitignore`). Ahí van `plan.md`,
-   `diff-N.patch`, `tests-N.txt`, `revision-N.md`, `nota-N.md` e `informe.md`.
+   `diff-N.patch`, `tests-N.txt`, `revision-N.md`, `gemini-N.md`, `nota-N.md` e `informe.md`.
 3. Worktree propio, desde el `HEAD` actual:
    ```bash
    git worktree add "../estadisticas-bucle/<slug>" -b "bucle/<slug>"
@@ -100,6 +100,20 @@ tiene que dar idéntico a `diff-N.patch` (`cmp`).
 Lanzá `revisor` con el plan, la ruta `WT`, la ruta de `diff-N.patch` y `tests-N.txt`. Que revise con
 `git -C "<WT>" diff` y lea los archivos en `WT`. Guardá su respuesta en `revision-N.md`.
 El revisor nunca es el mismo agente que escribió: no le pases el informe del implementer como verdad.
+
+## 4 bis · Segunda opinión · Gemini CLI (otra familia de modelos)
+
+En paralelo con el revisor (no depende de él), desde la carpeta principal del repo:
+```bash
+node segunda-opinion.js --plan "<estado>/plan.md" --diff "<estado>/diff-N.patch" --salida "<estado>/gemini-N.md"
+```
+- Si `gemini-N.md` empieza con `SALTADO:` (no instalado, sin login, sin cuota, diff con forma de secreto, demasiado grande),
+  se anota en el informe y el bucle sigue igual. Nunca frena el bucle.
+- El script ya bloquea diffs con secretos o sheetIds y corre a Gemini en una carpeta vacía: no lee el repo, solo el plan y el diff.
+- **Gemini opina, no decide.** Cada hallazgo suyo lo verificás vos contra el código en `WT` antes de que cuente:
+  agregá al final de `revision-N.md` una sección `## Segunda opinión (Gemini), verificada por el líder` con SOLO los
+  hallazgos que confirmaste (con `ruta:línea` y escenario), y una línea con cuántos descartaste y por qué en una frase.
+  Lo que encontró Gemini y el revisor no, es justo lo que buscamos: miralo con más cuidado, no menos.
 
 ## 5 · Puntuar · `puntuador` (sonnet)
 

@@ -240,6 +240,10 @@ node test-medir-simulador.js # 80 tests · la vara del Simulador (medir-simulado
                            #             y «¿recalibrar?»: Platt para el % y conformal/RMSE para el rango, sin mirar el futuro (no ganan: no se tocan).
                            #             `node medir-simulador.js` antes y después de cada cambio
 
+node test-segunda-opinion.js # 65 tests · la segunda opinión de Gemini CLI en /bucle (segunda-opinion.js): SALTADO sin
+                           #             instalar, sin login o con timeout (nunca frena el bucle), la guarda de secretos y
+                           #             sheetIds ANTES de mandar el diff, el tope de 400 KB y la carpeta vacía como cwd
+
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
