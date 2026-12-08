@@ -2074,6 +2074,25 @@ La idea: al principio de la temporada cada equipo se encoge hacia la media de la
 - **Lo que no se cubre**: 14 de los 78 partidos de LAB Norte tienen un equipo sin partidos previos (la primera fecha de cada uno). Esos el Simulador no los proyecta. Con r = 0,09, el previo los proyectaría casi como «gana el local por la localía»: no vale la pena.
 - **Decisión**: no se implementa. Se vuelve a medir cuando haya dos temporadas completas del mismo torneo con planteles más estables, o cuando el catálogo tenga la Conferencia Sur 2025-26.
 
+### ¿Las bajas mejoran la proyección? Sí, si el buzón está al día (2026-12-07)
+Hasta acá `impactoBajas` (punto 172) estaba justificado pero no medido contra resultados. Se midió con las **bajas reales**, sacadas del box score (`liga.boxPorPartido`), con un script del scratchpad. Para cada partido del backtest (piso 40), con los partidos ANTERIORES solamente:
+- los **habituales** de cada equipo son los que jugaron ≥ 50 % de sus partidos previos, con ≥ 15 minutos de promedio;
+- **baja** = un habitual que no figura con minutos en el box score de ese partido;
+- `impactoBajas` corre sobre un índice armado SOLO con los box scores previos: plantel, PJ del equipo, escala por partidos jugados y nivel de reemplazo de la liga, todo sin mirar el futuro;
+- se compara el |error| pareado de la proyección con y sin el ajuste, en los partidos que tuvieron alguna baja.
+
+| | Partidos con bajas | Δ MAE con el ajuste | t |
+|---|---|---|---|
+| Jujuy 2025-26 | 161 de 231 | −0,17 ± 0,10 | −1,64 |
+| LAB 2026-27 Norte | 22 de 37 | −0,28 ± 0,30 | −0,96 |
+| LAB 2026-27 Sur | 24 de 43 | −0,42 ± 0,34 | −1,25 |
+| **Los tres juntos** | 207 | **−0,21 ± 0,10** | **−2,24** |
+
+- **El ajuste mejora, fuera del ruido, y en los tres libros va en la misma dirección.** Con otra definición de habitual da lo mismo: con 10 minutos, t −2,25 (n 223); con 20 minutos, t −2,48 (n 175).
+- **Escalarlo no gana**: la pendiente del residuo sobre el ajuste da 1,6–2,9 (el ajuste se queda corto), pero ×1,5 y ×2 contra ×1 quedan dentro del ruido (t entre −1,2 y −1,7, según el umbral) y ×3 empeora. Se deja ×1.
+- **Adivinar las bajas no sirve**: tomar como baja al habitual que faltó al partido ANTERIOR (lo único que se sabe sin el buzón) da ruido con los tres juntos (Δ −0,07, t −0,87; en Jujuy, +0,03). Por eso el Simulador no infiere bajas solo: el dato tiene que venir del buzón.
+- **Decisión**: el motor no se toca. Las bajas del buzón ya entran por defecto (`SIMULADOR.aplicarBajas = true`). Lo que mejora el Simulador acá es **operativo: cargar en el buzón las bajas confirmadas antes del partido.**
+
 ---
 
 **Ver también · punto 185** (`docs/claude/equipos-y-diagnostico.md`, «Fase 4 · la forma en el Simulador, como contexto», v411): la card «📈 Cómo llegan» del Simulador muestra la forma de cada equipo y dice que no mueve la proyección.
