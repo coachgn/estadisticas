@@ -8,10 +8,13 @@ const AG = { est: null, abiertas: new Set(), pleg: new Set(), vista: 'hoy', verT
 /* Las referencias y los perfiles viajan DENTRO del estado (AG.est.refs): una sola lectura, y cada mutación del tablero las trae frescas. */
 const refsAg = () => (AG.est && AG.est.refs) || null;
 const ETIQ_REF = ['estilo', 'ritmo', 'tipografía', 'formato', 'otra'];
-const ACEPTA_REF = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm';
+const ACEPTA_REF = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm,.pdf,.csv,.xlsx';
 const TOPE_REF_BYTES = 50 * 1024 * 1024;
 /* El pedido fijo con el que «Pedir que la completen» le habla al Content Manager: completa lo vacío según el criterio vigente. */
-const PEDIDO_COMPLETAR = 'Esta idea la propuso la dirección y tiene campos vacíos. Completá el dolor del entrenador, el dato de MotorStats, la lectura táctica, el límite del dato y el ejercicio sugerido, respetando el criterio vigente. Dejá cada propuesta en «cambios»; si un dato no se puede verificar, decilo en la respuesta y no lo inventes.';
+/* Misma regla que el servidor: sin el campo vale true; en historias nunca hay ejercicio. */
+const conEjercicio = (i) => !!i && !!i.datos && i.datos.formato !== 'historias' && i.datos.conEjercicio !== false;
+const PEDIDO_COMPLETAR_BASE = 'Esta idea la propuso la dirección y tiene campos vacíos. Completá el dolor del entrenador, el dato de MotorStats, la lectura táctica, el límite del dato{EJ}, respetando el criterio vigente. Dejá cada propuesta en «cambios»; si un dato no se puede verificar, decilo en la respuesta y no lo inventes.';
+const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercicio(i) ? ' y el ejercicio sugerido' : '');
 
 (function estilos() {
   const s = document.createElement('style');
@@ -47,6 +50,10 @@ const PEDIDO_COMPLETAR = 'Esta idea la propuso la dirección y tiene campos vac�
   .ag-regla textarea, #ag-prop textarea, #ag-prop input, #ag-prop select { width:100%; box-sizing:border-box; }
   #ag-prop { border:1px solid var(--cel); border-radius:10px; padding:10px 12px; margin:0 0 10px; }
   #ag-prop label { display:block; margin:6px 0; }
+  /* El checkbox y su texto en una fila: sin esto #ag-prop input{width:100%} lo estira y el label global es grid. */
+  #ag-prop label.ag-check, #ag-dlg label.ag-check { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; overflow-wrap:anywhere; }
+  #ag-prop label.ag-check[hidden] { display:none; }
+  #ag-prop label.ag-check input, #ag-dlg label.ag-check input { width:auto; min-width:20px; min-height:20px; margin:0; flex:none; }
   .ag-trab { font-size:13px; padding:4px 0; border-bottom:1px solid var(--borde); }
   .ag-refs { margin-top:8px; min-width:0; }
   .ag-ref { display:flex; gap:10px; flex-wrap:wrap; border:1px solid var(--borde); border-radius:8px; padding:8px; margin:6px 0; min-width:0; }
@@ -198,7 +205,7 @@ function notasDe(i, corre) {
   const espera = pd.huerf.map((a) => '<div class="ag-espera">Se cortó (se reinició el servidor): volvé a pedirlo a ' + esc(ag[a] || a) + '.</div>').join('') + pd.pend.map((a) => (trabajaAgente(i, a) ? '<div class="ag-espera">⏳ esperando a ' + esc(ag[a] || a) + '…</div>' : '<div class="ag-espera">Sin respuesta todavía de ' + esc(ag[a] || a) + ': mirá «Trabajos de los agentes».</div>')).join('');
   return hilo + espera;
 }
-const faltaCompletar = (i) => { const d = i.datos || {}, e = d.ejercicio || {}; return i.origen === 'direccion' && !(d.dolor && d.dato && d.lectura && d.limite && e.descripcion); };
+const faltaCompletar = (i) => { const d = i.datos || {}, e = d.ejercicio || {}; return i.origen === 'direccion' && !(d.dolor && d.dato && d.lectura && d.limite && (e.descripcion || !conEjercicio(i))); };
 /* Lo que cargó la dirección en una propuesta: consigna, postura y referencias (texto escapado; solo http(s) es enlace). */
 function propuestaDe(i) {
   const d = i.datos || {};
@@ -236,7 +243,7 @@ function detalle(i) {
     '<p><b>Dolor del entrenador</b>' + esc(d.dolor || '') + '</p>' +
     '<p><b>Dato de MotorStats</b>' + esc(d.dato || '') + '</p>' +
     '<p><b>Lectura táctica</b>' + esc(d.lectura || '') + '</p>' +
-    '<p><b>Ejercicio sugerido · ' + esc(e.formato || '') + '</b>' + esc(e.descripcion || '') + (e.variable ? ' <span class="tenue">(variable: ' + esc(e.variable) + ')</span>' : '') + '</p>' +
+    (!conEjercicio(i) && d.formato !== 'historias' ? '<p><b>Ejercicio sugerido</b><span class="tenue">sin ejercicio</span></p>' : '<p><b>Ejercicio sugerido · ' + esc(e.formato || '') + '</b>' + esc(e.descripcion || '') + (e.variable ? ' <span class="tenue">(variable: ' + esc(e.variable) + ')</span>' : '') + '</p>') +
     '<p><b>Límite del dato</b>' + esc(d.limite || '') + '</p>' +
     (d.criterioCancha ? '<div class="ag-cancha"><b>Criterio de cancha (lectura del entrenador, no medido)</b>' + esc(d.criterioCancha) + '</div>' : '') +
     supuestosDe(i) + placasDe(i) +
@@ -339,7 +346,7 @@ function filaIdea(i, modo) {
     '<span class="ag-prin">' + bt.principal + '</span></div>' +
     (abierta ? '<div class="ag-desp" id="ag-desp-' + esc(i.id) + '"><p style="margin:0 0 6px">' + esc(d.dolor || '') + '</p>' + chipsPuertas(i) + propuestaDe(i) + notasDe(i, corre) +
       (corre ? '<div class="aviso">⏳ Los agentes están trabajando en esta idea…</div>' : '') +
-      '<div class="tenue" style="font-size:13px">' + diaLindo(i.dia) + ' · ' + esc(d.formato || '') + (d.formato === 'historias' ? etiquetaHistorias(d) : '') + ' · ' + esc((d.ejercicio || {}).formato || '') + '</div>' +
+      '<div class="tenue" style="font-size:13px">' + diaLindo(i.dia) + ' · ' + esc(d.formato || '') + (d.formato === 'historias' ? etiquetaHistorias(d) : '') + ' · ' + (conEjercicio(i) ? esc((d.ejercicio || {}).formato || '') : (d.formato === 'historias' ? '' : 'sin ejercicio')) + '</div>' +
       detalle(i) + referenciasDe(i) + videoDe(i) + '<div class="ag-btns">' + bt.resto + '</div></div>' : '') + '</div>';
 }
 
@@ -349,8 +356,12 @@ function filaIdea(i, modo) {
 const urlRef = (r, nombre, cuadro) => '/agencia/referencias/' + encodeURIComponent(r.carpeta) + (cuadro ? '/cuadros/' : '/') + encodeURIComponent(nombre);
 const mmss = (s) => { const n = Math.round(Number(s) || 0); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
 const archivoDe = (r) => (r.tipo === 'archivo' ? r.archivo : (r.descarga && r.descarga.estado === 'lista' ? r.descarga.archivo || '' : ''));
+/* El tipo de documento de una referencia: el que guardó el servidor o, si falta, el de la extensión del archivo (nunca de un link). */
+const docDe = (r) => (r.tipo === 'archivo' && ['pdf', 'csv', 'xlsx'].includes(r.documento) ? r.documento : (String(archivoDe(r) || '').match(/.(pdf|csv|xlsx)$/i) || [])[1] || '').toLowerCase();
 function miniRef(r) {
-  const arch = archivoDe(r), v = r.video;
+  const arch = archivoDe(r), v = r.video, doc = docDe(r);
+  if (doc) return '<a class="ag-th" href="' + esc(urlRef(r, arch)) + '" target="_blank" rel="noopener" aria-label="Abrir ' + esc(r.nombre || arch) + '">📄<small>' + esc(doc.toUpperCase()) + '</small></a>';
+  if (r.sheets) return '<span class="ag-th" aria-hidden="true">📊<small>Sheets</small></span>';
   if (!arch) return '<span class="ag-th" aria-hidden="true">🔗</span>';
   if (!v) return '<a href="' + esc(urlRef(r, arch)) + '" target="_blank" rel="noopener" aria-label="Abrir ' + esc(r.nombre || arch) + '"><img class="ag-th" loading="lazy" src="' + esc(urlRef(r, arch)) + '" alt="' + esc(r.nombre || arch) + '"></a>';
   const dur = v.duracion ? ' · ' + mmss(v.duracion) : '';
@@ -365,12 +376,14 @@ function tarjetaRef(r, ctx, ideaId) {
   const etq = ETIQ_REF.map((e) => '<button class="ag-chico" data-ag="ref-etq" data-id="' + id + '" data-e="' + esc(e) + '" aria-pressed="' + ((r.etiquetas || []).includes(e)) + '">' + esc(e) + '</button>').join('');
   const des = r.descarga || {};
   const baja = r.tipo === 'link'
-    ? (des.estado === 'bajando' ? '<span class="tenue">⏳ bajando el video…</span>' : des.estado === 'lista' ? '<span class="tenue">✓ descargado</span>' : '<button data-ag="ref-bajar" data-id="' + id + '" title="Baja el video con yt-dlp a esta PC (hasta 200 MB)">⬇ Descargar</button>' + (des.estado === 'error' ? ' <span class="tenue">' + esc(des.error || 'falló') + '</span>' : ''))
+    ? (r.sheets ? '<span class="tenue">Google Sheets · queda como link, no se descarga</span>' : des.estado === 'bajando' ? '<span class="tenue">⏳ bajando el video…</span>' : des.estado === 'lista' ? '<span class="tenue">✓ descargado</span>' : '<button data-ag="ref-bajar" data-id="' + id + '" title="Baja el video con yt-dlp a esta PC (hasta 200 MB)">⬇ Descargar</button>' + (des.estado === 'error' ? ' <span class="tenue">' + esc(des.error || 'falló') + '</span>' : ''))
     : '';
-  const enlace = r.tipo === 'link' ? (/^https?:\/\//i.test(String(r.url)) ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener" style="color:var(--cel)">' + esc(r.url) + '</a>' : esc(r.url)) : esc(nombre);
+  const doc = docDe(r);
+  const enlace = r.tipo === 'link' ? (/^https?:\/\//i.test(String(r.url)) ? '<a href="' + esc(r.url) + '" target="_blank" rel="' + (r.sheets ? 'noopener noreferrer' : 'noopener') + '" style="color:var(--cel)">' + esc(r.url) + '</a>' : esc(r.url))
+    : doc && r.archivo ? '<span class="tenue">' + esc(doc.toUpperCase()) + '</span> <a href="' + esc(urlRef(r, r.archivo)) + '" target="_blank" rel="noopener" style="color:var(--cel)">' + esc(nombre) + '</a>' : esc(nombre);
   const quitar = ideaId && r.biblioteca ? '<button data-ag="ref-desasociar" data-id="' + id + '" data-k="' + esc(ideaId) + '">Quitar de la idea</button>' : '<button data-ag="ref-borrar" data-id="' + id + '">' + (ctx === 'bib' ? 'Borrar de la biblioteca' : 'Quitar') + '</button>';
   const asociar = ctx === 'bib' ? '<div class="ag-asoc"><select id="ag-asoc-' + id + '" data-persist="1" aria-label="Idea a la que asociar">' + ideasAsociables().map((x) => '<option value="' + esc(x.id) + '">' + esc(String((x.datos || {}).titulo || x.id).slice(0, 60)) + '</option>').join('') + '</select><button data-ag="ref-asoc" data-id="' + id + '">Asociar a la idea</button></div>' + ((r.ideas || []).length ? '<span class="tenue" style="font-size:12px">Asociada a ' + r.ideas.length + (r.ideas.length === 1 ? ' idea' : ' ideas') + '</span>' : '') : '';
-  return '<div class="ag-ref">' + miniRef(r) + '<div class="ag-ref-inf"><div>' + (r.tipo === 'link' ? '🔗 ' : '') + enlace + ' ' + baja + '</div>' +
+  return '<div class="ag-ref">' + miniRef(r) + '<div class="ag-ref-inf"><div>' + (r.sheets ? '<span class="tenue">Google Sheets</span> ' : r.tipo === 'link' ? '🔗 ' : '') + enlace + ' ' + baja + '</div>' +
     '<div class="ag-chips" role="group" aria-label="Etiquetas de la referencia">' + etq + '</div>' +
     '<label>Nota (qué te gusta de esta referencia)<textarea id="ag-rn-' + k + '-' + id + '" data-persist="1" maxlength="500" rows="2">' + esc(r.nota || '') + '</textarea></label>' +
     '<div class="ag-btns"><button data-ag="ref-nota" data-id="' + id + '" data-k="' + k + '">Guardar nota</button>' + quitar + '</div>' + asociar + '</div></div>';
@@ -387,8 +400,8 @@ function referenciasDe(i) {
   const mias = todas.filter((r) => (r.ideas || []).includes(i.id));
   const bib = todas.filter((r) => r.biblioteca && !(r.ideas || []).includes(i.id));
   return '<div class="ag-refs" id="ag-refs-' + idq + '"><p><b>Referencias de la dirección · ' + mias.length + '</b></p>' + usadas +
-    (mias.length ? mias.map((r) => tarjetaRef(r, i.id, i.id)).join('') : '<p class="tenue">Sin referencias todavía: subí imágenes o videos, o pegá un link. Los agentes las miran antes de armar el borrador y de revisar el arte.</p>') + errR +
-    '<label class="ag-subir">Subir imágenes o videos (hasta 10 archivos, 50 MB c/u)<input type="file" multiple accept="' + ACEPTA_REF + '" data-ag-subir="' + idq + '"></label>' +
+    (mias.length ? mias.map((r) => tarjetaRef(r, i.id, i.id)).join('') : '<p class="tenue">Sin referencias todavía: subí imágenes, videos o documentos (PDF, CSV, XLSX), o pegá un link. Los agentes las miran antes de armar el borrador y de revisar el arte.</p>') + errR +
+    '<label class="ag-subir">Subir imágenes, videos o documentos (PDF, CSV, XLSX) (hasta 10 archivos, 50 MB c/u)<input type="file" multiple accept="' + ACEPTA_REF + '" data-ag-subir="' + idq + '"></label>' +
     '<div class="ag-linkrow"><input id="ag-link-' + idq + '" data-persist="1" maxlength="500" placeholder="https://… (link de referencia)" aria-label="Link de referencia" autocomplete="off"><button data-ag="ref-link" data-id="' + idq + '">Agregar link</button></div>' +
     (bib.length ? '<div class="ag-asoc"><select id="ag-bib-' + idq + '" data-persist="1" aria-label="Referencia de la biblioteca">' + bib.map((r) => '<option value="' + esc(r.id) + '">' + esc(String(r.tipo === 'link' ? r.url : (r.nombre || r.archivo)).slice(0, 60)) + '</option>').join('') + '</select><button data-ag="ref-asoc-idea" data-id="' + idq + '">Asociar de la biblioteca</button></div>' : '') + '</div>';
 }
@@ -407,9 +420,10 @@ function formProponer() {
     '<label>Formato<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option><option value="historias">Historias</option></select></label>' +
     /* Solo con formato «Historias»: la UI lo muestra al elegirlo (change) y el servidor ignora el tipo con otro formato. */
     '<label id="ag-p-tipo-l" hidden>Tipo de historia<select id="ag-p-tipo"><option value="nutricion">Nutrición</option><option value="venta">Venta</option><option value="conexion">Conexión</option></select></label>' +
+    '<label id="ag-p-ej-l" class="ag-check"><input type="checkbox" id="ag-p-ej" checked> Incluir ejercicio sugerido</label>' +
     '<label>Tu postura (opcional)<textarea id="ag-p-postura" maxlength="800" rows="2"></textarea></label>' +
     '<label>Referencias (opcional, una por línea, hasta 10: links o rutas; no se abren desde acá)<textarea id="ag-p-refs" rows="3"></textarea></label>' +
-    '<label>Imágenes o videos de referencia (opcional, hasta 10, 50 MB c/u)<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
+    '<label>Imágenes, videos o documentos (PDF, CSV, XLSX) de referencia (opcional, hasta 10, 50 MB c/u)<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
     (AG.propArchivos.length ? '<ul class="ag-archivos">' + AG.propArchivos.map((f, k) => '<li>' + esc(f.name) + ' <span class="tenue">(' + Math.max(1, Math.round(f.size / 1024)) + ' KB)</span> <button type="button" class="ag-chico" data-ag="prop-quitar" data-k="' + k + '" aria-label="Quitar ' + esc(f.name) + '">✕</button></li>').join('') + '</ul>' : '') +
     '<label>Links de referencia para guardar (opcional, uno por línea, hasta 10; después se pueden bajar con yt-dlp)<textarea id="ag-p-links" rows="3"></textarea></label>' +
     (AG.errProp ? '<div class="aviso error" role="alert">' + esc(AG.errProp) + '</div>' : '') +
@@ -533,7 +547,7 @@ function panelBiblioteca() {
     '<p class="tenue" style="margin-top:0">Material que sirve para más de una idea. Subilo una vez, ponele etiquetas y una nota, y asocialo a las ideas que quieras. Se queda en esta PC: nada se publica.</p>' +
     (bib.length ? bib.map((r) => tarjetaRef(r, 'bib', null)).join('') : '<p class="tenue">La biblioteca está vacía.</p>') +
     (AG.errRef._biblioteca ? '<div class="aviso error" role="alert">' + esc(AG.errRef._biblioteca) + '</div>' : '') +
-    '<label class="ag-subir">Subir imágenes o videos (50 MB c/u)<input type="file" multiple accept="' + ACEPTA_REF + '" data-ag-subir="_biblioteca"></label>' +
+    '<label class="ag-subir">Subir imágenes, videos o documentos (PDF, CSV, XLSX) (50 MB c/u)<input type="file" multiple accept="' + ACEPTA_REF + '" data-ag-subir="_biblioteca"></label>' +
     '<div class="ag-linkrow"><input id="ag-link-bib" data-persist="1" maxlength="500" placeholder="https://… (link de referencia)" aria-label="Link para la biblioteca" autocomplete="off"><button data-ag="ref-link" data-id="_biblioteca">Agregar link</button></div></details>';
 }
 function panelPerfiles() {
@@ -569,6 +583,7 @@ function guardarForm() {
   ['ag-texto', 'ag-sobre', 'ag-agente', 'ag-c-nueva', 'ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-tipo', 'ag-p-postura', 'ag-p-refs', 'ag-p-links'].concat(AG.editandoRegla ? ['ag-c-ed-' + AG.editandoRegla] : []).forEach((id) => { const el = $(id); if (el) g.campos[id] = el.value; });
   /* Notas, links y selects de referencias/perfiles: marcados con data-persist, también sobreviven al repintado del polling. */
   document.querySelectorAll('#ag-raiz [data-persist]').forEach((el) => { if (el.id) g.campos[el.id] = el.value; });
+  const ej = $('ag-p-ej'); if (ej) g.ej = ej.checked; /* un checkbox no se guarda por .value */
   if (act && act.id === 'ag-texto' && act.selectionStart != null) g.sel = [act.selectionStart, act.selectionEnd];
   return g;
 }
@@ -577,6 +592,9 @@ function restaurarForm(g) {
   document.querySelectorAll('select[data-ag-desde]').forEach((el) => { const v = AG.desdeElegido[el.dataset.agDesde]; if (v != null && tieneOpcion(el, v)) el.value = v; });
   /* El `hidden` del tipo no es un valor: el HTML nuevo lo trae oculto y hay que alinearlo con el formato ya restaurado. */
   const f = $('ag-p-formato'), l = $('ag-p-tipo-l'); if (f && l) l.hidden = f.value !== 'historias';
+  const ej = $('ag-p-ej'), lej = $('ag-p-ej-l');
+  if (ej && g.ej != null) ej.checked = g.ej;
+  if (f && lej) lej.hidden = f.value === 'historias'; /* en historias no hay ejercicio */
 }
 
 function pintarAgencia(foco) {
@@ -611,16 +629,21 @@ function dialogoEdicion(i) {
   const tipos = [['nutricion', 'Nutrición'], ['venta', 'Venta'], ['conexion', 'Conexión']];
   const extraHist = hist ? '<label>Tipo de historia<select id="ed-tipo"><option value="">(sin tipo)</option>' + tipos.map((t) => '<option value="' + t[0] + '"' + (d.tipoHistoria === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select></label>' + campo('palabraClave', 'Palabra clave (una, en mayúsculas)') : '';
   /* En historias no hay ejercicio de cancha: ni se pinta ni se manda (mandarlo grababa «juego reducido» y cambiaba la huella de las puertas). */
-  const bloqueEj = hist ? '' : '<label>Ejercicio sugerido<select id="ed-ef"><option' + (/reducido/.test(e.formato || '') ? ' selected' : '') + '>juego reducido</option><option' + (e.formato === 'juego completo' ? ' selected' : '') + '>juego completo</option></select></label>' +
-    '<label>Variable que se manipula<input id="ed-ev" value="' + esc(e.variable || '') + '"></label><label>Descripción del ejercicio<textarea id="ed-ed">' + esc(e.descripcion || '') + '</textarea></label>';
+  const conEj = !hist && d.conEjercicio !== false;
+  const bloqueEj = hist ? '' : '<label class="ag-check"><input type="checkbox" id="ed-conej"' + (conEj ? ' checked' : '') + '> Incluir ejercicio sugerido</label><div id="ed-ej-campos"' + (conEj ? '' : ' hidden') + '><label>Ejercicio sugerido<select id="ed-ef"><option' + (/reducido/.test(e.formato || '') ? ' selected' : '') + '>juego reducido</option><option' + (e.formato === 'juego completo' ? ' selected' : '') + '>juego completo</option></select></label>' +
+    '<label>Variable que se manipula<input id="ed-ev" value="' + esc(e.variable || '') + '"></label><label>Descripción del ejercicio<textarea id="ed-ed">' + esc(e.descripcion || '') + '</textarea></label></div>';
   AG.dlg.innerHTML = '<h3>Modificar la idea</h3>' + campo('titulo', 'Título') + extraHist + campo('dolor', 'Dolor del entrenador', true) + campo('dato', 'Dato de MotorStats', true) + campo('lectura', 'Lectura táctica', true) + campo('limite', 'Límite del dato', true) +
     bloqueEj + '<div id="ed-err" class="aviso error" role="alert" hidden></div>' +
     '<div class="ag-btns"><button class="pri" id="ed-ok">Guardar los cambios</button><button id="ed-no">Cancelar</button></div>';
   AG.dlg.showModal();
   $('ed-no').onclick = () => AG.dlg.close();
+  const chEj = $('ed-conej'); if (chEj) chEj.onchange = () => { const cj = $('ed-ej-campos'); if (cj) cj.hidden = !chEj.checked; };
   $('ed-ok').onclick = async () => {
     const c = { titulo: $('ed-titulo').value, dolor: $('ed-dolor').value, dato: $('ed-dato').value, lectura: $('ed-lectura').value, limite: $('ed-limite').value };
-    if (!hist) c.ejercicio = { formato: $('ed-ef').value, variable: $('ed-ev').value, descripcion: $('ed-ed').value };
+    /* Desmarcado: no se manda el ejercicio (el servidor lo conserva por si se vuelve a marcar). */
+    const chk = $('ed-conej'), conEjDlg = !hist && (chk ? chk.checked : conEj);
+    if (!hist && chk) c.conEjercicio = chk.checked;
+    if (conEjDlg) c.ejercicio = { formato: $('ed-ef').value, variable: $('ed-ev').value, descripcion: $('ed-ed').value };
     if (hist) {
       c.tipoHistoria = $('ed-tipo').value; c.palabraClave = $('ed-palabraClave').value.trim().toUpperCase();
       /* La misma regla que el servidor: se dice acá, con el diálogo abierto, en vez de descartarla en silencio. */
@@ -764,7 +787,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'completar') {
       const clave = 'c' + id; if (AG.enVuelo.has(clave)) return;
       AG.enVuelo.add(clave);
-      try { await mutar('/api/agencia/agente', { agente: 'mkt-content-manager', idea: id, texto: PEDIDO_COMPLETAR }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); }
+      try { await mutar('/api/agencia/agente', { agente: 'mkt-content-manager', idea: id, texto: pedidoCompletar(ideaPorId(id)) }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); }
       return cargarAgencia();
     }
     if (a === 'proponer-abrir') { AG.proponiendo = !AG.proponiendo; AG.errProp = ''; return pintarAgencia(AG.proponiendo ? '#ag-p-titulo' : '[data-ag="proponer-abrir"]'); }
@@ -777,7 +800,7 @@ document.addEventListener('click', async (ev) => {
       if (falla) { AG.errProp = falla; return pintarAgencia(!consigna ? '#ag-p-consigna' : '#ag-p-refs'); }
       if (AG.enVuelo.has('proponer')) return;
       AG.enVuelo.add('proponer');
-      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', tipoHistoria: v('ag-p-formato') === 'historias' ? v('ag-p-tipo') : '', postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; }
+      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', tipoHistoria: v('ag-p-formato') === 'historias' ? v('ag-p-tipo') : '', conEjercicio: v('ag-p-formato') === 'historias' || !$('ag-p-ej') ? true : !!$('ag-p-ej').checked, postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; }
       catch (err) { AG.errProp = err.message; return pintarAgencia('#ag-p-consigna'); } finally { AG.enVuelo.delete('proponer'); }
       /* Archivos y links de la propuesta: a la idea recién creada (el servidor devuelve su id). */
       const idNueva = AG.est && AG.est.idNueva;
@@ -857,7 +880,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target; if (!t || !t.dataset) return;
   if (t.dataset.agDesde) AG.desdeElegido[t.dataset.agDesde] = t.value;
-  if (t.id === 'ag-p-formato') { const l = $('ag-p-tipo-l'); if (l) l.hidden = t.value !== 'historias'; }
+  if (t.id === 'ag-p-formato') { const l = $('ag-p-tipo-l'); if (l) l.hidden = t.value !== 'historias'; const le = $('ag-p-ej-l'); if (le) le.hidden = t.value === 'historias'; }
   /* Los archivos elegidos para una propuesta se guardan en AG (el input se vacía y el repintado del polling lo borraría). */
   if (t.id === 'ag-p-archivos' && t.files) { AG.propArchivos = AG.propArchivos.concat(Array.from(t.files)); t.value = ''; pintarAgencia('#ag-p-archivos'); }
   if (t.dataset.agSubir && t.files && t.files.length) { const lista = Array.from(t.files), destino = t.dataset.agSubir; t.value = ''; subirVarios(destino, lista).catch((e) => alert(e.message)); }

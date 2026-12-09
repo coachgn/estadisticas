@@ -177,6 +177,13 @@ const FORMATOS_VISUALES = ['captura', 'texto', 'video', 'foto'];
 const normTipo = (s) => String(s == null ? '' : s).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const RE_PALABRA = /^[A-ZÁÉÍÓÚÑ0-9]{2,20}$/;
 const esHistorias = (i) => !!i && !!i.datos && i.datos.formato === 'historias';
+/* El ejercicio sugerido es opcional por idea (datos.conEjercicio). COMPATIBILIDAD: sin el campo (ideas viejas, ideas del corredor) vale true;
+   en historias nunca hay ejercicio. Desmarcarlo NO borra el ejercicio ya cargado: solo deja de usarse y de mostrarse. */
+const conEjercicio = (i) => !esHistorias(i) && !(i && i.datos && i.datos.conEjercicio === false);
+const sinEjercicio = (i) => !esHistorias(i) && !!i && !!i.datos && i.datos.conEjercicio === false;
+const normBool = (v) => !(v === false || /^(no|false|0)$/i.test(String(v == null ? '' : v).trim()));
+const SIN_EJERCICIO = 'Esta pieza NO lleva ejercicio sugerido, por decisión de la dirección: no lo inventes, no agregues una placa ni un bloque de ejercicio y no lo menciones en el copy. Si en el esquema de placas quedó una placa de ejercicio, se quita.';
+const SIN_EJERCICIO_PUERTAS = 'AVISO PARA P4 y el resto: esta pieza NO lleva ejercicio sugerido, por decisión de la dirección. No es un faltante ni un error: no frenes ni pidas un ejercicio, y su ausencia no es un supuesto. Si en el esquema de placas quedó una placa de ejercicio, se quita (no se revisa ni se produce).';
 /* Sin sanear tags: todo se escapa al pintar, y «PPP < 0,9 y TS% > 55» o «eFG%<TS% y USG%>20» es texto de la dirección. Solo trim. */
 const limpio = (s) => String(s == null ? '' : s).trim();
 const fechaLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -201,6 +208,7 @@ function proponer(req) {
   const idea = { id: hoy + '-p' + n, dia: hoy, rank: 0, origen: 'direccion', estado: 'nueva', creada: t,
     datos: { titulo, consigna, formato: r.formato, postura, referencias, dolor: '', dato: '', lectura: '', limite: '', porQue: '', ejercicio: { formato: '', variable: '', descripcion: '' } },
     notas: [], puertas: {}, historial: [{ cuando: t, que: 'Propuesta de la dirección.' }] };
+  if (r.formato !== 'historias') idea.datos.conEjercicio = normBool(r.conEjercicio); /* default true; en historias no significa nada */
   if (r.formato === 'historias' && tipoHistoria) idea.datos.tipoHistoria = tipoHistoria; /* con otro formato no significa nada: no se guarda */
   b.ideas.push(idea);
   guardar(b);
@@ -325,7 +333,7 @@ function borradorCompleto(i) {
     return { ok: !f.length, faltan: f };
   }
   const faltan = CAMPOS_TEXTO.filter((k) => !limpio(d[k]));
-  if (!limpio((d.ejercicio || {}).descripcion)) faltan.push('ejercicio');
+  if (conEjercicio(i) && !limpio((d.ejercicio || {}).descripcion)) faltan.push('ejercicio');
   const placas = Array.isArray(d.placas) ? d.placas.filter((p) => p && limpio(p.texto)) : [];
   if (placas.length < 3) faltan.push('placas (mínimo 3 con texto)');
   return { ok: !faltan.length, faltan };
@@ -374,6 +382,21 @@ function accion(req) {
     const c = req.cambios || {};
     for (const k of ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'formato', 'porQue']) if (typeof c[k] === 'string' && c[k].trim()) i.datos[k] = c[k].trim().slice(0, 1200);
     if (c.ejercicio && typeof c.ejercicio === 'object') i.datos.ejercicio = Object.assign({}, i.datos.ejercicio, { formato: c.ejercicio.formato || (i.datos.ejercicio || {}).formato, variable: String(c.ejercicio.variable || (i.datos.ejercicio || {}).variable || '').slice(0, 400), descripcion: String(c.ejercicio.descripcion || (i.datos.ejercicio || {}).descripcion || '').slice(0, 800) });
+    /* El flag no borra el ejercicio cargado. En historias no existe: se avisa en `ignorados`. */
+    if (c.conEjercicio !== undefined) {
+      if (esHistorias(i)) ignorados.push('conEjercicio');
+      else {
+        /* Solo se graba si el valor EFECTIVO cambia (sin el campo vale true): «Modificar» manda siempre el flag, y grabar true en una idea vieja
+           cambiaría la huella de las puertas y habilitaría pagarlas de nuevo sin que nada haya cambiado. */
+        const nuevo = normBool(c.conEjercicio);
+        if (nuevo !== (i.datos.conEjercicio !== false)) {
+          i.datos.conEjercicio = nuevo;
+          /* Una placa de ejercicio que ya está en el esquema no se quita sola: se avisa en el hilo (nota del sistema, no entra a la huella). */
+          const hayPlacaEj = !nuevo && (Array.isArray(i.datos.placas) ? i.datos.placas : []).some((p) => p && /ejercicio|juego reducido|juego completo/i.test([p.rol, p.titulo, p.texto].join(' ')));
+          if (hayPlacaEj) nota(i, 'El borrador tiene una placa de ejercicio: rehacé el borrador o quitala.', 'sistema');
+        }
+      }
+    }
     /* Solo en historias; misma normalización y regex que validarBorrador. Un valor inválido se ignora (no borra el que había). */
     /* Lo descartado se avisa en `ignorados` (la UI lo dice): un descarte mudo parece que se guardó. Un campo vacío no cuenta como pedido. */
     const pidioTipo = typeof c.tipoHistoria === 'string' && c.tipoHistoria.trim() !== '', pidioPalabra = typeof c.palabraClave === 'string' && c.palabraClave.trim() !== '';
@@ -413,7 +436,7 @@ function promptProducir(b, i) {
     esHistorias(i) ? 'FORMATO HISTORIAS (obligatorio, pisa lo que diga abajo sobre carrusel de 1080x1350): son historias de Instagram verticales de 1080×1920 px, UNA placa por historia (la secuencia del borrador, en su orden), con zona segura (nada importante arriba ni abajo) y poco texto. Aplicá contenido/memoria/HISTORIAS_SISTEMA.md. En pieza.json cada placa lleva "rol" y "formatoVisual" de la historia; carrusel.html conserva su nombre pero cada <section> mide 1080x1920 (una por historia), no 1080x1350.' : '',
     'ESCRIBÍ SOLO dentro de ' + rel + '/ : (1) pieza.json con {"titulo","formato","placas":[{"rol":"gancho|evidencia|propuesta|cierre","titulo","texto"}],"copy","hashtags","ejercicio","datos":[{"numero","fuente","calculo"}],"pendientes":[]} ; (2) carrusel.html autónomo con una placa por <section> de 1080x1350 px, estilo de marca (azul noche #0a1930, naranja #f5a623, celeste #74acdf, Barlow Condensed), con la firma «Link en Bio | @motorstats.ar»; (3) copy.md con el texto del posteo; TERMINOLOGÍA (obligatoria): los términos técnicos NO se traducen: PLAYS (nunca «jugadas»), PACE, TS%, eFG%, USG%, PPP. PLAYS es una cuenta y NO lleva %, y es femenino plural («las PLAYS»). Cada fuente tiene su propio glosario (lista en GLOSARIO_CONTENIDO.md): consultalo antes de internet y marcá la definición como «determinada por» esa fuente. Mostrá «PLAYS por 40 min: 15,5 → 15,0». Si un término no está en el glosario ni en la bibliografía de contenido/memoria/, buscalo en internet en fuentes confiables y registralo como «a confirmar». PATRONES: leé contenido/memoria/PATRONES_VISUALES.md y aplicá los patrones de lectura de las referencias (contexto arriba, titular con una palabra de color, KPIs en cards, ejemplo A vs B con la cuenta, «¿por qué importa?» con ✓, contador n/N) manteniendo nuestra estética. GLOSARIO (obligatorio): leé contenido/memoria/GLOSARIO_CONTENIDO.md y usá cada término con su nombre y definición EXACTOS: eFG%, TS% (tiro verdadero, incluye libres) y USG% (uso, parte de las jugadas del equipo) NO son lo mismo, y «plays por 40 min» es «volumen de jugadas», nunca «uso». Un término que no esté en el glosario no se usa en la pieza: registralo en pendientes. REFERENCIA VISUAL (obligatoria): ANTES de diseñar, abrí con Read SOLO 2 imágenes (como máximo): la placa más reciente de contenido/vigilancia/instagram/imagenes/motorstats.ar/ (por fecha de archivo) y una de una cuenta de referencia; el resto de la estética ya está destilado en PATRONES_VISUALES.md (se lee completo) y no hace falta reabrirlo imagen por imagen. Adoptá la estética real de @motorstats.ar: fondo azul noche, esquinas tipo visor, logo al centro abajo, palabra clave resaltada en celeste, serie arriba (por ejemplo «BAJO LA LUPA»), Link en Bio | @motorstats.ar. Podés copiar logo.png de icons/app-512.png dentro de la carpeta de la pieza. Si una imagen no se pudo abrir, decilo en pendientes. NOMBRES: con datos públicos (por ejemplo APdeB) pueden ir nombres y clubes; en los demás casos, jugadores anónimos; nunca debilidades de clientes. VALOR FINAL: no es un «comentá»: es la interpretación del dato aplicada al trabajo del entrenador (su día a día, su planificación, formar mejores jugadores, dirigir mejor al equipo, ganar tiempo de trabajo con la plataforma). ESTRUCTURA DE VALOR (obligatoria, de la dirección: «vendemos resultados, no carruseles bonitos»): leé en MEMORIA_CONTENIDO.md la sección 2 (buyer persona: entrenador o coordinador de 22 a 40 años, poco tiempo, sin herramientas) y hablale a UNA persona específica con sus palabras. Las placas siguen este orden: (1) gancho dirigido a ese entrenador; (2) EL DOLOR: qué decide hoy a ciegas; (3) POR QUÉ y PARA QUÉ miramos este dato (qué decisión de la semana o del partido cambia); (4) evidencia en cards; (5) VALOR AL FINAL: qué se lleva y qué hace el lunes (y una pregunta de auditoría para su equipo), no solo un «comentá». Una pieza sin dolor, sin para-qué o sin valor final NO está terminada: listalo en pendientes. REGLA VISUAL (obligatoria): las placas se leen de un golpe de ojo. Máximo ~8 palabras por placa, un número grande por tarjeta, comparaciones lado a lado en cards, semáforo verde/rojo con ✓/✗, chips cortos. PROHIBIDOS los párrafos en las placas. La explicación y la interpretación del dato van SOLO en el copy del posteo. Además escribí reel.md con el guion del reel (cada placa = una escena de 2 a 4 s, el número es lo que se mueve, sin voz en off). (4) notas.md con cómo se validó cada número y qué límite del dato se dice en la pieza. Sin duraciones ni medidas fijas. ' + CRITERIO_EJERCICIO,
     'Al terminar respondé SOLO un JSON: {"resumen":"2 líneas para la dirección","archivos":["pieza.json","carrusel.html","copy.md","notas.md"],"pendientes":["..."]}',
-  ].filter(Boolean).join('\n\n');
+  ].map((x) => (x && sinEjercicio(i) ? x.replace(',"ejercicio"', '').replace(CRITERIO_EJERCICIO, SIN_EJERCICIO) : x)).filter(Boolean).join('\n\n');
 }
 
 function producir(req) {
@@ -607,7 +630,7 @@ function resumenIdea(i) {
   /* Un banco editado a mano puede traer las referencias como texto: no es una lista y no se le puede hacer join. */
   const refs = Array.isArray(d.referencias) ? d.referencias : (d.referencias ? [String(d.referencias)] : []);
   return ['Título: ' + d.titulo, d.consigna ? 'Consigna de la dirección: ' + d.consigna : '', d.postura ? 'Postura de la dirección: ' + d.postura : '', refs.length ? 'Referencias de la dirección (links o rutas: no se abren desde acá): ' + refs.join(' | ') : '', 'Dolor: ' + d.dolor, 'Dato de MotorStats: ' + d.dato, 'Lectura táctica: ' + d.lectura,
-    'Ejercicio (' + ((d.ejercicio || {}).formato || '') + '): ' + ((d.ejercicio || {}).descripcion || '') + ' · variable: ' + ((d.ejercicio || {}).variable || ''),
+    sinEjercicio(i) ? 'Sin ejercicio sugerido (decisión de la dirección).' : 'Ejercicio (' + ((d.ejercicio || {}).formato || '') + '): ' + ((d.ejercicio || {}).descripcion || '') + ' · variable: ' + ((d.ejercicio || {}).variable || ''),
     bloqueReferencias(i),
     d.gancho ? 'Gancho: ' + d.gancho : '', d.tipoHistoria ? 'Tipo de historia: ' + d.tipoHistoria : '', d.palabraClave ? 'Palabra clave (DM): ' + d.palabraClave : '', d.criterioCancha ? 'Criterio de cancha: ' + d.criterioCancha : '',
     Array.isArray(d.placas) && d.placas.length ? 'Placas:\n' + d.placas.map((p) => '  ' + p.n + ' · ' + (p.rol || '') + ' · ' + (p.titulo || '') + ' · ' + (p.texto || '') + (p.formatoVisual ? ' · [' + p.formatoVisual + (p.visual ? ': ' + p.visual : '') + ']' : '')).join('\n') : '',
@@ -712,7 +735,7 @@ function promptPuertas(b, i, id, p) {
     'TRES ESTADOS por puerta: «ok» (pasa limpia), «supuestos» (pasa, pero con supuestos u observaciones que la dirección tiene que ver) y «frena» (corta el recorrido). NO frenes por lo que falta: un corte, una fuente o un umbral que no está se completa con un SUPUESTO explícito y la puerta queda en «supuestos». SOLO pueden frenar P5 y P3. P5 frena por privacidad, clientes, formativas, scouting privado o tono negativo hacia personas o clubes. P3 frena SOLO por un número inventado, una contradicción con los datos o una promesa imposible que no se puede reformular. Cualquier otra puerta que diga «frena» el servidor la convierte en «supuestos» (su corrección queda como observación).',
     yaAprobadas.length ? 'YA APROBADAS (no las reabras ni las vuelvas a correr): ' + yaAprobadas.map((k) => k + ' · ' + (previas[k].veredicto || 'ok')).join(' | ') + '. Pedile a cada agente que objete lo que mira su puerta, no lo que una puerta anterior ya aprobó.' : '',
     esHistorias(i) ? 'AVISO PARA P2, P6 y P7: esta pieza es una SECUENCIA DE HISTORIAS de Instagram, no un carrusel. Aplicá contenido/memoria/HISTORIAS_SISTEMA.md: tope de 3 puntos de venta por semana, una sola palabra clave por DM, sin link comercial, 1080×1920 con zona segura y poco texto por historia.' : '',
-    CRITERIO_EJERCICIO,
+    sinEjercicio(i) ? SIN_EJERCICIO_PUERTAS : CRITERIO_EJERCICIO,
     'La idea a revisar:',
     resumenIdea(i),
     hayReferencias(i) ? INSTRUCCION_REFERENCIAS_PUERTAS : '',
@@ -792,7 +815,7 @@ function promptChat(b, agente, i, q) {
     i ? 'La dirección te habla sobre esta idea:\n' + resumenIdea(i) : 'La dirección te habla en general.',
     'Pedido de la dirección: ' + q,
     'Contestá con criterio de tu rol, concreto y breve. Si proponés un cambio a la idea, decilo como cambio puntual. Si no podés verificar algo, decilo. Respondé SOLO un JSON válido: {"respuesta":"...","cambios":{"titulo":"","dolor":"","dato":"","lectura":"","limite":"","ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}},"necesitaDecision":"pregunta cerrada para la dirección, o vacío"} (en `cambios` dejá solo lo que proponés cambiar).',
-  ].filter(Boolean).join('\n\n');
+  ].map((x) => (x && sinEjercicio(i) && x.includes('Contestá con criterio') ? x.replace(',"ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}', '') + ' ' + SIN_EJERCICIO + ' No propongas un ejercicio.' : x)).filter(Boolean).join('\n\n');
 }
 
 function hablarConAgente(req) {
@@ -848,10 +871,10 @@ function promptBorrador(b, i) {
     'Leé contenido/memoria/MEMORIA_CONTENIDO.md (reglas, marca, buyer persona) y contenido/memoria/GLOSARIO_CONTENIDO.md (cada término con su definición exacta).',
     'IDEA A ARMAR (consigna, postura y referencias de la dirección, y lo que ya tenga):\n' + resumenIdea(i),
     hayReferencias(i) ? INSTRUCCION_REFERENCIAS_BORRADOR : '',
-    'TU TRABAJO: armá la pieza COMPLETA (gancho, dolor, dato, lectura, límite, ejercicio y el esquema de placas) para que después la revisen las puertas. NO frenes por lo que falte: si falta un corte, una fuente o un umbral, proponé un SUPUESTO explícito (con su valor y por qué) y seguí. Si un dato no existe en la fuente (por ejemplo, sin play-by-play no se mide «la última pelota»), usá un PROXY declarado como tal. Podés leer los datos con Read y Grep y calcular con node en solo lectura; no escribas fuera de contenido/vigilancia/. Nunca nombres equipos o jugadores de clientes.',
+    'TU TRABAJO: armá la pieza COMPLETA (gancho, dolor, dato, lectura, límite' + (sinEjercicio(i) ? '' : ', ejercicio') + ' y el esquema de placas) para que después la revisen las puertas. NO frenes por lo que falte: si falta un corte, una fuente o un umbral, proponé un SUPUESTO explícito (con su valor y por qué) y seguí. Si un dato no existe en la fuente (por ejemplo, sin play-by-play no se mide «la última pelota»), usá un PROXY declarado como tal. Podés leer los datos con Read y Grep y calcular con node en solo lectura; no escribas fuera de contenido/vigilancia/. Nunca nombres equipos o jugadores de clientes.',
     'SEPARÁ SIEMPRE lo medido (dato o proxy, con su número y de dónde salió) del criterio táctico de cancha (la lectura del entrenador): van en campos distintos y no se mezclan.',
-    CRITERIO_EJERCICIO,
-    'Respondé SOLO un JSON válido, sin texto antes ni después: {"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":"","ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""},"criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|evidencia|propuesta|cierre","titulo":"","texto":""}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 3 y 12 placas; cada placa corta y legible de un golpe de ojo.',
+    sinEjercicio(i) ? SIN_EJERCICIO : CRITERIO_EJERCICIO,
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":""' + (sinEjercicio(i) ? '' : ',"ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}') + ',"criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|evidencia|propuesta|cierre","titulo":"","texto":""}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 3 y 12 placas; cada placa corta y legible de un golpe de ojo.',
   ].filter(Boolean).join('\n\n');
 }
 const txt = (v, max) => (typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '')).trim().slice(0, max);
@@ -870,7 +893,7 @@ function validarBorrador(r, idea) {
   for (const k of CAMPOS_TEXTO) { const v = txt(r[k], k === 'titulo' ? 160 : 1200); if (v) d[k] = v; }
   const e = r.ejercicio && typeof r.ejercicio === 'object' ? r.ejercicio : {};
   const ej = { formato: /completo/i.test(txt(e.formato, 40)) ? 'juego completo' : (txt(e.formato, 40) ? 'juego reducido' : ''), variable: txt(e.variable, 400), descripcion: txt(e.descripcion, 800) };
-  if (ej.descripcion || ej.variable) d.ejercicio = ej;
+  if ((ej.descripcion || ej.variable) && !sinEjercicio(idea)) d.ejercicio = ej; /* con false, aunque el agente lo mande igual, no se graba */
   const cc = txt(r.criterioCancha, 1200); if (cc) d.criterioCancha = cc;
   const conTexto = (Array.isArray(r.placas) ? r.placas : []).filter((p) => p && typeof p === 'object' && txt(p.texto, 1));
   const placas = conTexto.slice(0, hist ? 6 : 12)
@@ -954,7 +977,7 @@ function aplicarCambios(req) {
   if (!n || !n.cambios) throw new Error('Esa nota no trae cambios.');
   const c = n.cambios;
   for (const k of ['titulo', 'dolor', 'dato', 'lectura', 'limite']) if (typeof c[k] === 'string' && c[k].trim()) i.datos[k] = c[k].trim();
-  if (c.ejercicio && typeof c.ejercicio === 'object') i.datos.ejercicio = Object.assign({}, i.datos.ejercicio, Object.fromEntries(Object.entries(c.ejercicio).filter(([, v]) => v)));
+  if (c.ejercicio && typeof c.ejercicio === 'object' && !sinEjercicio(i)) i.datos.ejercicio = Object.assign({}, i.datos.ejercicio, Object.fromEntries(Object.entries(c.ejercicio).filter(([, v]) => v)));
   n.aplicado = ahora();
   i.historial.push({ cuando: ahora(), que: 'La dirección aplicó el cambio propuesto por ' + n.quien + '.' });
   guardar(b);
@@ -997,8 +1020,18 @@ const INSTAGRAM_JS = path.join(BASE, 'automatizacion', 'instagram.js');
 const BIBLIOTECA = '_biblioteca';
 const TOPE_BYTES = 50 * 1024 * 1024, TOPE_ARCHIVOS = 10, TOPE_LINKS = 10, TOPE_BIBLIOTECA = 200, TOPE_PERFILES = 60;
 const ETIQUETAS_REF = ['estilo', 'ritmo', 'tipografía', 'formato', 'otra'];
-const MIME_REF = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+const MIME_REF = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', pdf: 'application/pdf', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 const esVideoExt = (ext) => ['mp4', 'mov', 'webm'].includes(ext);
+/* Los documentos (no se procesan como video ni se ven como imagen): una sola lista para servidor, prompt y UI. */
+const tipoDocumento = (ext) => { const e = String(ext == null ? '' : ext).replace(/^\./, '').toLowerCase(); return e === 'pdf' || e === 'csv' || e === 'xlsx' ? e : ''; };
+/* Solo https, host EXACTO docs.google.com y ruta /spreadsheets/…: ni subdominios, ni «docs.google.com.evil.com», ni la ruta de otro host. */
+function esLinkSheets(url) {
+  let x; try { x = new URL(String(url == null ? '' : url).trim()); } catch (_) { return false; }
+  /* Se normaliza como urlSegura (punto final del host) y se decodifica la ruta («/%73preadsheets/»): si no, un Sheets válido quedaba sin marca y se ofrecía descargar. */
+  if (x.username || x.password) return false;
+  let ruta = x.pathname; try { ruta = decodeURIComponent(ruta); } catch (_) { /* queda la cruda */ }
+  return x.protocol === 'https:' && x.hostname.toLowerCase().replace(/\.+$/, '') === 'docs.google.com' && ruta.startsWith('/spreadsheets/');
+}
 const RE_IDEA = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,40}$/;
 const RE_PERFIL = /^[A-Za-z0-9._]{1,30}$/;
 
@@ -1050,8 +1083,15 @@ function nombreSeguro(nombre) {
 }
 /* La extensión sola no alcanza: el contenido tiene que empezar como lo que dice ser. */
 function firmaOk(ext, b) {
-  if (!Buffer.isBuffer(b) || b.length < 12) return false;
+  if (!Buffer.isBuffer(b)) return false;
   const s = (a, z) => b.slice(a, z).toString('latin1');
+  /* Un CSV puede ser corto (un encabezado de pocos bytes): se evalúa antes del mínimo de 12 de los binarios. El vacío se rechaza igual. */
+  if (ext === 'csv') {
+    if (!b.length || b.includes(0)) return false;
+    const png = b.length >= 8 && b.slice(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+    return !(s(0, 5) === '%PDF-' || (b[0] === 0x50 && b[1] === 0x4B && ((b[2] === 3 && b[3] === 4) || (b[2] === 5 && b[3] === 6))) || (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) || png || /^GIF8/.test(s(0, 4)) || s(0, 4) === 'RIFF' || s(4, 8) === 'ftyp' || (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3));
+  }
+  if (b.length < 12) return false;
   if (ext === 'jpg' || ext === 'jpeg') return b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
   if (ext === 'png') return b.slice(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
   if (ext === 'gif') return /^GIF8[79]a$/.test(s(0, 6));
@@ -1059,6 +1099,8 @@ function firmaOk(ext, b) {
   if (ext === 'mp4') return s(4, 8) === 'ftyp';
   if (ext === 'mov') return /^(ftyp|moov|wide|free|mdat|skip)$/.test(s(4, 8));
   if (ext === 'webm') return b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3;
+  if (ext === 'pdf') return s(0, 5) === '%PDF-';
+  if (ext === 'xlsx') return b[0] === 0x50 && b[1] === 0x4B && b[2] === 3 && b[3] === 4;
   return false;
 }
 /* Solo http(s) público: nada de javascript:, file:, localhost ni redes privadas (el servidor no abre links, pero yt-dlp sí los baja). */
@@ -1172,6 +1214,7 @@ function subirReferencia(p) {
   if (!Buffer.isBuffer(buf) || !buf.length) throw new Error('Llegó vacío: el archivo se manda como application/octet-stream.');
   const { ext, guardado } = nombreSeguro(q.nombre);
   if (buf.length > TOPE_BYTES) throw new Error('El archivo pesa más de 50 MB.');
+  if (ext === 'csv' && buf.includes(0)) throw new Error('El CSV tiene bytes nulos (¿UTF-16?): exportalo como UTF-8.');
   if (!firmaOk(ext, buf)) throw new Error('El contenido no coincide con la extensión .' + ext + ': no se guardó.');
   const idx = leerRefs();
   limitesRef(idx, destino, 'archivo');
@@ -1181,6 +1224,7 @@ function subirReferencia(p) {
   fs.writeFileSync(abs, buf, { flag: 'wx' });
   const ref = Object.assign(refBase(idx, destino, 'archivo'), { nombre: limpio(q.nombre).slice(0, 120), archivo: guardado, ruta: relRaiz(abs), mime: MIME_REF[ext], bytes: buf.length });
   if (esVideoExt(ext)) ref.video = { estado: 'procesando', duracion: null, cuadros: [], error: '' };
+  if (tipoDocumento(ext)) ref.documento = tipoDocumento(ext);
   idx.referencias.push(ref);
   try { guardarRefs(idx); } catch (e) { try { fs.unlinkSync(abs); } catch (_) { /* ya no estaba */ } throw e; }
   if (ref.video) lanzar(ref.id, () => procesarVideo(ref.id, ref.ruta));
@@ -1193,6 +1237,7 @@ function agregarLink(p) {
   const idx = leerRefs();
   limitesRef(idx, destino, 'link');
   const ref = Object.assign(refBase(idx, destino, 'link'), { url, nombre: url.slice(0, 120), nota: notaRef(q.nota) });
+  if (esLinkSheets(url)) ref.sheets = true;
   idx.referencias.push(ref); guardarRefs(idx);
   return Object.assign({ ok: true, referencia: ref }, estadoReferencias());
 }
@@ -1249,6 +1294,7 @@ function borrarReferencia(p) {
 function descargarReferencia(p) {
   const idx = leerRefs(), r = buscarRef(idx, (p || {}).id);
   if (r.tipo !== 'link') throw new Error('Solo se descargan los links.');
+  if (r.sheets || esLinkSheets(r.url)) throw new Error('Los links de Google Sheets no se descargan: quedan como link.');
   if (activos.has(r.id) || (r.descarga && r.descarga.estado === 'bajando')) throw new Error('Ya se está bajando.');
   if (r.descarga && r.descarga.estado === 'lista') throw new Error('Ya se descargó: quitá la referencia o subí el archivo si querés otra copia.');
   const url = urlSegura(r.url);
@@ -1270,7 +1316,7 @@ function descargarReferencia(p) {
     };
     if (!nombre) return fallar('yt-dlp no dejó ningún archivo');
     const abs = path.join(dir, nombre), ext = path.extname(nombre).slice(1).toLowerCase(), rel = relRaiz(abs);
-    if (!MIME_REF[ext]) return fallar('yt-dlp dejó un archivo de tipo no permitido (.' + ext + ')');
+    if (!MIME_REF[ext] || tipoDocumento(ext)) return fallar('yt-dlp dejó un archivo de tipo no permitido (.' + ext + '): la descarga solo acepta imágenes y videos');
     let cabeza = Buffer.alloc(0);
     try { const fd = fs.openSync(abs, 'r'); try { const b = Buffer.alloc(64); cabeza = b.slice(0, fs.readSync(fd, b, 0, 64, 0)); } finally { fs.closeSync(fd); } } catch (_) { /* queda vacía y no pasa la firma */ }
     if (!firmaOk(ext, cabeza)) return fallar('El archivo bajado no coincide con la extensión .' + ext);
@@ -1335,6 +1381,7 @@ function estadoReferencias() {
   const idx = leerRefs(), pf = leerPerfiles();
   const refs = idx.referencias.map((r) => {
     const c = Object.assign({}, r);
+    if (c.tipo === 'link' && !c.sheets && esLinkSheets(c.url)) c.sheets = true; /* un link viejo, sin la marca: la pantalla no ofrece descargarlo */
     if (c.video && c.video.estado === 'procesando' && !activos.has(c.id)) c.video = Object.assign({}, c.video, { estado: 'error', error: 'Se cortó (se reinició el servidor).' });
     if (c.descarga && c.descarga.estado === 'bajando' && !activos.has(c.id)) c.descarga = Object.assign({}, c.descarga, { estado: 'error', error: 'Se cortó (se reinició el servidor).' });
     return c;
@@ -1344,8 +1391,8 @@ function estadoReferencias() {
 }
 
 /* ---------- lo que leen los agentes ---------- */
-const INSTRUCCION_REFERENCIAS_BORRADOR = 'REFERENCIAS DE LA DIRECCIÓN, cómo usarlas: abrí con Read cada imagen y cada cuadro de video listado arriba (los links no se abren desde acá). Por cada referencia decí en UNA línea qué TOMÁS (estilo, ritmo, tipografía, formato) y qué NO (contenido, caras, marcas ajenas), y devolvelo en el JSON como "referenciasUsadas":[{"id":"","toma":"","noToma":""}]. Si una referencia muestra a un club cliente, a menores o scouting privado, ponelo en noToma y marcalo para P5 (privacidad).';
-const INSTRUCCION_REFERENCIAS_PUERTAS = 'REFERENCIAS DE LA DIRECCIÓN (P7 y P8): al llamar a mkt-director-arte (P7) y a mkt-editor-video (P8) pasales las rutas de las referencias de la idea, y pedí que abran con Read cada imagen y cada cuadro y digan en una línea por referencia qué toman (estilo, ritmo, tipografía, formato) y qué NO (contenido, caras). Si una referencia muestra a un club cliente, a menores o scouting privado, que lo marquen para P5.';
+const INSTRUCCION_REFERENCIAS_BORRADOR = 'REFERENCIAS DE LA DIRECCIÓN, cómo usarlas: abrí con Read cada imagen y cada cuadro de video listado arriba (los links no se abren desde acá). DOCUMENTOS: los PDF y CSV leelos con Read desde la ruta indicada (un PDF de más de 10 páginas se lee con Read usando el parámetro pages); un XLSX Read no lo lee: si no podés abrirlo, decilo y no inventes su contenido; un link de Google Sheets puede no ser accesible sin permisos: si no lo podés abrir, decilo y no inventes su contenido. Por cada referencia decí en UNA línea qué TOMÁS (estilo, ritmo, tipografía, formato) y qué NO (contenido, caras, marcas ajenas), y devolvelo en el JSON como "referenciasUsadas":[{"id":"","toma":"","noToma":""}]. Si una referencia muestra a un club cliente, a menores o scouting privado, ponelo en noToma y marcalo para P5 (privacidad).';
+const INSTRUCCION_REFERENCIAS_PUERTAS = 'REFERENCIAS DE LA DIRECCIÓN (P7 y P8): al llamar a mkt-director-arte (P7) y a mkt-editor-video (P8) pasales las rutas de las referencias de la idea, y pedí que abran con Read cada imagen y cada cuadro y digan en una línea por referencia qué toman (estilo, ritmo, tipografía, formato) y qué NO (contenido, caras). Si una referencia muestra a un club cliente, a menores o scouting privado, que lo marquen para P5. Los documentos: PDF y CSV se leen con Read desde la ruta (un PDF de más de 10 páginas, con el parámetro pages); un XLSX Read no lo lee (si no pueden abrirlo, que lo digan y no inventen su contenido); un link de Google Sheets puede no ser accesible sin permisos (si no lo pueden abrir, que lo digan y no inventen su contenido).';
 function referenciasDeIdea(id) { return leerRefs().referencias.filter((r) => (r.ideas || []).includes(id)); }
 const hayReferencias = (i) => { try { return referenciasDeIdea(i.id).length > 0; } catch (_) { return false; } };
 const unaLinea = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -1353,7 +1400,8 @@ function bloqueReferencias(i) {
   let refs, pf;
   try { refs = referenciasDeIdea(i.id); pf = leerPerfiles().perfiles; } catch (e) { return 'REFERENCIAS DE LA DIRECCIÓN: no se pudieron leer (' + unaLinea(e.message).slice(0, 120) + ').'; }
   if (!refs.length && !pf.length) return '';
-  const linea = (r) => '- ' + r.id + ' · ' + (r.tipo === 'link' ? 'link' : (r.video ? 'video' : 'imagen')) +
+  const docDe = (r) => r.documento || tipoDocumento(path.extname(String(r.ruta || '')));
+  const linea = (r) => '- ' + r.id + ' · ' + (r.tipo === 'link' ? (r.sheets || esLinkSheets(r.url) ? 'link de Google Sheets (no se descarga; puede pedir permisos)' : 'link') : (docDe(r) ? 'documento ' + docDe(r).toUpperCase() + (docDe(r) === 'xlsx' ? ' (Read no lo lee)' : ' (leelo con Read)') : r.video ? 'video' : 'imagen')) +
     (r.ruta ? ' · ' + r.ruta : '') + (r.url ? ' · ' + r.url : '') +
     (r.video && r.video.duracion ? ' · dura ' + r.video.duracion + ' s' : '') +
     (r.video && r.video.cuadros && r.video.cuadros.length ? ' · cuadros (abrilos con Read): ' + r.video.cuadros.join(' | ') : '') +
@@ -1452,6 +1500,10 @@ function servirReferencia(cuadros) {
     if (!p) return res.status(400).end();
     if (!fs.existsSync(p)) return res.status(404).end();
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    const ext = path.extname(p).slice(1).toLowerCase();
+    res.setHeader('Content-Type', MIME_REF[ext]);
+    /* CSV y XLSX se bajan, no se abren en la pestaña; el PDF se ve inline. El nombre ya pasó por nombreSeguro (sin comillas ni barras). */
+    if (!cuadros && (ext === 'csv' || ext === 'xlsx')) res.setHeader('Content-Disposition', 'attachment; filename="' + path.basename(p).replace(/["\\\r\n]/g, '') + '"');
     return res.sendFile(path.resolve(p));
   };
 }
@@ -1507,4 +1559,4 @@ function montar(a, ruta) {
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
 module.exports = { criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
-  procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura };
+  procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio };
