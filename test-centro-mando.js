@@ -1913,6 +1913,56 @@ titulo('Los agentes con Claude · la guarda numérica');
         check('agencia-ui.js · historias: repintar el formulario (polling, adjuntar, envío fallido) conserva el tipo elegido y lo deja visible; al enviar viaja «venta»', tipoTrasRepintar.f === 'historias' && tipoTrasRepintar.v === 'venta' && tipoTrasRepintar.oculto === false && llamU[0] && llamU[0].cuerpo.formato === 'historias' && llamU[0].cuerpo.tipoHistoria === 'venta');
         ['ag-p-consigna', 'ag-p-titulo', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-p-tipo', 'ag-p-tipo-l'].forEach((k) => { delete elsA[k]; });
 
+        /* ===== El ejercicio sugerido es opcional (2026-12-09): UI ===== */
+        {
+          const fs_ui = fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8');
+          const dEj = { titulo: 'SinEj', formato: 'carrusel', dolor: 'D', dato: 'D', lectura: 'L', limite: 'L', conEjercicio: false, ejercicio: { formato: 'juego completo', variable: 'VVV', descripcion: 'DESC_CONSERVADA' } };
+          sA.sA_AG.est = estU({ ideasHoy: [idea(6, { id: 'c6', datos: dEj })] }); sA.sA_pintar();
+          edEls(); elsA['ed-conej'] = { id: 'ed-conej', checked: false, dataset: {} }; await clicU({ ag: 'editar', id: 'c6' }); const htmlSinEj = dlgF.innerHTML; llamU.length = 0; respU = estU({ ideasHoy: [] });
+          await elsA['ed-ok'].onclick();
+          check('ejercicio opcional · UI: «Modificar» con conEjercicio:false pinta el checkbox desmarcado y los campos ocultos, y NO manda el ejercicio (manda conEjercicio:false)', /id="ed-conej"(?! checked)/.test(htmlSinEj) && /id="ed-ej-campos" hidden/.test(htmlSinEj) && llamU.length === 1 && llamU[0].cuerpo.cambios.conEjercicio === false && !('ejercicio' in llamU[0].cuerpo.cambios));
+          sA.sA_AG.est = estU({ ideasHoy: [idea(5, { id: 'c5' })] }); sA.sA_pintar();
+          edEls(); elsA['ed-conej'] = { id: 'ed-conej', checked: true, dataset: {} }; await clicU({ ag: 'editar', id: 'c5' }); const htmlConEj = dlgF.innerHTML; llamU.length = 0; respU = estU({ ideasHoy: [] });
+          await elsA['ed-ok'].onclick();
+          check('ejercicio opcional · UI: «Modificar» con el campo ausente (idea vieja) sale marcado y manda el ejercicio y conEjercicio:true', /id="ed-conej" checked/.test(htmlConEj) && !/id="ed-ej-campos" hidden/.test(htmlConEj) && llamU[0].cuerpo.cambios.conEjercicio === true && 'ejercicio' in llamU[0].cuerpo.cambios);
+          sA.sA_AG.est = estU({ ideasHoy: [histVideo([{ n: 1, rol: 'gancho', formatoVisual: 'captura', texto: 'T' }])] }); sA.sA_pintar();
+          edEls(); await clicU({ ag: 'editar', id: 'h3' }); const htmlHisEj = dlgF.innerHTML;
+          check('ejercicio opcional · UI: en historias el diálogo no ofrece el checkbox', !/ed-conej/.test(htmlHisEj));
+          delete elsA['ed-conej'];
+          const dProp = Object.assign({}, propU().datos, { dolor: 'D', dato: 'D', lectura: 'L', limite: 'L' });
+          sA.sA_AG.est = estU({ ideasHoy: [propU({ id: 'p-sin', datos: Object.assign({}, dProp, { conEjercicio: false }) }), propU({ id: 'p-con', datos: Object.assign({}, dProp) })] }); sA.sA_AG.abiertas.add('p-sin'); sA.sA_AG.abiertas.add('p-con'); sA.sA_pintar();
+          const hEj = raizA.h;
+          check('ejercicio opcional · UI: una propuesta completa sin ejercicio no pide «completar» (con el campo ausente sí), la fila dice «sin ejercicio» y el detalle no muestra el formato vacío', !/data-ag="completar" data-id="p-sin"/.test(hEj) && /data-ag="completar" data-id="p-con"/.test(hEj) && /sin ejercicio/.test(hEj));
+          /* por comportamiento: el pedido que viaja al agente */
+          const pedidoDe = async (id, datos) => { sA.sA_AG.est = estU({ ideasHoy: [propU({ id, datos })] }); sA.sA_AG.abiertas.add(id); sA.sA_pintar(); llamU.length = 0; respU = estU(); await clicU({ ag: 'completar', id }); return (llamU.find((x) => x.ruta === '/api/agencia/agente') || { cuerpo: {} }).cuerpo.texto || ''; };
+          const pSinEj = await pedidoDe('p-ped-sin', Object.assign({}, propU().datos, { conEjercicio: false })), pConEj = await pedidoDe('p-ped-con', Object.assign({}, propU().datos));
+          check('ejercicio opcional · UI: el pedido «completar» que viaja al agente no menciona el ejercicio cuando la idea no lo lleva (y sí cuando lo lleva o el campo falta)', /límite del dato, respetando/.test(pSinEj) && !/ejercicio/i.test(pSinEj) && /límite del dato y el ejercicio sugerido, respetando/.test(pConEj));
+          const cssUi = fs_ui.slice(fs_ui.indexOf('#ag-prop label {'), fs_ui.indexOf('#ag-prop label {') + 700);
+          check('ejercicio opcional · UI: la clase ag-check de los dos checkboxes tiene estilo (fila con flex, input sin width:100%, [hidden] respetado) y no desborda', (fs_ui.match(/class="ag-check"/g) || []).length === 2 && /label\.ag-check, #ag-dlg label\.ag-check \{ display:flex;[^}]*flex-wrap:wrap/.test(cssUi) && /label\.ag-check input[^{]*\{ width:auto/.test(cssUi) && /label\.ag-check\[hidden\] \{ display:none/.test(cssUi) && /overflow-wrap:anywhere/.test(cssUi));
+          /* el checkbox de Proponer: presente, oculto en historias, sobrevive al repintado y viaja al enviar */
+          reponer(); sA.sA_AG.est = estU({ ideasHoy: [] }); sA.sA_pintar(); await clicU({ ag: 'proponer-abrir' });
+          const hProp = raizA.h;
+          check('ejercicio opcional · UI: Proponer trae «Incluir ejercicio sugerido» marcado por defecto', /<input type="checkbox" id="ag-p-ej" checked> Incluir ejercicio sugerido/.test(hProp) && /id="ag-p-ej-l"/.test(hProp));
+          elsA['ag-p-consigna'] = { id: 'ag-p-consigna', dataset: {}, value: 'Cons' }; elsA['ag-p-titulo'] = { id: 'ag-p-titulo', dataset: {}, value: '' }; elsA['ag-p-postura'] = { id: 'ag-p-postura', dataset: {}, value: '' }; elsA['ag-p-refs'] = { id: 'ag-p-refs', dataset: {}, value: '' };
+          elsA['ag-p-formato'] = { id: 'ag-p-formato', dataset: {}, value: 'carrusel' }; elsA['ag-p-tipo'] = { id: 'ag-p-tipo', dataset: {}, value: 'venta' }; elsA['ag-p-tipo-l'] = { id: 'ag-p-tipo-l', dataset: {}, hidden: true };
+          elsA['ag-p-ej'] = { id: 'ag-p-ej', dataset: {}, checked: false }; elsA['ag-p-ej-l'] = { id: 'ag-p-ej-l', dataset: {}, hidden: false };
+          const descRaiz2 = Object.getOwnPropertyDescriptor(raizA, 'innerHTML');
+          Object.defineProperty(raizA, 'innerHTML', { configurable: true, set(h) { descRaiz2.set.call(this, h); elsA['ag-p-ej'].checked = true; elsA['ag-p-ej-l'].hidden = false; elsA['ag-p-formato'].value = 'carrusel'; } });
+          sA.sA_pintar();
+          const trasRepintar = elsA['ag-p-ej'].checked;
+          respU = estU({ ideasHoy: [propU()] }); llamU.length = 0; await clicU({ ag: 'proponer-enviar' });
+          const enviado = llamU[0] && llamU[0].cuerpo;
+          check('ejercicio opcional · UI: el checkbox desmarcado sobrevive al repintado (guardarForm/restaurarForm) y al enviar viaja conEjercicio:false', trasRepintar === false && enviado && enviado.conEjercicio === false);
+          elsA['ag-p-ej'].checked = true; elsA['ag-p-formato'].value = 'historias'; elsA['ag-p-ej-l'].hidden = false;
+          Object.defineProperty(raizA, 'innerHTML', { configurable: true, set(h) { descRaiz2.set.call(this, h); elsA['ag-p-ej-l'].hidden = false; elsA['ag-p-formato'].value = 'carrusel'; } });
+          sA.sA_pintar();
+          const ocultoHist = elsA['ag-p-ej-l'].hidden;
+          respU = estU({ ideasHoy: [propU()] }); llamU.length = 0; elsA['ag-p-ej'].checked = false; await clicU({ ag: 'proponer-enviar' });
+          Object.defineProperty(raizA, 'innerHTML', descRaiz2);
+          check('ejercicio opcional · UI: con formato historias la opción sale oculta y al enviar viaja conEjercicio:true (en historias no hay ejercicio que decidir)', ocultoHist === true && llamU[0] && llamU[0].cuerpo.formato === 'historias' && llamU[0].cuerpo.conEjercicio === true);
+          ['ag-p-consigna', 'ag-p-titulo', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-p-tipo', 'ag-p-tipo-l', 'ag-p-ej', 'ag-p-ej-l'].forEach((k) => { delete elsA[k]; });
+          ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'ef', 'ev', 'ed', 'tipo', 'palabraClave', 'err'].forEach((k) => { delete elsA['ed-' + k]; }); delete elsA['ed-ok']; delete elsA['ed-no'];
+        }
         /* La propuesta: su ficha y «Pedir que la completen» */
         reponer(); sA.sA_AG.abiertas.add('2026-11-28-p1'); sA.sA_AG.est = estU(); sA.sA_pintar();
         check('agencia-ui.js · la propuesta abierta muestra consigna, postura y referencias (escapadas; solo http(s) es enlace)', /CONS &lt;x>/.test(raizA.h) && /POSTURA_U/.test(raizA.h) && /<a href="https:\/\/x\.test\/r"/.test(raizA.h) && /ruta\/local\.md/.test(raizA.h) && !/<a href="ruta/.test(raizA.h));
@@ -2754,7 +2804,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       const enoent = (p) => Object.assign(new Error('spawn ' + p + ' ENOENT'), { code: 'ENOENT' });
       AGB.procesos.ffprobe = (args, op, cb) => { llProc.push({ prog: 'ffprobe', args, op }); setImmediate(() => (modoFF === 'enoent' ? cb(enoent('ffprobe')) : cb(null, '12.5\n', ''))); };
       AGB.procesos.ffmpeg = (args, op, cb) => { llProc.push({ prog: 'ffmpeg', args, op }); setImmediate(() => { if (modoFF === 'enoent') return cb(enoent('ffmpeg')); fsx.writeFileSync(args[args.length - 1], Buffer.from('cuadro')); cb(null, '', ''); }); };
-      AGB.procesos.ytdlp = (args, op, cb) => { llProc.push({ prog: 'ytdlp', args, op }); setImmediate(() => { if (modoYT === 'enoent') return cb(enoent('yt-dlp')); if (modoYT === 'error') return cb(new Error('HTTP Error 403: Forbidden')); if (['falso', 'mkv', 'solopart'].includes(modoYT)) { const plantilla = args[args.indexOf('-o') + 1]; fsx.writeFileSync(plantilla.replace('%(ext)s', 'mp4.part'), 'x'); fsx.writeFileSync(plantilla.replace('%(ext)s', 'f4v.ytdl'), 'x'); if (modoYT !== 'solopart') fsx.writeFileSync(plantilla.replace('%(ext)s', modoYT === 'mkv' ? 'mkv' : 'mp4'), Buffer.from('esto no es un video de verdad')); return cb(null, '', ''); } fsx.writeFileSync(args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4'), FIRMAS.mp4); cb(null, '', ''); }); };
+      AGB.procesos.ytdlp = (args, op, cb) => { llProc.push({ prog: 'ytdlp', args, op }); setImmediate(() => { if (modoYT === 'enoent') return cb(enoent('yt-dlp')); if (modoYT === 'error') return cb(new Error('HTTP Error 403: Forbidden')); if (['falso', 'mkv', 'solopart', 'csv', 'pdf'].includes(modoYT)) { const plantilla = args[args.indexOf('-o') + 1]; fsx.writeFileSync(plantilla.replace('%(ext)s', 'mp4.part'), 'x'); fsx.writeFileSync(plantilla.replace('%(ext)s', 'f4v.ytdl'), 'x'); if (modoYT !== 'solopart') fsx.writeFileSync(plantilla.replace('%(ext)s', ({ mkv: 'mkv', csv: 'csv', pdf: 'pdf' })[modoYT] || 'mp4'), Buffer.from(modoYT === 'pdf' ? '%PDF-1.4\nun pdf valido pero no es un video\n' : modoYT === 'csv' ? 'a,b\n1,2\n' : 'esto no es un video de verdad')); return cb(null, '', ''); } fsx.writeFileSync(args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4'), FIRMAS.mp4); cb(null, '', ''); }); };
       check('referencias · los procesos reales de ffprobe, ffmpeg y yt-dlp lanzan si se llaman (ningún test llega a un binario)', ['ffprobe', 'ffmpeg', 'ytdlp'].every((k) => /BINARIO_REAL/.test(lanza(() => AGB.procesos.real[k]([], {}, () => {})))) && AGB.procesos.ffprobe !== AGB.procesos.real.ffprobe);
 
       /* 1 · subir: formatos, nombre saneado y firma */
@@ -3112,6 +3162,144 @@ titulo('Los agentes con Claude · la guarda numérica');
         instalar();
       }
 
+      /* ===== El ejercicio sugerido es opcional (2026-12-09): servidor ===== */
+      {
+        const ideaE = (c, extra) => AGB.proponer(Object.assign({ consigna: c, formato: 'carrusel' }, extra || {})).idNueva;
+        const idDef = ideaE('EJ_DEFAULT'), idNo = ideaE('EJ_NO', { conEjercicio: false }), idNoT = ideaE('EJ_NO_TXT', { conEjercicio: 'no' }), idSiT = ideaE('EJ_SI_TXT', { conEjercicio: 'si' });
+        const idHisE = AGB.proponer({ consigna: 'EJ_HIST', formato: 'historias', tipoHistoria: 'venta', conEjercicio: false }).idNueva;
+        check('ejercicio opcional · proponer: sin el campo vale true; false y «no» guardan false; «si» true; en historias no se guarda el campo y nunca hay ejercicio', ideaDeR(idDef).datos.conEjercicio === true && ideaDeR(idNo).datos.conEjercicio === false && ideaDeR(idNoT).datos.conEjercicio === false && ideaDeR(idSiT).datos.conEjercicio === true && !('conEjercicio' in ideaDeR(idHisE).datos) && AGB.conEjercicio(ideaDeR(idHisE)) === false);
+        check('ejercicio opcional · compatibilidad: una idea sin el campo (vieja, del corredor) vale true; solo el false explícito lo apaga', AGB.conEjercicio({ datos: { formato: 'carrusel' } }) === true && AGB.conEjercicio({ datos: {} }) === true && AGB.conEjercicio({ datos: { conEjercicio: true } }) === true && AGB.conEjercicio({ datos: { conEjercicio: false } }) === false && AGB.conEjercicio({ datos: { formato: 'historias' } }) === false);
+        const baseOk = { titulo: 't', gancho: 'g', dolor: 'd', dato: 'd', lectura: 'l', limite: 'l', placas: [{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }], ejercicio: { descripcion: '' } };
+        check('ejercicio opcional · borradorCompleto: con true (o sin el campo) exige el ejercicio; con false no lo exige', AGB.borradorCompleto({ datos: Object.assign({ formato: 'carrusel' }, baseOk) }).faltan.join() === 'ejercicio' && AGB.borradorCompleto({ datos: Object.assign({ formato: 'carrusel', conEjercicio: true }, baseOk) }).ok === false && AGB.borradorCompleto({ datos: Object.assign({ formato: 'carrusel', conEjercicio: false }, baseOk) }).ok === true);
+        const bE = AGB.banco(), iCon = ideaDeR(idDef), iSin = ideaDeR(idNo);
+        const pBCon = AGB.promptBorrador(bE, iCon), pBSin = AGB.promptBorrador(bE, iSin);
+        check('ejercicio opcional · promptBorrador: con true pide el campo ejercicio y el criterio; con false no lo pide, no lo lista y dice que la pieza NO lleva ejercicio', /"ejercicio":\{"formato"/.test(pBCon) && /límite, ejercicio y el esquema/.test(pBCon) && /SUGERENCIA con el enfoque basado en juegos/.test(pBCon) && /Ejercicio \(/.test(pBCon) && !/"ejercicio":\{/.test(pBSin) && !/límite, ejercicio/.test(pBSin) && !/SUGERENCIA con el enfoque basado en juegos/.test(pBSin) && /NO lleva ejercicio sugerido/.test(pBSin) && /Sin ejercicio sugerido \(decisión de la dirección\)/.test(pBSin) && !/Ejercicio \(/.test(pBSin));
+        const pPrCon = AGB.promptProducir(bE, iCon), pPrSin = AGB.promptProducir(bE, iSin);
+        check('ejercicio opcional · promptProducir: con false no agrega el criterio de ejercicio ni lo pide en pieza.json y dice que no va; con true queda igual que hoy', /"copy","hashtags","ejercicio","datos"/.test(pPrCon) && /SUGERENCIA con el enfoque basado en juegos/.test(pPrCon) && !/"ejercicio"/.test(pPrSin) && !/SUGERENCIA con el enfoque basado en juegos/.test(pPrSin) && /NO lleva ejercicio sugerido/.test(pPrSin) && /"copy","hashtags","datos"/.test(pPrSin));
+        const argPuE = { desde: 'P1', obligatorios: [], aCorrer: ['P1', 'P4'], yaAprobadas: [], previas: {}, ficha: 'f.md' };
+        const pPuCon = AGB.promptPuertas(bE, iCon, idDef, argPuE), pPuSin = AGB.promptPuertas(bE, iSin, idNo, argPuE);
+        check('ejercicio opcional · promptPuertas: con false avisa a P4 que la pieza no lleva ejercicio por decisión de la dirección (no es un faltante) y no manda el criterio; con true no', /AVISO PARA P4/.test(pPuSin) && /por decisión de la dirección/.test(pPuSin) && /No es un faltante/.test(pPuSin) && !/SUGERENCIA con el enfoque basado en juegos/.test(pPuSin) && !/AVISO PARA P4/.test(pPuCon) && /SUGERENCIA con el enfoque basado en juegos/.test(pPuCon));
+        const pChCon = AGB.promptChat(bE, 'mkt-cmo', iCon, 'x'), pChSin = AGB.promptChat(bE, 'mkt-cmo', iSin, 'x');
+        check('ejercicio opcional · promptChat: con false no ofrece el campo ejercicio en «cambios» y pide no proponer uno; con true queda igual', /"ejercicio":\{"formato"/.test(pChCon) && !/No propongas un ejercicio/.test(pChCon) && !/"ejercicio":\{/.test(pChSin) && /No propongas un ejercicio/.test(pChSin) && /NO lleva ejercicio sugerido/.test(pChSin));
+        const iHisE = ideaDeR(idHisE), pPuHis = AGB.promptPuertas(bE, iHisE, idHisE, argPuE);
+        check('ejercicio opcional · las historias no cambian: su prompt de puertas conserva el criterio de siempre y no recibe el aviso de «sin ejercicio»', /SUGERENCIA con el enfoque basado en juegos/.test(pPuHis) && !/AVISO PARA P4/.test(pPuHis));
+        const rEj = { gancho: 'G', ejercicio: { formato: 'juego reducido', variable: 'V', descripcion: 'DESC' } };
+        const vCon = AGB.validarBorrador(rEj, iCon), vSin = AGB.validarBorrador(rEj, iSin);
+        check('ejercicio opcional · validarBorrador: con false ignora el ejercicio que el agente mande igual (con true lo graba)', !!vCon.datos.ejercicio && vCon.datos.ejercicio.descripcion === 'DESC' && vSin.datos.gancho === 'G' && !('ejercicio' in vSin.datos));
+        AGB.accion({ id: idDef, accion: 'editar', cambios: { ejercicio: { formato: 'juego completo', variable: 'VV', descripcion: 'EJ_CARGADO' } } });
+        AGB.accion({ id: idDef, accion: 'editar', cambios: { conEjercicio: false } });
+        const trasDesmarcar = ideaDeR(idDef).datos;
+        const promptSinUso = AGB.promptBorrador(AGB.banco(), ideaDeR(idDef));
+        AGB.accion({ id: idDef, accion: 'editar', cambios: { conEjercicio: 'si' } });
+        const trasMarcar = ideaDeR(idDef).datos;
+        check('ejercicio opcional · editar: cambia el flag y desmarcar NO borra el ejercicio cargado (no se usa en los prompts mientras está en false y vuelve al marcar)', trasDesmarcar.conEjercicio === false && trasDesmarcar.ejercicio.descripcion === 'EJ_CARGADO' && !/EJ_CARGADO/.test(promptSinUso) && trasMarcar.conEjercicio === true && trasMarcar.ejercicio.descripcion === 'EJ_CARGADO');
+        const rHis = AGB.accion({ id: idHisE, accion: 'editar', cambios: { conEjercicio: true } });
+        check('ejercicio opcional · editar en historias: el flag se ignora (se avisa en ignorados) y no se graba', (rHis.ignorados || []).includes('conEjercicio') && !('conEjercicio' in ideaDeR(idHisE).datos));
+        /* aplicarCambios por comportamiento: con false el ejercicio propuesto no se aplica (lo demás sí); con true sí */
+        const idAp = ideaE('EJ_APLICAR', { conEjercicio: false }), idAp2 = ideaE('EJ_APLICAR_CON');
+        const conCambios = (id) => editarBanco(id, (i) => { i.datos.ejercicio = { formato: 'juego reducido', variable: 'V0', descripcion: 'EJ_ORIGINAL' }; i.notas.push({ cuando: 'x', quien: 'mkt-content-manager', texto: 'r', cambios: { dolor: 'DOL_NUEVO', ejercicio: { descripcion: 'EJ_NUEVO' } } }); return i.notas.length - 1; });
+        const iAp = (id) => ideaDeR(id).notas.length - 1;
+        conCambios(idAp); conCambios(idAp2);
+        AGB.aplicarCambios({ idea: idAp, indice: iAp(idAp) }); AGB.aplicarCambios({ idea: idAp2, indice: iAp(idAp2) });
+        check('ejercicio opcional · aplicarCambios (chat): con conEjercicio:false el ejercicio propuesto no cambia la descripción (el resto de los cambios sí); con true se aplica', ideaDeR(idAp).datos.ejercicio.descripcion === 'EJ_ORIGINAL' && ideaDeR(idAp).datos.dolor === 'DOL_NUEVO' && ideaDeR(idAp2).datos.ejercicio.descripcion === 'EJ_NUEVO');
+
+        /* «Modificar» manda siempre conEjercicio: en una idea vieja (sin el campo) no puede cambiar la huella ni la guarda «sin cambios» */
+        const idVieja = ideaE('EJ_VIEJA'); conBorrador(idVieja);
+        editarBanco(idVieja, (i, bb) => { delete i.datos.conEjercicio; i.huellaPuertas = AGB.huella(bb, i); });
+        const huellaVieja = () => { let h = ''; editarBanco(idVieja, (i, bb) => { h = AGB.huella(bb, i); }); return h; };
+        const sinCamb = () => AGB.estado().ideasHoy.find((i) => i.id === idVieja).sinCambios;
+        const h0 = huellaVieja(), sc0 = sinCamb();
+        AGB.accion({ id: idVieja, accion: 'editar', cambios: { conEjercicio: true } });
+        check('ejercicio opcional · huella: guardar «Modificar» sin cambios (manda conEjercicio:true) en una idea vieja NO graba el campo, no cambia la huella y la guarda «sin cambios» sigue frenando', sc0 === true && !('conEjercicio' in ideaDeR(idVieja).datos) && huellaVieja() === h0 && sinCamb() === true);
+        AGB.accion({ id: idVieja, accion: 'editar', cambios: { conEjercicio: false } });
+        const scFalse = sinCamb(), hFalse = huellaVieja();
+        AGB.accion({ id: idVieja, accion: 'editar', cambios: { conEjercicio: true } });
+        check('ejercicio opcional · huella: pasar a false cambia la huella (hay que revisar) y volver a true después de false se graba', scFalse === false && hFalse !== h0 && ideaDeR(idVieja).datos.conEjercicio === true);
+
+        /* una placa de ejercicio que ya estaba en el borrador: se avisa en el hilo al desmarcar */
+        const idPl = ideaE('EJ_PLACA'), idPl2 = ideaE('EJ_PLACA_NO');
+        editarBanco(idPl, (i) => { i.datos.placas = [{ n: 1, rol: 'gancho', titulo: 'G', texto: 'x' }, { n: 2, rol: 'propuesta', titulo: 'Ejercicio', texto: 'Juego reducido 3x3' }]; });
+        editarBanco(idPl2, (i) => { i.datos.placas = [{ n: 1, rol: 'gancho', titulo: 'G', texto: 'x' }, { n: 2, rol: 'cierre', titulo: 'C', texto: 'y' }]; });
+        AGB.accion({ id: idPl, accion: 'editar', cambios: { conEjercicio: false } }); AGB.accion({ id: idPl, accion: 'editar', cambios: { conEjercicio: false } });
+        AGB.accion({ id: idPl2, accion: 'editar', cambios: { conEjercicio: false } });
+        const avisos = (id) => ideaDeR(id).notas.filter((n) => /placa de ejercicio/.test(n.texto));
+        check('ejercicio opcional · desmarcar con una placa de ejercicio en el borrador deja UNA nota del sistema en el hilo (sin repetirla ni dejarla si no hay placa)', avisos(idPl).length === 1 && avisos(idPl)[0].quien === 'sistema' && /rehacé el borrador o quitala/.test(avisos(idPl)[0].texto) && avisos(idPl2).length === 0);
+        check('ejercicio opcional · producir y puertas con false dicen que una placa de ejercicio que haya quedado se quita', /placa de ejercicio, se quita/.test(pPrSin) && /placa de ejercicio, se quita/.test(pPuSin) && /placa de ejercicio, se quita/.test(pBSin));
+      }
+      /* ===== Documentos como referencia (2026-12-09): PDF, CSV, XLSX y links de Google Sheets ===== */
+      {
+        const PDF = Buffer.from('%PDF-1.4\n%referencia de prueba\n'), CSV = Buffer.from('jugador,puntos\nUNO,10\nDOS,12\n'), XLSX = Buffer.concat([Buffer.from([0x50, 0x4B, 3, 4]), Buffer.alloc(40)]);
+        const SHEETS = 'https://docs.google.com/spreadsheets/d/PRUEBA/edit';
+        const idDoc = ideaR('REFS_DOCUMENTOS'), idDoc2 = ideaR('REFS_DOCUMENTOS_RECHAZOS');
+        const rPdf = AGB.subirReferencia({ destino: idDoc, nombre: 'Plan de juego ñ.PDF', buffer: PDF }).referencia;
+        const rCsv = AGB.subirReferencia({ destino: idDoc, nombre: 'stats.csv', buffer: CSV }).referencia;
+        const rXls = AGB.subirReferencia({ destino: idDoc, nombre: 'libro.xlsx', buffer: XLSX }).referencia;
+        check('documentos · subir pdf, csv y xlsx válidos los guarda con su mime, su tipo de documento y SIN procesarlos como video', rPdf.mime === 'application/pdf' && rCsv.mime === 'text/csv' && rXls.mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' && rPdf.documento === 'pdf' && rCsv.documento === 'csv' && rXls.documento === 'xlsx' && [rPdf, rCsv, rXls].every((r) => r.video === null && fsx.existsSync(abs(r.ruta))) && /^[0-9a-f]{6}-Plan-de-juego-n\.pdf$/.test(rPdf.archivo));
+        const nLlDoc = llProc.length; await AGB.esperarProcesos();
+        check('documentos · un documento no dispara ffprobe ni ffmpeg', llProc.length === nLlDoc);
+        const bib = AGB.subirReferencia({ destino: '_biblioteca', nombre: 'bib.pdf', buffer: PDF }).referencia;
+        check('documentos · la biblioteca también acepta documentos', bib.biblioteca === true && bib.documento === 'pdf');
+        const nArchDoc = archivosEn(idDoc2).length, nIdxDoc = refsDisco().length;
+        const renombrados = [['a.pdf', FIRMAS.png], ['a.xlsx', PDF], ['a.csv', FIRMAS.png], ['a.csv', Buffer.concat([CSV, Buffer.from([0]), CSV])], ['a.xlsx', Buffer.from('NOPK esto no es un zip, solo texto')], ['a.pdf', XLSX], ['a.csv', PDF], ['a.csv', XLSX], ['a.csv', FIRMAS.mp4], ['a.xlsx', FIRMAS.jpg], ['a.pdf', CSV]];
+        check('documentos · png→.pdf, pdf→.xlsx, png→.csv, csv con byte nulo, texto→.xlsx, zip→.pdf, pdf/zip/mp4→.csv son un error y no escriben nada', renombrados.every(([n, b]) => /no coincide con la extensión|bytes nulos/.test(lanza(() => AGB.subirReferencia({ destino: idDoc2, nombre: n, buffer: b })) || '')) && archivosEn(idDoc2).length === nArchDoc && refsDisco().length === nIdxDoc);
+        check('documentos · firmaOk de cada tipo (pdf, xlsx y csv de texto con tildes y comillas pasan)', AGB.firmaOk('pdf', PDF) && AGB.firmaOk('xlsx', XLSX) && AGB.firmaOk('csv', CSV) && AGB.firmaOk('csv', Buffer.from('"ñandú";"é"\n"a";"b"\n')) && !AGB.firmaOk('pdf', Buffer.from('PDF-1.4 sin el porcentaje')) && !AGB.firmaOk('xlsx', Buffer.from('PK\u0001\u0002 cabecera de otro registro zip')));
+        const idDoc3 = ideaR('REFS_DOCUMENTOS_TOPE');
+        const dz = Array.from({ length: 10 }, (_, k) => lanza(() => AGB.subirReferencia({ destino: idDoc3, nombre: 'd' + k + '.csv', buffer: CSV })));
+        check('documentos · cuentan para el tope de 10 archivos por idea (el undécimo es un error) y el de 50 MB sigue valiendo', dz.every((x) => x === null) && /Máximo 10 archivos/.test(lanza(() => AGB.subirReferencia({ destino: idDoc3, nombre: 'd11.pdf', buffer: PDF }))) && /más de 50 MB/.test(lanza(() => AGB.subirReferencia({ destino: idDoc, nombre: 'g.pdf', buffer: Buffer.concat([PDF, Buffer.alloc(50 * 1024 * 1024)]) }))));
+        check('documentos · tipoDocumento: pdf/csv/xlsx (con punto o mayúsculas) y vacío para lo demás', AGB.tipoDocumento('pdf') === 'pdf' && AGB.tipoDocumento('.CSV') === 'csv' && AGB.tipoDocumento('XLSX') === 'xlsx' && ['jpg', 'mp4', 'xls', 'docx', 'pdfx', '', null, undefined].every((e) => AGB.tipoDocumento(e) === ''));
+        const sheetsSi = ['https://docs.google.com./spreadsheets/d/PRUEBA/', 'https://docs.google.com../spreadsheets/d/PRUEBA/', 'https://docs.google.com/%73preadsheets/d/PRUEBA/', 'https://docs.google.com/spreadsheets%2Fd/PRUEBA', SHEETS, 'https://docs.google.com/spreadsheets/d/PRUEBA/edit#gid=0', 'HTTPS://DOCS.GOOGLE.COM/spreadsheets/u/0/', ' https://docs.google.com/spreadsheets/d/PRUEBA/ '];
+        const sheetsNo = ['http://docs.google.com/spreadsheets/d/PRUEBA/edit', 'https://docs.google.com/document/d/PRUEBA/edit', 'https://docs.google.com/spreadsheets', 'https://docs.google.com/spreadsheetsX/d/1', 'https://docs.google.com.evil.test/spreadsheets/d/1', 'https://evil.test/docs.google.com/spreadsheets/d/1', 'https://sub.docs.google.com/spreadsheets/d/1', 'https://drive.google.com/spreadsheets/d/1', 'https://user@docs.google.com/spreadsheets/d/1', 'https://example.com/?u=https://docs.google.com/spreadsheets/d/1', 'https://user@docs.google.com/spreadsheets/d/PRUEBA', 'https://u:p@docs.google.com/spreadsheets/d/PRUEBA', 'https://docs.google.com./document/d/PRUEBA/', 'https://docs.google.com./spreadsheetsX/d/PRUEBA/', 'https://docs.google.com.evil.test./spreadsheets/d/PRUEBA/', 'no es una url', '', null, undefined];
+        check('documentos · esLinkSheets: solo https + host exacto docs.google.com + ruta /spreadsheets/ (http, /document/, /spreadsheets sin barra, host parecido, subdominio y otro host son falsos)', sheetsSi.every((u) => AGB.esLinkSheets(u) === true) && sheetsNo.every((u) => AGB.esLinkSheets(u) === false));
+        const idCsv = ideaR('REFS_CSV_CORTO');
+        const ya0 = refsDisco().length;
+        const corto = lanza(() => AGB.subirReferencia({ destino: idCsv, nombre: 'c.csv', buffer: Buffer.from('a,b\n1,2\n') }));
+        check('documentos · un CSV corto (8 bytes) válido se guarda; vacío sigue rechazado; los binarios siguen con su mínimo de 12 bytes', corto === null && AGB.firmaOk('csv', Buffer.from('a;b\n')) && !AGB.firmaOk('csv', Buffer.alloc(0)) && /vacío/.test(lanza(() => AGB.subirReferencia({ destino: idCsv, nombre: 'v.csv', buffer: Buffer.alloc(0) }))) && !AGB.firmaOk('pdf', Buffer.from('%PDF-')) && refsDisco().length === ya0 + 1);
+        check('documentos · heurística CSV: «PK,jugador,pts» y «‰» (0x89 solo) pasan; PK 03 04, PK 05 06 y la firma PNG completa no', AGB.firmaOk('csv', Buffer.from('PK,jugador,pts\nA,1,2\n')) && AGB.firmaOk('csv', Buffer.from([0x89, 0x2C, 0x61, 0x0A, 0x31])) && !AGB.firmaOk('csv', Buffer.from([0x50, 0x4B, 3, 4, 0x41])) && !AGB.firmaOk('csv', Buffer.from([0x50, 0x4B, 5, 6, 0x41])) && !AGB.firmaOk('csv', Buffer.from('89504e470d0a1a0a41', 'hex')));
+        const utf16 = Buffer.from('\ufeffa,b\n1,2\n', 'utf16le');
+        check('documentos · un CSV en UTF-16 (bytes nulos) se rechaza con un mensaje propio que dice cómo exportarlo', /bytes nulos \(¿UTF-16\?\): exportalo como UTF-8/.test(lanza(() => AGB.subirReferencia({ destino: idCsv, nombre: 'u.csv', buffer: utf16 })) || '') && refsDisco().length === ya0 + 1);
+        const nYt0 = llProc.filter((x) => x.prog === 'ytdlp').length;
+        const rSh = AGB.agregarLink({ destino: idDoc, url: SHEETS, nota: 'tabla de la liga' }).referencia;
+        const rNoSh = AGB.agregarLink({ destino: idDoc, url: 'https://example.com/spreadsheets/d/PRUEBA' }).referencia;
+        check('documentos · agregarLink marca sheets:true solo en un link de Google Sheets (sigue pasando por urlSegura)', rSh.sheets === true && rSh.tipo === 'link' && rSh.url === SHEETS && !rNoSh.sheets && refDe(rSh.id).sheets === true && !!lanza(() => AGB.agregarLink({ destino: idDoc, url: 'http://localhost/spreadsheets/d/1' })));
+        const msgSh = lanza(() => AGB.descargarReferencia({ id: rSh.id }));
+        await AGB.esperarProcesos();
+        check('documentos · descargar un link de Sheets falla con el mensaje claro, NO llama a yt-dlp y no deja la referencia «bajando»', /Los links de Google Sheets no se descargan: quedan como link/.test(msgSh || '') && llProc.filter((x) => x.prog === 'ytdlp').length === nYt0 && refDe(rSh.id).descarga.estado === 'no');
+        const ixSh = JSON.parse(fsx.readFileSync(refsPath, 'utf8')); delete ixSh.referencias.find((r) => r.id === rSh.id).sheets; fsx.writeFileSync(refsPath, JSON.stringify(ixSh));
+        check('documentos · aun sin la marca en el índice, la URL de Sheets tampoco se baja', /no se descargan/.test(lanza(() => AGB.descargarReferencia({ id: rSh.id })) || '') && llProc.filter((x) => x.prog === 'ytdlp').length === nYt0);
+
+        const dlDoc = async (modo) => { const l = AGB.agregarLink({ destino: idDoc3b, url: 'https://example.com/doc-' + modo }).referencia; modoYT = modo; AGB.descargarReferencia({ id: l.id }); await AGB.esperarProcesos(); modoYT = 'ok'; return l.id; };
+        const idDoc3b = ideaR('REFS_DESCARGA_DOC');
+        const idDlCsv = await dlDoc('csv'), idDlPdf = await dlDoc('pdf');
+        check('documentos · yt-dlp que devuelve un .csv o un .pdf (aunque la firma sea válida) queda en error claro y el archivo bajado se borra', [idDlCsv, idDlPdf].every((id) => refDe(id).descarga.estado === 'error' && /solo acepta imágenes y videos/.test(refDe(id).descarga.error) && !refDe(id).mime) && !fsx.readdirSync(pth.join(dirA, 'agencia', 'referencias', idDoc3b)).some((f) => f.includes('-dl.')));
+        /* servir: Content-Type explícito, attachment solo para csv/xlsx, nosniff y traversal */
+        const sPdf = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: idDoc, archivo: rPdf.archivo });
+        const sCsv = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: idDoc, archivo: rCsv.archivo });
+        const sXls = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: idDoc, archivo: rXls.archivo });
+        check('documentos · servir: el pdf sale application/pdf SIN attachment', sPdf.codigo === 200 && sPdf.cabeceras['Content-Type'] === 'application/pdf' && sPdf.cabeceras['Content-Disposition'] === undefined && sPdf.cabeceras['X-Content-Type-Options'] === 'nosniff' && !!sPdf.archivo);
+        check('documentos · servir: csv y xlsx con su Content-Type, attachment con el nombre guardado y nosniff', sCsv.cabeceras['Content-Type'] === 'text/csv' && sCsv.cabeceras['Content-Disposition'] === 'attachment; filename="' + rCsv.archivo + '"' && sXls.cabeceras['Content-Type'] === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' && sXls.cabeceras['Content-Disposition'] === 'attachment; filename="' + rXls.archivo + '"' && sCsv.cabeceras['X-Content-Type-Options'] === 'nosniff' && sXls.cabeceras['X-Content-Type-Options'] === 'nosniff' && !/["\\]/.test(rCsv.archivo));
+        const imgS = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: idP, archivo: pImg.archivo });
+        check('documentos · servir: una imagen sale con su Content-Type explícito y sin attachment', imgS.cabeceras['Content-Type'] === pImg.mime && imgS.cabeceras['Content-Disposition'] === undefined);
+        check('documentos · servir: el traversal sigue en 400 con las extensiones nuevas y no llega a sendFile', [['..', 'x.pdf'], [idDoc, '../x.csv'], [idDoc, '..%2fx.xlsx'], [idDoc, '.oculto.pdf'], [idDoc, 'a/b.csv'], [idDoc, 'a\\b.xlsx'], [idDoc, 'x.xls'], ['no-es-idea', 'x.pdf']].every(([c, a]) => { const r = llamar('/agencia/referencias/:carpeta/:archivo', { carpeta: c, archivo: a }); return r.codigo === 400 && r.archivo === null; }) && AGB.rutaReferenciaServible(idDoc, rPdf.archivo, false) === pth.join(dirA, 'agencia', 'referencias', idDoc, rPdf.archivo));
+
+        /* prompts */
+        const bq = AGB.bloqueReferencias({ id: idDoc });
+        const lineaDe = (id) => bq.split('\n').find((l) => l.includes('- ' + id + ' ')) || '';
+        check('documentos · el bloque de referencias dice el tipo y la ruta de cada documento, y la URL del Sheets con su aviso', /documento PDF/.test(lineaDe(rPdf.id)) && lineaDe(rPdf.id).includes(rPdf.ruta) && /documento CSV/.test(lineaDe(rCsv.id)) && /documento XLSX \(Read no lo lee\)/.test(lineaDe(rXls.id)) && lineaDe(rXls.id).includes(rXls.ruta) && /link de Google Sheets/.test(lineaDe(rSh.id)) && lineaDe(rSh.id).includes(SHEETS) && /no se descarga/.test(lineaDe(rSh.id)) && /^- \S+ · link · https:\/\/example\.com/.test(lineaDe(rNoSh.id)));
+        const pBd = AGB.promptBorrador(AGB.banco(), ideaDeR(idDoc));
+        check('documentos · el prompt del borrador incluye las aclaraciones: PDF y CSV con Read, XLSX no se lee y no se inventa, Sheets puede no ser accesible', /PDF y CSV leelos con Read/.test(pBd) && /XLSX Read no lo lee: si no podés abrirlo, decilo y no inventes su contenido/.test(pBd) && /Google Sheets puede no ser accesible sin permisos: si no lo podés abrir, decilo y no inventes su contenido/.test(pBd) && pBd.includes(rPdf.ruta) && pBd.includes(SHEETS));
+        const pPd = AGB.promptPuertas(AGB.banco(), ideaDeR(idDoc), idDoc, { desde: 'P1', obligatorios: [], aCorrer: ['P1'], yaAprobadas: [], previas: {}, ficha: 'f.md' });
+        check('documentos · el prompt de las puertas (P7 y P8) también las lleva', /PDF y CSV se leen con Read/.test(pPd) && /XLSX Read no lo lee/.test(pPd) && /Google Sheets puede no ser accesible/.test(pPd) && pPd.includes(rXls.ruta));
+        const bqImg = AGB.bloqueReferencias({ id: idP });
+        check('documentos · una idea sin documentos conserva el texto de imágenes y videos (sin «documento» ni «Sheets»)', /· imagen · /.test(bqImg) && !/documento (PDF|CSV|XLSX)|Google Sheets/.test(bqImg));
+
+        /* coherencia: cada extensión de MIME_REF está en lo que acepta la UI */
+        const srcUiD = fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8');
+        const aceptaD = (srcUiD.match(/const ACEPTA_REF = '([^']*)'/) || [])[1] || '';
+        check('documentos · cada extensión y cada MIME de MIME_REF está en ACEPTA_REF (servidor y pantalla no se contradicen)', Object.keys(AGB.MIME_REF).every((e) => aceptaD.split(',').includes('.' + e)) && Object.values(AGB.MIME_REF).every((m) => aceptaD.split(',').includes(m)) && ['.pdf', '.csv', '.xlsx'].every((e) => aceptaD.includes(e)));
+        check('documentos · los tres textos de subida de la pantalla dicen «imágenes, videos o documentos (PDF, CSV, XLSX)» y conservan los topes', (srcUiD.match(/Imágenes, videos o documentos \(PDF, CSV, XLSX\)|imágenes, videos o documentos \(PDF, CSV, XLSX\)/g) || []).length >= 4 && /hasta 10 archivos, 50 MB c\/u/.test(srcUiD) && /\(50 MB c\/u\)/.test(srcUiD));
+        instalar();
+      }
+
       /* 10 · la pantalla: se pinta con las referencias, escapa todo y sube por la ruta cruda */
       {
         const vmR = require('vm');
@@ -3141,6 +3329,32 @@ titulo('Los agentes con Claude · la guarda numérica');
         const hPv = raizR.h, reBtn = (id) => new RegExp('data-ag="producir-video" data-id="' + id + '"');
         check('UI: «Producir video» solo aparece con el borrador completo y dice el costo; sin borrador no se ofrece', reBtn(idPv).test(hPv) && /🎬 Producir video <span class="ag-costo">~3,00 USD/.test(hPv) && !reBtn(idPv2).test(hPv));
         check('UI: la idea con video producido lo muestra en un <video controls> desde /agencia/piezas/<id>/video/, con duración y pendientes escapados', hPv.includes('<video controls preload="metadata" src="/agencia/piezas/' + idPv + '/video/reel.mp4">') && /reel\.mp4 · 28 s · 1080x1920/.test(hPv) && hPv.includes('Falta música'));
+        /* documentos: un PDF, un XLSX y un Sheets (con una nota hostil) en una idea abierta */
+        {
+          const idUi = ideaR('UI_DOCUMENTOS');
+          const dPdf = AGB.subirReferencia({ destino: idUi, nombre: 'plan.pdf', buffer: Buffer.from('%PDF-1.4\n%prueba\n') }).referencia;
+          const dXls = AGB.subirReferencia({ destino: idUi, nombre: 'libro<x>.xlsx', buffer: Buffer.concat([Buffer.from([0x50, 0x4B, 3, 4]), Buffer.alloc(40)]) }).referencia;
+          const dSh = AGB.agregarLink({ destino: idUi, url: 'https://docs.google.com/spreadsheets/d/PRUEBA/edit?a="x"&b=<y>', nota: '<script>alert(1)</script>' }).referencia;
+          AGB.editarReferencia({ id: dSh.id, nota: '<script>alert(1)</script> "n"' });
+          AGR.est = estR(); AGR.vista = 'hoy'; AGR.abiertas.add(idUi); ctxR.R_pintar();
+          const hD = raizR.h, ini = hD.indexOf('id="ag-refs-' + idUi + '"'), bloqueD = hD.slice(ini, hD.indexOf('data-ag-subir="' + idUi + '"'));
+          const tarj = (id) => { const k = bloqueD.indexOf('data-id="' + id + '"'); const a = bloqueD.lastIndexOf('<div class="ag-ref">', k); const b = bloqueD.indexOf('<div class="ag-ref">', k); return bloqueD.slice(a, b < 0 ? undefined : b); };
+          const tPdf = tarj(dPdf.id), tXls = tarj(dXls.id), tSh = tarj(dSh.id);
+          check('UI documentos: un PDF y un XLSX no pintan <img>, muestran su etiqueta de tipo y el nombre con link local escapado', ini > 0 && tPdf.length > 50 && !/<img/.test(tPdf) && !/<img/.test(tXls) && />PDF</.test(tPdf) && />XLSX</.test(tXls) && tPdf.includes('href="/agencia/referencias/' + idUi + '/' + dPdf.archivo + '"') && tXls.includes('libro&lt;x&gt;.xlsx') && !tXls.includes('libro<x>'));
+          check('UI documentos: el link de Sheets lleva etiqueta «Google Sheets», target _blank con rel="noopener noreferrer", URL y nota escapadas y SIN botón Descargar', tSh.length > 50 && /Google Sheets/.test(tSh) && /target="_blank" rel="noopener noreferrer"/.test(tSh) && !/data-ag="ref-bajar"/.test(tSh) && !/<img/.test(tSh) && !tSh.includes('<script>') && tSh.includes('&lt;script&gt;alert(1)&lt;/script&gt; &quot;n&quot;') && !tSh.includes('a="x"') && !/<y>/.test(tSh) && tSh.includes('&amp;b=')); /* urlSegura ya codifica " y <; igual la pantalla escapa el & */
+          check('UI documentos: un link común sigue con su botón Descargar y con rel="noopener"', /data-ag="ref-bajar"/.test(hR) && /href="https:\/\/referencias\.test\/reel-1" target="_blank" rel="noopener"/.test(hR));
+          /* un link de Sheets viejo (sin la marca en el índice) y un link con un documento en la descarga (datos viejos): ni Descargar ni <img> */
+          const lkDoc = AGB.agregarLink({ destino: idUi, url: 'https://example.com/doc-viejo' }).referencia;
+          const ixV = JSON.parse(fsx.readFileSync(refsPath, 'utf8'));
+          delete ixV.referencias.find((r) => r.id === dSh.id).sheets;
+          const rLd = ixV.referencias.find((r) => r.id === lkDoc.id); rLd.descarga = { estado: 'lista', ruta: 'x', archivo: 'bajado.pdf', error: '' };
+          fsx.writeFileSync(refsPath, JSON.stringify(ixV));
+          AGR.est = estR(); ctxR.R_pintar();
+          const hV = raizR.h, bV = hV.slice(hV.indexOf('id="ag-refs-' + idUi + '"'), hV.indexOf('data-ag-subir="' + idUi + '"'));
+          const tV = (id) => { const k = bV.indexOf('data-id="' + id + '"'); const a2 = bV.lastIndexOf('<div class="ag-ref">', k); const b2 = bV.indexOf('<div class="ag-ref">', k); return bV.slice(a2, b2 < 0 ? undefined : b2); };
+          check('UI documentos: un link de Sheets viejo (sin la marca en el índice) igual sale con etiqueta Google Sheets, noreferrer y sin botón Descargar', tV(dSh.id).length > 50 && /Google Sheets/.test(tV(dSh.id)) && /rel="noopener noreferrer"/.test(tV(dSh.id)) && !/data-ag="ref-bajar"/.test(tV(dSh.id)));
+          check('UI documentos: una ref link con un documento como archivo bajado no pinta <img>', tV(lkDoc.id).length > 50 && !/<img/.test(tV(lkDoc.id)) && />PDF</.test(tV(lkDoc.id)));
+        }
         /* click · Producir video en dos pasos */
         const clicR = (ds) => { const btn = { dataset: ds }; btn.closest = () => btn; return lsR.click({ target: btn }); };
         AGR.est = estR(); llamR.length = 0;
