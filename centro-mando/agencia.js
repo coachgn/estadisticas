@@ -169,7 +169,14 @@ function criterio(req) {
 const corredor = { fn: null, real: null };
 
 /* ---------- las propuestas de la dirección ---------- */
-const FORMATOS_PROPUESTA = ['carrusel', 'reel', 'ambos'];
+const FORMATOS_PROPUESTA = ['carrusel', 'reel', 'ambos', 'historias'];
+const TIPOS_HISTORIA = ['nutricion', 'venta', 'conexion'];
+const ROLES_HISTORIA = ['gancho', 'dolor', 'desarrollo', 'solucion', 'llamado'];
+const FORMATOS_VISUALES = ['captura', 'texto', 'video', 'foto'];
+/* «nutrición» y «conexión» con tilde pasan igual: el tipo se compara sin tildes ni mayúsculas. */
+const normTipo = (s) => String(s == null ? '' : s).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const RE_PALABRA = /^[A-ZÁÉÍÓÚÑ0-9]{2,20}$/;
+const esHistorias = (i) => !!i && !!i.datos && i.datos.formato === 'historias';
 /* Sin sanear tags: todo se escapa al pintar, y «PPP < 0,9 y TS% > 55» o «eFG%<TS% y USG%>20» es texto de la dirección. Solo trim. */
 const limpio = (s) => String(s == null ? '' : s).trim();
 const fechaLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -177,7 +184,10 @@ function proponer(req) {
   const r = req || {};
   const consigna = limpio(r.consigna).slice(0, 1500);
   if (!consigna) throw new Error('Escribí la consigna: de qué querés que trate la pieza.');
-  if (!FORMATOS_PROPUESTA.includes(r.formato)) throw new Error('Elegí el formato: carrusel, reel o ambos.');
+  if (!FORMATOS_PROPUESTA.includes(r.formato)) throw new Error('Elegí el formato: carrusel, reel, ambos o historias.');
+  const tipoHistoria = normTipo(r.tipoHistoria);
+  /* Con otro formato el tipo se ignora (la UI puede mandarlo vacío o viejo): solo se valida en historias. */
+  if (r.formato === 'historias' && tipoHistoria && !TIPOS_HISTORIA.includes(tipoHistoria)) throw new Error('El tipo de historia tiene que ser nutrición, venta o conexión.');
   const postura = limpio(r.postura).slice(0, 800);
   /* Links o rutas locales como TEXTO: el servidor no los abre ni los descarga. */
   const lineas = (Array.isArray(r.referencias) ? r.referencias : String(r.referencias || '').split(/\r?\n/)).map((x) => limpio(x)).filter(Boolean);
@@ -191,6 +201,7 @@ function proponer(req) {
   const idea = { id: hoy + '-p' + n, dia: hoy, rank: 0, origen: 'direccion', estado: 'nueva', creada: t,
     datos: { titulo, consigna, formato: r.formato, postura, referencias, dolor: '', dato: '', lectura: '', limite: '', porQue: '', ejercicio: { formato: '', variable: '', descripcion: '' } },
     notas: [], puertas: {}, historial: [{ cuando: t, que: 'Propuesta de la dirección.' }] };
+  if (r.formato === 'historias' && tipoHistoria) idea.datos.tipoHistoria = tipoHistoria; /* con otro formato no significa nada: no se guarda */
   b.ideas.push(idea);
   guardar(b);
   /* `idNueva`: la UI sube los archivos y links de la propuesta a ESTA idea sin adivinar cuál es la recién creada. */
@@ -301,6 +312,18 @@ const CAMPOS_TEXTO = ['titulo', 'gancho', 'dolor', 'dato', 'lectura', 'limite'];
 /* PURO. Qué le falta a una idea para poder revisarse en las puertas. Vale para TODAS las ideas, también las del corredor. */
 function borradorCompleto(i) {
   const d = (i && i.datos) || {};
+  if (esHistorias(i)) {
+    /* Historias: una venta o una charla de conexión no tiene dato ni ejercicio de cancha; exigirlos empujaría al agente a inventarlos.
+       Se exige lo que sostiene la secuencia (título, 1 historia con texto, palabra clave, tipo) y, solo en «nutrición» (que enseña con un dato),
+       dato, lectura y límite. El ejercicio no se exige nunca en historias. */
+    const f = [];
+    if (!limpio(d.titulo)) f.push('titulo');
+    if (limpio(d.tipoHistoria) === 'nutricion') for (const k of ['dato', 'lectura', 'limite']) if (!limpio(d[k])) f.push(k);
+    if (!(Array.isArray(d.placas) ? d.placas.filter((p) => p && limpio(p.texto)) : []).length) f.push('historias (mínimo 1 con texto)');
+    if (!limpio(d.palabraClave)) f.push('palabraClave');
+    if (!limpio(d.tipoHistoria)) f.push('tipoHistoria');
+    return { ok: !f.length, faltan: f };
+  }
   const faltan = CAMPOS_TEXTO.filter((k) => !limpio(d[k]));
   if (!limpio((d.ejercicio || {}).descripcion)) faltan.push('ejercicio');
   const placas = Array.isArray(d.placas) ? d.placas.filter((p) => p && limpio(p.texto)) : [];
@@ -342,6 +365,7 @@ function accion(req) {
   const t = String(texto || '').trim().slice(0, 1500);
   const hist = (que) => i.historial.push({ cuando: ahora(), que });
   let disparar = false;
+  const ignorados = [];
   if (a === 'elegir') { i.estado = 'elegida'; hist('La dirección la eligió.'); }
   else if (a === 'descartar') { i.estado = 'descartada'; hist('Descartada: queda en el banco de ideas.' + (t ? ' Motivo: ' + t : '')); if (t) nota(i, 'Motivo del descarte: ' + t); }
   else if (a === 'restaurar') { i.estado = 'nueva'; hist('Vuelve del banco.'); }
@@ -350,6 +374,16 @@ function accion(req) {
     const c = req.cambios || {};
     for (const k of ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'formato', 'porQue']) if (typeof c[k] === 'string' && c[k].trim()) i.datos[k] = c[k].trim().slice(0, 1200);
     if (c.ejercicio && typeof c.ejercicio === 'object') i.datos.ejercicio = Object.assign({}, i.datos.ejercicio, { formato: c.ejercicio.formato || (i.datos.ejercicio || {}).formato, variable: String(c.ejercicio.variable || (i.datos.ejercicio || {}).variable || '').slice(0, 400), descripcion: String(c.ejercicio.descripcion || (i.datos.ejercicio || {}).descripcion || '').slice(0, 800) });
+    /* Solo en historias; misma normalización y regex que validarBorrador. Un valor inválido se ignora (no borra el que había). */
+    /* Lo descartado se avisa en `ignorados` (la UI lo dice): un descarte mudo parece que se guardó. Un campo vacío no cuenta como pedido. */
+    const pidioTipo = typeof c.tipoHistoria === 'string' && c.tipoHistoria.trim() !== '', pidioPalabra = typeof c.palabraClave === 'string' && c.palabraClave.trim() !== '';
+    if (esHistorias(i)) {
+      if (pidioTipo) { if (TIPOS_HISTORIA.includes(normTipo(c.tipoHistoria))) i.datos.tipoHistoria = normTipo(c.tipoHistoria); else ignorados.push('tipoHistoria'); }
+      if (pidioPalabra) { if (RE_PALABRA.test(c.palabraClave.trim().toUpperCase())) i.datos.palabraClave = c.palabraClave.trim().toUpperCase(); else ignorados.push('palabraClave'); }
+    } else {
+      if (pidioTipo) ignorados.push('tipoHistoria');
+      if (pidioPalabra) ignorados.push('palabraClave');
+    }
     hist('La dirección la modificó.');
   }
   else if (a === 'aprobar') { i.estado = 'aprobada'; i.aprobada = ahora(); hist('P11: la dirección aprobó la pieza. NADA se publicó ni se programó. Se pone a producir sola.'); disparar = true; }
@@ -357,7 +391,7 @@ function accion(req) {
   else throw new Error('Acción desconocida.');
   guardar(b);
   if (disparar) { try { producir({ id: i.id }); } catch (_) { /* queda el botón manual */ } }
-  return estado();
+  return ignorados.length ? Object.assign(estado(), { ignorados }) : estado();
 }
 
 /* ---------- producción de la pieza aprobada (no publica nada) ---------- */
@@ -376,6 +410,7 @@ function promptProducir(b, i) {
     'IDEA APROBADA:\n' + resumenIdea(i),
     'PRE-CHEQUEO DE DATOS (hacelo ANTES de explorar): con UNA sola búsqueda (Grep) verificá si el dato que pide la idea existe en la fuente que podés usar (el snapshot demo/datos-demo.json es solo box score: NO trae reloj de posesión, play-by-play, tiros por zona ni quintetos; eso vive en paquetes de laboratorio privados que NO se abren). Si la idea necesita algo que la fuente no tiene, no sigas buscando: producí el BORRADOR sin cifras (placas con «?,??», pendientes explícitos, qué paquete y qué fecha de corte hacen falta) y decilo en el resumen. Si el dato existe, calculalo una sola vez con node y anotá de dónde salió.',
     'DATOS: tienen que ser REALES de la plataforma y ANÓNIMOS (nunca nombres de equipos o jugadores de clientes). Usá el snapshot público de la demo (data/demo-snapshot o el que use js/sgadd-demo.js) y los módulos de js/ (por ejemplo js/sgadd-rachas.js para rachas) ejecutándolos con node de solo lectura para sacar UN caso concreto con sus números; anotá de dónde salió cada número. Si no podés calcularlo, escribilo en "pendientes" y NO inventes cifras.',
+    esHistorias(i) ? 'FORMATO HISTORIAS (obligatorio, pisa lo que diga abajo sobre carrusel de 1080x1350): son historias de Instagram verticales de 1080×1920 px, UNA placa por historia (la secuencia del borrador, en su orden), con zona segura (nada importante arriba ni abajo) y poco texto. Aplicá contenido/memoria/HISTORIAS_SISTEMA.md. En pieza.json cada placa lleva "rol" y "formatoVisual" de la historia; carrusel.html conserva su nombre pero cada <section> mide 1080x1920 (una por historia), no 1080x1350.' : '',
     'ESCRIBÍ SOLO dentro de ' + rel + '/ : (1) pieza.json con {"titulo","formato","placas":[{"rol":"gancho|evidencia|propuesta|cierre","titulo","texto"}],"copy","hashtags","ejercicio","datos":[{"numero","fuente","calculo"}],"pendientes":[]} ; (2) carrusel.html autónomo con una placa por <section> de 1080x1350 px, estilo de marca (azul noche #0a1930, naranja #f5a623, celeste #74acdf, Barlow Condensed), con la firma «Link en Bio | @motorstats.ar»; (3) copy.md con el texto del posteo; TERMINOLOGÍA (obligatoria): los términos técnicos NO se traducen: PLAYS (nunca «jugadas»), PACE, TS%, eFG%, USG%, PPP. PLAYS es una cuenta y NO lleva %, y es femenino plural («las PLAYS»). Cada fuente tiene su propio glosario (lista en GLOSARIO_CONTENIDO.md): consultalo antes de internet y marcá la definición como «determinada por» esa fuente. Mostrá «PLAYS por 40 min: 15,5 → 15,0». Si un término no está en el glosario ni en la bibliografía de contenido/memoria/, buscalo en internet en fuentes confiables y registralo como «a confirmar». PATRONES: leé contenido/memoria/PATRONES_VISUALES.md y aplicá los patrones de lectura de las referencias (contexto arriba, titular con una palabra de color, KPIs en cards, ejemplo A vs B con la cuenta, «¿por qué importa?» con ✓, contador n/N) manteniendo nuestra estética. GLOSARIO (obligatorio): leé contenido/memoria/GLOSARIO_CONTENIDO.md y usá cada término con su nombre y definición EXACTOS: eFG%, TS% (tiro verdadero, incluye libres) y USG% (uso, parte de las jugadas del equipo) NO son lo mismo, y «plays por 40 min» es «volumen de jugadas», nunca «uso». Un término que no esté en el glosario no se usa en la pieza: registralo en pendientes. REFERENCIA VISUAL (obligatoria): ANTES de diseñar, abrí con Read SOLO 2 imágenes (como máximo): la placa más reciente de contenido/vigilancia/instagram/imagenes/motorstats.ar/ (por fecha de archivo) y una de una cuenta de referencia; el resto de la estética ya está destilado en PATRONES_VISUALES.md (se lee completo) y no hace falta reabrirlo imagen por imagen. Adoptá la estética real de @motorstats.ar: fondo azul noche, esquinas tipo visor, logo al centro abajo, palabra clave resaltada en celeste, serie arriba (por ejemplo «BAJO LA LUPA»), Link en Bio | @motorstats.ar. Podés copiar logo.png de icons/app-512.png dentro de la carpeta de la pieza. Si una imagen no se pudo abrir, decilo en pendientes. NOMBRES: con datos públicos (por ejemplo APdeB) pueden ir nombres y clubes; en los demás casos, jugadores anónimos; nunca debilidades de clientes. VALOR FINAL: no es un «comentá»: es la interpretación del dato aplicada al trabajo del entrenador (su día a día, su planificación, formar mejores jugadores, dirigir mejor al equipo, ganar tiempo de trabajo con la plataforma). ESTRUCTURA DE VALOR (obligatoria, de la dirección: «vendemos resultados, no carruseles bonitos»): leé en MEMORIA_CONTENIDO.md la sección 2 (buyer persona: entrenador o coordinador de 22 a 40 años, poco tiempo, sin herramientas) y hablale a UNA persona específica con sus palabras. Las placas siguen este orden: (1) gancho dirigido a ese entrenador; (2) EL DOLOR: qué decide hoy a ciegas; (3) POR QUÉ y PARA QUÉ miramos este dato (qué decisión de la semana o del partido cambia); (4) evidencia en cards; (5) VALOR AL FINAL: qué se lleva y qué hace el lunes (y una pregunta de auditoría para su equipo), no solo un «comentá». Una pieza sin dolor, sin para-qué o sin valor final NO está terminada: listalo en pendientes. REGLA VISUAL (obligatoria): las placas se leen de un golpe de ojo. Máximo ~8 palabras por placa, un número grande por tarjeta, comparaciones lado a lado en cards, semáforo verde/rojo con ✓/✗, chips cortos. PROHIBIDOS los párrafos en las placas. La explicación y la interpretación del dato van SOLO en el copy del posteo. Además escribí reel.md con el guion del reel (cada placa = una escena de 2 a 4 s, el número es lo que se mueve, sin voz en off). (4) notas.md con cómo se validó cada número y qué límite del dato se dice en la pieza. Sin duraciones ni medidas fijas. ' + CRITERIO_EJERCICIO,
     'Al terminar respondé SOLO un JSON: {"resumen":"2 líneas para la dirección","archivos":["pieza.json","carrusel.html","copy.md","notas.md"],"pendientes":["..."]}',
   ].filter(Boolean).join('\n\n');
@@ -574,8 +609,8 @@ function resumenIdea(i) {
   return ['Título: ' + d.titulo, d.consigna ? 'Consigna de la dirección: ' + d.consigna : '', d.postura ? 'Postura de la dirección: ' + d.postura : '', refs.length ? 'Referencias de la dirección (links o rutas: no se abren desde acá): ' + refs.join(' | ') : '', 'Dolor: ' + d.dolor, 'Dato de MotorStats: ' + d.dato, 'Lectura táctica: ' + d.lectura,
     'Ejercicio (' + ((d.ejercicio || {}).formato || '') + '): ' + ((d.ejercicio || {}).descripcion || '') + ' · variable: ' + ((d.ejercicio || {}).variable || ''),
     bloqueReferencias(i),
-    d.gancho ? 'Gancho: ' + d.gancho : '', d.criterioCancha ? 'Criterio de cancha: ' + d.criterioCancha : '',
-    Array.isArray(d.placas) && d.placas.length ? 'Placas:\n' + d.placas.map((p) => '  ' + p.n + ' · ' + (p.rol || '') + ' · ' + (p.titulo || '') + ' · ' + (p.texto || '')).join('\n') : '',
+    d.gancho ? 'Gancho: ' + d.gancho : '', d.tipoHistoria ? 'Tipo de historia: ' + d.tipoHistoria : '', d.palabraClave ? 'Palabra clave (DM): ' + d.palabraClave : '', d.criterioCancha ? 'Criterio de cancha: ' + d.criterioCancha : '',
+    Array.isArray(d.placas) && d.placas.length ? 'Placas:\n' + d.placas.map((p) => '  ' + p.n + ' · ' + (p.rol || '') + ' · ' + (p.titulo || '') + ' · ' + (p.texto || '') + (p.formatoVisual ? ' · [' + p.formatoVisual + (p.visual ? ': ' + p.visual : '') + ']' : '')).join('\n') : '',
     Array.isArray(i.supuestos) && i.supuestos.length ? 'Supuestos:\n' + i.supuestos.map((s) => '  ' + s.tipo + ' · ' + s.que + ' · ' + (s.valor || '') + ' · ' + s.estado).join('\n') : '',
     'Límite del dato: ' + d.limite, 'Formato: ' + d.formato, 'Fuentes: ' + (d.fuentes || []).join(' | '),
     hiloDe(i)].filter(Boolean).join('\n');
@@ -673,9 +708,10 @@ function promptPuertas(b, i, id, p) {
     SOLO_LECTURA,
     bloqueCriterio(b),
     'PASO 0, OBLIGATORIO: antes de dictaminar nada, abrí con la herramienta Read, uno por uno y enteros, estos archivos (son la versión ACTUAL; no te guíes por lo que recuerdes ni por la ficha vieja): ' + obligatorios.join(', ') + '. Una corrida que no los abre se descarta entera: lo verifica el servidor.',
-    'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? ' (solo si es reel)' : '') + ' · Agent con model: "' + MODELOS[k] + '"').join('; ') + '. Al llamar a cada agente con la herramienta Agent, pasá EXACTAMENTE ese model (es el modelo que se le asignó a esa puerta). Se recorre EN ORDEN y se CORTA en el primer «frena»: si P3 o P5 frenan, cortá ahí y no corras las siguientes. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
+    'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? (esHistorias(i) ? ' (solo si alguna historia tiene formatoVisual "video"; si ninguna, «no corresponde»)' : ' (solo si es reel)') : '') + ' · Agent con model: "' + MODELOS[k] + '"').join('; ') + '. Al llamar a cada agente con la herramienta Agent, pasá EXACTAMENTE ese model (es el modelo que se le asignó a esa puerta). Se recorre EN ORDEN y se CORTA en el primer «frena»: si P3 o P5 frenan, cortá ahí y no corras las siguientes. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
     'TRES ESTADOS por puerta: «ok» (pasa limpia), «supuestos» (pasa, pero con supuestos u observaciones que la dirección tiene que ver) y «frena» (corta el recorrido). NO frenes por lo que falta: un corte, una fuente o un umbral que no está se completa con un SUPUESTO explícito y la puerta queda en «supuestos». SOLO pueden frenar P5 y P3. P5 frena por privacidad, clientes, formativas, scouting privado o tono negativo hacia personas o clubes. P3 frena SOLO por un número inventado, una contradicción con los datos o una promesa imposible que no se puede reformular. Cualquier otra puerta que diga «frena» el servidor la convierte en «supuestos» (su corrección queda como observación).',
     yaAprobadas.length ? 'YA APROBADAS (no las reabras ni las vuelvas a correr): ' + yaAprobadas.map((k) => k + ' · ' + (previas[k].veredicto || 'ok')).join(' | ') + '. Pedile a cada agente que objete lo que mira su puerta, no lo que una puerta anterior ya aprobó.' : '',
+    esHistorias(i) ? 'AVISO PARA P2, P6 y P7: esta pieza es una SECUENCIA DE HISTORIAS de Instagram, no un carrusel. Aplicá contenido/memoria/HISTORIAS_SISTEMA.md: tope de 3 puntos de venta por semana, una sola palabra clave por DM, sin link comercial, 1080×1920 con zona segura y poco texto por historia.' : '',
     CRITERIO_EJERCICIO,
     'La idea a revisar:',
     resumenIdea(i),
@@ -790,7 +826,21 @@ function hablarConAgente(req) {
 }
 
 /* ---------- «Armar borrador»: la pieza completa ANTES de las puertas ---------- */
+function promptBorradorHistorias(b, i) {
+  return [
+    'Sos el equipo de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
+    SOLO_LECTURA,
+    bloqueCriterio(b),
+    'Leé contenido/memoria/MEMORIA_CONTENIDO.md, contenido/memoria/GLOSARIO_CONTENIDO.md, contenido/memoria/HISTORIAS_SISTEMA.md y contenido/memoria/GUIONES_Y_COPY.md, y aplicá las reglas de HISTORIAS_SISTEMA.md y GUIONES_Y_COPY.md: la primera historia lleva el gancho y deja un punto de curiosidad, cada historia hace UN solo trabajo, una sola palabra clave por DM, sin link comercial, y el tipo «venta» solo si es verdadera (nada de urgencias ni promesas inventadas).',
+    'IDEA A ARMAR (consigna, postura y referencias de la dirección, y lo que ya tenga):\n' + resumenIdea(i),
+    hayReferencias(i) ? INSTRUCCION_REFERENCIAS_BORRADOR : '',
+    'TU TRABAJO: armá una SECUENCIA de historias de Instagram (1080×1920) de 1 a 6 historias en «placas», cada una con su rol, su formato visual y un texto de hasta ~15 palabras. NO frenes por lo que falte: proponé un SUPUESTO explícito (con valor y por qué) y seguí; sin play-by-play usá un PROXY declarado. Podés leer datos con Read y Grep y calcular con node en solo lectura; no escribas fuera de contenido/vigilancia/. Nunca nombres equipos o jugadores de clientes. Si el tipo es «nutrición» llená dato, lectura y límite; en «venta» o «conexión» no inventes dato ni ejercicio.',
+    'SEPARÁ SIEMPRE lo medido (dato o proxy, con su número y de dónde salió) del criterio táctico de cancha.',
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":"","tipoHistoria":"nutricion|venta|conexion","palabraClave":"UNA palabra en mayúsculas, sin espacios","criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|desarrollo|solucion|llamado","formatoVisual":"captura|texto|video|foto","texto":"hasta ~15 palabras","visual":"qué se ve: captura de la demo, texto sobre fondo, video corto o foto de cancha"}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 1 y 6 historias; la primera es el gancho.',
+  ].filter(Boolean).join('\n\n');
+}
 function promptBorrador(b, i) {
+  if (esHistorias(i)) return promptBorradorHistorias(b, i);
   return [
     'Sos el equipo de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
@@ -806,17 +856,31 @@ function promptBorrador(b, i) {
 }
 const txt = (v, max) => (typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '')).trim().slice(0, max);
 /* PURO. Valida y recorta lo que contestó el agente. Devuelve null si no hay nada aprovechable (la idea no se toca). */
-function validarBorrador(r) {
+function validarBorrador(r, idea) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
   const d = {};
+  const hist = esHistorias(idea);
+  if (hist) {
+    const tipo = normTipo(txt(r.tipoHistoria, 20));
+    if (TIPOS_HISTORIA.includes(tipo)) d.tipoHistoria = tipo;
+    /* Una sola palabra, en mayúsculas y sin espacios: si no cumple se descarta (la dirección la completa) en vez de guardar un DM imposible de pedir. */
+    const pc = txt(r.palabraClave, 40).toUpperCase();
+    if (RE_PALABRA.test(pc)) d.palabraClave = pc;
+  }
   for (const k of CAMPOS_TEXTO) { const v = txt(r[k], k === 'titulo' ? 160 : 1200); if (v) d[k] = v; }
   const e = r.ejercicio && typeof r.ejercicio === 'object' ? r.ejercicio : {};
   const ej = { formato: /completo/i.test(txt(e.formato, 40)) ? 'juego completo' : (txt(e.formato, 40) ? 'juego reducido' : ''), variable: txt(e.variable, 400), descripcion: txt(e.descripcion, 800) };
   if (ej.descripcion || ej.variable) d.ejercicio = ej;
   const cc = txt(r.criterioCancha, 1200); if (cc) d.criterioCancha = cc;
-  const placas = (Array.isArray(r.placas) ? r.placas : []).filter((p) => p && typeof p === 'object' && txt(p.texto, 1) ).slice(0, 12)
-    .map((p, k) => ({ n: k + 1, rol: txt(p.rol, 40), titulo: txt(p.titulo, 120), texto: txt(p.texto, 400) }));
-  if (placas.length >= 3) d.placas = placas;
+  const conTexto = (Array.isArray(r.placas) ? r.placas : []).filter((p) => p && typeof p === 'object' && txt(p.texto, 1));
+  const placas = conTexto.slice(0, hist ? 6 : 12)
+    .map((p, k) => {
+      if (!hist) return { n: k + 1, rol: txt(p.rol, 40), titulo: txt(p.titulo, 120), texto: txt(p.texto, 400) };
+      /* Rol o formato visual desconocido: se normaliza a vacío en vez de romper la secuencia. */
+      const rol = txt(p.rol, 40).toLowerCase(), fv = txt(p.formatoVisual, 40).toLowerCase();
+      return { n: k + 1, rol: ROLES_HISTORIA.includes(rol) ? rol : '', formatoVisual: FORMATOS_VISUALES.includes(fv) ? fv : '', titulo: txt(p.titulo, 120), texto: txt(p.texto, 400), visual: txt(p.visual, 300) };
+    });
+  if (placas.length >= (hist ? 1 : 3)) d.placas = placas;
   else if (placas.length) d.placas = []; /* trae placas pero < 3: las viejas no se conservan (mezclarían versiones); borradorCompleto lo va a marcar */
   const supuestos = limpiarSupuestos(r.supuestos, 'borrador');
   if (!Object.keys(d).length && !supuestos.length) return null;
@@ -825,6 +889,8 @@ function validarBorrador(r) {
   const usadas = (Array.isArray(r.referenciasUsadas) ? r.referenciasUsadas : []).filter((x) => x && typeof x === 'object' && txt(x.id, 1) && (txt(x.toma, 1) || txt(x.noToma, 1))).slice(0, 20)
     .map((x) => ({ id: txt(x.id, 40), toma: txt(x.toma, 300), noToma: txt(x.noToma, 300) }));
   if (usadas.length) out.referenciasUsadas = usadas;
+  /* Más de 6 historias no se recortan en silencio: armarBorrador deja una nota en el hilo. */
+  if (hist && conTexto.length > 6) out.historiasRecortadas = conTexto.length;
   return out;
 }
 
@@ -841,7 +907,7 @@ function armarBorrador(req) {
   corredor.fn(prompt, { tipo: 'borrador', extra: PRODUCCION, maxMs: 20 * 60 * 1000, modelo: MODELOS.borrador, esfuerzo: ESFUERZO.borrador }, (error, salida) => {
     let b2; try { b2 = banco(); } catch (e) { return cerrar(t, e.message, salida); }
     const i2 = b2.ideas.find((x) => x.id === id);
-    const v = error ? null : validarBorrador(jsonDe(salida));
+    const v = error ? null : validarBorrador(jsonDe(salida), i2);
     let incompleto = null;
     if (i2 && v) {
       /* Se completan los campos del borrador; consigna, postura, referencias y formato son de la dirección y no se pisan. */
@@ -850,7 +916,8 @@ function armarBorrador(req) {
       const eraRehacer = !!i2.borrador || borradorCompleto(i2).ok;
       const teniaPuertas = !!(i2.puertas && Object.keys(i2.puertas).length);
       const teniaPlacas = Array.isArray((i2.datos || {}).placas) && i2.datos.placas.length > 0;
-      i2.datos = Object.assign({}, i2.datos, v.datos, v.datos.ejercicio ? { ejercicio: Object.assign({}, (i2.datos || {}).ejercicio, Object.fromEntries(Object.entries(v.datos.ejercicio).filter(([, x]) => x))) } : {});
+      const tipoDireccion = (i2.datos || {}).tipoHistoria; /* lo que eligió la dirección no lo pisa el agente */
+      i2.datos = Object.assign({}, i2.datos, v.datos, tipoDireccion ? { tipoHistoria: tipoDireccion } : {}, v.datos.ejercicio ? { ejercicio: Object.assign({}, (i2.datos || {}).ejercicio, Object.fromEntries(Object.entries(v.datos.ejercicio).filter(([, x]) => x))) } : {});
       /* Un REHACER sin placas no hereda el esquema viejo: sería texto nuevo sobre placas de otra versión y borradorCompleto daría ok. */
       if (eraRehacer && v.datos.placas === undefined) i2.datos.placas = [];
       /* Los supuestos a validar del borrador anterior se reemplazan; si se reabren las puertas, también los que pusieron las
@@ -864,7 +931,9 @@ function armarBorrador(req) {
       const bc2 = borradorCompleto(i2);
       if (!bc2.ok) incompleto = 'Borrador incompleto: faltan ' + bc2.faltan.join(', ') + '.';
       if (incompleto) i2.notas.push({ cuando: ahora(), quien: 'borrador', trabajo: t.id, error: true, texto: incompleto + (teniaPlacas && Array.isArray(i2.datos.placas) && !i2.datos.placas.length ? ' Las placas anteriores se descartaron.' : '') });
-      i2.historial.push({ cuando: ahora(), que: incompleto || ('Borrador armado (' + MODELOS.borrador + '): ' + (v.datos.placas ? v.datos.placas.length + ' placas' : 'sin placas') + ', ' + v.supuestos.length + ' supuestos a validar.') });
+      const avisoRecorte = v.historiasRecortadas ? 'El agente mandó ' + v.historiasRecortadas + ' historias; se conservaron las 6 primeras.' : '';
+      if (avisoRecorte) i2.notas.push({ cuando: ahora(), quien: 'borrador', trabajo: t.id, texto: avisoRecorte });
+      i2.historial.push({ cuando: ahora(), que: (incompleto || ('Borrador armado (' + MODELOS.borrador + '): ' + (v.datos.placas ? v.datos.placas.length + ' placas' : 'sin placas') + ', ' + v.supuestos.length + ' supuestos a validar.')) + (avisoRecorte ? ' ' + avisoRecorte : '') });
       guardar(b2);
     } else if (i2) {
       /* Como en el chat: el error o la respuesta ilegible quedan en el hilo y la idea no cambia. */
@@ -1327,7 +1396,9 @@ function promptVideo(b, i) {
     'PIEZA:\n' + resumenIdea(i),
     'Si existen, leé también los archivos de la pieza ya producida en ' + rel + '/ (pieza.json, copy.md, reel.md, carrusel.html).',
     i.referenciasUsadas && i.referenciasUsadas.length ? 'Qué toma y qué no de cada referencia (del borrador):\n' + i.referenciasUsadas.map((x) => '- ' + x.id + ': toma ' + (x.toma || '—') + ' · NO toma ' + (x.noToma || '—')).join('\n') : '',
-    'ESCRIBÍ SOLO dentro de ' + rel + '/video/ : un reel 1080×1920 (mp4)' + ((i.datos || {}).formato === 'reel' ? '' : ' y, si el formato lo pide, una versión feed 1080×1350 (mp4)') + '. Usá ffmpeg, ffprobe y auto-editor con node/npx si hace falta. Datos reales y anónimos, igual que la pieza; sin números inventados. NO publiques ni programes nada.',
+    'ESCRIBÍ SOLO dentro de ' + rel + '/video/ : ' + (esHistorias(i)
+      ? 'un clip (mp4) de hasta 15 s por cada historia con formatoVisual «video», 1080×1920, sin versión feed'
+      : 'un reel 1080×1920 (mp4)' + ((i.datos || {}).formato === 'reel' ? '' : ' y, si el formato lo pide, una versión feed 1080×1350 (mp4)')) + '. Usá ffmpeg, ffprobe y auto-editor con node/npx si hace falta. Datos reales y anónimos, igual que la pieza; sin números inventados. NO publiques ni programes nada.',
     'Al terminar respondé SOLO un JSON: {"archivos":[{"ruta":"reel.mp4","duracion":"segundos","resolucion":"1080x1920"}],"pendientes":["..."]}',
   ].filter(Boolean).join('\n\n');
 }
@@ -1339,6 +1410,7 @@ function producirVideo(req) {
   if (i.estado === 'descartada') throw new Error('No se produce video de una idea descartada.');
   const bc = borradorCompleto(i);
   if (!bc.ok) throw new Error('Falta el borrador: ' + bc.faltan.join(', ') + '. Armalo antes de producir el video.');
+  if (esHistorias(i) && !(Array.isArray(i.datos.placas) && i.datos.placas.some((p) => p && p.formatoVisual === 'video'))) throw new Error('Ninguna historia es de video: marcá alguna con formato visual «video» (rehacé el borrador) antes de producir clips.');
   if (ocupado(id, 'video')) throw new Error('Ya se está produciendo el video.');
   exigirLibre(id);
   if (r.confirmar !== true) return { necesitaConfirmar: true, costo: costosPorTipo()['producir-video'] || null };
