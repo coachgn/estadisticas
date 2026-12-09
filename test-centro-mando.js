@@ -1855,7 +1855,63 @@ titulo('Los agentes con Claude · la guarda numérica');
         check('agencia-ui.js · si el servidor rechaza, el formulario sigue abierto con el motivo y lo escrito', /id="ag-p-consigna"/.test(raizA.h) && /Máximo 10 referencias/.test(raizA.h) && sA.sA_AG.proponiendo === true && elsA['ag-p-consigna'].value === 'Otra');
         await clicU({ ag: 'proponer-cerrar' });
         check('agencia-ui.js · «Cancelar» cierra el formulario y devuelve el foco al botón «Proponer»', !/id="ag-p-consigna"/.test(raizA.h) && enfocado === '[data-ag="proponer-abrir"]');
+        /* Historias (2026-12-08): el select de formato la ofrece, el de tipo aparece solo con ella y la fila muestra tipo y palabra clave escapados */
+        await clicU({ ag: 'proponer-abrir' });
+        check('agencia-ui.js · historias: el formulario ofrece «Historias» y el select de tipo (nutrición / venta / conexión) sale oculto', /<option value="historias">Historias<\/option>/.test(raizA.h) && /id="ag-p-tipo-l" hidden/.test(raizA.h) && ['nutricion', 'venta', 'conexion'].every((k) => raizA.h.indexOf('<option value="' + k + '">') !== -1));
+        elsA['ag-p-tipo-l'] = { id: 'ag-p-tipo-l', dataset: {}, hidden: true }; elsA['ag-p-tipo'] = { id: 'ag-p-tipo', dataset: {}, value: 'venta' };
+        elsA['ag-p-formato'].value = 'historias'; listenersA.change({ target: elsA['ag-p-formato'] });
+        const visibleConHistorias = elsA['ag-p-tipo-l'].hidden === false;
+        elsA['ag-p-formato'].value = 'carrusel'; listenersA.change({ target: elsA['ag-p-formato'] });
+        check('agencia-ui.js · historias: el select de tipo se muestra solo con formato «historias» (y se oculta con otro)', visibleConHistorias && elsA['ag-p-tipo-l'].hidden === true);
+        elsA['ag-p-consigna'].value = 'Historias de venta'; elsA['ag-p-formato'].value = 'historias'; respU = estU({ ideasHoy: [propU()] }); llamU.length = 0;
+        await clicU({ ag: 'proponer-enviar' });
+        const cuHist = llamU[0] && llamU[0].cuerpo;
+        await clicU({ ag: 'proponer-abrir' }); elsA['ag-p-consigna'].value = 'Reel'; elsA['ag-p-formato'].value = 'reel'; llamU.length = 0;
+        await clicU({ ag: 'proponer-enviar' });
+        check('agencia-ui.js · historias: «Proponer» manda tipoHistoria con formato historias y lo deja vacío con otro formato', cuHist && cuHist.formato === 'historias' && cuHist.tipoHistoria === 'venta' && llamU[0].cuerpo.formato === 'reel' && llamU[0].cuerpo.tipoHistoria === '');
+        ['ag-p-consigna', 'ag-p-titulo', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-c-nueva', 'ag-p-tipo', 'ag-p-tipo-l'].forEach((k) => { delete elsA[k]; });
+        reponer(); sA.sA_AG.abiertas.add('h1');
+        sA.sA_AG.est = estU({ ideasHoy: [idea(7, { id: 'h1', datos: { titulo: 'Hist', dolor: 'D', formato: 'historias', tipoHistoria: 'venta', palabraClave: 'KEY<X', ejercicio: {}, placas: [{ n: 1, rol: 'gancho', formatoVisual: 'captura', texto: 'T1' }] } })] }); sA.sA_pintar();
+        check('agencia-ui.js · historias: la fila abierta y el detalle muestran el tipo y la palabra clave, escapados, y el formato visual de cada historia', /tipo venta/.test(raizA.h) && /palabra clave KEY&lt;X/.test(raizA.h) && /Palabra clave: KEY&lt;X/.test(raizA.h) && !/KEY<X/.test(raizA.h) && /<span class="chip">captura<\/span>/.test(raizA.h));
+        sA.sA_AG.est = estU({ ideasHoy: [idea(8, { id: 'h2', datos: { titulo: 'Car', dolor: 'D', formato: 'carrusel', tipoHistoria: 'venta', palabraClave: 'NOSE', ejercicio: {} } })] }); sA.sA_AG.abiertas.add('h2'); sA.sA_pintar();
+        check('agencia-ui.js · historias: una idea de otro formato no muestra tipo ni palabra clave', !/palabra clave/i.test(raizA.h) && !/Palabra clave/.test(raizA.h));
         ['ag-p-consigna', 'ag-p-titulo', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-c-nueva'].forEach((k) => { delete elsA[k]; });
+        /* Historias · vuelta 2: el repintado conserva el tipo y su visibilidad; «Producir video» solo con alguna historia de video; el diálogo de edición */
+        const histVideo = (placas) => idea(9, { id: 'h3', faltaBorrador: [], datos: { titulo: 'HV', dolor: 'D', formato: 'historias', tipoHistoria: 'venta', palabraClave: 'KEY', ejercicio: {}, placas } });
+        reponer(); sA.sA_AG.abiertas.add('h3'); sA.sA_AG.est = estU({ ideasHoy: [histVideo([{ n: 1, rol: 'gancho', formatoVisual: 'captura', texto: 'T' }])] }); sA.sA_pintar();
+        const sinBoton = !/data-ag="producir-video"/.test(raizA.h);
+        sA.sA_AG.est = estU({ ideasHoy: [histVideo([{ n: 1, rol: 'gancho', formatoVisual: 'video', texto: 'T' }])] }); sA.sA_pintar();
+        check('agencia-ui.js · historias: «Producir video» se oculta si ninguna historia es de video y aparece si alguna lo es', sinBoton && /data-ag="producir-video" data-id="h3"/.test(raizA.h));
+        /* el diálogo «Modificar» en el harness: un <dialog> falso y los campos ed-* */
+        const dlgF = { innerHTML: '', showModal() { this.abierto = true; }, close() { this.abierto = false; }, abierto: false };
+        docA.createElement = () => dlgF; docA.body = { appendChild() {} };
+        const edEls = () => { ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'ef', 'ev', 'ed', 'tipo', 'palabraClave'].forEach((k) => { elsA['ed-' + k] = { id: 'ed-' + k, dataset: {}, value: '' }; }); elsA['ed-tipo'].value = 'venta'; elsA['ed-palabraClave'].value = 'plan'; elsA['ed-ok'] = { id: 'ed-ok' }; elsA['ed-no'] = { id: 'ed-no' }; elsA['ed-err'] = { id: 'ed-err', hidden: true, textContent: '' }; };
+        sA.sA_AG.est = estU({ ideasHoy: [histVideo([{ n: 1, rol: 'gancho', formatoVisual: 'captura', texto: 'T' }])] }); sA.sA_pintar();
+        edEls(); await clicU({ ag: 'editar', id: 'h3' }); const htmlDlgH = dlgF.innerHTML; llamU.length = 0; respU = estU({ ideasHoy: [] });
+        await elsA['ed-ok'].onclick();
+        check('agencia-ui.js · historias: el diálogo «Modificar» no pinta el ejercicio, muestra tipo y palabra clave, y no manda «ejercicio» (solo palabraClave y tipoHistoria)', dlgF.abierto === false && !/id="ed-ef"|id="ed-ev"|id="ed-ed"/.test(htmlDlgH) && /id="ed-tipo"/.test(htmlDlgH) && /id="ed-palabraClave"/.test(htmlDlgH) && llamU.length === 1 && llamU[0].ruta === '/api/agencia/accion' && llamU[0].cuerpo.accion === 'editar' && !('ejercicio' in llamU[0].cuerpo.cambios) && llamU[0].cuerpo.cambios.palabraClave === 'PLAN' && llamU[0].cuerpo.cambios.tipoHistoria === 'venta');
+        sA.sA_AG.est = estU({ ideasHoy: [idea(5, { id: 'c5' })] }); sA.sA_pintar();
+        edEls(); await clicU({ ag: 'editar', id: 'c5' }); const htmlDlgC = dlgF.innerHTML; llamU.length = 0; respU = estU({ ideasHoy: [] });
+        await elsA['ed-ok'].onclick();
+        check('agencia-ui.js · en un carrusel el diálogo sigue con el ejercicio, lo manda y no trae tipo ni palabra clave', /id="ed-ef"/.test(htmlDlgC) && !/id="ed-tipo"/.test(htmlDlgC) && llamU.length === 1 && 'ejercicio' in llamU[0].cuerpo.cambios && !('palabraClave' in llamU[0].cuerpo.cambios));
+        sA.sA_AG.est = estU({ ideasHoy: [histVideo([{ n: 1, rol: 'gancho', formatoVisual: 'captura', texto: 'T' }])] }); sA.sA_pintar();
+        edEls(); elsA['ed-palabraClave'].value = 'dos palabras'; await clicU({ ag: 'editar', id: 'h3' }); llamU.length = 0;
+        await elsA['ed-ok'].onclick();
+        check('agencia-ui.js · historias: una palabra clave inválida se frena en el cliente, se dice en el diálogo (ed-err) y el diálogo sigue abierto sin llamar a la API', llamU.length === 0 && dlgF.abierto === true && elsA['ed-err'].hidden === false && /palabra clave/i.test(elsA['ed-err'].textContent));
+        sA.sA_AG.est = estU({ ideasHoy: [histVideo([{ n: 1, rol: 'gancho', formatoVisual: 'captura', texto: 'T' }])] });
+        ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'ef', 'ev', 'ed', 'tipo', 'palabraClave', 'err'].forEach((k) => { delete elsA['ed-' + k]; }); delete elsA['ed-ok']; delete elsA['ed-no'];
+        reponer(); sA.sA_AG.est = estU({ ideasHoy: [] }); sA.sA_pintar(); await clicU({ ag: 'proponer-abrir' });
+        elsA['ag-p-consigna'] = { id: 'ag-p-consigna', dataset: {}, value: 'Cons' }; elsA['ag-p-titulo'] = { id: 'ag-p-titulo', dataset: {}, value: '' }; elsA['ag-p-postura'] = { id: 'ag-p-postura', dataset: {}, value: '' }; elsA['ag-p-refs'] = { id: 'ag-p-refs', dataset: {}, value: '' };
+        elsA['ag-p-formato'] = { id: 'ag-p-formato', dataset: {}, value: 'historias' }; elsA['ag-p-tipo'] = { id: 'ag-p-tipo', dataset: {}, value: 'venta' }; elsA['ag-p-tipo-l'] = { id: 'ag-p-tipo-l', dataset: {}, hidden: false };
+        /* el HTML nuevo (como con innerHTML real) vuelve a los valores por defecto: formato carrusel, tipo nutrición, tipo oculto */
+        const descRaiz = Object.getOwnPropertyDescriptor(raizA, 'innerHTML');
+        Object.defineProperty(raizA, 'innerHTML', { configurable: true, set(h) { descRaiz.set.call(this, h); elsA['ag-p-formato'].value = 'carrusel'; elsA['ag-p-tipo'].value = 'nutricion'; elsA['ag-p-tipo-l'].hidden = true; } });
+        sA.sA_pintar();
+        const tipoTrasRepintar = { v: elsA['ag-p-tipo'].value, oculto: elsA['ag-p-tipo-l'].hidden, f: elsA['ag-p-formato'].value };
+        respU = estU({ ideasHoy: [propU()] }); llamU.length = 0; await clicU({ ag: 'proponer-enviar' });
+        Object.defineProperty(raizA, 'innerHTML', descRaiz);
+        check('agencia-ui.js · historias: repintar el formulario (polling, adjuntar, envío fallido) conserva el tipo elegido y lo deja visible; al enviar viaja «venta»', tipoTrasRepintar.f === 'historias' && tipoTrasRepintar.v === 'venta' && tipoTrasRepintar.oculto === false && llamU[0] && llamU[0].cuerpo.formato === 'historias' && llamU[0].cuerpo.tipoHistoria === 'venta');
+        ['ag-p-consigna', 'ag-p-titulo', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-p-tipo', 'ag-p-tipo-l'].forEach((k) => { delete elsA[k]; });
 
         /* La propuesta: su ficha y «Pedir que la completen» */
         reponer(); sA.sA_AG.abiertas.add('2026-11-28-p1'); sA.sA_AG.est = estU(); sA.sA_pintar();
@@ -2399,6 +2455,59 @@ titulo('Los agentes con Claude · la guarda numérica');
       const errSin = lanza(() => AGB.puertas({ id: idSin }));
       check('puertas · sin borrador completo: rechaza con «Falta el borrador: …» (qué falta), sin lanzar el corredor ni abrir un trabajo', /^Falta el borrador: .*gancho.*placas/.test(errSin || '') && llamadas.length === nLl && !AGB.estado().trabajos.some((t) => t.tipo === 'puertas' && t.idea === idSin) && ideaDe(idSin).estado === 'nueva');
       check('puertas · la guarda vale también para ideas del corredor (sin origen «direccion»)', (() => { const x = AGB.banco().ideas.find((y) => y.origen !== 'direccion' && y.estado === 'nueva'); return !x || /Falta el borrador/.test(lanza(() => AGB.puertas({ id: x.id })) || ''); })());
+
+      /* 5 bis · formato «historias» (2026-12-08) */
+      const idHi = AGB.proponer({ consigna: 'CONSIGNA_HIST sobre el cierre', formato: 'historias', tipoHistoria: 'venta' }).idNueva;
+      check('historias · proponer guarda el formato y el tipo; un tipo inválido es un error; con otro formato el tipo no se guarda', ideaDe(idHi).datos.formato === 'historias' && ideaDe(idHi).datos.tipoHistoria === 'venta' && /nutrición, venta o conexión/.test(lanza(() => AGB.proponer({ consigna: 'x', formato: 'historias', tipoHistoria: 'humor' })) || '') && !('tipoHistoria' in ideaDe(AGB.proponer({ consigna: 'x', formato: 'carrusel', tipoHistoria: 'venta' }).idNueva).datos) && AGB.proponer({ consigna: 'x', formato: 'historias' }).idNueva !== undefined);
+      const iHi = ideaDe(idHi), bHi = AGB.banco(), iCar = ideaDe(idea0('CONSIGNA_CAR_HIST'));
+      const pBH = AGB.promptBorrador(bHi, iHi), pBC = AGB.promptBorrador(bHi, iCar);
+      check('historias · promptBorrador nombra HISTORIAS_SISTEMA.md y GUIONES_Y_COPY.md, «1 a 6», palabraClave y 1080×1920; el del carrusel no los nombra y sigue con 3 a 12 placas', /HISTORIAS_SISTEMA\.md/.test(pBH) && /GUIONES_Y_COPY\.md/.test(pBH) && /1 a 6/.test(pBH) && /palabraClave/.test(pBH) && /1080×1920/.test(pBH) && /formatoVisual/.test(pBH) && !/HISTORIAS_SISTEMA|GUIONES_Y_COPY|palabraClave|1080×1920/.test(pBC) && /Entre 3 y 12 placas/.test(pBC));
+      const HIST_JSON = { titulo: 'Titulo H', gancho: 'Gancho H', tipoHistoria: 'conexion', palabraClave: ' plan ', placas: [{ rol: 'gancho', formatoVisual: 'captura', texto: 'H1', visual: 'captura demo' }, { rol: 'inventado', formatoVisual: 'hologram', texto: 'H2' }], supuestos: [] };
+      const vH = AGB.validarBorrador(HIST_JSON, iHi);
+      check('historias · validarBorrador: palabra clave en mayúsculas, tipo de la lista, 1 historia alcanza, rol/formato desconocidos se normalizan; sin la idea de historias no se guarda nada de eso', vH.datos.palabraClave === 'PLAN' && vH.datos.tipoHistoria === 'conexion' && vH.datos.placas.length === 2 && vH.datos.placas[0].formatoVisual === 'captura' && vH.datos.placas[1].rol === '' && vH.datos.placas[1].formatoVisual === '' && AGB.validarBorrador({ palabraClave: 'DOS PALABRAS', tipoHistoria: 'venta', placas: [{ texto: 'a' }] }, iHi).datos.palabraClave === undefined && AGB.validarBorrador({ palabraClave: 'PLAN', gancho: 'g', placas: [{ texto: 'a' }] }, iCar).datos.palabraClave === undefined && AGB.validarBorrador({ gancho: 'g', placas: Array.from({ length: 9 }, (_, k) => ({ texto: 't' + k })) }, iHi).datos.placas.length === 6);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(HIST_JSON)));
+      AGB.armarBorrador({ idea: idHi }); await espera();
+      const iHi2 = ideaDe(idHi);
+      check('historias · armarBorrador guarda palabraClave normalizada y placas; el tipo que eligió la dirección no lo pisa el agente; con 1 historia + palabra + tipo el borrador pasa', iHi2.datos.palabraClave === 'PLAN' && iHi2.datos.tipoHistoria === 'venta' && iHi2.datos.placas.length === 2 && AGB.borradorCompleto(iHi2).ok === true);
+      const sinH = (f) => { const x = JSON.parse(JSON.stringify(iHi2)); f(x.datos); return AGB.borradorCompleto(x); };
+      check('historias · borradorCompleto: falla sin palabra clave, sin tipo o sin historias con texto; NO exige ejercicio ni dolor/dato/lectura/límite en venta y conexión', sinH((d) => { d.palabraClave = ''; }).faltan.join() === 'palabraClave' && sinH((d) => { delete d.tipoHistoria; }).faltan.join() === 'tipoHistoria' && /historias/.test(sinH((d) => { d.placas = [{ texto: ' ' }]; }).faltan[0]) && AGB.borradorCompleto({ datos: { formato: 'historias', titulo: 't', palabraClave: 'X1', tipoHistoria: 'conexion', placas: [{ texto: 'a' }] } }).ok === true && sinH((d) => { d.tipoHistoria = 'nutricion'; }).faltan.join() === 'dato,lectura,limite' && AGB.borradorCompleto({ datos: { formato: 'historias', titulo: 't', palabraClave: 'X1', tipoHistoria: 'nutricion', dato: 'd', lectura: 'l', limite: 'm', placas: [{ texto: 'a' }] } }).ok === true);
+      check('historias · un carrusel con 1 placa sigue sin pasar y exige lo de siempre (ejercicio, 8 faltantes en vacío)', AGB.borradorCompleto({ datos: Object.assign({}, BORRADOR_OK, { placas: [BORRADOR_OK.placas[0]] }) }).ok === false && /placas/.test(AGB.borradorCompleto({ datos: Object.assign({}, BORRADOR_OK, { placas: [BORRADOR_OK.placas[0]] }) }).faltan[0]) && AGB.borradorCompleto({ datos: {} }).faltan.length === 8);
+      const argPu = { desde: 'P1', obligatorios: ['contenido/memoria/MEMORIA_CONTENIDO.md'], aCorrer: AGB.ORDEN_PUERTAS, yaAprobadas: [], previas: {}, ficha: 'f.md' };
+      const pPH = AGB.promptPuertas(bHi, iHi2, idHi, argPu), pPC = AGB.promptPuertas(bHi, iCar, iCar.id, argPu);
+      const conVideo = JSON.parse(JSON.stringify(iHi2)); conVideo.datos.placas[0].formatoVisual = 'video';
+      check('historias · promptPuertas: el texto de P8 deja la condición («solo si alguna historia tiene formatoVisual "video"») al agente, la marca [video] de la historia llega al prompt, y el aviso a P2/P6/P7 solo está en historias', /P8 mkt-editor-video \(solo si alguna historia tiene formatoVisual "video"/.test(pPH) && /AVISO PARA P2, P6 y P7/.test(pPH) && /HISTORIAS_SISTEMA\.md/.test(pPH) && /tope de 3 puntos de venta por semana/.test(pPH) && /sin link comercial/.test(pPH) && /P8 mkt-editor-video \(solo si es reel\)/.test(pPC) && !/AVISO PARA P2/.test(pPC) && /\[video/.test(AGB.promptPuertas(bHi, conVideo, idHi, argPu)) && !/\[video/.test(pPH));
+      const pPrH = AGB.promptProducir(bHi, iHi2), pPrC = AGB.promptProducir(bHi, iCar);
+      check('historias · promptProducir pide placas de 1080×1920 y no las de 1080×1350 del carrusel; el del carrusel sigue en 1080x1350', /FORMATO HISTORIAS/.test(pPrH) && /1080×1920/.test(pPrH) && /no 1080x1350/.test(pPrH) && !/FORMATO HISTORIAS|1080×1920/.test(pPrC) && /1080x1350/.test(pPrC));
+      const pVH = AGB.promptVideo(bHi, iHi2), pVC = AGB.promptVideo(bHi, iCar);
+      check('historias · promptVideo: clips de hasta 15 s por historia en 1080×1920 y sin versión feed; el del carrusel conserva reel + feed 1080×1350', /hasta 15 s por cada historia/.test(pVH) && /1080×1920/.test(pVH) && !/1080×1350/.test(pVH) && /1080×1350/.test(pVC) && !/15 s/.test(pVC));
+
+      /* 5 ter · historias, vuelta 2 */
+      const ideaTipos = (f, t) => AGB.proponer({ consigna: 'x', formato: f, tipoHistoria: t });
+      const idNut = ideaTipos('historias', 'Nutrición').idNueva, idCon = ideaTipos('historias', ' CONEXIÓN ').idNueva, idCarRaro = lanza(() => ideaTipos('carrusel', 'humor'));
+      check('historias · proponer normaliza tildes y mayúsculas del tipo; con otro formato un tipo raro no tira error y se ignora', ideaDe(idNut).datos.tipoHistoria === 'nutricion' && ideaDe(idCon).datos.tipoHistoria === 'conexion' && idCarRaro === null && /nutrición, venta o conexión/.test(lanza(() => ideaTipos('historias', 'humor')) || ''));
+      const idRec = AGB.proponer({ consigna: 'CONS_REC', formato: 'historias', tipoHistoria: 'conexion' }).idNueva;
+      const ochoH = Object.assign({}, HIST_JSON, { palabraClave: '', placas: Array.from({ length: 8 }, (_, k) => ({ rol: 'desarrollo', formatoVisual: 'texto', texto: 'H' + k })) });
+      check('historias · validarBorrador marca historiasRecortadas solo cuando hay más de 6', AGB.validarBorrador(ochoH, ideaDe(idRec)).historiasRecortadas === 8 && AGB.validarBorrador(ochoH, ideaDe(idRec)).datos.placas.length === 6 && AGB.validarBorrador(Object.assign({}, ochoH, { placas: ochoH.placas.slice(0, 6) }), ideaDe(idRec)).historiasRecortadas === undefined);
+      instalar(); AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify(ochoH)));
+      AGB.armarBorrador({ idea: idRec }); await espera();
+      const iRec = ideaDe(idRec);
+      check('historias · con 8 historias se conservan las 6 primeras y queda una nota visible en el hilo y en el historial', iRec.datos.placas.length === 6 && iRec.datos.placas[5].texto === 'H5' && iRec.notas.some((n) => n.quien === 'borrador' && /El agente mandó 8 historias; se conservaron las 6 primeras/.test(n.texto)) && /se conservaron las 6 primeras/.test(iRec.historial[iRec.historial.length - 1].que));
+      check('historias · sin palabra clave el borrador queda incompleto', AGB.borradorCompleto(iRec).faltan.join() === 'palabraClave');
+      AGB.accion({ id: idRec, accion: 'editar', cambios: { palabraClave: ' plan ', tipoHistoria: 'Nutrición' } });
+      const iEd = ideaDe(idRec);
+      check('historias · «editar» acepta palabraClave (normalizada) y tipoHistoria (sin tildes) y el borrador pasa a completo (nutrición pide dato, lectura y límite)', iEd.datos.palabraClave === 'PLAN' && iEd.datos.tipoHistoria === 'nutricion' && AGB.borradorCompleto(iEd).faltan.join() === 'dato,lectura,limite');
+      const rIgn = AGB.accion({ id: idRec, accion: 'editar', cambios: { palabraClave: 'dos palabras', tipoHistoria: 'humor' } });
+      check('historias · editar devuelve «ignorados» con lo que descartó (y no lo devuelve si todo se guardó)', JSON.stringify(rIgn.ignorados) === JSON.stringify(['tipoHistoria', 'palabraClave']) && AGB.accion({ id: idRec, accion: 'editar', cambios: { palabraClave: 'PLAN' } }).ignorados === undefined);
+      AGB.accion({ id: idRec, accion: 'editar', cambios: { tipoHistoria: 'venta' } });
+      check('historias · editar ignora una palabra clave inválida y un tipo fuera de la lista (no borran lo que había) y acepta el tipo válido; completo con venta', ideaDe(idRec).datos.palabraClave === 'PLAN' && ideaDe(idRec).datos.tipoHistoria === 'venta' && AGB.borradorCompleto(ideaDe(idRec)).ok === true);
+      const idCarEd = idea0('CONS_CAR_ED'); AGB.accion({ id: idCarEd, accion: 'editar', cambios: { palabraClave: 'PLAN', tipoHistoria: 'venta' } });
+      const rCarEd = AGB.accion({ id: idCarEd, accion: 'editar', cambios: { palabraClave: 'PLAN' } });
+      check('historias · en un carrusel editar ignora palabraClave y tipoHistoria (y lo dice en ignorados)', !('palabraClave' in ideaDe(idCarEd).datos) && !('tipoHistoria' in ideaDe(idCarEd).datos) && JSON.stringify(rCarEd.ignorados) === JSON.stringify(['palabraClave']));
+      instalar();
+      const errVid = lanza(() => AGB.producirVideo({ idea: idRec, confirmar: true }));
+      check('historias · producirVideo sin ninguna historia de video: error claro y no se llama al corredor ni se abre trabajo', /Ninguna historia es de video/.test(errVid || '') && llamadas.length === 0 && !AGB.estado().trabajos.some((t) => t.tipo === 'video' && t.idea === idRec));
+      editarBanco(idRec, (i) => { i.datos.placas[0].formatoVisual = 'video'; });
+      check('historias · con una historia de video producirVideo pasa la guarda (pide confirmar el gasto, sin lanzar nada)', AGB.producirVideo({ idea: idRec }).necesitaConfirmar === true && llamadas.length === 0);
 
       /* 6 · puertas con tres estados: quién puede frenar (la regla vive en el servidor) */
       const audOk = { faltan: [], agentes: Object.keys(AGB.AGENTES) };

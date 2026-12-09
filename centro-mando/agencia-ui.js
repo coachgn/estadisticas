@@ -221,11 +221,16 @@ function supuestosDe(i) {
 function placasDe(i) {
   const ps = Array.isArray((i.datos || {}).placas) ? i.datos.placas : [];
   if (!ps.length) return '';
-  return '<p><b>Esquema de placas · ' + ps.length + '</b></p><ol class="ag-placas">' + ps.map((p) => '<li>' + (p.rol ? '<span class="chip">' + esc(p.rol) + '</span> ' : '') + (p.titulo ? '<b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(p.titulo) + '</b> · ' : '') + esc(p.texto) + '</li>').join('') + '</ol>';
+  return '<p><b>Esquema de placas · ' + ps.length + '</b></p><ol class="ag-placas">' + ps.map((p) => '<li>' + (p.rol ? '<span class="chip">' + esc(p.rol) + '</span> ' : '') + (p.formatoVisual ? '<span class="chip">' + esc(p.formatoVisual) + '</span> ' : '') + (p.titulo ? '<b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(p.titulo) + '</b> · ' : '') + esc(p.texto) + '</li>').join('') + '</ol>';
+}
+/* Tipo y palabra clave de una idea de historias (todo escapado; sin nowrap, así no desborda a 375 px). */
+function etiquetaHistorias(d) {
+  return (d.tipoHistoria ? ' · tipo ' + esc(d.tipoHistoria) : '') + (d.palabraClave ? ' · palabra clave ' + esc(d.palabraClave) : '');
 }
 function detalle(i) {
   const d = i.datos || {}, e = d.ejercicio || {};
   return '<div class="ag-det">' +
+    (d.formato === 'historias' ? '<p><b>Historias</b>' + (d.tipoHistoria ? 'Tipo: ' + esc(d.tipoHistoria) : 'Sin tipo') + ' · Palabra clave: ' + esc(d.palabraClave || '—') + '</p>' : '') +
     (d.gancho ? '<p><b>Gancho</b>' + esc(d.gancho) + '</p>' : '') +
     '<p><b>Por qué esta probabilidad</b>' + esc(d.porQue || '') + '</p>' +
     '<p><b>Dolor del entrenador</b>' + esc(d.dolor || '') + '</p>' +
@@ -303,7 +308,9 @@ function botonesDe(i, modo) {
     : '<button data-ag="igual" data-id="' + id + '">Revisar igual</button>') : '';
   const rehacer = !falta.length ? bpg('borrador', '📝 Rehacer borrador', 'borrador') : '';
   /* «Producir video» solo con el borrador completo (el servidor lo vuelve a exigir) y pide confirmar el gasto en un segundo paso. */
-  const video = !falta.length ? bpg('producir-video', '🎬 Producir video', 'producir-video') : '';
+  /* En historias, sin ninguna historia de video no hay qué producir (el servidor también lo rechaza). */
+  const sinClips = (i.datos || {}).formato === 'historias' && !(Array.isArray(i.datos.placas) && i.datos.placas.some((p) => p && p.formatoVisual === 'video'));
+  const video = !falta.length && !sinClips ? bpg('producir-video', '🎬 Producir video', 'producir-video') : '';
   let principal = '', resto = '';
   if (modo === 'nueva') { principal = botonPuertas('Elegir y pasar por las puertas', '✅', true); resto = aviso + igual + rehacer + video + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
   else if (modo === 'curso') { principal = bp('aprobar', '✅', 'Aprobar (P11 · no publica)'); resto = aviso + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
@@ -332,7 +339,7 @@ function filaIdea(i, modo) {
     '<span class="ag-prin">' + bt.principal + '</span></div>' +
     (abierta ? '<div class="ag-desp" id="ag-desp-' + esc(i.id) + '"><p style="margin:0 0 6px">' + esc(d.dolor || '') + '</p>' + chipsPuertas(i) + propuestaDe(i) + notasDe(i, corre) +
       (corre ? '<div class="aviso">⏳ Los agentes están trabajando en esta idea…</div>' : '') +
-      '<div class="tenue" style="font-size:13px">' + diaLindo(i.dia) + ' · ' + esc(d.formato || '') + ' · ' + esc((d.ejercicio || {}).formato || '') + '</div>' +
+      '<div class="tenue" style="font-size:13px">' + diaLindo(i.dia) + ' · ' + esc(d.formato || '') + (d.formato === 'historias' ? etiquetaHistorias(d) : '') + ' · ' + esc((d.ejercicio || {}).formato || '') + '</div>' +
       detalle(i) + referenciasDe(i) + videoDe(i) + '<div class="ag-btns">' + bt.resto + '</div></div>' : '') + '</div>';
 }
 
@@ -397,7 +404,9 @@ function formProponer() {
   if (!AG.proponiendo) return '';
   return '<form id="ag-prop" onsubmit="return false" aria-label="Proponer una idea"><label>Título (opcional)<input id="ag-p-titulo" maxlength="120" autocomplete="off"></label>' +
     '<label>Consigna (de qué querés que trate)<textarea id="ag-p-consigna" maxlength="1500" rows="3" required></textarea></label>' +
-    '<label>Formato<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option></select></label>' +
+    '<label>Formato<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option><option value="historias">Historias</option></select></label>' +
+    /* Solo con formato «Historias»: la UI lo muestra al elegirlo (change) y el servidor ignora el tipo con otro formato. */
+    '<label id="ag-p-tipo-l" hidden>Tipo de historia<select id="ag-p-tipo"><option value="nutricion">Nutrición</option><option value="venta">Venta</option><option value="conexion">Conexión</option></select></label>' +
     '<label>Tu postura (opcional)<textarea id="ag-p-postura" maxlength="800" rows="2"></textarea></label>' +
     '<label>Referencias (opcional, una por línea, hasta 10: links o rutas; no se abren desde acá)<textarea id="ag-p-refs" rows="3"></textarea></label>' +
     '<label>Imágenes o videos de referencia (opcional, hasta 10, 50 MB c/u)<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
@@ -557,7 +566,7 @@ const tieneOpcion = (el, v) => !el.options || Array.prototype.some.call(el.optio
 function guardarForm() {
   const act = document.activeElement;
   const g = { campos: {}, foco: selectorDeFoco(act), sel: null };
-  ['ag-texto', 'ag-sobre', 'ag-agente', 'ag-c-nueva', 'ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-postura', 'ag-p-refs', 'ag-p-links'].concat(AG.editandoRegla ? ['ag-c-ed-' + AG.editandoRegla] : []).forEach((id) => { const el = $(id); if (el) g.campos[id] = el.value; });
+  ['ag-texto', 'ag-sobre', 'ag-agente', 'ag-c-nueva', 'ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-tipo', 'ag-p-postura', 'ag-p-refs', 'ag-p-links'].concat(AG.editandoRegla ? ['ag-c-ed-' + AG.editandoRegla] : []).forEach((id) => { const el = $(id); if (el) g.campos[id] = el.value; });
   /* Notas, links y selects de referencias/perfiles: marcados con data-persist, también sobreviven al repintado del polling. */
   document.querySelectorAll('#ag-raiz [data-persist]').forEach((el) => { if (el.id) g.campos[el.id] = el.value; });
   if (act && act.id === 'ag-texto' && act.selectionStart != null) g.sel = [act.selectionStart, act.selectionEnd];
@@ -566,6 +575,8 @@ function guardarForm() {
 function restaurarForm(g) {
   Object.keys(g.campos).forEach((id) => { const el = $(id); if (el && tieneOpcion(el, g.campos[id])) el.value = g.campos[id]; });
   document.querySelectorAll('select[data-ag-desde]').forEach((el) => { const v = AG.desdeElegido[el.dataset.agDesde]; if (v != null && tieneOpcion(el, v)) el.value = v; });
+  /* El `hidden` del tipo no es un valor: el HTML nuevo lo trae oculto y hay que alinearlo con el formato ya restaurado. */
+  const f = $('ag-p-formato'), l = $('ag-p-tipo-l'); if (f && l) l.hidden = f.value !== 'historias';
 }
 
 function pintarAgencia(foco) {
@@ -596,15 +607,29 @@ function dialogoEdicion(i) {
   const d = i.datos || {}, e = d.ejercicio || {};
   if (!AG.dlg) { AG.dlg = document.createElement('dialog'); AG.dlg.id = 'ag-dlg'; document.body.appendChild(AG.dlg); }
   const campo = (k, t, grande) => '<label>' + t + (grande ? '<textarea id="ed-' + k + '">' : '<input id="ed-' + k + '" value="') + esc(d[k] || '') + (grande ? '</textarea>' : '">') + '</label>';
-  AG.dlg.innerHTML = '<h3>Modificar la idea</h3>' + campo('titulo', 'Título') + campo('dolor', 'Dolor del entrenador', true) + campo('dato', 'Dato de MotorStats', true) + campo('lectura', 'Lectura táctica', true) + campo('limite', 'Límite del dato', true) +
-    '<label>Ejercicio sugerido<select id="ed-ef"><option' + (/reducido/.test(e.formato || '') ? ' selected' : '') + '>juego reducido</option><option' + (e.formato === 'juego completo' ? ' selected' : '') + '>juego completo</option></select></label>' +
-    '<label>Variable que se manipula<input id="ed-ev" value="' + esc(e.variable || '') + '"></label><label>Descripción del ejercicio<textarea id="ed-ed">' + esc(e.descripcion || '') + '</textarea></label>' +
+  const hist = d.formato === 'historias';
+  const tipos = [['nutricion', 'Nutrición'], ['venta', 'Venta'], ['conexion', 'Conexión']];
+  const extraHist = hist ? '<label>Tipo de historia<select id="ed-tipo"><option value="">(sin tipo)</option>' + tipos.map((t) => '<option value="' + t[0] + '"' + (d.tipoHistoria === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select></label>' + campo('palabraClave', 'Palabra clave (una, en mayúsculas)') : '';
+  /* En historias no hay ejercicio de cancha: ni se pinta ni se manda (mandarlo grababa «juego reducido» y cambiaba la huella de las puertas). */
+  const bloqueEj = hist ? '' : '<label>Ejercicio sugerido<select id="ed-ef"><option' + (/reducido/.test(e.formato || '') ? ' selected' : '') + '>juego reducido</option><option' + (e.formato === 'juego completo' ? ' selected' : '') + '>juego completo</option></select></label>' +
+    '<label>Variable que se manipula<input id="ed-ev" value="' + esc(e.variable || '') + '"></label><label>Descripción del ejercicio<textarea id="ed-ed">' + esc(e.descripcion || '') + '</textarea></label>';
+  AG.dlg.innerHTML = '<h3>Modificar la idea</h3>' + campo('titulo', 'Título') + extraHist + campo('dolor', 'Dolor del entrenador', true) + campo('dato', 'Dato de MotorStats', true) + campo('lectura', 'Lectura táctica', true) + campo('limite', 'Límite del dato', true) +
+    bloqueEj + '<div id="ed-err" class="aviso error" role="alert" hidden></div>' +
     '<div class="ag-btns"><button class="pri" id="ed-ok">Guardar los cambios</button><button id="ed-no">Cancelar</button></div>';
   AG.dlg.showModal();
   $('ed-no').onclick = () => AG.dlg.close();
   $('ed-ok').onclick = async () => {
-    const c = { titulo: $('ed-titulo').value, dolor: $('ed-dolor').value, dato: $('ed-dato').value, lectura: $('ed-lectura').value, limite: $('ed-limite').value, ejercicio: { formato: $('ed-ef').value, variable: $('ed-ev').value, descripcion: $('ed-ed').value } };
-    try { AG.est = await mutar('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: c }); AG.dlg.close(); pintarAgencia(); } catch (err) { alert(err.message); }
+    const c = { titulo: $('ed-titulo').value, dolor: $('ed-dolor').value, dato: $('ed-dato').value, lectura: $('ed-lectura').value, limite: $('ed-limite').value };
+    if (!hist) c.ejercicio = { formato: $('ed-ef').value, variable: $('ed-ev').value, descripcion: $('ed-ed').value };
+    if (hist) {
+      c.tipoHistoria = $('ed-tipo').value; c.palabraClave = $('ed-palabraClave').value.trim().toUpperCase();
+      /* La misma regla que el servidor: se dice acá, con el diálogo abierto, en vez de descartarla en silencio. */
+      if (c.palabraClave && !/^[A-ZÁÉÍÓÚÑ0-9]{2,20}$/.test(c.palabraClave)) { const er = $('ed-err'); er.textContent = 'La palabra clave es una sola palabra, de 2 a 20 letras o números, sin espacios.'; er.hidden = false; return; }
+    }
+    try {
+      const r = await mutar('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: c }); AG.est = r; AG.dlg.close(); pintarAgencia();
+      if (r && r.ignorados && r.ignorados.length) alert('No se guardó: ' + r.ignorados.join(', ') + ' (valor inválido).');
+    } catch (err) { alert(err.message); }
   };
 }
 
@@ -752,7 +777,7 @@ document.addEventListener('click', async (ev) => {
       if (falla) { AG.errProp = falla; return pintarAgencia(!consigna ? '#ag-p-consigna' : '#ag-p-refs'); }
       if (AG.enVuelo.has('proponer')) return;
       AG.enVuelo.add('proponer');
-      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; }
+      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', tipoHistoria: v('ag-p-formato') === 'historias' ? v('ag-p-tipo') : '', postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; }
       catch (err) { AG.errProp = err.message; return pintarAgencia('#ag-p-consigna'); } finally { AG.enVuelo.delete('proponer'); }
       /* Archivos y links de la propuesta: a la idea recién creada (el servidor devuelve su id). */
       const idNueva = AG.est && AG.est.idNueva;
@@ -832,6 +857,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target; if (!t || !t.dataset) return;
   if (t.dataset.agDesde) AG.desdeElegido[t.dataset.agDesde] = t.value;
+  if (t.id === 'ag-p-formato') { const l = $('ag-p-tipo-l'); if (l) l.hidden = t.value !== 'historias'; }
   /* Los archivos elegidos para una propuesta se guardan en AG (el input se vacía y el repintado del polling lo borraría). */
   if (t.id === 'ag-p-archivos' && t.files) { AG.propArchivos = AG.propArchivos.concat(Array.from(t.files)); t.value = ''; pintarAgencia('#ag-p-archivos'); }
   if (t.dataset.agSubir && t.files && t.files.length) { const lista = Array.from(t.files), destino = t.dataset.agSubir; t.value = ''; subirVarios(destino, lista).catch((e) => alert(e.message)); }
