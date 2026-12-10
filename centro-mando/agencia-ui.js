@@ -31,11 +31,17 @@ const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercici
   .ag-det p { margin:0; } .ag-det b { color:var(--tenue); font-size:12px; text-transform:uppercase; letter-spacing:.5px; display:block; }
   .ag-puertas { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
   .ag-pt { border:1px solid var(--borde); border-radius:8px; padding:3px 9px; font-size:13px; cursor:help; }
-  .ag-pt.sup { color:var(--nar); border-color:var(--nar); }
+  .ag-pt.sup { color:var(--ver); border-color:var(--ver); border-style:dashed; }
+  .ag-estado { font-size:13px; color:var(--tenue); padding:2px 2px 0; overflow-wrap:anywhere; } .ag-estado.frena { color:var(--roj); } .ag-estado.lista { color:var(--ver); }
+  .ag-sup > summary, details.ag-mas > summary, .ag-plac-ed > summary { cursor:pointer; min-height:40px; display:flex; align-items:center; } .ag-sup > summary b { display:inline; }
+  details.ag-mas { flex:1 1 100%; min-width:0; } details.ag-mas > .ag-btns { margin-top:0; }
+  .ag-prev { width:100%; height:420px; max-height:70vh; border:1px solid var(--borde); border-radius:8px; background:#050912; }
+  .ag-plac-ed .ag-plac { display:grid; gap:6px; margin:8px 0; min-width:0; } .ag-plac-ed input, .ag-plac-ed textarea { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
   .ag-sup { border:1px solid var(--nar); border-radius:8px; padding:8px 10px; background:rgba(245,166,35,.07); }
   .ag-sup ul, .ag-placas { margin:4px 0 0; padding-left:18px; } .ag-sup li, .ag-placas li { margin:4px 0; overflow-wrap:anywhere; }
   .ag-cancha { border-left:3px solid var(--cel); padding:4px 10px; background:rgba(116,172,223,.07); border-radius:0 6px 6px 0; }
   .ag-prin button[aria-disabled=true] { opacity:.5; cursor:progress; }
+  .ag-prin button[data-ag="control-off"] { opacity:.45; filter:grayscale(1); border-style:dashed; cursor:default; background:transparent; color:var(--tenue); }
   .ag-costo { font-weight:400; opacity:.8; font-size:12px; }
   .ag-pt.ok { color:var(--ver); border-color:var(--ver); } .ag-pt.frena { color:var(--roj); border-color:var(--roj); font-weight:700; } .ag-pt.sin { color:var(--tenue); }
   .ag-nota { border-left:3px solid var(--cel); padding:6px 10px; margin:6px 0; background:rgba(116,172,223,.07); border-radius:0 6px 6px 0; font-size:14px; }
@@ -136,6 +142,7 @@ async function cargarAgencia() {
   let est, consumo;
   try { est = await api('/api/agencia'); try { consumo = (await api('/api/agencia/consumo')).consumo; } catch (_) {} } catch (e) {
     /* Una lectura que falla NO corta el polling: con trabajo corriendo se reintenta cada 4 s (antes se cortaba). */
+    if (!vieja()) AG.htmlPrevio = null;
     if (!vieja()) $('ag-raiz').innerHTML = '<div class="aviso error">No pude leer la agencia: ' + esc(e.message) + '</div>';
     return reprogramar();
   }
@@ -160,17 +167,25 @@ function selectorDesde(i) {
     (i.ultimaCorrida ? '<span class="tenue" style="font-size:12px"> · última corrida: ' + esc(i.ultimaCorrida.turnos || '?') + ' turnos, leyó ' + i.ultimaCorrida.leidos.length + ' de ' + (i.ultimaCorrida.leidos.length + i.ultimaCorrida.faltan.length) + ' archivos</span>' : '');
 }
 
+/* Las observaciones de las puertas que pasan «con supuestos»: dentro de un <details> cerrado, no como un muro de avisos. */
+function notasDePuertas(i) {
+  const pt = i.puertas || {}, ks = AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'supuestos');
+  if (!ks.length) return '';
+  return '<details class="ag-pleg" data-pleg="notas-' + esc(i.id) + '"' + abiertoSi('notas-' + i.id) + '><summary>' + ks.length + (ks.length === 1 ? ' nota' : ' notas') + ' de las puertas</summary>' +
+    ks.map((k) => '<div class="aviso">' + k + ' pasa con supuestos: ' + esc((pt[k].observacion || pt[k].correccion || pt[k].veredicto || '')) + '</div>').join('') + '</details>';
+}
+
 function chipsPuertas(i) {
   const pt = i.puertas || {};
   if (!Object.keys(pt).length) return '';
   return '<div class="ag-puertas">' + AG.est.puertas.map((k) => {
     const x = pt[k]; if (!x) return '<span class="ag-pt sin" title="No se revisó">○ ' + k + '</span>';
     const c = x.estado === 'ok' ? 'ok' : x.estado === 'frena' ? 'frena' : x.estado === 'supuestos' ? 'sup' : 'sin';
-    const ic = x.estado === 'ok' ? '✓' : x.estado === 'frena' ? '✋' : x.estado === 'supuestos' ? '⚠' : '○';
-    /* «supuestos» pasa, pero con una observación a la vista: va en el título del chip y debajo de la fila. */
+    /* «supuestos» PASA: se pinta como pasada (✓), con sus notas a mano pero sin la alarma de un ⚠ que asustaba por nada. */
+    const ic = x.estado === 'ok' ? '✓' : x.estado === 'frena' ? '✋' : x.estado === 'supuestos' ? '✓' : '○';
     const obs = x.estado === 'supuestos' ? (x.observacion || x.correccion || '') : (x.correccion || '');
-    return '<span class="ag-pt ' + c + '" title="' + esc((x.veredicto || '') + (obs ? (x.estado === 'supuestos' ? ' · Observación: ' : ' · Corregir: ') + obs : '')) + '">' + ic + ' ' + k + '</span>';
-  }).join('') + '</div>' + AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'supuestos').map((k) => '<div class="aviso">⚠ ' + k + ' pasa con supuestos: ' + esc((pt[k].observacion || pt[k].correccion || pt[k].veredicto || '')) + '</div>').join('') + (i.frenaEn ? '<div class="aviso error">Frena en ' + esc(i.frenaEn) + ': ' + esc(((pt[i.frenaEn] || {}).veredicto || '') + ((pt[i.frenaEn] || {}).correccion ? ' · Corregir: ' + pt[i.frenaEn].correccion : '')) + '</div>' : '');
+    return '<span class="ag-pt ' + c + '" title="' + esc((x.veredicto || '') + (obs ? (x.estado === 'supuestos' ? ' · Observación: ' : ' · Corregir: ') + obs : '')) + '">' + ic + ' ' + k + (x.estado === 'supuestos' ? ' · 1 nota' : '') + '</span>';
+  }).join('') + '</div>' + notasDePuertas(i) + (i.frenaEn ? '<div class="aviso error">Frena en ' + esc(i.frenaEn) + ': ' + esc(((pt[i.frenaEn] || {}).veredicto || '') + ((pt[i.frenaEn] || {}).correccion ? ' · Corregir: ' + pt[i.frenaEn].correccion : '')) + '</div>' : '');
 }
 
 /* El hilo de la idea: las notas en orden cronológico (el servidor las agrega al final). La dirección a un lado, el agente al otro.
@@ -198,7 +213,7 @@ function notasDe(i, corre) {
   const quien = (n) => (n.quien === 'dirección' ? 'Vos' + (n.para ? ' → ' + (ag[n.para] || n.para) : '') : n.quien === 'borrador' ? 'Borrador' : (ag[n.quien] || n.quien));
   const hilo = ns.map((n, k) => '<div class="ag-nota' + (n.quien === 'dirección' ? ' ag-dir' : '') + (n.error ? ' ag-error' : '') + '"><small>' + esc(quien(n)) + ' · ' + fechaCorta(n.cuando) + '</small>' + esc(n.texto) +
     (n.necesitaDecision ? '<div class="aviso">❓ ' + esc(n.necesitaDecision) + '</div>' : '') +
-    (n.cambios && !n.aplicado ? '<div class="ag-btns"><button class="chico" data-ag="aplicar" data-id="' + esc(i.id) + '" data-k="' + k + '">Aplicar el cambio propuesto</button></div>' : '') +
+    (n.cambios && !n.aplicado && i.estado !== 'aprobada' && i.estado !== 'descartada' ? '<div class="ag-btns"><button class="chico" data-ag="aplicar" data-id="' + esc(i.id) + '" data-k="' + k + '">Aplicar el cambio propuesto</button></div>' : '') +
     (n.aplicado ? '<small>Cambio aplicado</small>' : '') + '</div>').join('');
   /* La espera sale de CADA pedido sin respuesta de su agente (una nota del agente posterior, incluida la de error, la cierra); «esperando» solo si ese agente tiene un trabajo corriendo. */
   const pd = pedidosDe(i);
@@ -221,18 +236,71 @@ function propuestaDe(i) {
 function supuestosDe(i) {
   const ss = Array.isArray(i.supuestos) ? i.supuestos : [];
   if (!ss.length) return '';
-  return '<div class="ag-sup" id="ag-sup-' + esc(i.id) + '"><b>Supuestos / datos a validar · ' + ss.length + '</b><ul>' + ss.map((s) =>
+  return '<details class="ag-sup" id="ag-sup-' + esc(i.id) + '" data-pleg="sup-' + esc(i.id) + '"' + abiertoSi('sup-' + i.id) + '><summary><b>Supuestos / datos a validar · ' + ss.length + '</b></summary><ul>' + ss.map((s) =>
     '<li><span class="chip">' + esc(s.tipo || 'proxy') + '</span> ' + esc(s.que) + (s.valor ? ' → <b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(s.valor) + '</b>' : '') + (s.porQue ? ' <span class="tenue">(' + esc(s.porQue) + ')</span>' : '') +
-    ' <span class="tenue" style="font-size:12px">· ' + esc(s.estado || 'a-validar') + (s.origen ? ' · ' + esc(s.origen) : '') + '</span></li>').join('') + '</ul></div>';
+    ' <span class="tenue" style="font-size:12px">· ' + esc(s.estado || 'a-validar') + (s.origen ? ' · ' + esc(s.origen) : '') + '</span></li>').join('') + '</ul></details>';
 }
 function placasDe(i) {
   const ps = Array.isArray((i.datos || {}).placas) ? i.datos.placas : [];
   if (!ps.length) return '';
   return '<p><b>Esquema de placas · ' + ps.length + '</b></p><ol class="ag-placas">' + ps.map((p) => '<li>' + (p.rol ? '<span class="chip">' + esc(p.rol) + '</span> ' : '') + (p.formatoVisual ? '<span class="chip">' + esc(p.formatoVisual) + '</span> ' : '') + (p.titulo ? '<b style="display:inline;text-transform:none;font-size:inherit;color:inherit">' + esc(p.titulo) + '</b> · ' : '') + esc(p.texto) + '</li>').join('') + '</ol>';
 }
+const hayPlacasDe = (i) => Array.isArray((i.datos || {}).placas) && i.datos.placas.some((p) => p && (p.titulo || p.texto));
+/* Misma regla que el servidor para aprobar: el control en «ok», o las puertas P3 y P5 pasadas, ninguna frenando y SOBRE ESTA
+   versión (sinCambios = la huella de las puertas es la actual; si se aplicó algo después, las puertas ya no la cubren). */
+const pasaPuerta = (p) => !!p && (p.estado === 'ok' || p.estado === 'supuestos');
+/* El servidor decide si un «frena» de puerta todavía bloquea (frenaPuertaManda: misma función que usa aprobar). */
+const puertaFrenaVigente = (i) => i.frenaPuertaManda === true;
+function puedeAprobar(i) {
+  const pt = i.puertas || {};
+  /* Un «frena» vigente (del control, o de una puerta que ningún control posterior levantó) manda sobre cualquier «ok»: privacidad primero. */
+  if ((i.control && i.control.estado === 'frena') || puertaFrenaVigente(i)) return false;
+  return (!!i.control && i.control.estado === 'ok') || (i.sinCambios === true && pasaPuerta(pt.P3) && pasaPuerta(pt.P5));
+}
+/* UNA línea que dice en qué paso está la idea. Todo lo que viene de la idea o del agente va escapado. */
+function lineaEstado(i) {
+  const corriendo = (tipo) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && t.tipo === tipo) || AG.enVuelo.has('v' + tipo + i.id);
+  const falta = Array.isArray(i.faltaBorrador) ? i.faltaBorrador : [];
+  let txt, cls = '';
+  if (i.estado === 'descartada') return '';
+  if (i.estado === 'aprobada') txt = '✅ Aprobada';
+  else if (corriendo('borrador')) txt = '⏳ Armando borrador…';
+  else if (corriendo('control')) txt = '⏳ Controlando…';
+  else if (falta.length) txt = 'Falta el borrador';
+  else if (i.control && i.control.estado === 'frena') { txt = '🔴 Frenada: ' + String(i.control.motivo || 'sin motivo').split('\n')[0].slice(0, 200); cls = ' frena'; }
+  else if (puertaFrenaVigente(i)) { txt = '🔴 Frenada en una puerta (' + Object.keys(i.puertas).filter((k) => i.puertas[k] && i.puertas[k].estado === 'frena').join(', ') + ')'; cls = ' frena'; }
+  else if (puedeAprobar(i)) { txt = '🟢 Lista para aprobar' + (i.minutosHastaLista != null && isFinite(Number(i.minutosHastaLista)) ? ' · ' + Number(i.minutosHastaLista) + ' min' : ''); cls = ' lista'; }
+  /* Puertas que pasaron pero sobre otra versión: decirlo, si no parece que las puertas en ok no sirvieron para nada. */
+  else if (pasaPuerta((i.puertas || {}).P3) && pasaPuerta((i.puertas || {}).P5)) txt = 'Las puertas son de otra versión · falta controlar';
+  else txt = 'Borrador listo · falta controlar';
+  return '<div class="ag-estado' + cls + '">' + esc(txt) + '</div>';
+}
+/* Titular y bajada de cada placa, editables y gratis (no gasta IA): se ven corregidos al recargar la pieza. */
+function editorPlacas(i) {
+  const ps = Array.isArray((i.datos || {}).placas) ? i.datos.placas : [];
+  if (!ps.length || i.estado === 'aprobada' || i.estado === 'descartada') return '';
+  return '<details class="ag-pleg ag-plac-ed" data-pleg="ped-' + esc(i.id) + '"' + abiertoSi('ped-' + i.id) + '><summary>Corregir las placas (gratis, sin IA)</summary>' + ps.map((p) => {
+    const n = esc(p.n), k = esc(i.id) + '-' + n;
+    return '<div class="ag-plac"><b>Placa ' + n + (p.rol ? ' · ' + esc(p.rol) : '') + '</b>' +
+      '<input id="ag-pt-' + k + '" data-ped="1" maxlength="120" value="' + esc(p.titulo || '') + '" aria-label="Titular de la placa ' + n + '">' +
+      '<textarea id="ag-px-' + k + '" data-ped="1" maxlength="400" aria-label="Bajada de la placa ' + n + '">' + esc(p.texto || '') + '</textarea>' +
+      '<div class="ag-btns" style="margin-top:0"><button data-ag="placa-guardar" data-id="' + esc(i.id) + '" data-n="' + n + '">Guardar la placa ' + n + '</button></div></div>';
+  }).join('') + '</details>';
+}
+/* La pieza armada con la plantilla fija, embebida: sandbox allow-same-origin (el navegador bloquea el iframe con sandbox vacío) y NUNCA con permiso para scripts (la pieza no los lleva y el servidor lo exige con su CSP). */
+function vistaPrevia(i) {
+  if (!hayPlacasDe(i)) return '';
+  return '<iframe class="ag-prev" title="Vista previa de la pieza" sandbox="allow-same-origin" loading="lazy" src="/agencia/plantilla/' + encodeURIComponent(i.id) + '"></iframe>';
+}
 /* Tipo y palabra clave de una idea de historias (todo escapado; sin nowrap, así no desborda a 375 px). */
 function etiquetaHistorias(d) {
   return (d.tipoHistoria ? ' · tipo ' + esc(d.tipoHistoria) : '') + (d.palabraClave ? ' · palabra clave ' + esc(d.palabraClave) : '');
+}
+/* Lo primero que se ve al abrir una idea: en qué paso está, la pieza armada y dónde corregirla. */
+function arribaDe(i) { return '<div class="ag-det">' + lineaEstado(i) + vistaPrevia(i) + editorPlacas(i) + '</div>'; }
+/* TODO el texto largo (consigna, postura, hilo, dolor, dato, lectura, límite, supuestos, esquema, fuentes, puertas) en un <details> cerrado. */
+function completoDe(i, corre, extra) {
+  return '<details class="ag-pleg ag-completo" data-pleg="det-' + esc(i.id) + '"' + abiertoSi('det-' + i.id) + '><summary>Detalle completo</summary>' + extra + '</details>';
 }
 function detalle(i) {
   const d = i.datos || {}, e = d.ejercicio || {};
@@ -272,7 +340,7 @@ function chipPuertasCorto(i) {
   if (!Object.keys(pt).length) return '';
   if (i.frenaEn) return '<span class="ag-pt frena" title="Frena en ' + esc(i.frenaEn) + '">' + esc(i.frenaEn) + ' ✋</span>';
   const ok = AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'ok').length, sup = AG.est.puertas.filter((k) => pt[k] && pt[k].estado === 'supuestos').length;
-  if (sup) return '<span class="ag-pt sup" title="Puertas que pasan: ' + sup + ' con supuestos a validar">' + (ok + sup) + '/' + AG.est.puertas.length + ' ⚠</span>';
+  if (sup) return '<span class="ag-pt ok" title="Puertas que pasan: ' + sup + ' con notas a la vista">' + (ok + sup) + '/' + AG.est.puertas.length + ' ✓</span>';
   return '<span class="ag-pt ok" title="Puertas aprobadas">' + ok + '/' + AG.est.puertas.length + ' ✓</span>';
 }
 
@@ -282,7 +350,7 @@ function costoTxt(tipo) {
   return c && c.n && isFinite(c.usd) ? '~' + Number(c.usd).toFixed(2).replace('.', ',') + ' USD' : 'sin historial';
 }
 /* Una tarea pesada por idea (el servidor lo vuelve a exigir): borrador, puertas o producción corriendo, o el POST en vuelo. */
-const TIPOS_PESADOS = ['borrador', 'puertas', 'produccion', 'video'];
+const TIPOS_PESADOS = ['borrador', 'puertas', 'control', 'produccion', 'video'];
 const pesadaIdea = (i) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && TIPOS_PESADOS.includes(t.tipo)) || AG.enVuelo.has('p' + i.id);
 
 function botonesDe(i, modo) {
@@ -319,35 +387,60 @@ function botonesDe(i, modo) {
   const sinClips = (i.datos || {}).formato === 'historias' && !(Array.isArray(i.datos.placas) && i.datos.placas.some((p) => p && p.formatoVisual === 'video'));
   const video = !falta.length && !sinClips ? bpg('producir-video', '🎬 Producir video', 'producir-video') : '';
   let principal = '', resto = '';
-  if (modo === 'nueva') { principal = botonPuertas('Elegir y pasar por las puertas', '✅', true); resto = aviso + igual + rehacer + video + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
-  else if (modo === 'curso') { principal = bp('aprobar', '✅', 'Aprobar (P11 · no publica)'); resto = aviso + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
+  /* El flujo en 4 pasos: Armar borrador → Controlar → Aprobar (no publica). El botón principal es SIEMPRE el paso que toca;
+     las diez puertas, rehacer, producir con IA y el resto viven en «Más». */
+  const hayPlacas = hayPlacasDe(i);
+  const verPieza = hayPlacas ? '<a class="btn" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '" aria-label="Ver la pieza (se abre en una pestaña nueva)" title="Ver la pieza (se abre en una pestaña nueva)">👁<span class="ag-txt"> Ver la pieza</span></a>' : '';
+  const sinCambiosControl = i.controlSinCambios === true;
+  const paso = () => {
+    if (falta.length) return bpp('borrador', '📝', 'Armar borrador', 'borrador');
+    /* Con una tarea pesada corriendo, «Aprobar» sale apagado (el servidor también lo rechaza): un borrador o un control en vuelo
+       reescribiría la pieza ya aprobada. */
+    if (puedeAprobar(i)) return pesada ? '<button class="pri" data-ag="aprobar" data-id="' + id + '" aria-label="Aprobar (no publica)"' + dis + '>✅<span class="ag-txt"> Aprobar (no publica)</span></button>' : bp('aprobar', '✅', 'Aprobar (no publica)');
+    if (sinCambiosControl) return '<button class="pri" data-ag="control-off" data-id="' + id + '" aria-disabled="true" aria-label="Controlar: sin cambios desde el último control" title="Sin cambios desde el último control">⏸<span class="ag-txt"> sin cambios desde el último control</span></button>';
+    return bpp('control', '🔍', 'Controlar', 'control');
+  };
+  const controlIgual = sinCambiosControl && !pesada && !falta.length ? '<button data-ag="control-forzar" data-id="' + id + '">Controlar igual</button>' : '';
+  if (modo === 'nueva') { principal = paso() + verPieza; resto = aviso + controlIgual + (falta.length ? '' : botonPuertas('Revisión completa (10 puertas)', '', false)) + igual + rehacer + video + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
+  else if (modo === 'curso') { principal = paso() + verPieza; resto = aviso + controlIgual + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
   else if (modo === 'banco') { principal = bp('restaurar', '↩️', 'Restaurar'); resto = b('hablar', '💬 Pedir algo a un agente'); }
   else if (modo === 'aprobada') {
+    const enlPlantilla = '<a class="btn' + '" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '">👁 Ver la pieza (plantilla)</a>';
     if (arch.length) {
       principal = arch.includes('carrusel.html') ? enlp('carrusel.html', '👁', 'Ver la pieza') : bpp('producir', '▶', 'Producir de nuevo', 'producir');
-      resto = (arch.includes('copy.md') ? enl('copy.md', '📝 Copy') : '') + (arch.includes('notas.md') ? enl('notas.md', '🔎 Cómo se validó') : '') + (arch.includes('carrusel.html') ? bpg('producir', '🔁 Producir de nuevo', 'producir') : '');
+      resto = (hayPlacas ? enlPlantilla : '') + (arch.includes('copy.md') ? enl('copy.md', '📝 Copy') : '') + (arch.includes('notas.md') ? enl('notas.md', '🔎 Cómo se validó') : '') + (arch.includes('carrusel.html') ? bpg('producir', '🔁 Producir de nuevo', 'producir') : '');
+    } else if (hayPlacas) {
+      /* La pieza ya existe en la plantilla (gratis): «Producir con IA» es opcional y vive en «Más». */
+      principal = verPieza.replace('class="btn"', 'class="btn pri"');
+      resto = bpg('producir', '▶ Producir con IA (opcional)', 'producir');
     } else principal = bpp('producir', '▶', 'Producir la pieza', 'producir');
     resto += video + b('devolver', '↩️ Devolver a trabajo');
   }
   return { principal, resto };
 }
 
+/* Todo lo que no es el paso que toca vive en «Más» (cerrado por defecto; el estado abierto se recuerda en AG.pleg). */
+function masDe(i, resto) {
+  return '<details class="ag-pleg ag-mas" data-pleg="mas-' + esc(i.id) + '"' + abiertoSi('mas-' + i.id) + '><summary>Más</summary><div class="ag-btns">' + resto + '</div></details>';
+}
 function filaIdea(i, modo) {
   const d = i.datos || {}, p = Number(d.probabilidad);
   const abierta = AG.abiertas.has(i.id);
   const corre = AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id);
   const bt = botonesDe(i, modo);
   const titulo = d.titulo || '';
-  return '<div class="ag-fila1">' +
+  /* La línea de estado va SIEMPRE una vez: sobre la fila cerrada, o al principio del detalle si está abierta. */
+  return '<div class="ag-fila1">' + (abierta ? '' : lineaEstado(i)) +
     '<div class="ag-lin"><button class="ag-tog" data-ag="tog" data-id="' + esc(i.id) + '" aria-expanded="' + abierta + '" aria-controls="ag-desp-' + esc(i.id) + '" title="' + esc(titulo) + '">' +
     (i.origen === 'direccion' ? '<span class="chip" title="La propusiste vos">Tuya</span>' : '<span class="ag-rank">#' + esc(i.rank) + '</span>') + '<span class="ag-tit">' + esc(titulo) + '</span>' +
     (d.probabilidad != null && isFinite(p) ? '<span class="ag-prob" style="color:' + colorProb(p) + '" title="Probabilidad estimada de que funcione">' + p + ' %</span><span class="ag-mini" aria-hidden="true"><i style="width:' + Math.max(2, Math.min(100, p)) + '%;background:' + colorProb(p) + '"></i></span>' : '') +
     chipPuertasCorto(i) + (corre ? '<span title="Un agente trabaja en esta idea">⏳</span>' : '') + '</button>' +
     '<span class="ag-prin">' + bt.principal + '</span></div>' +
-    (abierta ? '<div class="ag-desp" id="ag-desp-' + esc(i.id) + '"><p style="margin:0 0 6px">' + esc(d.dolor || '') + '</p>' + chipsPuertas(i) + propuestaDe(i) + notasDe(i, corre) +
+    (abierta ? '<div class="ag-desp" id="ag-desp-' + esc(i.id) + '">' + arribaDe(i) +
       (corre ? '<div class="aviso">⏳ Los agentes están trabajando en esta idea…</div>' : '') +
+      completoDe(i, corre, '<p style="margin:0 0 6px">' + esc(d.dolor || '') + '</p>' + chipsPuertas(i) + propuestaDe(i) + notasDe(i, corre) +
       '<div class="tenue" style="font-size:13px">' + diaLindo(i.dia) + ' · ' + esc(d.formato || '') + (d.formato === 'historias' ? etiquetaHistorias(d) : '') + ' · ' + (conEjercicio(i) ? esc((d.ejercicio || {}).formato || '') : (d.formato === 'historias' ? '' : 'sin ejercicio')) + '</div>' +
-      detalle(i) + referenciasDe(i) + videoDe(i) + '<div class="ag-btns">' + bt.resto + '</div></div>' : '') + '</div>';
+      detalle(i) + referenciasDe(i) + videoDe(i)) + masDe(i, bt.resto) + '</div>' : '') + '</div>';
 }
 
 /* ------------------------- referencias de la dirección (imágenes, videos, links) -------------------------
@@ -472,7 +565,7 @@ function panelDecisiones(e) {
 
 function filaTrabajo(t) {
   const e = AG.est;
-  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'video' ? 'Video' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
+  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'video' ? 'Video' : t.tipo === 'control' ? 'Control' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
 }
 function panelTrabajos(e) {
   const todos = e.trabajos.slice().reverse(); // el servidor los entrega del más viejo al más nuevo
@@ -573,7 +666,7 @@ function selectorDeFoco(el) {
   if (el.id) return '#' + escCss(el.id);
   if (el.dataset.agDesde) return '[data-ag-desde="' + el.dataset.agDesde + '"]';
   if (!el.dataset.ag) return '';
-  return '[data-ag="' + el.dataset.ag + '"]' + ['id', 'v', 'f', 'r', 'e', 'k'].filter((k) => el.dataset[k]).map((k) => '[data-' + k + '="' + el.dataset[k] + '"]').join('');
+  return '[data-ag="' + el.dataset.ag + '"]' + ['id', 'v', 'f', 'r', 'e', 'k', 'n'].filter((k) => el.dataset[k]).map((k) => '[data-' + k + '="' + el.dataset[k] + '"]').join('');
 }
 /* Un valor solo se restaura si la opción sigue existiendo: si no, el select quedaba en blanco y mandaba desde = ''. */
 const tieneOpcion = (el, v) => !el.options || Array.prototype.some.call(el.options, (o) => o.value === v);
@@ -583,6 +676,9 @@ function guardarForm() {
   ['ag-texto', 'ag-sobre', 'ag-agente', 'ag-c-nueva', 'ag-p-titulo', 'ag-p-consigna', 'ag-p-formato', 'ag-p-tipo', 'ag-p-postura', 'ag-p-refs', 'ag-p-links'].concat(AG.editandoRegla ? ['ag-c-ed-' + AG.editandoRegla] : []).forEach((id) => { const el = $(id); if (el) g.campos[id] = el.value; });
   /* Notas, links y selects de referencias/perfiles: marcados con data-persist, también sobreviven al repintado del polling. */
   document.querySelectorAll('#ag-raiz [data-persist]').forEach((el) => { if (el.id) g.campos[el.id] = el.value; });
+  /* El editor de placas: solo lo que el usuario TOCÓ (distinto del valor con que se pintó). Si no, un control que corrige una placa
+     quedaría pisado por el valor viejo del campo. */
+  document.querySelectorAll('#ag-raiz [data-ped]').forEach((el) => { if (el.id && el.value !== el.defaultValue) g.campos[el.id] = el.value; });
   const ej = $('ag-p-ej'); if (ej) g.ej = ej.checked; /* un checkbox no se guarda por .value */
   if (act && act.id === 'ag-texto' && act.selectionStart != null) g.sel = [act.selectionStart, act.selectionEnd];
   return g;
@@ -608,9 +704,15 @@ function pintarAgencia(foco) {
       kpiAg('curso', 'En trabajo', e.enCurso.length, frenan ? frenan + (frenan === 1 ? ' frena en una puerta' : ' frenan en una puerta') : '', AG.vista === 'curso') + kpiAg('p11', 'Por aprobar (P11)', nd.p11, '', false) + '</div>' +
     '<div class="ag-grilla"><div class="ag-princ">' + panelIdeas(e) + panelDecisiones(e) + '</div><div class="ag-lado">' + panelTrabajos(e) + panelHallazgos(e) + '</div></div>' +
     '<div class="ag-abajo">' + plegables(e) + '</div>';
-  $('ag-raiz').innerHTML = h;
-  restaurarForm(guardado);
-  document.querySelectorAll('#ag-raiz details[data-pleg]').forEach((d) => d.addEventListener('toggle', () => { d.open ? AG.pleg.add(d.dataset.pleg) : AG.pleg.delete(d.dataset.pleg); }));
+  /* Reasignar innerHTML recrea el iframe de la vista previa (recarga, parpadeo, pierde el scroll). Si nada cambió desde el último
+     pintado y hay una vista previa, no se toca el DOM: la pieza solo se recarga cuando cambia el HTML (o sea, la idea). */
+  const sinCambioVisible = h === AG.htmlPrevio && h.indexOf('<iframe') !== -1;
+  AG.htmlPrevio = h;
+  if (!sinCambioVisible) {
+    $('ag-raiz').innerHTML = h;
+    restaurarForm(guardado);
+    document.querySelectorAll('#ag-raiz details[data-pleg]').forEach((d) => d.addEventListener('toggle', () => { d.open ? AG.pleg.add(d.dataset.pleg) : AG.pleg.delete(d.dataset.pleg); }));
+  }
   /* Repintar destruye el botón apretado: el foco vuelve al equivalente en vez de caer en el body. */
   const aFoco = foco || guardado.foco;
   if (aFoco) {
@@ -722,7 +824,23 @@ document.addEventListener('click', async (ev) => {
       } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); }
       return cargarAgencia();
     }
-    if (a === 'borrador') { if (ocupadaPesada()) return; AG.enVuelo.add(clave); try { AG.est = await mutar('/api/agencia/borrador', { idea: id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); } return cargarAgencia(); }
+    if (a === 'borrador') { if (ocupadaPesada()) return; AG.enVuelo.add(clave); AG.enVuelo.add('vborrador' + id); try { AG.est = await mutar('/api/agencia/borrador', { idea: id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); AG.enVuelo.delete('vborrador' + id); } return cargarAgencia(); }
+    /* El control único: una sola corrida (no las diez puertas). «Controlar igual» pide confirmar, porque gasta otra corrida sin que haya cambios. */
+    if (a === 'control' || a === 'control-forzar') {
+      if (ocupadaPesada()) return;
+      if (a === 'control-forzar' && !confirm('No hay cambios desde el último control: controlar igual gasta otra corrida de IA. ¿Controlar igual?')) return;
+      AG.enVuelo.add(clave); AG.enVuelo.add('vcontrol' + id);
+      try { AG.est = await mutar('/api/agencia/control', a === 'control-forzar' ? { id, forzar: true } : { id }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); AG.enVuelo.delete('vcontrol' + id); }
+      return cargarAgencia();
+    }
+    if (a === 'control-off') return;
+    /* Corregir una placa: local y gratis. Los inputs se leen por id (ag-pt-<idea>-<n> el titular, ag-px-<idea>-<n> la bajada). */
+    if (a === 'placa-guardar') {
+      const n = b.dataset.n, ti = $('ag-pt-' + id + '-' + n), tx = $('ag-px-' + id + '-' + n);
+      if (!ti || !tx) return;
+      try { AG.est = await mutar('/api/agencia/accion', { id, accion: 'placa', n: Number(n), titulo: ti.value, texto: tx.value }); } catch (err) { alert(err.message); return; }
+      return pintarAgencia();
+    }
     if (a === 'igual') { AG.confirmaIgual = id; return pintarAgencia('[data-ag="igual-ok"][data-id="' + escCss(id) + '"]'); }
     if (a === 'igual-no') { AG.confirmaIgual = null; return pintarAgencia('[data-ag="igual"][data-id="' + escCss(id) + '"]'); }
     if (a === 'puertas-off') return;
@@ -737,7 +855,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (a === 'descartar') { const m = prompt('¿Por qué la descartás? (opcional, queda anotado en el banco)', ''); if (m === null) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'descartar', texto: m }); return pintarAgencia(); }
     if (a === 'restaurar' || a === 'devolver') { AG.est = await mutar('/api/agencia/accion', { id, accion: a }); return pintarAgencia(); }
-    if (a === 'aprobar') { if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
+    if (a === 'aprobar') { if (ocupadaPesada()) return; if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
     if (a === 'editar') return dialogoEdicion(ideaPorId(id));
     if (a === 'hablar') { const d = $('ag-hablar'); if (d) d.open = true; AG.pleg.add('hablar'); $('ag-sobre').value = id;
       /* Seguir la conversación: el agente por defecto es el último con el que se habló en esa idea. */

@@ -1554,7 +1554,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       vmA.runInNewContext(srcAg + '\nsA_AG = AG; sA_pintar = pintarAgencia; sA_clave = claveHallazgo; sA_enlace = enlaceSeguro; sA_cargar = cargarAgencia;', sA);
       const idea = (n, extra) => Object.assign({ id: 'i' + n, rank: n, estado: 'nueva', dia: '2026-11-28', datos: { titulo: 'Idea ' + n + ' <x>', probabilidad: 60, dolor: 'DOLOR' + n, ejercicio: {} }, puertas: {}, notas: [] }, extra || {});
       sA.sA_AG.est = { dia: '2026-11-28', resumen: 'R', necesitaTuDecision: { ideas: 10, decisiones: 1, p11: 1 }, decisiones: [{ id: 'd1', tipo: 'x', texto: 'Texto' }],
-        ideasHoy: Array.from({ length: 10 }, (_, k) => idea(k + 1)), enCurso: [idea(20, { puertas: { P1: { estado: 'ok' }, P4: { estado: 'frena' } }, frenaEn: 'P4' })], anteriores: [], banco: [], aprobadas: [],
+        ideasHoy: Array.from({ length: 10 }, (_, k) => idea(k + 1)), enCurso: [idea(20, { puertas: { P1: { estado: 'ok' }, P4: { estado: 'frena' } }, frenaEn: 'P4', control: { estado: 'ok' } })], anteriores: [], banco: [], aprobadas: [],
         hallazgos: [{ tipo: 'competencia', relevancia: 'alta', titulo: 'H1', detalle: 'DETALLEH' }], noPudeVer: [], trabajos: [{ id: 't', tipo: 'rutina', estado: 'listo', inicio: '2026-11-28T10:00:00Z' }], instrucciones: [], informes: [], agentes: { a: 'A' }, puertas: ['P1', 'P2', 'P3', 'P4'] };
       sA.sA_pintar();
       const hA = raizA.h;
@@ -1773,7 +1773,7 @@ titulo('Los agentes con Claude · la guarda numérica');
         reset(); sA.sA_AG.est = baseE(); sA.sA_pintar();
         sA.api = o2.api; sA.alert = o2.alert; sA.CSS = o2.CSS; sA.confirm = o2.confirm; sA.prompt = o2.prompt; sA.setTimeout = o2.setTimeout; sA.clearTimeout = o2.clearTimeout;
       }
-      check('agencia-ui.js · el botón principal lleva aria-label y title (a 375 px queda solo el ícono)', /<button class="pri" data-ag="puertas" data-id="i1" aria-label="Elegir y pasar por las puertas" title="Elegir y pasar por las puertas">✅<span class="ag-txt">/.test(raizA.h) && /max-width: 700px\) \{.*\.ag-prin \.ag-txt \{ display:none; \}/.test(srcAg));
+      check('agencia-ui.js · el botón principal lleva aria-label y title (a 375 px queda solo el ícono): el paso que toca es «Controlar»', /<button class="pri" data-ag="control" data-id="i1" aria-label="Controlar" title="Controlar">🔍<span class="ag-txt">/.test(raizA.h) && /max-width: 700px\) \{.*\.ag-prin \.ag-txt \{ display:none; \}/.test(srcAg));
       check('agencia-ui.js · «Ver N más» manda el foco a la primera fila oculta; sin estilos muertos y con targets de 40 px y minmax(0,1fr)', /l\[AG_TOPE\]\.id/.test(srcAg) && !/\.ag-(idea|num|cont|hall)\b|\.ag-barra \{|\.ag-dec \{/.test(srcAg) && /\.ag-btns button[^{]*\{ min-height:40px/.test(srcAg) && /\.ag-grilla \{[^}]*minmax\(0,1fr\)/.test(srcAg));
       /* Agencia viva (2026-11-28): «Mi criterio», «Proponer» y el hilo por idea, en la misma vm */
       {
@@ -2101,7 +2101,7 @@ titulo('Los agentes con Claude · la guarda numérica');
         check('agencia-ui.js · sin historial de costos el botón dice «sin historial»', /sin historial/.test(pintaB(ideaB({ faltaBorrador: ['gancho'] }), { costos: {} })) && /~1,50 USD/.test(pintaB(ideaB({ faltaBorrador: ['gancho'] }), { costos: { borrador: { usd: 1.5, n: 2 } } })));
         /* con borrador: se ofrece revisar y rehacer */
         hB = pintaB(ideaB(), { costos: { puertas: { usd: 0.2, n: 3 }, borrador: { usd: 2, n: 1 } } });
-        check('agencia-ui.js · con borrador completo: «Elegir y pasar por las puertas» (con costo) y «Rehacer borrador»; ya no «Armar borrador»', btnDe(hB, 'puertas').length === 1 && /~0,20 USD/.test(btnDe(hB, 'puertas')[0]) && /Rehacer borrador/.test(hB) && !/📝 Armar borrador|Armar borrador<\/span>/.test(hB));
+        check('agencia-ui.js · con borrador completo: la «Revisión completa (10 puertas)» queda en «Más» (con costo) junto a «Rehacer borrador»; ya no «Armar borrador»', btnDe(hB, 'puertas').length === 1 && /Revisión completa \(10 puertas\)/.test(btnDe(hB, 'puertas')[0]) && /~0,20 USD/.test(btnDe(hB, 'puertas')[0]) && /Rehacer borrador/.test(hB) && !/📝 Armar borrador|Armar borrador<\/span>/.test(hB));
         /* supuestos, criterio de cancha y placas: visibles, separados y escapados */
         hB = pintaB(ideaB({ supuestos: [{ tipo: 'proxy', que: 'Se mide con <img src=x onerror=1>', valor: 'V <b>', porQue: 'POR_QUE', estado: 'a-validar', origen: 'borrador' }, { tipo: 'corte', que: 'Corte', valor: '15/11', estado: 'a-validar', origen: 'P3' }], datos: Object.assign({ titulo: 'Idea B', consigna: 'C', referencias: [], criterioCancha: 'CANCHA <script>x</script>' }, compl) }));
         check('agencia-ui.js · bloque «Supuestos / datos a validar» visible, con tipo, qué, valor, por qué y origen', /Supuestos \/ datos a validar · 2/.test(hB) && /class="ag-sup"/.test(hB) && /<span class="chip">proxy<\/span>/.test(hB) && /POR_QUE/.test(hB) && />V &lt;b>/.test(hB) && /a-validar · borrador/.test(hB) && /a-validar · P3/.test(hB));
@@ -2142,9 +2142,10 @@ titulo('Los agentes con Claude · la guarda numérica');
         check('agencia-ui.js · una revisión normal NO manda forzar', cuerpoDe('/api/agencia/puertas').length === 1 && !('forzar' in cuerpoDe('/api/agencia/puertas')[0].cuerpo));
         /* el chip «supuestos» */
         hB = pintaB(ideaB({ puertas: { P1: { estado: 'ok', veredicto: 'V1' }, P2: { estado: 'supuestos', veredicto: 'V2', observacion: 'OBS_P2 <x>' } } }), { puertas: ['P1', 'P2', 'P3'] }, 'curso');
-        check('agencia-ui.js · chip de puerta «supuestos»: tercer estilo (ag-pt sup, ⚠) con su observación, y la fila corta dice «2/3 ⚠»', /<span class="ag-pt sup" title="V2 · Observación: OBS_P2 &lt;x>">⚠ P2<\/span>/.test(hB) && /2\/3 ⚠/.test(hB) && /P2 pasa con supuestos: OBS_P2 &lt;x>/.test(hB) && !/ag-pt frena/.test(hB));
+        check('agencia-ui.js · chip de puerta «supuestos»: se pinta como PASADA (✓ con «1 nota», sin ⚠) con su observación, y la fila corta dice «2/3 ✓»', /<span class="ag-pt sup" title="V2 · Observación: OBS_P2 &lt;x>">✓ P2 · 1 nota<\/span>/.test(hB) && /2\/3 ✓/.test(hB) && !/⚠/.test(hB) && /P2 pasa con supuestos: OBS_P2 &lt;x>/.test(hB) && !/ag-pt frena/.test(hB));
+        check('agencia-ui.js · las notas de las puertas van dentro de un <details> cerrado («1 nota de las puertas»)', /<details class="ag-pleg" data-pleg="notas-2026-11-28-p1"><summary>1 nota de las puertas<\/summary>/.test(hB));
         check('agencia-ui.js · el «desde» sugerido avanza sobre una puerta en «supuestos» (P3)', /<option selected>P3<\/option>/.test(hB));
-        check('agencia-ui.js · fuente: el estilo .ag-pt.sup existe y los tipos pesados coinciden con los del servidor', /\.ag-pt\.sup \{/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(fs.readFileSync('centro-mando/agencia.js', 'utf8')));
+        check('agencia-ui.js · fuente: el estilo .ag-pt.sup existe y los tipos pesados coinciden con los del servidor', /\.ag-pt\.sup \{/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'control', 'produccion', 'video'\]/.test(srcAg) && /TIPOS_PESADOS = \['borrador', 'puertas', 'control', 'produccion', 'video'\]/.test(fs.readFileSync('centro-mando/agencia.js', 'utf8')));
         reponer();
         sA.api = o3.api; sA.alert = o3.alert; sA.CSS = o3.CSS; sA.confirm = o3.confirm; sA.prompt = o3.prompt; reponer(); sA.sA_AG.pleg.clear();
       }
@@ -2287,9 +2288,14 @@ titulo('Los agentes con Claude · la guarda numérica');
       conBorrador(iP2.id);
       AGB.puertas({ id: iP2.id }); await espera();
       const pPuertasReal = llamadas.find((x) => x.op.tipo === 'puertas');
+      /* Aprobar ahora exige un control en «ok» y YA NO dispara «producir»: la producción con IA es un paso opcional, aparte. */
+      editarBanco(iP2.id, (i) => { i.control = { estado: 'ok', motivo: '', cuando: new Date().toISOString(), cambiosAplicados: 0 }; });
+      const antesAprobar = llamadas.length;
       AGB.accion({ id: iP2.id, accion: 'aprobar' }); await espera();
+      const aprobarNoProdujo = llamadas.length === antesAprobar && !llamadas.some((x) => x.op.tipo === 'producir');
+      AGB.producir({ id: iP2.id }); await espera();
       const pProdReal = llamadas.find((x) => x.op.tipo === 'producir');
-      check('corredor: «puertas» y «aprobar → producir» llegan al corredor de prueba con el bloque de criterio', pPuertasReal && conBloque(pPuertasReal.prompt) && pProdReal && conBloque(pProdReal.prompt) && AGB.corredor.fn !== AGB.corredor.real);
+      check('corredor: aprobar NO llama al corredor; «puertas» y «producir» (el botón opcional) llegan con el bloque de criterio', aprobarNoProdujo && pPuertasReal && conBloque(pPuertasReal.prompt) && pProdReal && conBloque(pProdReal.prompt) && AGB.corredor.fn !== AGB.corredor.real);
 
       /* ---- vuelta 2 de la revisión ---- */
       const rutaBanco = pth.join(dirA, 'agencia', 'banco.json'), rutaMd = pth.join(dirA, 'agencia', 'criterio-vigente.md');
@@ -3017,7 +3023,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       AGB.armarBorrador({ idea: idPv4 });
       check('producir video: con una tarea pesada (el borrador) corriendo sobre la idea es un error, aun confirmando', /Ya hay una tarea corriendo/.test(lanza(() => AGB.producirVideo({ idea: idPv4, confirmar: true }))));
       soltar(); await espera();
-      check('producir video: «video» es un tipo pesado en servidor y en la UI (una sola tarea pesada por idea)', /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(srcAgB) && /TIPOS_PESADOS = \['borrador', 'puertas', 'produccion', 'video'\]/.test(fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8')));
+      check('producir video: «video» es un tipo pesado en servidor y en la UI (una sola tarea pesada por idea)', /TIPOS_PESADOS = \['borrador', 'puertas', 'control', 'produccion', 'video'\]/.test(srcAgB) && /TIPOS_PESADOS = \['borrador', 'puertas', 'control', 'produccion', 'video'\]/.test(fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8')));
       instalar();
 
       /* 8 · las rutas: se registran todas, y las de archivos rechazan traversal */
@@ -3405,6 +3411,359 @@ titulo('Los agentes con Claude · la guarda numérica');
         const bajando = ctxR.R_proc();
         AGR.est = estR(); AGR.est.refs = null; AGR.est.errRefs = 'roto <x>'; ctxR.R_pintar();
         check('UI: un video procesándose o un link bajándose mantiene el polling (refsEnProceso), y sin referencias (índice roto) el tablero se pinta igual y lo dice escapado', procesando === true && quieto === false && bajando === true && /No pude leer las referencias: roto &lt;x&gt;/.test(raizR.h));
+        /* ===== Flujo rápido en 4 pasos (2026-12-09) · plantilla fija, control único, aprobar sin producir y corregir placas ===== */
+        titulo('Agencia · flujo rápido: plantilla, control único y aprobar');
+        {
+          instalar();
+          const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32)]);
+          const PDFB = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(32, 32)]);
+          const nueva = (formato) => AGB.proponer({ consigna: 'FLUJO_RAPIDO ' + Math.random(), formato: formato || 'carrusel' }).idNueva;
+          const conBorr = (formato) => { const id = nueva(formato); conBorrador(id); return id; };
+          const ideaN = (id) => AGB.banco().ideas.find((x) => x.id === id);
+          const stub = (resp, info) => { AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, typeof resp === 'string' ? resp : JSON.stringify(resp), info)); }; };
+          const enEstado = (id) => { const e = AGB.estado(); return [].concat(e.ideasHoy, e.enCurso, e.aprobadas, e.anteriores, e.banco).find((x) => x.id === id); };
+          const nCorridas = (tipo) => llamadas.filter((x) => x.op.tipo === tipo).length;
+
+          /* 1 · renderPieza: pura, sin IA */
+          const idR1 = conBorr('carrusel');
+          editarBanco(idR1, (i) => { i.datos.titulo = 'Pieza <b>X</b>'; i.datos.placas = [{ n: 1, rol: 'gancho', titulo: 'Título <script>alert(1)</script>', texto: 'Bajada "comillas" & \'simples\'' }, { n: 2, rol: 'dolor', titulo: 'Dos', texto: 'dos' }, { n: 3, rol: 'cierre', titulo: 'Tres', texto: 'tres' }, { n: 4, rol: 'cierre', titulo: 'Cuatro', texto: 'cuatro' }]; });
+          const rImg = AGB.subirReferencia({ destino: idR1, nombre: 'captura.png', buffer: PNG }).referencia;
+          const rPdf = AGB.subirReferencia({ destino: idR1, nombre: 'doc.pdf', buffer: PDFB }).referencia;
+          const idR2 = conBorr('carrusel');
+          const rAjena = AGB.subirReferencia({ destino: idR2, nombre: 'otra.png', buffer: PNG }).referencia;
+          const refsDe = (id) => AGB.estadoReferencias().referencias.filter((r) => (r.ideas || []).includes(id));
+          let htmlR = AGB.renderPieza(ideaN(idR1), { referencias: refsDe(idR1) });
+          check('renderPieza: un carrusel arma una <section> por placa con aspecto 1080/1350 y n/total', (htmlR.match(/<section class="placa"/g) || []).length === 4 && (htmlR.match(/aspect-ratio:1080\/1350/g) || []).length === 4 && /1\/4/.test(htmlR) && /4\/4/.test(htmlR));
+          check('renderPieza: es un documento autónomo con el sello, el pie y la paleta fija, sin <script> ni recursos externos', /^<!doctype html>/i.test(htmlR) && /MotorStats AR/.test(htmlR) && /motorstats\.ar/.test(htmlR) && /#f97316/.test(htmlR) && /#0b1220/.test(htmlR) && !/<script/i.test(htmlR) && !/https?:\/\//.test(htmlR) && !/<link/i.test(htmlR) && /Impact/.test(htmlR));
+          check('renderPieza: todo lo que viene de la idea sale escapado (script, comillas, &, apóstrofo, título del documento)', !/<script>alert/.test(htmlR) && /Título &lt;script&gt;alert\(1\)&lt;\/script&gt;/.test(htmlR) && /&quot;comillas&quot; &amp; &#39;simples&#39;/.test(htmlR) && /<title>Pieza &lt;b&gt;X&lt;\/b&gt; · MotorStats AR<\/title>/.test(htmlR));
+          check('renderPieza: se ve una debajo de otra y escala (ancho de diseño 1080 con container units, ancho 100%) sin desbordar', /max-width:1080px/.test(htmlR) && /container-type:inline-size/.test(htmlR) && /cqw/.test(htmlR) && /width:100%/.test(htmlR) && /overflow-wrap:anywhere/.test(htmlR) && /<meta name="viewport"/.test(htmlR));
+          check('renderPieza: sin referencias en las placas no hay <img>', !/<img/.test(htmlR));
+          const idHis = AGB.proponer({ consigna: 'HIST', formato: 'historias', tipoHistoria: 'venta' }).idNueva;
+          editarBanco(idHis, (i) => { i.datos.placas = [{ n: 1, rol: 'gancho', titulo: 'Uno', texto: 'u' }, { n: 2, rol: 'llamado', titulo: 'Dos', texto: 'd' }]; });
+          const htmlH = AGB.renderPieza(ideaN(idHis), {});
+          check('renderPieza: historias mide 1080/1920 por sección', (htmlH.match(/aspect-ratio:1080\/1920/g) || []).length === 2 && !/aspect-ratio:1080\/1350/.test(htmlH));
+          check('renderPieza: una idea sin placas (o con placas vacías) devuelve null', AGB.renderPieza(ideaN(nueva('reel')), {}) === null && AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1 }, null] } }, {}) === null && AGB.renderPieza(null, {}) === null);
+          const conRefs = (refId, lista, idea) => AGB.renderPieza({ id: idR1, datos: { formato: 'carrusel', placas: [{ n: 1, titulo: 'A', texto: 'a', ref: refId }] } }, { referencias: lista || refsDe(idR1) });
+          const srcImg = '/agencia/referencias/' + idR1 + '/' + rImg.archivo;
+          check('renderPieza: pinta <img> cuando el ref es una IMAGEN de esa idea, con la ruta servible ya existente', conRefs(rImg.id).includes('<img class="ref" src="' + srcImg + '"'));
+          check('renderPieza: NO pinta <img> con el ref de un PDF, el de otra idea, un id inexistente ni uno inventado', ![rPdf.id, rAjena.id, 'r-nunca', '../x'].some((id) => /<img/.test(conRefs(id, refsDe(idR1).concat(refsDe(idR2))))));
+          check('renderPieza: un archivo con traversal o una carpeta inválida en la referencia no arma ninguna ruta', !/<img/.test(conRefs('r-mal', [{ id: 'r-mal', tipo: 'archivo', ideas: [idR1], carpeta: '../..', archivo: 'x.png' }])) && !/<img/.test(conRefs('r-mal', [{ id: 'r-mal', tipo: 'archivo', ideas: [idR1], carpeta: idR1, archivo: '../x.png' }])) && !/<img/.test(conRefs('r-mal', [{ id: 'r-mal', tipo: 'link', ideas: [idR1], carpeta: idR1, archivo: 'x.png' }])));
+
+          /* 2 · la ruta GET /agencia/plantilla/:id */
+          const regN = { get: {}, post: {} };
+          AGB.montar({ get: (r, ...h) => { regN.get[r] = h; }, post: (r, ...h) => { regN.post[r] = h; } }, (f) => f);
+          const resN = () => { const r = { codigo: 200, cuerpo: null, cab: {} }; r.status = (c) => { r.codigo = c; return r; }; r.end = (m) => { r.cuerpo = m; return r; }; r.setHeader = (k, v) => { r.cab[k] = v; }; return r; };
+          const pideN = (id) => { const r = resN(); regN.get['/agencia/plantilla/:id'][0]({ params: { id } }, r); return r; };
+          const rp = pideN(idR1);
+          check('montar: registra GET /agencia/plantilla/:id y POST /api/agencia/control', !!regN.get['/agencia/plantilla/:id'] && !!regN.post['/api/agencia/control']);
+          check('plantilla: responde el HTML de la pieza al vuelo con nosniff, charset utf-8 y una CSP que no permite scripts', rp.codigo === 200 && /^text\/html; charset=utf-8$/.test(rp.cab['Content-Type']) && rp.cab['X-Content-Type-Options'] === 'nosniff' && rp.cab['Content-Security-Policy'] === "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" && !/script-src/.test(rp.cab['Content-Security-Policy']) && /<section class="placa"/.test(rp.cuerpo) && rp.cuerpo === AGB.renderPieza(ideaN(idR1), { referencias: refsDe(idR1) }));
+          check('plantilla: un id inválido (traversal, vacío, otra forma) es 400 y no toca el banco', ['../banco', '', 'x', '2026-12-01-p1/..', '2026-12-01-P1', '..%2f..'].every((id) => pideN(id).codigo === 400));
+          const r404 = pideN('2099-01-01-p9'), rSinPl = pideN(nueva('reel'));
+          check('plantilla: una idea inexistente o sin placas es 404 con un mensaje claro (texto plano)', r404.codigo === 404 && /No existe esa idea/.test(r404.cuerpo) && rSinPl.codigo === 404 && /todavía no tiene placas/.test(rSinPl.cuerpo) && /text\/plain/.test(rSinPl.cab['Content-Type']));
+          check('plantilla: no escribe archivos (se genera al vuelo) y refleja una corrección al recargar', !fsx.existsSync(pth.join(dirA, 'agencia', 'piezas', idR1)) && (() => { AGB.accion({ id: idR1, accion: 'placa', n: 2, titulo: 'OTRO TITULAR', texto: 'otra bajada' }); return /OTRO TITULAR/.test(pideN(idR1).cuerpo) && /otra bajada/.test(pideN(idR1).cuerpo); })());
+
+          /* 3 · validarBorrador: el ref de la placa */
+          const brr = (ref, formato) => AGB.validarBorrador({ titulo: 'T', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { descripcion: 'd' }, placas: [1, 2, 3].map((n) => ({ n, rol: 'gancho', titulo: 'P' + n, texto: 'X' + n, ref: n === 1 ? ref : undefined })) }, ideaN(idR1));
+          check('validarBorrador: conserva el ref que es el id de una referencia de ESA idea (y solo en esa placa)', brr(rImg.id).datos.placas[0].ref === rImg.id && !('ref' in brr(rImg.id).datos.placas[1]));
+          check('validarBorrador: descarta en silencio el ref de otra idea, uno inventado o uno sin texto', !('ref' in brr(rAjena.id).datos.placas[0]) && !('ref' in brr('r-inventado').datos.placas[0]) && !('ref' in brr(undefined).datos.placas[0]) && brr(rAjena.id).datos.placas.length === 3);
+          const vHis = AGB.validarBorrador({ tipoHistoria: 'venta', palabraClave: 'GUIA', placas: [{ rol: 'gancho', formatoVisual: 'captura', texto: 'uno', ref: rImg.id }, { rol: 'llamado', formatoVisual: 'texto', texto: 'dos', ref: rAjena.id }] }, Object.assign({}, ideaN(idR1), { datos: Object.assign({}, ideaN(idR1).datos, { formato: 'historias' }) }));
+          check('validarBorrador: lo mismo en historias (válido se conserva, ajeno se descarta)', vHis.datos.placas[0].ref === rImg.id && !('ref' in vHis.datos.placas[1]));
+
+          /* 4 · controlar */
+          instalar();
+          const idC0 = nueva('carrusel');
+          const n0 = llamadas.length;
+          check('controlar: sin borrador es un error claro y NO llama al corredor', /Falta el borrador/.test(lanza(() => AGB.controlar({ id: idC0 }))) && llamadas.length === n0);
+          check('controlar: una idea inexistente es un error', /No existe esa idea/.test(lanza(() => AGB.controlar({ id: '2099-01-01-p9' }))));
+          const idC = conBorr('carrusel');
+          const antes = JSON.stringify(ideaN(idC).datos);
+          const respOk = { estado: 'ok', motivo: 'Todo bien\nlinea 2\nlinea 3\nlinea 4 que sobra', cambios: [{ placa: 1, titulo: 'TITULAR NUEVO', texto: 'bajada nueva' }, { placa: 99, titulo: 'placa que no existe' }, { campo: 'gancho', valor: 'GANCHO CORREGIDO' }, { campo: 'ejercicio', valor: 'no permitido' }, { campo: 'huellaControl', valor: 'x' }, { placa: 2, titulo: 'b' }, null, 'basura'] };
+          stub(respOk, { herramientas: [], turnos: 1, costoUSD: 0.07 });
+          const rc = AGB.controlar({ id: idC });
+          const trabajoC = rc.trabajo;
+          check('controlar: lanza UNA corrida de tipo «control» con sonnet y esfuerzo medio (sin stream ni agentes) y devuelve el trabajo', rc.ok === true && nCorridas('control') === 1 && llamadas[llamadas.length - 1].op.modelo === 'sonnet' && llamadas[llamadas.length - 1].op.esfuerzo === 'medium' && !llamadas[llamadas.length - 1].op.stream && AGB.MODELOS.control === 'sonnet' && AGB.ESFUERZO.control === 'medium');
+          check('controlar: mientras corre, otra llamada y las demás tareas pesadas de la idea se rechazan', /Ya se está controlando/.test(lanza(() => AGB.controlar({ id: idC }))) && /Ya hay una tarea corriendo/.test(lanza(() => AGB.armarBorrador({ idea: idC }))));
+          await espera();
+          const iC = ideaN(idC);
+          check('controlar: el SERVIDOR aplica los cambios: placa 1 corregida, gancho corregido, y se cuentan solo los aplicados (2)', iC.datos.placas[0].titulo === 'TITULAR NUEVO' && iC.datos.placas[0].texto === 'bajada nueva' && iC.datos.gancho === 'GANCHO CORREGIDO' && iC.control.cambiosAplicados === 2);
+          check('controlar: ignora placas inexistentes, campos no permitidos y entradas basura (el ejercicio y el resto no se tocan)', iC.datos.placas.length === 3 && iC.datos.placas[1].titulo === 'b' && iC.datos.ejercicio.descripcion === 'desc' && !('huellaControl' in iC.datos) && JSON.stringify(Object.keys(iC.datos).sort()) === JSON.stringify(Object.keys(JSON.parse(antes)).sort()));
+          check('controlar: guarda control {estado, motivo recortado a 3 líneas, cuando, cambiosAplicados, costoUSD si el corredor lo informó}', iC.control.estado === 'ok' && iC.control.motivo === 'Todo bien\nlinea 2\nlinea 3' && iC.control.motivo.length <= 400 && !!Date.parse(iC.control.cuando) && iC.control.costoUSD === 0.07);
+          check('controlar: estado ok graba lista y minutosHastaLista desde la creación de la idea', !!Date.parse(iC.lista) && Number.isInteger(iC.minutosHastaLista) && iC.minutosHastaLista >= 0 && iC.minutosHastaLista < 5);
+          check('controlar: la huella del control se toma DESPUÉS de aplicar los cambios, y el estado dice «controlSinCambios»', iC.huellaControl === AGB.huella(AGB.banco(), iC) && enEstado(idC).controlSinCambios === true);
+          check('controlar: el trabajo cierra sin error y el historial lo anota', AGB.estado().trabajos.find((t) => t.id === trabajoC).estado === 'listo' && iC.historial.some((h) => /Control: lista para aprobar/.test(h.que)));
+          const nAntes = llamadas.length;
+          check('controlar: un segundo control sin cambios es un error y NO llama al corredor', /Sin cambios desde el último control: no se gasta otra corrida\./.test(lanza(() => AGB.controlar({ id: idC }))) && llamadas.length === nAntes);
+          const listaAntes = iC.lista;
+          stub(Object.assign({}, respOk, { cambios: [] }));
+          AGB.controlar({ id: idC, forzar: true }); await espera();
+          check('controlar: con «forzar» sí corre, y la lista original no se pisa', llamadas.length === nAntes + 1 && ideaN(idC).lista === listaAntes);
+          AGB.accion({ id: idC, accion: 'editar', cambios: { dolor: 'DOLOR EDITADO a mano' } });
+          check('controlar: tras editar la idea el control ya no está «sin cambios» y vuelve a correr', enEstado(idC).controlSinCambios === false && lanza(() => { AGB.controlar({ id: idC }); }) === null);
+          await espera();
+          /* frena */
+          const idF = conBorr('carrusel');
+          stub({ estado: 'frena', motivo: 'Número inventado en la placa 2', cambios: [{ campo: 'dato', valor: 'DATO TOCADO' }] });
+          AGB.controlar({ id: idF }); await espera();
+          const iF = ideaN(idF);
+          check('controlar: «frena» guarda el control frenado y NO graba lista ni minutosHastaLista', iF.control.estado === 'frena' && /inventado/.test(iF.control.motivo) && !iF.lista && !('minutosHastaLista' in iF));
+          check('controlar: aun frenando, lo que corrigió en `cambios` se aplica (el servidor lo decide)', iF.datos.dato === 'DATO TOCADO' && iF.control.cambiosAplicados === 1);
+          /* inválido y error */
+          const idI = conBorr('carrusel');
+          stub('esto no es json');
+          const rI = AGB.controlar({ id: idI }); await espera();
+          check('controlar: una respuesta que no es JSON cierra con error y NO toca control, lista ni huella (solo el historial)', AGB.estado().trabajos.find((t) => t.id === rI.trabajo).estado === 'error' && !('control' in ideaN(idI)) && !('lista' in ideaN(idI)) && !('huellaControl' in ideaN(idI)) && ideaN(idI).historial.some((h) => /El control no salió/.test(h.que)));
+          stub({ estado: 'quizas', motivo: 'x' });
+          AGB.controlar({ id: idI }); await espera();
+          check('controlar: un estado que no es ok ni frena también es inválido', !('control' in ideaN(idI)));
+          AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb('claude se cayó', '')); };
+          const rE = AGB.controlar({ id: idI }); await espera();
+          check('controlar: si el corredor falla, el trabajo queda en error con el motivo y la idea intacta', AGB.estado().trabajos.find((t) => t.id === rE.trabajo).error === 'claude se cayó' && !('control' in ideaN(idI)));
+          /* la idea cambia mientras corre */
+          const idV = conBorr('carrusel');
+          AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => { editarBanco(idV, (i) => { i.datos.dolor = 'CAMBIÓ MIENTRAS CORRÍA'; }); cb(null, JSON.stringify({ estado: 'ok', motivo: 'ok', cambios: [] })); }); };
+          AGB.controlar({ id: idV }); await espera();
+          check('controlar: si la idea cambió durante la corrida NO graba huellaControl y avisa en el historial (un nuevo control no queda bloqueado)', !('huellaControl' in ideaN(idV)) && !('control' in ideaN(idV)) && !('lista' in ideaN(idV)) && ideaN(idV).historial.some((h) => /el control no vale, volvé a controlar/.test(h.que)) && lanza(() => { AGB.controlar({ id: idV }); }) === null);
+          await espera();
+          check('controlar: no se controla una idea aprobada o descartada', (() => { const a = conBorr('carrusel'), d = conBorr('carrusel'); editarBanco(a, (i) => { i.estado = 'aprobada'; }); editarBanco(d, (i) => { i.estado = 'descartada'; }); return /aprobada/.test(lanza(() => AGB.controlar({ id: a }))) && /descartada/.test(lanza(() => AGB.controlar({ id: d }))); })());
+          /* el prompt */
+          const pCtl = AGB.promptControl(AGB.banco(), ideaN(idC), idC);
+          check('promptControl: una sola revisión (sin agentes), lista de chequeo corta, regla de «no frenar si se arregla con texto» y JSON de salida', /NO llames a otros agentes/.test(pCtl) && /DATOS/.test(pCtl) && /PRIVACIDAD/.test(pCtl) && /CMO/.test(pCtl) && /titular de 6 palabras o menos/.test(pCtl) && /NO FRENES: corregilo vos en `cambios`/.test(pCtl) && /"estado":"ok\|frena"/.test(pCtl) && /"cambios":\[\{"placa":1/.test(pCtl) && /CRITERIO VIGENTE/.test(pCtl) && pCtl.includes('/agencia/plantilla/' + idC));
+
+          /* 5 · aprobar: ya no dispara producir y exige haber controlado */
+          const idA1 = conBorr('carrusel'), idA2 = conBorr('carrusel'), idA3 = conBorr('carrusel'), idA4 = conBorr('carrusel'), idA5 = conBorr('carrusel');
+          const nA = llamadas.length;
+          check('aprobar: sin control ni puertas es un error claro y la idea sigue sin aprobar', /Controlá la pieza antes de aprobar/.test(lanza(() => AGB.accion({ id: idA1, accion: 'aprobar' }))) && ideaN(idA1).estado !== 'aprobada');
+          editarBanco(idA2, (i) => { i.control = { estado: 'ok', motivo: '', cuando: new Date().toISOString(), cambiosAplicados: 0 }; });
+          AGB.accion({ id: idA2, accion: 'aprobar' }); await espera();
+          check('aprobar: con el control en «ok» queda aprobada y NO llama al corredor (producir ya no se dispara)', ideaN(idA2).estado === 'aprobada' && !!ideaN(idA2).aprobada && llamadas.length === nA && !/Se pone a producir/.test(JSON.stringify(ideaN(idA2).historial)) && !AGB.estado().trabajos.some((t) => t.idea === idA2 && t.tipo === 'produccion'));
+          check('aprobar: con el control frenado es un error', (() => { editarBanco(idA3, (i) => { i.control = { estado: 'frena', motivo: 'x', cuando: new Date().toISOString() }; }); return /el control frenó/.test(lanza(() => AGB.accion({ id: idA3, accion: 'aprobar' }))); })());
+          editarBanco(idA4, (i) => { i.puertas = { P1: { estado: 'ok' }, P3: { estado: 'ok' }, P4: { estado: 'ok' }, P5: { estado: 'supuestos' } }; });
+          /* las puertas valen sobre la versión que revisaron: con huella vieja (o sin huella) no aprueban */
+          check('aprobar: P3 y P5 pasadas pero sobre OTRA versión (huellaPuertas vieja o ausente) es un error', /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idA4, accion: 'aprobar' }))) && (() => { editarBanco(idA4, (i) => { i.huellaPuertas = 'huella-vieja'; }); return /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idA4, accion: 'aprobar' }))); })() && ideaN(idA4).estado !== 'aprobada');
+          editarBanco(idA4, (i) => { i.huellaPuertas = AGB.huella(AGB.banco(), ideaN(idA4)); });
+          AGB.accion({ id: idA4, accion: 'aprobar' });
+          check('aprobar: sin control pero con P3 y P5 pasadas (ok o supuestos) y ninguna frenando, se aprueba', ideaN(idA4).estado === 'aprobada');
+          editarBanco(idA5, (i) => { i.puertas = { P3: { estado: 'ok' }, P4: { estado: 'frena' }, P5: { estado: 'ok' } }; });
+          check('aprobar: con una puerta frenando (o P3/P5 sin dictamen) sigue siendo un error', /Controlá la pieza|una puerta frenó/.test(lanza(() => AGB.accion({ id: idA5, accion: 'aprobar' }))) && (() => { editarBanco(idA5, (i) => { i.puertas = { P3: { estado: 'ok' } }; }); return /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idA5, accion: 'aprobar' }))); })());
+          check('producir: sigue siendo el botón opcional de una idea aprobada (y solo de esa)', /Solo se produce una idea que aprobaste/.test(lanza(() => AGB.producir({ id: idA1 }))) && lanza(() => { AGB.producir({ id: idA2 }); }) === null);
+          await espera();
+
+          /* 6 · accion('placa') */
+          const idP = conBorr('carrusel');
+          const hPlaca = AGB.huella(AGB.banco(), ideaN(idP));
+          AGB.accion({ id: idP, accion: 'placa', n: 2, titulo: '  Nuevo titular  ', texto: 'Nueva bajada' });
+          check('placa: cambia titular y bajada de la placa n (recortados) y deja constancia en el historial', ideaN(idP).datos.placas[1].titulo === 'Nuevo titular' && ideaN(idP).datos.placas[1].texto === 'Nueva bajada' && ideaN(idP).datos.placas[0].titulo === 'a' && ideaN(idP).historial.some((h) => h.que === 'La dirección corrigió la placa 2.'));
+          check('placa: aplica los topes de validarBorrador (120 y 400) y es gratis (no llama al corredor)', (() => { const n1 = llamadas.length; AGB.accion({ id: idP, accion: 'placa', n: 1, titulo: 'T'.repeat(300), texto: 'X'.repeat(900) }); return ideaN(idP).datos.placas[0].titulo.length === 120 && ideaN(idP).datos.placas[0].texto.length === 400 && llamadas.length === n1; })());
+          check('placa: solo la bajada o solo el titular también valen, y la bajada no puede quedar vacía', (() => { AGB.accion({ id: idP, accion: 'placa', n: 3, titulo: 'Solo titular' }); return ideaN(idP).datos.placas[2].titulo === 'Solo titular' && ideaN(idP).datos.placas[2].texto === 'z'; })() && /vacía/.test(lanza(() => AGB.accion({ id: idP, accion: 'placa', n: 3, texto: '   ' }))) && /titular o la bajada/.test(lanza(() => AGB.accion({ id: idP, accion: 'placa', n: 3 }))));
+          check('placa: una placa inexistente es un error y no cambia nada', /No existe la placa 9/.test(lanza(() => AGB.accion({ id: idP, accion: 'placa', n: 9, titulo: 'x', texto: 'y' }))) && /No existe la placa/.test(lanza(() => AGB.accion({ id: idP, accion: 'placa', n: 'abc', titulo: 'x' }))) && ideaN(idP).datos.placas.length === 3);
+          check('placa: en una idea aprobada o descartada es un error', /aprobada/.test(lanza(() => AGB.accion({ id: idA2, accion: 'placa', n: 1, titulo: 'x', texto: 'y' }))));
+          check('placa: la edición cambia la huella pero NO invalida un control «ok»', ideaN(idP).datos.placas[1].titulo !== 'a' && AGB.huella(AGB.banco(), ideaN(idP)) !== hPlaca && (() => { const idQ = conBorr('carrusel'); editarBanco(idQ, (i) => { i.control = { estado: 'ok', motivo: '', cuando: new Date().toISOString() }; i.huellaControl = 'huella-vieja'; }); AGB.accion({ id: idQ, accion: 'placa', n: 1, titulo: 'Corregido' }); const e = enEstado(idQ); return ideaN(idQ).control.estado === 'ok' && e.controlSinCambios === false && lanza(() => { AGB.accion({ id: idQ, accion: 'aprobar' }); }) === null; })());
+
+          /* 7 · los prompts: el criterio vigente de nombres y escudos */
+          const bP = AGB.banco(), iPr = ideaN(idP), iHis = ideaN(idHis);
+          const todos = { borrador: AGB.promptBorrador(bP, iPr), historias: AGB.promptBorrador(bP, iHis), producir: AGB.promptProducir(bP, iPr), puertas: AGB.promptPuertas(bP, iPr, idP, { desde: 'P1', obligatorios: [], aCorrer: AGB.ORDEN_PUERTAS, yaAprobadas: [], previas: {}, ficha: 'f.md' }), control: AGB.promptControl(bP, iPr, idP) };
+          const sinPermiso = (p) => p.split(/\r?\n/).map((l) => l.replace('No pidas tapar escudos ni anonimizar nombres por defecto: están permitidos por el criterio vigente.', '')).join('\n');
+          check('prompts: ninguno dice «nunca nombres equipos…» ni pide anonimizar a los jugadores', Object.values(todos).every((p) => !/nunca nombres (de )?equipos/i.test(p) && !/jugadores anónimos|y ANÓNIMOS|ANÓNIMOS \(/.test(p)));
+          check('prompts: ninguno pide tapar, difuminar u ocultar escudos (la única mención es «No pidas tapar escudos…»)', Object.values(todos).every((p) => !/(tap[aáe]\w*|difumin\w*|ocult\w*|blur\w*|pixel\w*)[^.\n]{0,60}escud|escud\w*[^.\n]{0,60}(tap[aáe]\w*|difumin\w*|ocult\w*|blur\w*)/i.test(sinPermiso(p))));
+          check('prompts: borrador, historias, producir, puertas y control llevan la regla: nombres, jugadores y escudos reales permitidos con tono descriptivo; los datos de la demo se rotulan', Object.values(todos).every((p) => /NOMBRES Y ESCUDOS \(criterio vigente\)/.test(p) && /escudos reales están permitidos en todas las ligas/.test(p) && /tono descriptivo, analítico e interpretativo/.test(p) && /EQUIPO N/.test(p) && /scouting privado y las formativas/.test(p)));
+          check('prompts: puertas y control dicen «No pidas tapar escudos ni anonimizar nombres por defecto»; borrador y producir no lo necesitan', [todos.puertas, todos.control].every((p) => /No pidas tapar escudos ni anonimizar nombres por defecto: están permitidos por el criterio vigente\./.test(p)));
+          check('prompts: el borrador (con y sin historias) pide el TEXTO FINAL: titular de 6 palabras, bajada corta, ref y máximo 5 supuestos', [todos.borrador, todos.historias].every((p) => /TEXTO FINAL DE LAS PLACAS/.test(p) && /6 palabras como máximo/.test(p) && /"ref":"id de la referencia que la respalda/.test(p) && /como mucho 5/.test(p)));
+
+          /* 7 bis · vuelta 2: invalidar el control, cambio en vuelo, «elegida», KPI P11, placa con tarea corriendo, rol, promptVideo */
+          const BORR_NUEVO = { titulo: 'T2', gancho: 'G2', dolor: 'D2', dato: 'DA2', lectura: 'L2', limite: 'LI2', ejercicio: { formato: 'juego reducido', variable: 'v', descripcion: 'd2' }, placas: [1, 2, 3].map((n) => ({ n, rol: 'gancho', titulo: 'N' + n, texto: 'NT' + n })) };
+          const conControlOk = (id) => editarBanco(id, (i) => { i.control = { estado: 'ok', motivo: '', cuando: new Date().toISOString(), cambiosAplicados: 0 }; i.huellaControl = 'h'; i.lista = new Date().toISOString(); i.minutosHastaLista = 3; });
+          const sinControl = (id) => { const i = ideaN(id); return !('control' in i) && !('huellaControl' in i) && !('lista' in i) && !('minutosHastaLista' in i); };
+          const idRb = conBorr('carrusel'); conControlOk(idRb);
+          stub(BORR_NUEVO); AGB.armarBorrador({ idea: idRb }); await espera();
+          check('invalidar: rehacer el borrador tras un control «ok» borra control, huellaControl, lista y minutosHastaLista, y aprobar falla', sinControl(idRb) && ideaN(idRb).datos.placas[0].titulo === 'N1' && /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idRb, accion: 'aprobar' }))) && ideaN(idRb).historial.some((h) => /el control anterior ya no vale/.test(h.que)));
+          const idAc = conBorr('carrusel'); conControlOk(idAc);
+          editarBanco(idAc, (i) => { i.notas.push({ cuando: new Date().toISOString(), quien: 'mkt-cmo', texto: 'propuesta', cambios: { dolor: 'DOLOR DEL AGENTE' } }); });
+          AGB.aplicarCambios({ idea: idAc, indice: ideaN(idAc).notas.length - 1 });
+          check('invalidar: aplicar el cambio propuesto por un agente borra el control y aprobar falla', ideaN(idAc).datos.dolor === 'DOLOR DEL AGENTE' && sinControl(idAc) && /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idAc, accion: 'aprobar' }))));
+          const idEf = conBorr('carrusel'); conControlOk(idEf);
+          AGB.accion({ id: idEf, accion: 'editar', cambios: { formato: 'reel' } });
+          check('invalidar: editar cambiando el formato borra el control y aprobar falla', sinControl(idEf) && /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idEf, accion: 'aprobar' }))));
+          const idEt = conBorr('carrusel'); conControlOk(idEt);
+          AGB.accion({ id: idEt, accion: 'editar', cambios: { dolor: 'solo un texto', formato: 'carrusel' } });
+          check('invalidar: editar solo un texto (o «cambiar» al mismo formato) NO invalida el control y aprobar sigue permitido', ideaN(idEt).control.estado === 'ok' && ideaN(idEt).datos.dolor === 'solo un texto' && lanza(() => { AGB.accion({ id: idEt, accion: 'aprobar' }); }) === null);
+          /* cambio en vuelo: los cambios del control NO se aplican */
+          const idCv = conBorr('carrusel');
+          AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => { editarBanco(idCv, (i) => { i.datos.dolor = 'EDICIÓN MANUAL EN VUELO'; }); cb(null, JSON.stringify({ estado: 'ok', motivo: 'ok en vuelo', cambios: [{ campo: 'dolor', valor: 'PISADO POR EL CONTROL' }, { placa: 1, titulo: 'PISADO' }] })); }); };
+          AGB.controlar({ id: idCv }); await espera();
+          check('controlar: si la idea cambió en vuelo NO aplica los cambios del control (la edición manual sobrevive), NO graba control, lista ni huella (aprobar falla) y solo avisa en el historial', ideaN(idCv).datos.dolor === 'EDICIÓN MANUAL EN VUELO' && ideaN(idCv).datos.placas[0].titulo === 'a' && sinControl(idCv) && ideaN(idCv).historial.some((h) => /el control no vale, volvé a controlar/.test(h.que)) && /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idCv, accion: 'aprobar' }))));
+          await espera();
+          /* controlar elige la idea y el KPI P11 cuenta las controladas */
+          const idEl = conBorr('carrusel');
+          const p11a = AGB.estado().necesitaTuDecision.p11;
+          stub({ estado: 'ok', motivo: 'ok', cambios: [] }); AGB.controlar({ id: idEl });
+          check('controlar: pasa la idea de «nueva» a «elegida» (sale de «Ideas por elegir», entra en «En trabajo») apenas arranca', ideaN(idEl).estado === 'elegida' && AGB.estado().enCurso.some((x) => x.id === idEl) && ideaN(idEl).historial.some((h) => /eligió para controlarla/.test(h.que)));
+          await espera();
+          check('estado: «Por aprobar (P11)» cuenta también la idea con control «ok» no aprobada (y una frenada no)', AGB.estado().necesitaTuDecision.p11 === p11a + 1 && (() => { const idFr = conBorr('carrusel'); stub({ estado: 'frena', motivo: 'x', cambios: [] }); AGB.controlar({ id: idFr }); return true; })());
+          await espera();
+          check('estado: la idea con control frenado no suma al KPI P11 y al aprobar sale de la cuenta', AGB.estado().necesitaTuDecision.p11 === p11a + 1 && (() => { AGB.accion({ id: idEl, accion: 'aprobar' }); return AGB.estado().necesitaTuDecision.p11 === p11a; })());
+          /* placa con una tarea corriendo en la idea */
+          const idPl = conBorr('carrusel');
+          let suelta = null; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); suelta = () => cb(null, JSON.stringify({ estado: 'ok', motivo: 'ok', cambios: [] })); };
+          AGB.controlar({ id: idPl });
+          check('placa: mientras corre un control (o borrador o producción) de la idea se rechaza, y al terminar se puede', /Ya hay una tarea corriendo/.test(lanza(() => AGB.accion({ id: idPl, accion: 'placa', n: 1, titulo: 'x', texto: 'y' }))) && ideaN(idPl).datos.placas[0].titulo === 'a' && (suelta(), true));
+          await espera();
+          check('placa: terminada la tarea vuelve a permitirse', lanza(() => { AGB.accion({ id: idPl, accion: 'placa', n: 1, titulo: 'ya sí', texto: 'y' }); }) === null && ideaN(idPl).datos.placas[0].titulo === 'ya sí');
+          /* renderPieza: el rol no se ve */
+          const htmlRol = AGB.renderPieza({ id: 'x', datos: { formato: 'carrusel', placas: [{ n: 1, rol: 'evidencia', titulo: 'Titular', texto: 'Bajada' }] } }, {});
+          check('renderPieza: el rol interno NO se imprime en la placa (queda solo como data-rol escapado)', /data-rol="evidencia"/.test(htmlRol) && !/>evidencia</i.test(htmlRol) && !/class="rol"/.test(htmlRol) && /Titular/.test(htmlRol) && /data-rol="&lt;b&gt;"/.test(AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, rol: '<b>', titulo: 'T' }] } }, {})));
+          /* promptVideo con el criterio vigente */
+          const pVid = AGB.promptVideo(AGB.banco(), ideaN(idP));
+          check('promptVideo: ya no dice «datos reales y anónimos»: lleva la regla de nombres y escudos vigente y no pide tapar escudos', /NOMBRES Y ESCUDOS \(criterio vigente\)/.test(pVid) && !/anónimos, igual que la pieza/.test(pVid) && !/(tap[aáe]\w*|difumin\w*|ocult\w*)[^.\n]{0,60}escud/i.test(pVid));
+
+          const idAr = conBorr('carrusel'); editarBanco(idAr, (i) => { i.notas.push({ cuando: new Date().toISOString(), quien: 'mkt-cmo', texto: 'p', cambios: { dolor: 'DEL AGENTE' } }); });
+          let sueltaAr = null; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); sueltaAr = () => cb(null, JSON.stringify({ estado: 'ok', motivo: 'ok', cambios: [] })); };
+          AGB.controlar({ id: idAr });
+          check('aplicarCambios: se rechaza mientras corre un control de esa idea y no cambia nada; al terminar se puede', /Ya hay una tarea corriendo/.test(lanza(() => AGB.aplicarCambios({ idea: idAr, indice: ideaN(idAr).notas.length - 1 }))) && ideaN(idAr).datos.dolor === 'D' && (sueltaAr(), true));
+          await espera();
+          check('aplicarCambios: terminada la tarea vuelve a aplicarse', lanza(() => { AGB.aplicarCambios({ idea: idAr, indice: ideaN(idAr).notas.length - 1 }); }) === null && ideaN(idAr).datos.dolor === 'DEL AGENTE');
+
+          /* vuelta 3 (líder): aprobar y descartar exigen la idea libre; un borrador o un control que llega con la idea aprobada no la toca */
+          const idAp = conBorr('carrusel'); conControlOk(idAp);
+          let sueltaAp = null; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); sueltaAp = () => cb(null, JSON.stringify(BORR_NUEVO)); };
+          AGB.armarBorrador({ idea: idAp });
+          check('aprobar: mientras corre un «Rehacer borrador» se rechaza (la pieza ya aprobada quedaría reescrita por IA)', /Ya hay una tarea corriendo/.test(lanza(() => AGB.accion({ id: idAp, accion: 'aprobar' }))) && ideaN(idAp).estado !== 'aprobada');
+          check('descartar: mientras corre una tarea pesada de la idea se rechaza', /Ya hay una tarea corriendo/.test(lanza(() => AGB.accion({ id: idAp, accion: 'descartar' }))) && ideaN(idAp).estado !== 'descartada');
+          editarBanco(idAp, (i) => { i.estado = 'aprobada'; }); /* defensa en profundidad: aunque quedara aprobada por otra vía */
+          sueltaAp(); await espera();
+          check('borrador: si llega con la idea ya aprobada NO toca las placas y lo deja en el historial', ideaN(idAp).datos.placas[0].titulo === 'a' && ideaN(idAp).historial.some((h) => /El borrador llegó con la idea aprobada: no se aplicó/.test(h.que)));
+          const idAq = conBorr('carrusel');
+          editarBanco(idAq, (i) => { i.puertas = { P3: { estado: 'ok' }, P5: { estado: 'ok' } }; i.huellaPuertas = AGB.huella(AGB.banco(), i); });
+          let sueltaAq = null; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); sueltaAq = () => cb(null, JSON.stringify({ estado: 'frena', motivo: 'x', cambios: [{ placa: 1, titulo: 'CAMBIO IA' }] })); };
+          AGB.controlar({ id: idAq });
+          check('aprobar: mientras corre un control se rechaza aunque las puertas viejas pasen', /Ya hay una tarea corriendo/.test(lanza(() => AGB.accion({ id: idAq, accion: 'aprobar' }))) && ideaN(idAq).estado !== 'aprobada');
+          editarBanco(idAq, (i) => { i.estado = 'aprobada'; });
+          sueltaAq(); await espera();
+          check('controlar: si llega con la idea ya aprobada NO aplica cambios ni graba control', ideaN(idAq).datos.placas[0].titulo === 'a' && !ideaN(idAq).control && ideaN(idAq).historial.some((h) => /El control llegó con la idea aprobada: no se aplicó/.test(h.que)));
+          /* aplicar una propuesta de un agente después de las puertas: las puertas ya no cubren esa versión */
+          const idAg = conBorr('carrusel');
+          editarBanco(idAg, (i) => { i.puertas = { P3: { estado: 'ok' }, P5: { estado: 'ok' } }; i.notas.push({ cuando: new Date().toISOString(), quien: 'mkt-copywriter', texto: 'p', cambios: { dolor: 'DOLOR ESCRITO POR IA' } }); i.huellaPuertas = AGB.huella(AGB.banco(), i); });
+          AGB.aplicarCambios({ idea: idAg, indice: ideaN(idAg).notas.length - 1 });
+          check('aprobar: P3 y P5 pasadas y después se aplica la propuesta de un agente → ya no se puede aprobar por puertas', ideaN(idAg).datos.dolor === 'DOLOR ESCRITO POR IA' && /Controlá la pieza/.test(lanza(() => AGB.accion({ id: idAg, accion: 'aprobar' }))));
+          /* líder, revisión final: un «frena» vigente manda; nada de texto de IA sobre una aprobada */
+          const idFv = conBorr('carrusel'); editarBanco(idFv, (i) => { i.puertas = { P3: { estado: 'ok' }, P5: { estado: 'ok' } }; i.huellaPuertas = AGB.huella(AGB.banco(), i); i.control = { estado: 'frena', motivo: 'tono negativo', cuando: new Date().toISOString() }; });
+          check('aprobar: control «frena» vigente bloquea aunque las puertas P3+P5 pasen sobre esta versión', /el control frenó/.test(lanza(() => AGB.accion({ id: idFv, accion: 'aprobar' }))) && ideaN(idFv).estado !== 'aprobada');
+          const idPv = conBorr('carrusel'); editarBanco(idPv, (i) => { i.puertas = { P3: { estado: 'ok' }, P5: { estado: 'frena' } }; i.huellaPuertas = AGB.huella(AGB.banco(), i); i.control = { estado: 'ok', motivo: '', cuando: new Date().toISOString() }; });
+          check('aprobar: una puerta en «frena» sobre esta versión bloquea aunque el control dé «ok»; con las puertas de otra versión, el control manda', /una puerta frenó/.test(lanza(() => AGB.accion({ id: idPv, accion: 'aprobar' }))) && (() => { editarBanco(idPv, (i) => { i.huellaPuertas = 'vieja'; }); return lanza(() => { AGB.accion({ id: idPv, accion: 'aprobar' }); }) === null && ideaN(idPv).estado === 'aprobada'; })());
+          const idAa = conBorr('carrusel'); conControlOk(idAa); editarBanco(idAa, (i) => { i.notas.push({ cuando: new Date().toISOString(), quien: 'mkt-cmo', texto: 'p', cambios: { titulo: 'TITULO DE IA', dato: 'DATO INVENTADO' } }); });
+          AGB.accion({ id: idAa, accion: 'aprobar' });
+          check('aplicarCambios: sobre una idea aprobada se rechaza y no cambia nada (ni borra el control)', /No se aplican cambios a una idea aprobada/.test(lanza(() => AGB.aplicarCambios({ idea: idAa, indice: ideaN(idAa).notas.length - 1 }))) && ideaN(idAa).datos.dato !== 'DATO INVENTADO' && ideaN(idAa).control.estado === 'ok' && ideaN(idAa).estado === 'aprobada');
+          check('editar: una pieza aprobada no se modifica (hay que devolverla a trabajo)', /No se modifica una pieza aprobada/.test(lanza(() => AGB.accion({ id: idAa, accion: 'editar', cambios: { dolor: 'otro' } }))) && ideaN(idAa).datos.dolor !== 'otro');
+          /* revisión de diff-5: un «frena» de puerta no se esquiva con una nota, editar o corregir una placa sobre un «ok» viejo del control */
+          const tViejo = new Date(Date.now() - 60000).toISOString();
+          const prepFrena = () => { const id = conBorr('carrusel'); editarBanco(id, (i) => { i.control = { estado: 'ok', motivo: '', cuando: tViejo }; i.puertas = { P3: { estado: 'ok' }, P5: { estado: 'frena' } }; i.puertasCuando = new Date().toISOString(); i.huellaPuertas = AGB.huella(AGB.banco(), i); }); return id; };
+          const idN1 = prepFrena(), idN2 = prepFrena(), idN3 = prepFrena();
+          AGB.accion({ id: idN1, accion: 'nota', texto: 'mirar después' });
+          AGB.accion({ id: idN2, accion: 'editar', cambios: { titulo: 'Otro título' } });
+          AGB.accion({ id: idN3, accion: 'placa', n: 1, titulo: 'Corregido', texto: 'y' });
+          check('aprobar: P5 frenó después del control «ok»; una nota, editar o corregir una placa NO levantan el frena (hay que volver a controlar)', [idN1, idN2, idN3].every((id) => /una puerta frenó/.test(lanza(() => AGB.accion({ id, accion: 'aprobar' }))) && ideaN(id).estado !== 'aprobada'));
+          check('estado: frenaPuertaManda viaja decorado para que la UI use la misma regla', [idN1, idN2, idN3].every((id) => enEstado(id).frenaPuertaManda === true));
+          editarBanco(idN3, (i) => { i.control = { estado: 'ok', motivo: '', cuando: new Date(Date.now() + 1000).toISOString() }; });
+          check('aprobar: un control «ok» POSTERIOR a las puertas y sobre otra versión levanta el frena', enEstado(idN3).frenaPuertaManda === false && lanza(() => { AGB.accion({ id: idN3, accion: 'aprobar' }); }) === null && ideaN(idN3).estado === 'aprobada');
+          check('momentoPuertas: sin puertasCuando usa la última línea del historial «revisaron las puertas» (ideas viejas)', AGB.momentoPuertas({ historial: [{ cuando: 'A', que: 'Los agentes revisaron las puertas desde P1.' }, { cuando: 'B', que: 'otra cosa' }] }) === 'A' && AGB.momentoPuertas({ puertasCuando: 'Z', historial: [] }) === 'Z');
+
+          /* 8 · la pantalla (mismo patrón vm que el resto de la sección, con su propio contexto) */
+          {
+            const vmN = require('vm');
+            const srcN = fsx.readFileSync('centro-mando/agencia-ui.js', 'utf8');
+            const raizN = { h: '' }; Object.defineProperty(raizN, 'innerHTML', { set(h) { raizN.h = h; raizN.sets = (raizN.sets || 0) + 1; } });
+            const lstN = {}, elsN = {}, llamN = [], alertN = [];
+            const docN = { createElement: () => ({}), head: { appendChild() {} }, addEventListener(t, f) { lstN[t] = f; }, querySelectorAll: () => [], querySelector: () => null, activeElement: null };
+            const escN = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            let respN = null;
+            const cN = { U_AG: null, U_pintar: null, document: docN, $: (id) => (id === 'ag-raiz' ? raizN : (elsN[id] || null)), esc: escN, api: async (ruta, cuerpo) => { llamN.push({ ruta, cuerpo }); if (ruta === '/api/agencia/consumo') return { consumo: [] }; return typeof respN === 'function' ? respN(ruta, cuerpo) : respN; }, TAB: 'agencia', setTimeout: () => 1, clearTimeout() {}, confirm: () => true, alert: (m) => alertN.push(m), prompt() {}, Date, Math, Object, Array, Number, String, isFinite, CSS: { escape: (x) => String(x) } };
+            vmN.runInNewContext(srcN + '\nU_AG = AG; U_pintar = pintarAgencia;', cN);
+            const clicN = (ds) => { const btn = { dataset: ds }; btn.closest = () => btn; return lstN.click({ target: btn }); };
+            const placasN = [1, 2, 3].map((n) => ({ n, rol: 'gancho', titulo: 'T' + n, texto: 'X' + n }));
+            const ideaUI = (extra) => Object.assign({ id: '2026-12-09-p1', rank: 0, origen: 'direccion', estado: 'nueva', dia: '2026-12-09', datos: { titulo: 'Idea UI', consigna: 'C', formato: 'carrusel', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { descripcion: 'd' }, placas: placasN }, puertas: {}, notas: [], faltaBorrador: [], sinCambios: false, controlSinCambios: false }, extra || {});
+            const estUI = (idea, extra) => Object.assign({ dia: '2026-12-09', resumen: 'R', necesitaTuDecision: { ideas: 1, decisiones: 0, p11: 0 }, decisiones: [], ideasHoy: [idea], enCurso: [], anteriores: [], banco: [], aprobadas: [], hallazgos: [], noPudeVer: [], trabajos: [], instrucciones: [], informes: [], consumo: [], agentes: {}, puertas: AGB.PUERTAS, costos: {}, criterio: { reglas: [] }, historial: [] }, extra || {});
+            const pinta = (idea, extra, abierta) => { cN.U_AG.abiertas.clear(); cN.U_AG.pleg.clear(); cN.U_AG.enVuelo.clear(); cN.U_AG.vista = 'hoy'; if (abierta !== false) cN.U_AG.abiertas.add(idea.id); cN.U_AG.est = estUI(idea, extra); cN.U_pintar(); return raizN.h; };
+            const pintaVista = (idea, vista) => { cN.U_AG.abiertas.clear(); cN.U_AG.pleg.clear(); cN.U_AG.enVuelo.clear(); cN.U_AG.vista = vista; cN.U_AG.est = estUI(idea, { ideasHoy: [], aprobadas: vista === 'aprobadas' ? [idea] : [], banco: vista === 'banco' ? [idea] : [] }); cN.U_pintar(); cN.U_AG.vista = 'hoy'; return raizN.h; };
+            const lineas = (h) => (h.match(/<div class="ag-estado[^"]*">[^<]*<\/div>/g) || []).map((x) => x.replace(/<[^>]*>/g, ''));
+            /* la línea de estado */
+            check('UI · línea de estado: sin borrador dice «Falta el borrador»', lineas(pinta(ideaUI({ faltaBorrador: ['gancho'] }))).join('|') === 'Falta el borrador');
+            check('UI · línea de estado: con borrador y sin control dice «Borrador listo · falta controlar»', lineas(pinta(ideaUI())).join('|') === 'Borrador listo · falta controlar');
+            check('UI · línea de estado: trabajo en vuelo «⏳ Armando borrador…» y «⏳ Controlando…»', lineas(pinta(ideaUI(), { trabajos: [{ id: 't1', tipo: 'borrador', estado: 'corriendo', idea: '2026-12-09-p1', inicio: '2026-12-09T10:00:00Z' }] })).join('|') === '⏳ Armando borrador…' && lineas(pinta(ideaUI(), { trabajos: [{ id: 't2', tipo: 'control', estado: 'corriendo', idea: '2026-12-09-p1', inicio: '2026-12-09T10:00:00Z' }] })).join('|') === '⏳ Controlando…');
+            check('UI · línea de estado: control frena «🔴 Frenada: <motivo>» (escapado, una línea) y control ok «🟢 Lista para aprobar · N min»', lineas(pinta(ideaUI({ control: { estado: 'frena', motivo: 'Número <b>inventado</b>\nsegunda línea' } }))).join('|') === '🔴 Frenada: Número &lt;b&gt;inventado&lt;/b&gt;' && lineas(pinta(ideaUI({ control: { estado: 'ok' }, minutosHastaLista: 12 }))).join('|') === '🟢 Lista para aprobar · 12 min' && lineas(pinta(ideaUI({ control: { estado: 'ok' } }))).join('|') === '🟢 Lista para aprobar');
+            check('UI · línea de estado: aprobada «✅ Aprobada»; descartada no lleva línea; cerrada o abierta sale UNA sola vez por idea', (() => { const h = pintaVista(ideaUI({ estado: 'aprobada' }), 'aprobadas'); return lineas(h).join('|') === '✅ Aprobada'; })() && lineas(pintaVista(ideaUI({ estado: 'descartada' }), 'banco')).length === 0 && lineas(pinta(ideaUI(), {}, false)).length === 1 && lineas(pinta(ideaUI(), {}, true)).length === 1);
+            /* el botón principal por paso */
+            const prin = (h) => (h.match(/<span class="ag-prin">([^]*?)<\/span><\/div>/) || [])[1] || '';
+            check('UI · paso 1: sin borrador el principal es «Armar borrador» (con su costo)', /data-ag="borrador"/.test(prin(pinta(ideaUI({ faltaBorrador: ['gancho'] }), { costos: { borrador: { usd: 1, n: 1 } } }))) && /Armar borrador[^]*~1,00 USD/.test(prin(raizN.h)));
+            check('UI · paso 2: con borrador y sin control el principal es «Controlar» con su costo, y NO aparece «Aprobar»', (() => { const p = prin(pinta(ideaUI(), { costos: { control: { usd: 0.3, n: 2 } } })); return /data-ag="control"/.test(p) && /Controlar[^]*~0,30 USD/.test(p) && !/data-ag="aprobar"/.test(prin(raizN.h)) && !/data-ag="aprobar"/.test(raizN.h.replace(/<details class="ag-pleg ag-mas"[^]*?<\/details>/g, '')); })());
+            check('UI · paso 2 sin cambios: «Controlar» sale apagado («sin cambios desde el último control») y no manda nada; «Controlar igual» vive en «Más»', (() => { const h = pinta(ideaUI({ controlSinCambios: true, control: { estado: 'frena', motivo: 'x' } })); return /data-ag="control-off"[^>]*aria-disabled="true"/.test(prin(h)) && /sin cambios desde el último control/.test(prin(h)) && !/data-ag="control"/.test(h) && /data-ag="control-forzar"/.test(h); })());
+            check('UI · paso 3: con el control en «ok» el principal es «Aprobar (no publica)»; con puertas P3 y P5 pasadas también', /data-ag="aprobar"[^>]*>✅<span class="ag-txt"> Aprobar \(no publica\)/.test(prin(pinta(ideaUI({ control: { estado: 'ok' } })))) && /data-ag="aprobar"/.test(prin(pinta(ideaUI({ sinCambios: true, puertas: { P3: { estado: 'ok' }, P5: { estado: 'supuestos' } } })))) && !/data-ag="aprobar"/.test(prin(pinta(ideaUI({ sinCambios: false, puertas: { P3: { estado: 'ok' }, P5: { estado: 'supuestos' } } })))) && !/data-ag="aprobar"/.test(prin(pinta(ideaUI({ puertas: { P3: { estado: 'ok' }, P5: { estado: 'supuestos' }, P6: { estado: 'frena' } } })))));
+            check('UI · «Más» (cerrado por defecto) trae la revisión de 10 puertas, rehacer, modificar, pedir a un agente y descartar; el principal no', (() => { const h = pinta(ideaUI({ control: { estado: 'ok' } })); const mas = (h.match(/<details class="ag-pleg ag-mas"[^>]*>[^]*?<\/details>/) || [''])[0]; return /<details class="ag-pleg ag-mas" data-pleg="mas-2026-12-09-p1"><summary>Más<\/summary>/.test(h) && !/<details[^>]*ag-mas[^>]*\bopen\b/.test(h) && ['puertas', 'borrador', 'editar', 'hablar', 'descartar'].every((a) => new RegExp('data-ag="' + a + '"').test(mas)) && /Revisión completa \(10 puertas\)/.test(mas) && !/data-ag="(puertas|borrador|editar|hablar|descartar)"/.test(prin(h)); })());
+            check('UI · «Más» recuerda que el usuario lo abrió (AG.pleg) y los botones de «Más» no son el principal', /<details class="ag-pleg ag-mas" data-pleg="mas-2026-12-09-p1" open>/.test((() => { cN.U_AG.pleg.add('mas-2026-12-09-p1'); cN.U_pintar(); return raizN.h; })()));
+            /* ver la pieza y la vista previa */
+            const hVer = pinta(ideaUI());
+            check('UI · «Ver la pieza» abre /agencia/plantilla/:id en pestaña nueva con rel="noopener" en cuanto hay placas; sin placas no se ofrece', /<a class="btn" target="_blank" rel="noopener" href="\/agencia\/plantilla\/2026-12-09-p1"/.test(prin(hVer)) && !/\/agencia\/plantilla\//.test(pinta(ideaUI({ datos: { titulo: 'Sin placas', consigna: 'C', formato: 'carrusel' } }))));
+            check('UI · vista previa embebida: iframe con sandbox="allow-same-origin" (el navegador bloquea el vacío) y sin allow-scripts y el alto acotado por CSS, solo con placas', /<iframe class="ag-prev"[^>]*sandbox="allow-same-origin"[^>]*src="\/agencia\/plantilla\/2026-12-09-p1"/.test(hVer) && !/allow-scripts/.test(hVer) && /\.ag-prev \{[^}]*height:420px[^}]*max-height:70vh/.test(srcN) && !/<iframe/.test(pinta(ideaUI({ datos: { titulo: 'Sin placas', consigna: 'C', formato: 'carrusel' } }))));
+            /* supuestos: pasada, no alarma */
+            const hSup = pinta(ideaUI({ puertas: { P1: { estado: 'ok' }, P2: { estado: 'supuestos', veredicto: 'v', observacion: 'obs' } }, supuestos: [{ tipo: 'corte', que: 'Corte', valor: '15/11', estado: 'a-validar', origen: 'P3' }] }));
+            check('UI · «supuestos» se pinta con ✓ (y «1 nota»), no con ⚠, en el chip y en la fila corta', /✓ P2 · 1 nota/.test(hSup) && !/⚠/.test(hSup));
+            check('UI · supuestos y notas de puertas van dentro de <details> cerrados por defecto', /<details class="ag-sup"[^>]*><summary><b>Supuestos \/ datos a validar · 1<\/b><\/summary>/.test(hSup) && !/<details[^>]*ag-sup[^>]*\bopen\b/.test(hSup) && /<details class="ag-pleg" data-pleg="notas-2026-12-09-p1"><summary>1 nota de las puertas/.test(hSup) && !/<details[^>]*notas-[^>]*\bopen\b/.test(hSup));
+            /* corregir placas en pantalla */
+            const hEd = pinta(ideaUI());
+            check('UI · cada placa tiene su titular y su bajada editables (escapados) y su «Guardar»; aprobada o descartada no se edita', /id="ag-pt-2026-12-09-p1-2" data-ped="1" maxlength="120" value="T2"/.test(hEd) && /<textarea id="ag-px-2026-12-09-p1-2" data-ped="1" maxlength="400"[^>]*>X2<\/textarea>/.test(hEd) && (hEd.match(/data-ag="placa-guardar"/g) || []).length === 3 && !/placa-guardar/.test(pinta(ideaUI({ estado: 'aprobada' }))) && !/<script>/.test(pinta(ideaUI({ datos: Object.assign({}, ideaUI().datos, { placas: [{ n: 1, titulo: '<script>x</script>', texto: '"><img src=x>' }] }) }))));
+            elsN['ag-pt-2026-12-09-p1-2'] = { value: 'Titular corregido' }; elsN['ag-px-2026-12-09-p1-2'] = { value: 'Bajada corregida' };
+            llamN.length = 0; respN = estUI(ideaUI());
+            await clicN({ ag: 'placa-guardar', id: '2026-12-09-p1', n: '2' });
+            const cPl = llamN.find((x) => x.ruta === '/api/agencia/accion');
+            check('UI · «Guardar» manda accion «placa» con n, titular y bajada, por mutar() (sin IA)', !!cPl && JSON.stringify(cPl.cuerpo) === JSON.stringify({ id: '2026-12-09-p1', accion: 'placa', n: 2, titulo: 'Titular corregido', texto: 'Bajada corregida' }) && cN.U_AG.vivas === 0);
+            /* el control por la API */
+            cN.U_AG.est = estUI(ideaUI()); llamN.length = 0; respN = estUI(ideaUI());
+            await clicN({ ag: 'control', id: '2026-12-09-p1' });
+            check('UI · «Controlar» manda POST /api/agencia/control con la idea, sin forzar, y libera la guarda', llamN.filter((x) => x.ruta === '/api/agencia/control').length === 1 && JSON.stringify(llamN.find((x) => x.ruta === '/api/agencia/control').cuerpo) === '{"id":"2026-12-09-p1"}' && cN.U_AG.enVuelo.size === 0);
+            llamN.length = 0; await clicN({ ag: 'control-forzar', id: '2026-12-09-p1' });
+            check('UI · «Controlar igual» pide confirmar y manda forzar:true', JSON.stringify(llamN.find((x) => x.ruta === '/api/agencia/control').cuerpo) === '{"id":"2026-12-09-p1","forzar":true}');
+            cN.confirm = () => false; llamN.length = 0; await clicN({ ag: 'control-forzar', id: '2026-12-09-p1' }); await clicN({ ag: 'control-off', id: '2026-12-09-p1' });
+            check('UI · si se cancela «Controlar igual» o se toca el botón apagado no se manda nada', llamN.filter((x) => /control/.test(x.ruta)).length === 0);
+            cN.confirm = () => true;
+            cN.U_AG.est = estUI(ideaUI(), { trabajos: [{ id: 't9', tipo: 'control', estado: 'corriendo', idea: '2026-12-09-p1', inicio: '2026-12-09T10:00:00Z' }] }); llamN.length = 0;
+            await clicN({ ag: 'control', id: '2026-12-09-p1' });
+            check('UI · con un control corriendo en la idea, otro clic no manda nada (una tarea pesada por idea)', llamN.filter((x) => x.ruta === '/api/agencia/control').length === 0);
+            /* aprobada: ver la pieza sin obligar a producir */
+            const hAp = pinta(ideaUI({ estado: 'aprobada', control: { estado: 'ok' } }), { ideasHoy: [], aprobadas: [ideaUI({ estado: 'aprobada', control: { estado: 'ok' } })] });
+            cN.U_AG.vista = 'aprobadas'; cN.U_pintar();
+            check('UI · una idea aprobada con placas muestra «Ver la pieza» (plantilla) y deja «Producir con IA (opcional)» en «Más»', /class="btn pri"[^>]*href="\/agencia\/plantilla\/2026-12-09-p1"/.test(prin(raizN.h)) && !/data-ag="producir"/.test(prin(raizN.h)) && /Producir con IA \(opcional\)/.test(raizN.h));
+            /* vuelta 2 de la revisión */
+            const hOrd = pinta(ideaUI({ notas: [{ cuando: '2026-12-09T10:00:00Z', quien: 'dirección', texto: 'HILO_LARGO' }], datos: Object.assign({}, ideaUI().datos, { consigna: 'CONSIGNA_LARGA', postura: 'POSTURA_LARGA', criterioCancha: 'CANCHA_LARGA' }), supuestos: [{ tipo: 'corte', que: 'SUP_LARGO', estado: 'a-validar' }] }));
+            const dDet = (hOrd.match(/<details class="ag-pleg ag-completo"[^>]*>[^]*?<\/details>\s*<details class="ag-pleg ag-mas"/) || [''])[0];
+            check('UI · detalle: arriba la línea de estado, la vista previa y el editor de placas; la vista previa va ANTES de «Dolor del entrenador»', hOrd.indexOf('class="ag-estado') < hOrd.indexOf('<iframe') && hOrd.indexOf('<iframe') < hOrd.indexOf('ag-plac-ed') && hOrd.indexOf('ag-plac-ed') < hOrd.indexOf('Dolor del entrenador') && hOrd.indexOf('<iframe') < hOrd.indexOf('Dolor del entrenador'));
+            check('UI · «Detalle completo» (cerrado por defecto, recuerda su estado en AG.pleg) contiene TODO el texto largo: consigna, postura, hilo, dolor, dato, lectura, límite, criterio de cancha, supuestos, esquema, fuentes y puertas', /<details class="ag-pleg ag-completo" data-pleg="det-2026-12-09-p1"><summary>Detalle completo<\/summary>/.test(hOrd) && ['CONSIGNA_LARGA', 'POSTURA_LARGA', 'HILO_LARGO', 'Dolor del entrenador', 'Dato de MotorStats', 'Lectura táctica', 'Límite del dato', 'CANCHA_LARGA', 'SUP_LARGO', 'Esquema de placas', 'Fuentes', 'Puertas que debería pasar'].every((t) => dDet.includes(t)) && !/<details[^>]*ag-completo[^>]*\bopen\b/.test(hOrd) && (() => { cN.U_AG.pleg.add('det-2026-12-09-p1'); cN.U_pintar(); const h2 = raizN.h; cN.U_AG.pleg.clear(); return /ag-completo" data-pleg="det-2026-12-09-p1" open>/.test(h2); })());
+            check('UI · los supuestos siguen en su propio <details> cerrado (dentro del detalle completo)', /<details class="ag-sup"[^>]*><summary>/.test(dDet) && !/<details[^>]*ag-sup[^>]*\bopen\b/.test(hOrd));
+            check('UI · un «frena» vigente manda: control frenado con P3+P5 pasadas dice «🔴 Frenada: <motivo>» y NO ofrece Aprobar; puerta frenada vigente con control ok dice «🔴 Frenada en una puerta (P5)» y NO ofrece Aprobar', (() => { const h = pinta(ideaUI({ sinCambios: true, control: { estado: "frena", motivo: "Motivo <x>" }, puertas: { P3: { estado: "ok" }, P5: { estado: "ok" } } })); return lineas(h).join('|') === '🔴 Frenada: Motivo &lt;x&gt;' && !/data-ag="aprobar"/.test(prin(h)); })() && (() => { const h = pinta(ideaUI({ sinCambios: true, frenaPuertaManda: true, control: { estado: "ok" }, puertas: { P3: { estado: "ok" }, P5: { estado: "frena" } } })); return lineas(h).join('|') === '🔴 Frenada en una puerta (P5)' && !/data-ag="aprobar"/.test(prin(h)); })() && /data-ag="aprobar"/.test(prin(pinta(ideaUI({ sinCambios: false, frenaPuertaManda: false, control: { estado: "ok" }, puertas: { P5: { estado: "frena" } } })))));
+            check('UI · puertas que pasaron sobre otra versión: «Las puertas son de otra versión · falta controlar»', lineas(pinta(ideaUI({ sinCambios: false, puertas: { P3: { estado: "ok" }, P5: { estado: "supuestos" } } }))).join('|') === 'Las puertas son de otra versión · falta controlar');
+            check('UI · con una tarea pesada corriendo «Aprobar» sale apagado (aria-disabled)', /data-ag="aprobar"[^>]*aria-disabled="true"/.test(prin(pinta(ideaUI({ control: { estado: "ok" } }), { trabajos: [{ id: 't9', tipo: 'produccion', estado: 'corriendo', idea: '2026-12-09-p1', inicio: '2026-12-09T10:00:00Z' }] }))) && !/aria-disabled/.test(prin(pinta(ideaUI({ control: { estado: "ok" } })))));
+            check('UI · en una idea aprobada no se ofrece «Aplicar el cambio propuesto»', (() => { const nt = [{ cuando: '2026-12-09T10:00:00Z', quien: 'mkt-cmo', texto: 'p', cambios: { dolor: 'x' } }]; return /data-ag="aplicar"/.test(pinta(ideaUI({ notas: nt }))) && !/data-ag="aplicar"/.test(pinta(ideaUI({ estado: 'aprobada', notas: nt }))); })());
+            check('UI · «sin cambios» se distingue del activo aun a 375 px (ícono ⏸ distinto y estilo atenuado, punteado y sin color)', /data-ag="control-off"[^>]*>⏸/.test(prin(pinta(ideaUI({ controlSinCambios: true })))) && /\.ag-prin button\[data-ag="control-off"\] \{[^}]*opacity:\.45[^}]*grayscale[^}]*dashed/.test(srcN));
+            check('UI · el editor de placas marca sus campos como editables para que el repintado conserve solo lo que el usuario tocó (data-ped)', /data-ped="1"/.test(pinta(ideaUI())) && /querySelectorAll\('#ag-raiz \[data-ped\]'\)[^;]*el\.value !== el\.defaultValue/.test(srcN));
+            /* el iframe no se recrea en cada repintado */
+            { const sets = () => raizN.sets || 0; raizN.sets = 0;
+              cN.U_AG.abiertas.clear(); cN.U_AG.pleg.clear(); cN.U_AG.abiertas.add('2026-12-09-p1'); cN.U_AG.htmlPrevio = null; cN.U_AG.est = estUI(ideaUI()); cN.U_pintar(); const s1 = sets(); cN.U_pintar(); cN.U_pintar(); const s2 = sets();
+              check('UI · repintar sin cambios (el polling de 4 s) NO reasigna el HTML cuando hay vista previa: el iframe no se recrea ni recarga', s1 === 1 && s2 === 1);
+              const placasCambiadas = placasN.map((p) => (p.n === 2 ? Object.assign({}, p, { titulo: 'OTRO' }) : p));
+              cN.U_AG.est = estUI(ideaUI({ datos: Object.assign({}, ideaUI().datos, { placas: placasCambiadas }) })); cN.U_pintar();
+              check('UI · si la idea cambió (otro HTML) sí se repinta y la vista previa se recarga', sets() === 2 && /value="OTRO"/.test(raizN.h));
+              cN.U_AG.est = estUI(ideaUI({ datos: { titulo: 'Sin placas', consigna: 'C', formato: 'carrusel' } })); cN.U_pintar(); cN.U_pintar(); const s3 = sets();
+              cN.U_pintar();
+              check('UI · sin vista previa (sin placas) el repintado sigue siendo siempre completo (como antes)', sets() === s3 + 1);
+              }
+            check('UI · la tabla de trabajos rotula el tipo «control» como «Control» (no «Agente»)', /<b>Control<\/b>/.test(pinta(ideaUI(), { trabajos: [{ id: 'tc', tipo: 'control', estado: 'listo', idea: '2026-12-09-p1', inicio: '2026-12-09T10:00:00Z' }] })));
+            /* data-ped por comportamiento: el campo tocado sobrevive al repintado y el que no se tocó toma el valor nuevo del servidor */
+            { const tocado = { id: 'ag-pt-x-1', value: 'tipeado por mí', defaultValue: 'orig' }, intacto = { id: 'ag-pt-x-2', value: 'viejo', defaultValue: 'viejo' };
+              const qsAntes = docN.querySelectorAll; docN.querySelectorAll = (q) => (/data-ped/.test(q) ? [tocado, intacto] : []);
+              elsN['ag-pt-x-1'] = { value: 'orig-nuevo-servidor' }; elsN['ag-pt-x-2'] = { value: 'NUEVO DEL SERVIDOR' };
+              cN.U_AG.htmlPrevio = null; cN.U_AG.est = estUI(ideaUI()); cN.U_pintar();
+              check('UI · repintar: el campo del editor que el usuario tocó conserva lo tipeado y el que no se tocó toma el valor nuevo del servidor', elsN['ag-pt-x-1'].value === 'tipeado por mí' && elsN['ag-pt-x-2'].value === 'NUEVO DEL SERVIDOR');
+              docN.querySelectorAll = qsAntes; delete elsN['ag-pt-x-1']; delete elsN['ag-pt-x-2']; }
+            check('UI · fuente: sin eval ni fetch nuevos, solo rutas /api/agencia/*, y el iframe nunca lleva allow-scripts', !/\beval\(|new Function/.test(srcN) && (srcN.match(/\bfetch\(/g) || []).length === 1 && !/allow-scripts/.test(srcN) && (srcN.match(/'\/api\/[^']*'/g) || []).every((x) => /^'\/api\/agencia/.test(x)));
+          }
+        }
         check('UI: fuente · el CSS de las referencias no desborda a 375 px (min-width:0, flex-wrap, miniaturas con max-width) y los botones y campos miden 40 px', /\.ag-ref \{[^}]*flex-wrap:wrap[^}]*min-width:0/.test(srcUi) && /\.ag-th \{[^}]*max-width:100%/.test(srcUi) && /\.ag-ref-inf \{[^}]*min-width:0/.test(srcUi) && /\.ag-ref button[^{]*\{[^}]*min-height:40px/.test(srcUi) && /\.ag-linkrow input[^{]*\{[^}]*min-height:40px/.test(srcUi) && /\.ag-video video \{[^}]*max-width:100%/.test(srcUi));
       }
       }
