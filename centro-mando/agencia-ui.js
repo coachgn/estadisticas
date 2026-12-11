@@ -35,6 +35,8 @@ const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercici
   .ag-estado { font-size:13px; color:var(--tenue); padding:2px 2px 0; overflow-wrap:anywhere; } .ag-estado.frena { color:var(--roj); } .ag-estado.lista { color:var(--ver); }
   .ag-sup > summary, details.ag-mas > summary, .ag-plac-ed > summary { cursor:pointer; min-height:40px; display:flex; align-items:center; } .ag-sup > summary b { display:inline; }
   details.ag-mas { flex:1 1 100%; min-width:0; } details.ag-mas > .ag-btns { margin-top:0; }
+  .ag-dir { border:1px solid var(--cel); border-radius:8px; padding:8px 10px; background:rgba(116,172,223,.07); min-width:0; overflow-wrap:anywhere; } .ag-dir p { margin:4px 0; } .ag-dir .ag-arco { margin:4px 0 0; padding-left:20px; } .ag-dir .ag-arco li { margin:2px 0; } .ag-dir button { min-height:40px; padding:4px 12px; font-size:13px; }
+  .ag-ajuste { font-size:12px; color:var(--tenue); margin:2px 0; overflow-wrap:anywhere; } .ag-molde { margin-left:6px; }
   .ag-prev { width:100%; height:420px; max-height:70vh; border:1px solid var(--borde); border-radius:8px; background:#050912; }
   .ag-plac-ed .ag-plac { display:grid; gap:6px; margin:8px 0; min-width:0; } .ag-plac-ed input, .ag-plac-ed textarea { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
   .ag-sup { border:1px solid var(--nar); border-radius:8px; padding:8px 10px; background:rgba(245,166,35,.07); }
@@ -279,12 +281,14 @@ function lineaEstado(i) {
 function editorPlacas(i) {
   const ps = Array.isArray((i.datos || {}).placas) ? i.datos.placas : [];
   if (!ps.length || i.estado === 'aprobada' || i.estado === 'descartada') return '';
+  const dd = pesadaIdea(i) ? DIS_OCUPADA : '';
   return '<details class="ag-pleg ag-plac-ed" data-pleg="ped-' + esc(i.id) + '"' + abiertoSi('ped-' + i.id) + '><summary>Corregir las placas (gratis, sin IA)</summary>' + ps.map((p) => {
     const n = esc(p.n), k = esc(i.id) + '-' + n;
-    return '<div class="ag-plac"><b>Placa ' + n + (p.rol ? ' · ' + esc(p.rol) : '') + '</b>' +
-      '<input id="ag-pt-' + k + '" data-ped="1" maxlength="120" value="' + esc(p.titulo || '') + '" aria-label="Titular de la placa ' + n + '">' +
-      '<textarea id="ag-px-' + k + '" data-ped="1" maxlength="400" aria-label="Bajada de la placa ' + n + '">' + esc(p.texto || '') + '</textarea>' +
-      '<div class="ag-btns" style="margin-top:0"><button data-ag="placa-guardar" data-id="' + esc(i.id) + '" data-n="' + n + '">Guardar la placa ' + n + '</button></div></div>';
+    return '<div class="ag-plac"><b>Placa ' + n + (p.rol ? ' · ' + esc(p.rol) : '') + '<span class="chip ag-molde">' + esc(p.molde || 'texto') + '</span></b>' +
+      '<input id="ag-pt-' + k + '" data-ped="1"' + dd + ' maxlength="120" value="' + esc(p.titulo || '') + '" aria-label="Titular de la placa ' + n + '">' +
+      '<input id="ag-pk-' + k + '" data-ped="1"' + dd + ' maxlength="40" value="' + esc(p.clave || '') + '" placeholder="Palabra clave (va en celeste)" aria-label="Palabra clave de la placa ' + n + '">' +
+      '<textarea id="ag-px-' + k + '" data-ped="1"' + dd + ' maxlength="400" aria-label="Bajada de la placa ' + n + '">' + esc(p.texto || '') + '</textarea>' +
+      '<div class="ag-btns" style="margin-top:0"><button data-ag="placa-guardar" data-id="' + esc(i.id) + '" data-n="' + n + '"' + dd + '>Guardar la placa ' + n + '</button></div></div>';
   }).join('') + '</details>';
 }
 /* La pieza armada con la plantilla fija, embebida: sandbox allow-same-origin (el navegador bloquea el iframe con sandbox vacío) y NUNCA con permiso para scripts (la pieza no los lleva y el servidor lo exige con su CSP). */
@@ -297,7 +301,23 @@ function etiquetaHistorias(d) {
   return (d.tipoHistoria ? ' · tipo ' + esc(d.tipoHistoria) : '') + (d.palabraClave ? ' · palabra clave ' + esc(d.palabraClave) : '');
 }
 /* Lo primero que se ve al abrir una idea: en qué paso está, la pieza armada y dónde corregirla. */
-function arribaDe(i) { return '<div class="ag-det">' + lineaEstado(i) + vistaPrevia(i) + editorPlacas(i) + '</div>'; }
+/* La tarjeta del Director: el sentido de la pieza, su tono, serie, pie y el arco (placa · molde · para qué). Editable salvo aprobada o descartada. Todo escapado. */
+function tarjetaDirector(i) {
+  const dr = (i.datos || {}).direccion;
+  if (!dr || typeof dr !== 'object') return '';
+  const arco = Array.isArray(dr.arco) ? dr.arco : [];
+  const editable = i.estado !== 'aprobada' && i.estado !== 'descartada';
+  return '<div class="ag-dir" data-dir="' + esc(i.id) + '"><b>Director</b>' + (dr.sentido ? '<p>' + esc(dr.sentido) + '</p>' : '<p class="tenue">Sin sentido definido.</p>') +
+    '<p class="tenue">' + [dr.tono ? 'Tono: ' + esc(dr.tono) : '', dr.serie ? 'Serie: ' + esc(dr.serie) : '', dr.pie ? 'Pie: ' + esc(dr.pie) : ''].filter(Boolean).join(' · ') + '</p>' +
+    (arco.length ? '<ol class="ag-arco">' + arco.map((a) => '<li>' + esc(a.n) + ' · ' + esc(a.molde) + (a.para ? ' · ' + esc(a.para) : '') + '</li>').join('') + '</ol>' : '') +
+    (editable ? '<div class="ag-btns" style="margin-top:6px"><button data-ag="dir-editar" data-id="' + esc(i.id) + '"' + (pesadaIdea(i) ? DIS_OCUPADA : '') + '>✏️ Editar la dirección</button></div>' : '') + '</div>';
+}
+/* Lo que el servidor arregló solo (por ejemplo, la captura que ninguna placa usaba): se dice, en chico. */
+function notaAjustes(i) {
+  const a = Array.isArray(i.ajustesAutomaticos) ? i.ajustesAutomaticos : [];
+  return a.length ? '<div class="ag-ajuste">' + a.map((t) => 'Ajuste automático: ' + esc(t)).join('<br>') + '</div>' : '';
+}
+function arribaDe(i) { return '<div class="ag-det">' + lineaEstado(i) + tarjetaDirector(i) + vistaPrevia(i) + notaAjustes(i) + editorPlacas(i) + '</div>'; }
 /* TODO el texto largo (consigna, postura, hilo, dolor, dato, lectura, límite, supuestos, esquema, fuentes, puertas) en un <details> cerrado. */
 function completoDe(i, corre, extra) {
   return '<details class="ag-pleg ag-completo" data-pleg="det-' + esc(i.id) + '"' + abiertoSi('det-' + i.id) + '><summary>Detalle completo</summary>' + extra + '</details>';
@@ -351,6 +371,8 @@ function costoTxt(tipo) {
 }
 /* Una tarea pesada por idea (el servidor lo vuelve a exigir): borrador, puertas o producción corriendo, o el POST en vuelo. */
 const TIPOS_PESADOS = ['borrador', 'puertas', 'control', 'produccion', 'video'];
+/* `disabled` de verdad (no solo aria): corregir la idea a mano mientras una tarea la reescribe se pisaría; el motivo va en el title. */
+const DIS_OCUPADA = ' disabled title="Hay una tarea corriendo en esta idea: esperá que termine"';
 const pesadaIdea = (i) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && TIPOS_PESADOS.includes(t.tipo)) || AG.enVuelo.has('p' + i.id);
 
 function botonesDe(i, modo) {
@@ -369,6 +391,7 @@ function botonesDe(i, modo) {
   const costo = (tipo) => ' <span class="ag-costo">' + esc(costoTxt(tipo)) + '</span>';
   const bpp = (a, ico, t, tipo) => '<button class="pri" data-ag="' + a + '" data-id="' + id + '" aria-label="' + esc(t) + '"' + (dis || ' title="' + esc(t) + '"') + '>' + ico + '<span class="ag-txt"> ' + esc(t) + costo(tipo) + '</span></button>';
   const bpg = (a, t, tipo) => '<button data-ag="' + a + '" data-id="' + id + '"' + dis + '>' + t + costo(tipo) + '</button>';
+  const bEd = (t) => '<button data-ag="editar" data-id="' + id + '"' + (pesada ? DIS_OCUPADA : '') + '>' + t + '</button>';
   const falta = Array.isArray(i.faltaBorrador) ? i.faltaBorrador : [];
   const sinCambios = i.sinCambios === true && !falta.length;
   const aviso = falta.length ? '<span class="tenue" style="font-size:12px">Falta el borrador: ' + esc(falta.join(', ')) + '</span>' : '';
@@ -390,7 +413,7 @@ function botonesDe(i, modo) {
   /* El flujo en 4 pasos: Armar borrador → Controlar → Aprobar (no publica). El botón principal es SIEMPRE el paso que toca;
      las diez puertas, rehacer, producir con IA y el resto viven en «Más». */
   const hayPlacas = hayPlacasDe(i);
-  const verPieza = hayPlacas ? '<a class="btn" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '" aria-label="Ver la pieza (se abre en una pestaña nueva)" title="Ver la pieza (se abre en una pestaña nueva)">👁<span class="ag-txt"> Ver la pieza</span></a>' : '';
+  const verPieza = hayPlacas ? '<a class="btn" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '?visor=1" aria-label="Ver la pieza (se abre en una pestaña nueva)" title="Ver la pieza (se abre en una pestaña nueva)">👁<span class="ag-txt"> Ver la pieza</span></a>' : '';
   const sinCambiosControl = i.controlSinCambios === true;
   const paso = () => {
     if (falta.length) return bpp('borrador', '📝', 'Armar borrador', 'borrador');
@@ -401,11 +424,11 @@ function botonesDe(i, modo) {
     return bpp('control', '🔍', 'Controlar', 'control');
   };
   const controlIgual = sinCambiosControl && !pesada && !falta.length ? '<button data-ag="control-forzar" data-id="' + id + '">Controlar igual</button>' : '';
-  if (modo === 'nueva') { principal = paso() + verPieza; resto = aviso + controlIgual + (falta.length ? '' : botonPuertas('Revisión completa (10 puertas)', '', false)) + igual + rehacer + video + completar + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
-  else if (modo === 'curso') { principal = paso() + verPieza; resto = aviso + controlIgual + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + b('editar', '✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
+  if (modo === 'nueva') { principal = paso() + verPieza; resto = aviso + controlIgual + (falta.length ? '' : botonPuertas('Revisión completa (10 puertas)', '', false)) + igual + rehacer + video + completar + bEd('✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
+  else if (modo === 'curso') { principal = paso() + verPieza; resto = aviso + controlIgual + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + bEd('✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
   else if (modo === 'banco') { principal = bp('restaurar', '↩️', 'Restaurar'); resto = b('hablar', '💬 Pedir algo a un agente'); }
   else if (modo === 'aprobada') {
-    const enlPlantilla = '<a class="btn' + '" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '">👁 Ver la pieza (plantilla)</a>';
+    const enlPlantilla = '<a class="btn' + '" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '?visor=1">👁 Ver la pieza (plantilla)</a>';
     if (arch.length) {
       principal = arch.includes('carrusel.html') ? enlp('carrusel.html', '👁', 'Ver la pieza') : bpp('producir', '▶', 'Producir de nuevo', 'producir');
       resto = (hayPlacas ? enlPlantilla : '') + (arch.includes('copy.md') ? enl('copy.md', '📝 Copy') : '') + (arch.includes('notas.md') ? enl('notas.md', '🔎 Cómo se validó') : '') + (arch.includes('carrusel.html') ? bpg('producir', '🔁 Producir de nuevo', 'producir') : '');
@@ -565,7 +588,7 @@ function panelDecisiones(e) {
 
 function filaTrabajo(t) {
   const e = AG.est;
-  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'video' ? 'Video' : t.tipo === 'control' ? 'Control' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
+  return '<tr><td>' + (t.estado === 'corriendo' ? '⏳' : t.estado === 'listo' ? '✅' : '⚠️') + ' <b>' + esc(t.tipo === 'puertas' ? 'Puertas' : t.tipo === 'borrador' ? 'Borrador' : t.tipo === 'produccion' ? 'Producción' : t.tipo === 'video' ? 'Video' : t.tipo === 'control' ? 'Control' : t.tipo === 'aprender' ? 'Aprendizaje' : t.tipo === 'rutina' ? 'Rutina diaria' : (e.agentes[t.agente] || 'Agente')) + '</b></td><td class="chica">' + fechaCorta(t.inicio) + '</td><td class="chica">' + esc(t.estado === 'corriendo' ? 'trabajando…' : (t.error || t.resumen || 'listo')) + '</td></tr>';
 }
 function panelTrabajos(e) {
   const todos = e.trabajos.slice().reverse(); // el servidor los entrega del más viejo al más nuevo
@@ -619,6 +642,19 @@ function panelCriterio(e) {
       (x.de === 'dirección' ? ' <button class="ag-chico" data-ag="crit-conv" data-k="' + k + '">Convertir en regla</button>' : '') + '</div>').join('') : '<p class="tenue">Todavía no hay historial.</p>') + '</details>';
 }
 
+/* El panel de Aprendizaje: cuánto corrigió la dirección desde la última destilación, el botón que lo destila y las reglas que propone el director. Nada entra al criterio sin Aceptar. */
+function panelAprendizaje(e) {
+  const a = e.aprendizaje || { correcciones: 0, descartes: 0, aprobadas: 0, pendientes: 0, propuestas: [], nuevasDesdeDestilacion: 0 };
+  const prop = Array.isArray(a.propuestas) ? a.propuestas : [];
+  const corre = (e.trabajos || []).some((t) => t.estado === 'corriendo' && t.tipo === 'aprender') || AG.enVuelo.has('aprender');
+  return '<details class="ag-pleg ag-card card" id="ag-aprende" data-pleg="aprende"' + abiertoSi('aprende') + '><summary>Aprendizaje · ' + esc(a.nuevasDesdeDestilacion) + ' novedades' + (prop.length ? ' · ' + prop.length + ' regla(s) por decidir' : '') + '</summary>' +
+    '<p class="tenue" style="margin-top:0">Cada corrección, descarte y aprobación tuya vuelve como contexto a los agentes. «Aprender» le pide al director que destile reglas generales: quedan acá pendientes y no tocan «Mi criterio» hasta que las aceptes.</p>' +
+    '<p>' + esc(a.correcciones) + ' correcciones · ' + esc(a.descartes) + ' descartes · ' + esc(a.aprobadas) + ' aprobadas registradas.</p>' +
+    '<div class="ag-btns"><button class="pri" data-ag="aprender"' + (corre ? ' disabled title="Ya se está destilando: esperá que termine"' : '') + '>🧠 Aprender de lo corregido</button></div>' +
+    (AG.avisoAprender ? '<p class="tenue" role="status">' + esc(AG.avisoAprender) + '</p>' : '') +
+    prop.map((p) => '<div class="ag-regla"><span class="ag-regla-t">' + esc(p.texto) + (p.porQue ? '<br><small class="tenue">Por qué: ' + esc(p.porQue) + '</small>' : '') + (p.evidencia ? '<br><small class="tenue">Evidencia: ' + esc(p.evidencia) + '</small>' : '') + '</span>' +
+      '<button class="pri" data-ag="apr-aceptar" data-id="' + esc(p.id) + '">Aceptar</button><button data-ag="apr-rechazar" data-id="' + esc(p.id) + '">Rechazar</button></div>').join('') + '</details>';
+}
 /* Cerrados por defecto: son consulta, no decisión. Solo se abren si el usuario los abrió (AG.pleg) o si pidió hablar desde una fila. */
 function plegables(e) {
   const todas = e.ideasHoy.concat(e.enCurso, e.anteriores, e.banco).filter((v, k, a) => a.findIndex((z) => z.id === v.id) === k);
@@ -627,7 +663,7 @@ function plegables(e) {
     '<div class="grilla"><label>Agente<select id="ag-agente">' + Object.keys(e.agentes).map((k) => '<option value="' + k + '">' + esc(e.agentes[k]) + '</option>').join('') + '</select></label>' +
     '<label>Sobre qué idea<select id="ag-sobre"><option value="">Ninguna en particular</option>' + todas.map((i) => '<option value="' + esc(i.id) + '">' + (i.origen === 'direccion' ? 'Tuya' : '#' + i.rank) + ' · ' + esc(String((i.datos || {}).titulo || '').slice(0, 70)) + '</option>').join('') + '</select></label></div>' +
     '<label style="margin-top:8px">Qué querés<textarea id="ag-texto" maxlength="1500" placeholder="Ej.: Revisá si esta idea no expone a ningún club cliente. / Proponé otro juego reducido. / Recomiendo que la serie arranque con el reloj de posesión."></textarea></label>' +
-    '<div class="ag-btns"><button class="pri" data-ag="enviar">Enviar al agente</button><button data-ag="instruccion" title="Se suma a «Mi criterio» como regla vigente: llega a todos los agentes y a la rutina diaria">📌 Dejar como regla vigente</button></div></details>' + panelCriterio(e) + panelBiblioteca() + panelPerfiles() +
+    '<div class="ag-btns"><button class="pri" data-ag="enviar">Enviar al agente</button><button data-ag="instruccion" title="Se suma a «Mi criterio» como regla vigente: llega a todos los agentes y a la rutina diaria">📌 Dejar como regla vigente</button></div></details>' + panelAprendizaje(e) + panelCriterio(e) + panelBiblioteca() + panelPerfiles() +
     '<details class="ag-pleg ag-card card" data-pleg="consumo"' + abiertoSi('consumo') + '><summary>Consumo de la rutina (plan de Claude)</summary>' + (cs.length ? cs.map((c) => '<div class="ag-fila"><b>' + esc(c.fecha) + '</b> · ' + esc(c.tipo) + ' · ' + esc(c.modelo || '') + ' · ' + Math.round((Number(c.entrada || 0) + Number(c.cacheLeido || 0) + Number(c.cacheEscrito || 0) + Number(c.salida || 0)) / 1000) + ' mil tokens · ' + Math.round(Number(c.segundos || 0) / 60) + ' min</div>').join('') : '<p>Todavía no hay corridas registradas con el ejecutor nuevo.</p>') + '<p style="margin:6px 0 0">Sola corre una vez por día (la semanal, los lunes). Repetirla el mismo día pide confirmación.</p></details>' +
     '<details class="ag-pleg ag-card card" data-pleg="informes"' + abiertoSi('informes') + '><summary>Informes completos · ' + e.informes.length + '</summary>' + (e.informes.length ? '<p class="tenue" style="font-size:12px">En contenido/vigilancia/: ' + e.informes.map(esc).join(' · ') + '</p>' : '<p class="tenue">Sin informes todavía.</p>') + '</details>';
 }
@@ -758,6 +794,20 @@ function dialogoEdicion(i) {
   };
 }
 
+/* La dirección corrigiendo al director: sentido, tono, serie y pie. Se guarda con «editar» (no invalida el control) y queda en lo aprendido. */
+function dialogoDireccion(i) {
+  const dr = (i.datos || {}).direccion || {};
+  if (!AG.dlg) { AG.dlg = document.createElement('dialog'); AG.dlg.id = 'ag-dlg'; document.body.appendChild(AG.dlg); }
+  const campo = (k, t, max, grande) => '<label>' + t + (grande ? '<textarea id="dr-' + k + '" maxlength="' + max + '">' : '<input id="dr-' + k + '" maxlength="' + max + '" value="') + esc(dr[k] || '') + (grande ? '</textarea>' : '">') + '</label>';
+  AG.dlg.innerHTML = '<h3>Dirección de la pieza</h3>' + campo('sentido', 'Sentido: qué cambia para el entrenador', 300, true) + campo('tono', 'Tono', 200) + campo('serie', 'Serie (el rótulo de arriba)', 40) + campo('pie', 'Pie (contexto y muestra)', 160) +
+    '<div class="ag-btns"><button class="pri" id="dr-ok">Guardar</button><button id="dr-no">Cancelar</button></div>';
+  AG.dlg.showModal();
+  $('dr-no').onclick = () => AG.dlg.close();
+  $('dr-ok').onclick = async () => {
+    const direccion = { sentido: $('dr-sentido').value, tono: $('dr-tono').value, serie: $('dr-serie').value, pie: $('dr-pie').value };
+    try { AG.est = await mutar('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: { direccion } }); AG.dlg.close(); pintarAgencia(); } catch (err) { alert(err.message); }
+  };
+}
 /* El servidor recorta una regla a 600 caracteres: mejor decirlo que cortarla en silencio. */
 const REGLA_MAX = 600;
 function reglaLarga(t) {
@@ -836,9 +886,9 @@ document.addEventListener('click', async (ev) => {
     if (a === 'control-off') return;
     /* Corregir una placa: local y gratis. Los inputs se leen por id (ag-pt-<idea>-<n> el titular, ag-px-<idea>-<n> la bajada). */
     if (a === 'placa-guardar') {
-      const n = b.dataset.n, ti = $('ag-pt-' + id + '-' + n), tx = $('ag-px-' + id + '-' + n);
+      const n = b.dataset.n, ti = $('ag-pt-' + id + '-' + n), tx = $('ag-px-' + id + '-' + n), kl = $('ag-pk-' + id + '-' + n);
       if (!ti || !tx) return;
-      try { AG.est = await mutar('/api/agencia/accion', { id, accion: 'placa', n: Number(n), titulo: ti.value, texto: tx.value }); } catch (err) { alert(err.message); return; }
+      try { AG.est = await mutar('/api/agencia/accion', Object.assign({ id, accion: 'placa', n: Number(n), titulo: ti.value, texto: tx.value }, kl ? { clave: kl.value } : {})); } catch (err) { alert(err.message); return; }
       return pintarAgencia();
     }
     if (a === 'igual') { AG.confirmaIgual = id; return pintarAgencia('[data-ag="igual-ok"][data-id="' + escCss(id) + '"]'); }
@@ -857,6 +907,20 @@ document.addEventListener('click', async (ev) => {
     if (a === 'restaurar' || a === 'devolver') { AG.est = await mutar('/api/agencia/accion', { id, accion: a }); return pintarAgencia(); }
     if (a === 'aprobar') { if (ocupadaPesada()) return; if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
     if (a === 'editar') return dialogoEdicion(ideaPorId(id));
+    if (a === 'dir-editar') { const x = ideaPorId(id); return x ? dialogoDireccion(x) : undefined; }
+    if (a === 'aprender') {
+      if (AG.enVuelo.has('aprender')) return;
+      AG.enVuelo.add('aprender'); AG.avisoAprender = '';
+      try { const r = await mutar('/api/agencia/aprender', {}); if (r && r.aviso) AG.avisoAprender = r.aviso; } catch (err) { alert(err.message); } finally { AG.enVuelo.delete('aprender'); }
+      AG.pleg.add('aprende');
+      return cargarAgencia();
+    }
+    if (a === 'apr-aceptar' || a === 'apr-rechazar') {
+      const clave = 'apr' + id; if (AG.enVuelo.has(clave)) return;
+      AG.enVuelo.add(clave);
+      try { AG.est = await mutar('/api/agencia/aprender/decidir', { id, decision: a === 'apr-aceptar' ? 'aceptar' : 'rechazar' }); } catch (err) { alert(err.message); } finally { AG.enVuelo.delete(clave); }
+      return pintarAgencia();
+    }
     if (a === 'hablar') { const d = $('ag-hablar'); if (d) d.open = true; AG.pleg.add('hablar'); $('ag-sobre').value = id;
       /* Seguir la conversación: el agente por defecto es el último con el que se habló en esa idea. */
       const idea = ideaPorId(id), ult = idea && (idea.notas || []).slice().reverse().find((n) => n.quien === 'dirección' && n.para); if (ult && tieneOpcion($('ag-agente'), ult.para)) $('ag-agente').value = ult.para; $('ag-texto').focus(); $('ag-texto').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
