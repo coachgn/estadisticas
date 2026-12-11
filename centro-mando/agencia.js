@@ -25,6 +25,7 @@ const BASE = process.env.AGENCIA_DATOS || path.join(RAIZ, 'contenido', 'vigilanc
 const IDEAS = path.join(BASE, 'agencia', 'ideas');
 const TRABAJOS = path.join(BASE, 'agencia', 'trabajos');
 const BANCO = path.join(BASE, 'agencia', 'banco.json');
+const APRENDIZAJE = path.join(BASE, 'agencia', 'aprendizaje.json');
 const FICHAS = path.join(RAIZ, 'contenido', 'memoria', 'fichas');
 const CORRER = path.join(BASE, 'automatizacion', 'correr.ps1');
 /* El log de consumo cuelga de BASE: en producción es el mismo archivo de la rutina; en los tests, la carpeta temporal. */
@@ -32,9 +33,9 @@ const CONSUMO = path.join(BASE, 'logs', 'consumo.jsonl');
 
 /* La ÚNICA tabla de modelos: cada tarea usa el justo (lo barato coordina y revisa lo simple, lo caro arma y produce). Un cambio acá
    cambia lo que se lanza, lo que se anota en el log de consumo y lo que le pedimos al coordinador de puertas. */
-const MODELOS = { coordinar: 'haiku', P1: 'haiku', P2: 'haiku', P9: 'haiku', P10: 'haiku', P3: 'sonnet', P5: 'sonnet', P6: 'sonnet', P7: 'sonnet', P8: 'sonnet', chat: 'sonnet', borrador: 'opus', control: 'sonnet', P4: 'opus', producir: 'opus' };
+const MODELOS = { coordinar: 'haiku', P1: 'haiku', P2: 'haiku', P9: 'haiku', P10: 'haiku', P3: 'sonnet', P5: 'sonnet', P6: 'sonnet', P7: 'sonnet', P8: 'sonnet', chat: 'sonnet', borrador: 'opus', control: 'sonnet', P4: 'opus', producir: 'opus', aprender: 'sonnet' };
 /* Solo las tareas que lanzan una corrida propia; el resto usa el esfuerzo por defecto. */
-const ESFUERZO = { coordinar: 'low', chat: 'medium', borrador: 'medium', control: 'medium', producir: 'medium' };
+const ESFUERZO = { coordinar: 'low', chat: 'medium', borrador: 'medium', control: 'medium', producir: 'medium', aprender: 'medium' };
 
 const ESTADOS = ['nueva', 'elegida', 'en-curso', 'aprobada', 'descartada'];
 const PUERTAS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
@@ -152,7 +153,7 @@ function criterio(req) {
   if (a === 'agregar') {
     if (!texto) throw new Error('Escribí la regla.');
     const t = ahora(); const n = c.proximo || 1;
-    c.reglas.push({ id: 'c-' + n, texto, activa: true, creada: t, editada: t }); c.proximo = n + 1;
+    c.reglas.push(Object.assign({ id: 'c-' + n, texto, activa: true, creada: t, editada: t }, (req || {}).origen === 'aprendida' ? { origen: 'aprendida' } : {})); c.proximo = n + 1;
   } else if (a === 'editar') {
     const r = regla(); if (!texto) throw new Error('Escribí la regla.');
     r.texto = texto; r.editada = ahora();
@@ -311,7 +312,7 @@ function estado() {
     criterio: { reglas: b.criterio.reglas },
     historial: b.instrucciones.slice(-15).reverse(),
     necesitaTuDecision: { ideas: pendientesIdeas.length, decisiones: decisiones.length, p11: esperandoP11.length },
-    informes: informes(), trabajos: trabajosVivos(), agentes: AGENTES, puertas: PUERTAS, costos: costosPorTipo(), refs, errRefs,
+    informes: informes(), trabajos: trabajosVivos(), aprendizaje: estadoAprendizaje(), agentes: AGENTES, puertas: PUERTAS, costos: costosPorTipo(), refs, errRefs,
   };
 }
 
@@ -327,14 +328,14 @@ function borradorCompleto(i) {
     const f = [];
     if (!limpio(d.titulo)) f.push('titulo');
     if (limpio(d.tipoHistoria) === 'nutricion') for (const k of ['dato', 'lectura', 'limite']) if (!limpio(d[k])) f.push(k);
-    if (!(Array.isArray(d.placas) ? d.placas.filter((p) => p && limpio(p.texto)) : []).length) f.push('historias (mínimo 1 con texto)');
+    if (!(Array.isArray(d.placas) ? d.placas.filter(placaConContenido) : []).length) f.push('historias (mínimo 1 con texto)');
     if (!limpio(d.palabraClave)) f.push('palabraClave');
     if (!limpio(d.tipoHistoria)) f.push('tipoHistoria');
     return { ok: !f.length, faltan: f };
   }
   const faltan = CAMPOS_TEXTO.filter((k) => !limpio(d[k]));
   if (conEjercicio(i) && !limpio((d.ejercicio || {}).descripcion)) faltan.push('ejercicio');
-  const placas = Array.isArray(d.placas) ? d.placas.filter((p) => p && limpio(p.texto)) : [];
+  const placas = Array.isArray(d.placas) ? d.placas.filter(placaConContenido) : [];
   if (placas.length < 3) faltan.push('placas (mínimo 3 con texto)');
   return { ok: !faltan.length, faltan };
 }
@@ -373,15 +374,34 @@ function accion(req) {
   const t = String(texto || '').trim().slice(0, 1500);
   const hist = (que) => i.historial.push({ cuando: ahora(), que });
   const ignorados = [];
+  const registros = []; /* lo que aprende la Agencia de esta acción; se escribe DESPUÉS de guardar el banco */
   if (a === 'elegir') { i.estado = 'elegida'; hist('La dirección la eligió.'); }
-  else if (a === 'descartar') { exigirLibre(i.id); i.estado = 'descartada'; hist('Descartada: queda en el banco de ideas.' + (t ? ' Motivo: ' + t : '')); if (t) nota(i, 'Motivo del descarte: ' + t); }
+  else if (a === 'descartar') { exigirLibre(i.id); i.estado = 'descartada'; hist('Descartada: queda en el banco de ideas.' + (t ? ' Motivo: ' + t : '')); if (t) { nota(i, 'Motivo del descarte: ' + t); registros.push(['descartes', { idea: i.id, titulo: rec(i.datos.titulo, 120), motivo: rec(t, 300) }]); } }
   else if (a === 'restaurar') { i.estado = 'nueva'; hist('Vuelve del banco.'); }
   else if (a === 'nota') { if (!t) throw new Error('Escribí la nota.'); nota(i, t); hist('Nota de la dirección.'); }
   else if (a === 'editar') {
     if (i.estado === 'aprobada') throw new Error('No se modifica una pieza aprobada: devolvela a trabajo primero.');
+    exigirLibre(i.id); /* una edición durante un borrador, control o producción en curso se perdería */
     const c = req.cambios || {};
     const formatoAntes = i.datos.formato;
-    for (const k of ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'formato', 'porQue']) if (typeof c[k] === 'string' && c[k].trim()) i.datos[k] = c[k].trim().slice(0, 1200);
+    for (const k of ['titulo', 'dolor', 'dato', 'lectura', 'limite', 'formato', 'porQue']) if (typeof c[k] === 'string' && c[k].trim()) {
+      const nuevo = c[k].trim().slice(0, 1200);
+      if (nuevo !== i.datos[k] && k !== 'formato') registros.push(['correcciones', { idea: i.id, campo: k, antes: rec(i.datos[k], 300), despues: rec(nuevo, 300) }]);
+      i.datos[k] = nuevo;
+    }
+    /* La dirección corrigiendo al director: sentido, tono, serie y pie. Como cualquier edición de texto, NO invalida el control. */
+    if (c.direccion && typeof c.direccion === 'object' && !Array.isArray(c.direccion)) {
+      const dr = i.datos.direccion && typeof i.datos.direccion === 'object' ? i.datos.direccion : { sentido: '', serie: '', tono: '', pie: '', arco: [] };
+      let toco = false;
+      for (const [k, tope] of [['sentido', 300], ['tono', 200], ['serie', 40], ['pie', 160]]) {
+        if (typeof c.direccion[k] !== 'string') continue;
+        const nuevo = txt(c.direccion[k], tope);
+        if (nuevo === (dr[k] || '')) continue;
+        registros.push(['correcciones', { idea: i.id, campo: 'direccion.' + k, antes: rec(dr[k], 300), despues: rec(nuevo, 300) }]);
+        dr[k] = nuevo; toco = true;
+      }
+      if (toco) i.datos.direccion = dr;
+    }
     /* Una edición manual de texto NO invalida el control (es la dirección corrigiendo); cambiar el formato sí: es otra pieza. */
     if (i.datos.formato !== formatoAntes) invalidarControl(i);
     if (c.ejercicio && typeof c.ejercicio === 'object') i.datos.ejercicio = Object.assign({}, i.datos.ejercicio, { formato: c.ejercicio.formato || (i.datos.ejercicio || {}).formato, variable: String(c.ejercicio.variable || (i.datos.ejercicio || {}).variable || '').slice(0, 400), descripcion: String(c.ejercicio.descripcion || (i.datos.ejercicio || {}).descripcion || '').slice(0, 800) });
@@ -430,6 +450,7 @@ function accion(req) {
     if (!controlOk && !puertasOk) throw new Error('Controlá la pieza antes de aprobar: falta un control en «ok» (o las puertas P3 y P5 pasadas sobre esta versión).');
     /* Ya NO dispara `producir` (30 min de IA): la pieza existe en la plantilla. «Producir con IA» queda como botón opcional. */
     i.estado = 'aprobada'; i.aprobada = ahora(); hist('P11: la dirección aprobó la pieza. NADA se publicó ni se programó.');
+    registros.push(['aprobadas', { idea: i.id, titulo: rec(i.datos.titulo, 120), sentido: rec((i.datos.direccion || {}).sentido, 300), arco: (Array.isArray(i.datos.placas) ? i.datos.placas : []).filter(Boolean).slice(0, 12).map((p) => (p.molde || 'texto') + ': ' + rec(p.titulo, 80)) }]);
   }
   else if (a === 'placa') {
     /* Corrección manual de una placa: local y gratis. Solo titular y bajada de una placa que ya existe. */
@@ -438,16 +459,22 @@ function accion(req) {
     const n = Number(req.n);
     const p = (Array.isArray((i.datos || {}).placas) ? i.datos.placas : []).find((x) => x && Number(x.n) === n);
     if (!p) throw new Error('No existe la placa ' + req.n + '.');
-    const quiereTitulo = typeof req.titulo === 'string', quiereTexto = typeof req.texto === 'string';
-    if (!quiereTitulo && !quiereTexto) throw new Error('Mandá el titular o la bajada de la placa.');
+    const antesP = { titulo: p.titulo || '', texto: p.texto || '', clave: p.clave || '' };
+    const quiereTitulo = typeof req.titulo === 'string', quiereTexto = typeof req.texto === 'string', quiereClave = typeof req.clave === 'string';
+    if (!quiereTitulo && !quiereTexto && !quiereClave) throw new Error('Mandá el titular o la bajada de la placa (o su palabra clave).');
     if (quiereTexto && !txt(req.texto, 400)) throw new Error('La bajada no puede quedar vacía.');
     if (quiereTitulo) p.titulo = txt(req.titulo, 120);
     if (quiereTexto) p.texto = txt(req.texto, 400);
+    if (quiereClave) { const cl = txt(req.clave, 40); if (cl) p.clave = cl; else delete p.clave; }
     hist('La dirección corrigió la placa ' + p.n + '.');
+    const antes = { titulo: antesP.titulo, texto: antesP.texto }, despues = { titulo: p.titulo || '', texto: p.texto || '' };
+    if (quiereClave && (antesP.clave || '') !== (p.clave || '')) { antes.clave = antesP.clave || ''; despues.clave = p.clave || ''; }
+    if (JSON.stringify(antes) !== JSON.stringify(despues)) registros.push(['correcciones', { idea: i.id, n: p.n, molde: p.molde || 'texto', antes, despues }]);
   }
   else if (a === 'devolver') { i.estado = 'en-curso'; hist('Devuelta a trabajo.' + (t ? ' ' + t : '')); if (t) nota(i, t); }
   else throw new Error('Acción desconocida.');
   guardar(b);
+  for (const [lista, e] of registros) registrarAprendizaje(lista, e);
   return ignorados.length ? Object.assign(estado(), { ignorados }) : estado();
 }
 
@@ -463,6 +490,8 @@ function promptProducir(b, i) {
     'Sos el equipo de producción de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
     bloqueCriterio(b),
+    bloqueCerebro(),
+    bloqueDireccion(i),
     'Leé contenido/memoria/MEMORIA_CONTENIDO.md (reglas, puertas, marca) y los agentes mkt-copywriter, mkt-director-arte y mkt-analista-datos en .claude/agents/. La dirección YA aprobó esta idea (P11); producí la pieza lista para revisar. NO publiques ni programes nada.',
     'IDEA APROBADA:\n' + resumenIdea(i),
     'PRE-CHEQUEO DE DATOS (hacelo ANTES de explorar): con UNA sola búsqueda (Grep) verificá si el dato que pide la idea existe en la fuente que podés usar (el snapshot demo/datos-demo.json es solo box score: NO trae reloj de posesión, play-by-play, tiros por zona ni quintetos; eso vive en paquetes de laboratorio privados que NO se abren). Si la idea necesita algo que la fuente no tiene, no sigas buscando: producí el BORRADOR sin cifras (placas con «?,??», pendientes explícitos, qué paquete y qué fecha de corte hacen falta) y decilo en el resumen. Si el dato existe, calculalo una sola vez con node y anotá de dónde salió.',
@@ -529,6 +558,155 @@ const REGLA_NOMBRES = 'NOMBRES Y ESCUDOS (criterio vigente): los nombres de equi
 const NO_TAPAR = 'No pidas tapar escudos ni anonimizar nombres por defecto: están permitidos por el criterio vigente.';
 /* Lo que el borrador entrega para que la plantilla fija lo pinte tal cual, sin otra pasada de IA. */
 const TEXTO_FINAL_PLACAS = 'TEXTO FINAL DE LAS PLACAS (va tal cual a la plantilla de MotorStats): cada placa lleva un `titulo` de 6 palabras como máximo y un `texto` (la bajada) corto, listo para publicar y sin párrafos. Si una referencia de esta idea (una captura o imagen de la lista de referencias) respalda la placa, poné su id en `ref`; si no hay, dejalo vacío. Supuestos: como mucho 5, solo los que cambian lo que dice la pieza.';
+/* =====================================================================
+   EL CEREBRO, EL DIRECTOR Y LO APRENDIDO (2026-12-10)
+
+   Tres bloques de texto que viajan a TODOS los prompts: el cerebro (la regla de estilo y de voz), el brief del director (el sentido de
+   ESTA pieza) y lo que la dirección ya corrigió. Los tres son determinísticos: no gastan una corrida de IA.
+   ===================================================================== */
+const TOPE_ESTILO = 14 * 1024, TOPE_APRENDIZAJE_TXT = 5 * 1024;
+/* La regla de estilo es local e ignorada por git (contenido/): se lee del disco en CADA llamada, sin caché, así lo que el usuario edita rige
+   en la próxima corrida. AGENCIA_ESTILO la apunta a otro archivo (los tests). */
+const rutaEstilo = () => process.env.AGENCIA_ESTILO || path.join(RAIZ, 'contenido', 'memoria', 'ESTILO_PIEZA.md');
+/* Respaldo embebido: si el archivo no está (otra PC, un clon), la Agencia sigue con lo esencial. */
+const RESUMEN_CEREBRO = 'Resumen de estilo (el archivo contenido/memoria/ESTILO_PIEZA.md no está en esta máquina): PALETA de la marca, no la del club: noche #0A1930 de fondo, panel #15315C, celeste #7BB5DA (la palabra clave del titular, la serie, las esquinas de visor), oro #F8AC2F (el dato clave y la conclusión); prohibido el naranja #F97316 y los grises slate. MOLDES por placa (la placa NO es siempre titular más bajada): ' + 'gancho-marcador, duelo, barras, linea, perfil, cancha, captura, pregunta y texto (solo de respaldo). Si la idea trae imágenes adjuntas, por lo menos una placa es «captura» con su ref. VOZ: un integrante más de tu cuerpo técnico; frases cortas y declarativas ancladas en el número real; sin hype, sin superlativos sin dato y sin la palabra «SGADD»; un dato ausente se muestra ausente y una lectura que no es dato medido lleva su sello.';
+function bloqueCerebro() {
+  let t = ''; try { t = fs.readFileSync(rutaEstilo(), 'utf8').replace(/^﻿/, '').trim(); } catch (_) { /* no está: va el resumen */ }
+  const cuerpo = t ? 'REGLA DE ESTILO DE LA PIEZA (contenido/memoria/ESTILO_PIEZA.md; si choca con otra pauta, manda esta):\n' + t.slice(0, TOPE_ESTILO) : RESUMEN_CEREBRO;
+  return 'EL CEREBRO DE MOTORSTATS (la vara visual y de voz de TODA pieza):\n' + cuerpo + '\n\nAdemás leé contenido/memoria/PATRONES_VISUALES.md (qué hace la competencia y qué patrones de lectura aplicar) y contenido/memoria/GUIONES_Y_COPY.md (el copy).';
+}
+
+/* PURO. El brief del director: lo que la pieza tiene que lograr, para que cada agente trabaje para lo mismo. Vacío si la idea no tiene dirección. */
+function bloqueDireccion(i) {
+  const dr = i && i.datos && i.datos.direccion;
+  if (!dr || typeof dr !== 'object') return '';
+  const arco = (Array.isArray(dr.arco) ? dr.arco : []).map((a) => '  ' + a.n + ' · ' + a.molde + (a.para ? ' · para ' + a.para : '')).join('\n');
+  const l = [dr.sentido ? 'Sentido (qué cambia para el entrenador): ' + dr.sentido : '', dr.serie ? 'Serie: ' + dr.serie : '', dr.tono ? 'Tono: ' + dr.tono : '', dr.pie ? 'Pie: ' + dr.pie : '', arco ? 'Arco de placas:\n' + arco : ''].filter(Boolean);
+  if (!l.length) return '';
+  return 'BRIEF DEL DIRECTOR (todos trabajan para esto: lo que no sirve a este sentido sobra, y lo que lo contradice se corrige):\n' + l.join('\n');
+}
+/* PURO. La dirección que viaja en la idea: topes de largo, arco de hasta 12 con el molde validado. null si no trae nada aprovechable. */
+function validarDireccion(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const out = { sentido: txt(r.sentido, 300), serie: txt(r.serie, 40), tono: txt(r.tono, 200), pie: txt(r.pie, 160), arco: [] };
+  for (const a of (Array.isArray(r.arco) ? r.arco : []).slice(0, 12)) {
+    if (!a || typeof a !== 'object') continue;
+    const molde = txt(a.molde, 30).toLowerCase();
+    out.arco.push({ n: out.arco.length + 1, molde: MOLDES.includes(molde) ? molde : 'texto', para: txt(a.para, 200) });
+  }
+  return out.sentido || out.serie || out.tono || out.pie || out.arco.length ? out : null;
+}
+
+/* ---------- lo aprendido: cada corrección, descarte y aprobación de la dirección vuelve como contexto ---------- */
+const TOPES_APRENDIZAJE = { correcciones: 60, descartes: 30, aprobadas: 12 };
+/* null = el archivo existe pero no se pudo leer: NO se pisa (como el banco). Sin archivo, uno vacío. */
+function leerAprendizaje() {
+  const vacio = () => ({ correcciones: [], descartes: [], aprobadas: [], propuestas: [], ultimaDestilacion: null, proximo: 1 });
+  if (!fs.existsSync(APRENDIZAJE)) return vacio();
+  let a; try { a = JSON.parse(fs.readFileSync(APRENDIZAJE, 'utf8').replace(/^﻿/, '')); } catch (_) { return null; }
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const o = vacio();
+  for (const k of ['correcciones', 'descartes', 'aprobadas', 'propuestas']) if (Array.isArray(a[k])) o[k] = a[k].filter((x) => x && typeof x === 'object');
+  o.ultimaDestilacion = typeof a.ultimaDestilacion === 'string' ? a.ultimaDestilacion : null;
+  o.proximo = Math.max(Number(a.proximo) || 1, ...o.propuestas.map((p) => (Number(String(p.id).replace(/^a-/, '')) || 0) + 1));
+  return o;
+}
+/* Gratis y sin IA; un fallo acá NUNCA rompe la acción de la dirección. */
+function registrarAprendizaje(lista, entrada) {
+  try {
+    const a = leerAprendizaje(); if (!a) return;
+    a[lista].push(Object.assign({ cuando: ahora() }, entrada));
+    a[lista] = a[lista].slice(-TOPES_APRENDIZAJE[lista]);
+    escribirAtomico(APRENDIZAJE, a);
+  } catch (_) { /* el aprendizaje es un extra */ }
+}
+const rec = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
+function bloqueAprendizaje() {
+  const a = leerAprendizaje(); if (!a) return '';
+  const cs = a.correcciones.slice(-8), ds = a.descartes.slice(-5), ap = a.aprobadas.slice(-3);
+  if (!cs.length && !ds.length && !ap.length) return '';
+  const l = ['LO QUE LA DIRECCIÓN YA CORRIGIÓ: no repitas esos errores.'];
+  if (cs.length) l.push('Correcciones (antes → después):\n' + cs.map((c) => '- ' + (c.campo ? c.campo + ': «' + rec(c.antes, 160) + '» → «' + rec(c.despues, 160) + '»' : 'placa ' + c.n + (c.molde ? ' (' + c.molde + ')' : '') + ': «' + rec(((c.antes || {}).titulo || '') + ' / ' + ((c.antes || {}).texto || ''), 200) + '» → «' + rec(((c.despues || {}).titulo || '') + ' / ' + ((c.despues || {}).texto || ''), 200) + '»')).join('\n'));
+  if (ds.length) l.push('Ideas descartadas y por qué:\n' + ds.map((d) => '- ' + rec(d.titulo, 100) + ': ' + rec(d.motivo, 200)).join('\n'));
+  if (ap.length) l.push('Piezas que la dirección aprobó (ejemplo de arco):\n' + ap.map((x) => '- ' + rec(x.titulo, 100) + (x.sentido ? ' · sentido: ' + rec(x.sentido, 160) : '') + (Array.isArray(x.arco) && x.arco.length ? ' · arco: ' + x.arco.map((y) => rec(y, 60)).join(' | ') : '')).join('\n'));
+  return l.join('\n').slice(0, TOPE_APRENDIZAJE_TXT);
+}
+/* Entradas registradas después de la última destilación (o todas, si nunca se destiló). */
+function nuevasDesde(a) {
+  const d = a.ultimaDestilacion || '';
+  return ['correcciones', 'descartes', 'aprobadas'].reduce((s, k) => s + a[k].filter((x) => String(x.cuando || '') > d).length, 0);
+}
+function estadoAprendizaje() {
+  const a = leerAprendizaje();
+  if (!a) return { correcciones: 0, descartes: 0, aprobadas: 0, pendientes: 0, propuestas: [], nuevasDesdeDestilacion: 0, ultimaDestilacion: null, error: 'aprendizaje.json existe pero no se pudo leer.' };
+  const prop = a.propuestas.filter((p) => p.estado === 'pendiente');
+  return { correcciones: a.correcciones.length, descartes: a.descartes.length, aprobadas: a.aprobadas.length, pendientes: prop.length, propuestas: prop, nuevasDesdeDestilacion: nuevasDesde(a), ultimaDestilacion: a.ultimaDestilacion };
+}
+function promptAprender(b, a) {
+  return [
+    'Sos el director de MotorStats AR destilando lo que la dirección corrigió (proyecto en la carpeta actual). Español rioplatense. Corrida automática: nadie va a contestarte.',
+    SOLO_LECTURA,
+    bloqueCerebro(),
+    bloqueCriterio(b),
+    bloqueAprendizaje() || 'Todavía no hay correcciones registradas.',
+    a.propuestas.filter((p) => p.estado === 'rechazada').length ? 'La dirección RECHAZÓ estas reglas: no las repitas ni propongas otras parecidas:\n' + a.propuestas.filter((p) => p.estado === 'rechazada').slice(-15).map((p) => '- ' + rec(p.texto, 200)).join('\n') : '',
+    'Lo registrado en bruto (JSON):\n' + JSON.stringify({ correcciones: a.correcciones.slice(-30), descartes: a.descartes.slice(-15), aprobadas: a.aprobadas.slice(-6) }).slice(0, 12000),
+    'TU TRABAJO: mirá qué corrige la dirección una y otra vez y proponé como MUCHO 3 reglas nuevas, generales y accionables, para sumar a «Mi criterio». No repitas las reglas vigentes de arriba. Cada una con su porqué y la evidencia (qué correcciones o descartes la sostienen). No inventes: si no hay patrón, devolvé la lista vacía.',
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"propuestas":[{"texto":"la regla, hasta 300 caracteres","porQue":"hasta 300 caracteres","evidencia":"qué corrección o descarte la sostiene"}]}.',
+  ].filter(Boolean).join('\n\n');
+}
+/* POST /api/agencia/aprender · una corrida de sonnet por el corredor de siempre (registra su costo). Las propuestas quedan PENDIENTES: no tocan el criterio solas. */
+function aprender() {
+  const b = ingerir();
+  const a = leerAprendizaje();
+  if (!a) throw new Error('aprendizaje.json existe pero no se pudo leer. No se toca el archivo: arreglalo o restauralo.');
+  if (!nuevasDesde(a)) return Object.assign(estado(), { aviso: 'Nada nuevo para aprender.' });
+  if (ocupado(null, 'aprender')) throw new Error('Ya se está destilando lo aprendido.');
+  /* Las pendientes no se podan nunca (son de la dirección): con 9 o más sin decidir no se paga otra destilación. */
+  if ((a.propuestas || []).filter((p) => p && p.estado === 'pendiente').length >= 9) throw new Error('Hay 9 propuestas sin decidir: aceptá o rechazá esas antes de aprender de nuevo.');
+  const t = nuevoTrabajo('aprender', null);
+  const desde = ahora(); /* lo que se registre MIENTRAS corre queda para la próxima destilación */
+  corredor.fn(promptAprender(b, a), { tipo: 'aprender', maxMs: 10 * 60 * 1000, modelo: MODELOS.aprender, esfuerzo: ESFUERZO.aprender }, (error, salida) => {
+    const r = error ? null : jsonDe(salida);
+    if (!r || !Array.isArray(r.propuestas)) return cerrar(t, error || 'No pude leer lo que propuso el director.', salida);
+    const a2 = leerAprendizaje(); if (!a2) return cerrar(t, 'aprendizaje.json no se pudo leer.', salida);
+    let reglas = []; try { reglas = banco().criterio.reglas || []; } catch (_) { /* sin banco legible no se dedupe contra las reglas */ }
+    const vistos = new Set(reglas.map((x) => norm(x.texto)).concat(a2.propuestas.map((x) => norm(x.texto))));
+    let nuevas = 0;
+    for (const p of r.propuestas) {
+      if (nuevas >= 3) break;
+      const texto = txt(p && p.texto, 300); if (!texto || vistos.has(norm(texto))) continue;
+      vistos.add(norm(texto)); nuevas++;
+      a2.propuestas.push({ id: 'a-' + a2.proximo, texto, porQue: txt(p.porQue, 300), evidencia: txt(p.evidencia, 300), estado: 'pendiente', creada: ahora() });
+      a2.proximo++;
+    }
+    /* La poda NUNCA toca una rechazada (es la lista de «no repitas»): solo las aceptadas viejas, hasta 30 propuestas sin contar rechazadas; las rechazadas tienen su propio tope (60, las más viejas). */
+    while (a2.propuestas.filter((p) => p.estado !== 'rechazada').length > 30) { const k = a2.propuestas.findIndex((p) => p.estado === 'aceptada'); if (k < 0) break; a2.propuestas.splice(k, 1); }
+    while (a2.propuestas.filter((p) => p.estado === 'rechazada').length > 60) a2.propuestas.splice(a2.propuestas.findIndex((p) => p.estado === 'rechazada'), 1);
+    a2.ultimaDestilacion = desde;
+    try { escribirAtomico(APRENDIZAJE, a2); } catch (e) { return cerrar(t, 'No pude guardar lo aprendido: ' + e.message, salida); }
+    cerrar(t, null, salida, nuevas ? nuevas + ' regla(s) propuesta(s): revisalas y aceptá las que sirvan.' : 'Sin reglas nuevas: lo propuesto ya estaba.');
+  });
+  return { ok: true, trabajo: t.id, estado: estado() };
+}
+function decidirAprendizaje(req) {
+  const { id, decision } = req || {};
+  if (!['aceptar', 'rechazar'].includes(decision)) throw new Error('Elegí aceptar o rechazar.');
+  const a = leerAprendizaje();
+  if (!a) throw new Error('aprendizaje.json existe pero no se pudo leer.');
+  const p = a.propuestas.find((x) => x.id === id && x.estado === 'pendiente');
+  if (!p) throw new Error('No existe esa propuesta pendiente.');
+  /* Por el mismo camino que crea las reglas hoy (escribe criterio-vigente.md); si falla, la propuesta queda pendiente. */
+  /* Si la regla ya está en «Mi criterio» (la dirección la escribió mientras tanto) no se duplica. */
+  if (decision === 'aceptar' && !(banco().criterio.reglas || []).some((x) => norm(x.texto) === norm(p.texto))) criterio({ accion: 'agregar', texto: p.texto, origen: 'aprendida' });
+  p.estado = decision === 'aceptar' ? 'aceptada' : 'rechazada'; p.decidida = ahora();
+  escribirAtomico(APRENDIZAJE, a);
+  return estado();
+}
+
+/* El director escribe primero: el sentido de la pieza baja a todas las placas y a todos los agentes. */
+const DIRECTOR_BORRADOR = 'ESCRIBÍ PRIMERO COMO DIRECTOR DEL PROYECTO. Antes de las placas definí la `direccion` de la pieza: `sentido` (qué cambia para el entrenador con esta pieza, hasta 300 caracteres: derivalo de la consigna y la postura de la dirección, del criterio vigente, del cerebro y de lo que la dirección ya corrigió), `serie` (el rótulo de arriba, por ejemplo «BAJO LA LUPA»), `tono` (hasta 200 caracteres), `pie` (el contexto y la muestra, por ejemplo «Fase regular · 31 partidos · al 27/03/2026»; si no sabés la muestra, no la inventes) y el `arco`: hasta 12 entradas {n, molde, para} con el molde de cada placa y su «para qué». DESPUÉS armá las placas SIGUIENDO ese arco, una por entrada, con el molde que el arco dice.';
+const MOLDES_BORRADOR = 'MOLDES (la placa NO es siempre titular más bajada; elegí el que cuenta mejor lo que la placa tiene que decir). Cada placa lleva `molde`, `clave` (UNA palabra del titular, que va en celeste) y `datos` según el molde: gancho-marcador {marcadores:[{valor,etiqueta}] hasta 3} · duelo {a:{rol,valor,detalle:[hasta 3]}, b:{...}, liga:{etiqueta,valor}, filtro:[hasta 4]} · barras {metricas:[{nombre, liga (0-100), filas:[{q,valor,pct 0-100} hasta 3]} hasta 2], conclusion} · linea {ejes:[hasta 6], series:[{q,puntos:[números, hasta 6]} hasta 2], apoyo:[hasta 3]} · perfil {a:{rol,chips:[hasta 4],lectura}, b:{...}, sello} · cancha {jugadores:[{id,x,y,tono:"a|b|neutro"} hasta 10; coordenadas 0-100 sobre la MEDIA CANCHA vista desde arriba: y=0 es la línea de fondo (el aro está arriba, en x=50 e y≈11), y crece hacia la mitad de la cancha; x va de 0 a 100 de izquierda a derecha], pasos:[{texto, flechas:[{de:[x,y],a:[x,y],tipo:"corte|pase|bloqueo"} hasta 4]} hasta 3], pie} · captura {lectura} (la imagen sale de `ref`) · pregunta {llamados:[hasta 2]} · texto (solo de respaldo). La jugada de una placa «cancha» se describe como DATOS, nunca como dibujo. Si la idea trae imágenes adjuntas, por lo menos una placa es «captura» con su `ref`. Lo que no es dato medido lleva su sello. Sin números inventados: un dato que falta se deja afuera del molde. Cada `valor` de un molde (el número grande) va con 14 caracteres como máximo y SOLO el número con su unidad (42,2% · 48/142 · 1.250 · −2 · 0:05): el contexto va en la etiqueta o el detalle. Un valor más largo no se recorta: el molde no se dibuja y la placa queda como texto.';
 const PRODUCCION = ['Bash(node:*)'];
 const PERMITIDAS = ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Agent', 'Edit(contenido/vigilancia/**)', 'Edit(contenido/memoria/fichas/**)', 'Bash(git log:*)', 'Bash(git status:*)', 'Bash(git diff:*)'];
 
@@ -666,6 +844,11 @@ function hiloDe(i) {
   });
   return lineas.length ? 'Hilo de la idea (en orden):\n- ' + lineas.join('\n- ') : '';
 }
+/* Lo que el control y las puertas tienen que VER de una placa: molde, palabra clave, ref y los datos del molde con todos sus números (compacto). */
+function detalleMolde(p) {
+  const tieneDatos = p.datos && typeof p.datos === 'object' && Object.keys(p.datos).length;
+  return (p.molde && p.molde !== 'texto' ? ' · molde ' + p.molde : '') + (p.clave ? ' · clave «' + p.clave + '»' : '') + (p.ref ? ' · ref ' + p.ref : '') + (tieneDatos ? ' · datos ' + JSON.stringify(p.datos) : '');
+}
 function resumenIdea(i) {
   const d = i.datos || {};
   /* Un banco editado a mano puede traer las referencias como texto: no es una lista y no se le puede hacer join. */
@@ -674,7 +857,7 @@ function resumenIdea(i) {
     sinEjercicio(i) ? 'Sin ejercicio sugerido (decisión de la dirección).' : 'Ejercicio (' + ((d.ejercicio || {}).formato || '') + '): ' + ((d.ejercicio || {}).descripcion || '') + ' · variable: ' + ((d.ejercicio || {}).variable || ''),
     bloqueReferencias(i),
     d.gancho ? 'Gancho: ' + d.gancho : '', d.tipoHistoria ? 'Tipo de historia: ' + d.tipoHistoria : '', d.palabraClave ? 'Palabra clave (DM): ' + d.palabraClave : '', d.criterioCancha ? 'Criterio de cancha: ' + d.criterioCancha : '',
-    Array.isArray(d.placas) && d.placas.length ? 'Placas:\n' + d.placas.map((p) => '  ' + p.n + ' · ' + (p.rol || '') + ' · ' + (p.titulo || '') + ' · ' + (p.texto || '') + (p.formatoVisual ? ' · [' + p.formatoVisual + (p.visual ? ': ' + p.visual : '') + ']' : '')).join('\n') : '',
+    Array.isArray(d.placas) && d.placas.length ? 'Placas:\n' + d.placas.map((p) => '  ' + p.n + ' · ' + (p.rol || '') + ' · ' + (p.titulo || '') + ' · ' + (p.texto || '') + detalleMolde(p) + (p.formatoVisual ? ' · [' + p.formatoVisual + (p.visual ? ': ' + p.visual : '') + ']' : '')).join('\n') : '',
     Array.isArray(i.supuestos) && i.supuestos.length ? 'Supuestos:\n' + i.supuestos.map((s) => '  ' + s.tipo + ' · ' + s.que + ' · ' + (s.valor || '') + ' · ' + s.estado).join('\n') : '',
     'Límite del dato: ' + d.limite, 'Formato: ' + d.formato, 'Fuentes: ' + (d.fuentes || []).join(' | '),
     hiloDe(i)].filter(Boolean).join('\n');
@@ -771,6 +954,9 @@ function promptPuertas(b, i, id, p) {
     'Sos el Project Manager del equipo de marketing de MotorStats AR (proyecto en la carpeta actual). Español rioplatense. Esta es una corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
     bloqueCriterio(b),
+    bloqueCerebro(),
+    bloqueDireccion(i),
+    bloqueAprendizaje(),
     'PASO 0, OBLIGATORIO: antes de dictaminar nada, abrí con la herramienta Read, uno por uno y enteros, estos archivos (son la versión ACTUAL; no te guíes por lo que recuerdes ni por la ficha vieja): ' + obligatorios.join(', ') + '. Una corrida que no los abre se descarta entera: lo verifica el servidor.',
     'Después, para cada puerta, llamá al agente que corresponde con la herramienta Agent y pasale las rutas de esos archivos para que los lea él: ' + aCorrer.map((k) => k + ' ' + AGENTE_DE_PUERTA[k] + (k === 'P3' || k === 'P5' ? ' (VETO)' : '') + (k === 'P8' ? (esHistorias(i) ? ' (solo si alguna historia tiene formatoVisual "video"; si ninguna, «no corresponde»)' : ' (solo si es reel)') : '') + ' · Agent con model: "' + MODELOS[k] + '"').join('; ') + '. Al llamar a cada agente con la herramienta Agent, pasá EXACTAMENTE ese model (es el modelo que se le asignó a esa puerta). Se recorre EN ORDEN y se CORTA en el primer «frena»: si P3 o P5 frenan, cortá ahí y no corras las siguientes. Una puerta que no se pudo revisar es «sin-revisar», nunca aprobada. Ningún agente firma por otro: una puerta sin su llamada a Agent se descarta.',
     'TRES ESTADOS por puerta: «ok» (pasa limpia), «supuestos» (pasa, pero con supuestos u observaciones que la dirección tiene que ver) y «frena» (corta el recorrido). NO frenes por lo que falta: un corte, una fuente o un umbral que no está se completa con un SUPUESTO explícito y la puerta queda en «supuestos». SOLO pueden frenar P5 y P3. P5 frena por privacidad, clientes, formativas, scouting privado o tono negativo hacia personas o clubes. P3 frena SOLO por un número inventado, una contradicción con los datos o una promesa imposible que no se puede reformular. Cualquier otra puerta que diga «frena» el servidor la convierte en «supuestos» (su corrección queda como observación).',
@@ -854,6 +1040,9 @@ function promptChat(b, agente, i, q) {
     'Sos el agente «' + agente + '» (' + AGENTES[agente] + ') del equipo de marketing de MotorStats AR. Leé tu definición en .claude/agents/' + agente + '.md y la memoria en contenido/memoria/ (MEMORIA_CONTENIDO.md y lo que necesites). Español rioplatense. Corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
     bloqueCriterio(b),
+    bloqueCerebro(),
+    bloqueDireccion(i),
+    bloqueAprendizaje(),
     i ? 'La dirección te habla sobre esta idea:\n' + resumenIdea(i) : 'La dirección te habla en general.',
     'Pedido de la dirección: ' + q,
     'Contestá con criterio de tu rol, concreto y breve. Si proponés un cambio a la idea, decilo como cambio puntual. Si no podés verificar algo, decilo. Respondé SOLO un JSON válido: {"respuesta":"...","cambios":{"titulo":"","dolor":"","dato":"","lectura":"","limite":"","ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}},"necesitaDecision":"pregunta cerrada para la dirección, o vacío"} (en `cambios` dejá solo lo que proponés cambiar).',
@@ -896,13 +1085,18 @@ function promptBorradorHistorias(b, i) {
     'Sos el equipo de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
     bloqueCriterio(b),
+    bloqueCerebro(),
+    bloqueAprendizaje(),
     'Leé contenido/memoria/MEMORIA_CONTENIDO.md, contenido/memoria/GLOSARIO_CONTENIDO.md, contenido/memoria/HISTORIAS_SISTEMA.md y contenido/memoria/GUIONES_Y_COPY.md, y aplicá las reglas de HISTORIAS_SISTEMA.md y GUIONES_Y_COPY.md: la primera historia lleva el gancho y deja un punto de curiosidad, cada historia hace UN solo trabajo, una sola palabra clave por DM, sin link comercial, y el tipo «venta» solo si es verdadera (nada de urgencias ni promesas inventadas).',
     'IDEA A ARMAR (consigna, postura y referencias de la dirección, y lo que ya tenga):\n' + resumenIdea(i),
+    bloqueDireccion(i) ? bloqueDireccion(i) + '\nSi ya hay una dirección, partí de ella: es la corrección de la dirección. Respetala y mejorala, no la tires.' : '',
     hayReferencias(i) ? INSTRUCCION_REFERENCIAS_BORRADOR : '',
     'TU TRABAJO: armá una SECUENCIA de historias de Instagram (1080×1920) de 1 a 6 historias en «placas», cada una con su rol, su formato visual y un texto de hasta ~15 palabras. NO frenes por lo que falte: proponé un SUPUESTO explícito (con valor y por qué) y seguí; sin play-by-play usá un PROXY declarado. Podés leer datos con Read y Grep y calcular con node en solo lectura; no escribas fuera de contenido/vigilancia/. ' + REGLA_NOMBRES + ' Si el tipo es «nutrición» llená dato, lectura y límite; en «venta» o «conexión» no inventes dato ni ejercicio.',
     'SEPARÁ SIEMPRE lo medido (dato o proxy, con su número y de dónde salió) del criterio táctico de cancha.',
     TEXTO_FINAL_PLACAS,
-    'Respondé SOLO un JSON válido, sin texto antes ni después: {"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":"","tipoHistoria":"nutricion|venta|conexion","palabraClave":"UNA palabra en mayúsculas, sin espacios","criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|desarrollo|solucion|llamado","formatoVisual":"captura|texto|video|foto","titulo":"hasta 6 palabras","ref":"id de la referencia que la respalda, o vacío","texto":"hasta ~15 palabras","visual":"qué se ve: captura de la demo, texto sobre fondo, video corto o foto de cancha"}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 1 y 6 historias; la primera es el gancho.',
+    DIRECTOR_BORRADOR,
+    MOLDES_BORRADOR,
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"direccion":{"sentido":"","serie":"","tono":"","pie":"","arco":[{"n":1,"molde":"","para":""}]},"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":"","tipoHistoria":"nutricion|venta|conexion","palabraClave":"UNA palabra en mayúsculas, sin espacios","criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|desarrollo|solucion|llamado","formatoVisual":"captura|texto|video|foto","molde":"","clave":"","datos":{},"titulo":"hasta 6 palabras","ref":"id de la referencia que la respalda, o vacío","texto":"hasta ~15 palabras","visual":"qué se ve: captura de la demo, texto sobre fondo, video corto o foto de cancha"}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 1 y 6 historias; la primera es el gancho.',
   ].filter(Boolean).join('\n\n');
 }
 function promptBorrador(b, i) {
@@ -911,17 +1105,121 @@ function promptBorrador(b, i) {
     'Sos el equipo de contenido de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
     bloqueCriterio(b),
+    bloqueCerebro(),
+    bloqueAprendizaje(),
     'Leé contenido/memoria/MEMORIA_CONTENIDO.md (reglas, marca, buyer persona) y contenido/memoria/GLOSARIO_CONTENIDO.md (cada término con su definición exacta).',
     'IDEA A ARMAR (consigna, postura y referencias de la dirección, y lo que ya tenga):\n' + resumenIdea(i),
+    bloqueDireccion(i) ? bloqueDireccion(i) + '\nSi ya hay una dirección, partí de ella: es la corrección de la dirección. Respetala y mejorala, no la tires.' : '',
     hayReferencias(i) ? INSTRUCCION_REFERENCIAS_BORRADOR : '',
     'TU TRABAJO: armá la pieza COMPLETA (gancho, dolor, dato, lectura, límite' + (sinEjercicio(i) ? '' : ', ejercicio') + ' y el esquema de placas) para que después la revisen las puertas. NO frenes por lo que falte: si falta un corte, una fuente o un umbral, proponé un SUPUESTO explícito (con su valor y por qué) y seguí. Si un dato no existe en la fuente (por ejemplo, sin play-by-play no se mide «la última pelota»), usá un PROXY declarado como tal. Podés leer los datos con Read y Grep y calcular con node en solo lectura; no escribas fuera de contenido/vigilancia/. ' + REGLA_NOMBRES,
     'SEPARÁ SIEMPRE lo medido (dato o proxy, con su número y de dónde salió) del criterio táctico de cancha (la lectura del entrenador): van en campos distintos y no se mezclan.',
     sinEjercicio(i) ? SIN_EJERCICIO : CRITERIO_EJERCICIO,
     TEXTO_FINAL_PLACAS,
-    'Respondé SOLO un JSON válido, sin texto antes ni después: {"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":""' + (sinEjercicio(i) ? '' : ',"ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}') + ',"criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|evidencia|propuesta|cierre","titulo":"hasta 6 palabras","texto":"bajada corta","ref":"id de la referencia que la respalda, o vacío"}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 3 y 12 placas; cada placa corta y legible de un golpe de ojo.',
+    DIRECTOR_BORRADOR,
+    MOLDES_BORRADOR,
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"direccion":{"sentido":"","serie":"","tono":"","pie":"","arco":[{"n":1,"molde":"","para":""}]},"titulo":"","gancho":"","dolor":"","dato":"","lectura":"","limite":""' + (sinEjercicio(i) ? '' : ',"ejercicio":{"formato":"juego reducido|juego completo","variable":"","descripcion":""}') + ',"criterioCancha":"","placas":[{"n":1,"rol":"gancho|dolor|evidencia|propuesta|cierre","molde":"","clave":"","datos":{},"titulo":"hasta 6 palabras","texto":"bajada corta","ref":"id de la referencia que la respalda, o vacío"}],"supuestos":[{"tipo":"corte|fuente|umbral|proxy|definicion","que":"","valor":"","porQue":""}]}. Entre 3 y 12 placas; cada placa corta y legible de un golpe de ojo.',
   ].filter(Boolean).join('\n\n');
 }
 const txt = (v, max) => (typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '')).trim().slice(0, max);
+/* ¿La placa tiene algo para decir? Texto, o un molde con datos (o una captura / pregunta con titular): una placa con molde y datos válidos NO se descarta por tener la bajada vacía. */
+function contenidoMolde(p) {
+  const m = camposMolde(p);
+  return m.molde !== 'texto' && !!((m.datos && Object.keys(m.datos).length) || limpio(p && p.ref) || limpio(p && p.titulo));
+}
+const placaConContenido = (p) => !!p && typeof p === 'object' && !!(limpio(p.texto) || contenidoMolde(p));
+
+/* ---------- los MOLDES de una placa: lo que el borrador describe y la plantilla dibuja ---------- */
+const MOLDES = ['gancho-marcador', 'duelo', 'barras', 'linea', 'perfil', 'cancha', 'captura', 'pregunta', 'texto'];
+const objeto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const listaDe = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+/* Un número acotado a [lo, hi]; lo que no es número devuelve `def` (null = «no vino»). Todo lo que se dibuja en un SVG pasa por acá. */
+const numEn = (v, lo, hi, def) => { if (v === null || v === undefined || v === '' || typeof v === 'boolean') return def; const n = Number(v); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
+const TONOS_CANCHA = ['a', 'b', 'neutro'], TIPOS_FLECHA = ['corte', 'pase', 'bloqueo'];
+/* El VALOR de un molde (el número grande) NUNCA se recorta: un número a medias («1.250,75%» → «1.250,75») es un dato alterado.
+   Si no entra (más de TOPE_VALOR caracteres), el molde entero no se dibuja y la placa pasa a «texto» (limpiarDatosMolde devuelve null). */
+const TOPE_VALOR = 14;
+class ValorNoEntra extends Error {}
+const valorMolde = (v) => { const s = txt(v, 400); if (s.length > TOPE_VALOR) throw new ValorNoEntra(s); return s; };
+const lado = (x) => { const o = objeto(x); return { rol: txt(o.rol, 32), valor: valorMolde(o.valor), detalle: listaDe(o.detalle, 3).map((y) => txt(y, 60)).filter(Boolean), chips: listaDe(o.chips, 4).map((y) => txt(y, 30)).filter(Boolean), lectura: txt(o.lectura, 120) }; };
+/* PURO e idempotente. Devuelve los datos del molde saneados (textos con tope, números acotados, listas recortadas) o null si el molde queda
+   sin nada que dibujar: en ese caso la placa pasa a «texto». Nunca lanza, entre lo que entre. */
+function limpiarDatosMolde(molde, datos) {
+  try { return limpiarDatosMoldeSinTope(molde, datos); } catch (e) { if (e instanceof ValorNoEntra) return null; throw e; }
+}
+function limpiarDatosMoldeSinTope(molde, datos) {
+  const d = objeto(datos);
+  if (molde === 'gancho-marcador') {
+    const marcadores = listaDe(d.marcadores, 3).map((m) => ({ valor: valorMolde(objeto(m).valor), etiqueta: txt(objeto(m).etiqueta, 30) })).filter((m) => m.valor);
+    return marcadores.length ? { marcadores } : null;
+  }
+  if (molde === 'duelo') {
+    const a = lado(d.a), b = lado(d.b), lg = objeto(d.liga);
+    const l = (x) => ({ rol: x.rol, valor: x.valor, detalle: x.detalle });
+    if (!(a.rol || a.valor) && !(b.rol || b.valor)) return null;
+    const out = { a: l(a), b: l(b), filtro: listaDe(d.filtro, 4).map((y) => txt(y, 30)).filter(Boolean) };
+    if (txt(lg.etiqueta, 30) || valorMolde(lg.valor)) out.liga = { etiqueta: txt(lg.etiqueta, 30), valor: valorMolde(lg.valor) };
+    return out;
+  }
+  if (molde === 'barras') {
+    const metricas = listaDe(d.metricas, 2).map((m) => {
+      const o = objeto(m);
+      const filas = listaDe(o.filas, 3).map((f) => ({ q: txt(objeto(f).q, 24), valor: valorMolde(objeto(f).valor), pct: numEn(objeto(f).pct, 0, 100, null) })).filter((f) => f.q || f.valor);
+      const r = { nombre: txt(o.nombre, 24), filas };
+      const lg = numEn(o.liga, 0, 100, null); if (lg !== null) r.liga = lg;
+      return r;
+    }).filter((m) => m.filas.length);
+    /* Tope de FILAS en total (3): con seis la hoja no entra ni al tamaño mínimo. */
+    let cupo = 3; metricas.forEach((m) => { m.filas = m.filas.slice(0, cupo); cupo -= m.filas.length; });
+    while (metricas.length && !metricas[metricas.length - 1].filas.length) metricas.pop();
+    if (!metricas.length) return null;
+    const out = { metricas }; const c = txt(d.conclusion, 70); if (c) out.conclusion = c;
+    return out;
+  }
+  if (molde === 'linea') {
+    /* Los huecos (null) se CONSERVAN: el trazo se parte y los demás puntos no se corren de su eje. */
+    const series = listaDe(d.series, 2).map((s) => ({ q: txt(objeto(s).q, 30), puntos: listaDe(objeto(s).puntos, 6).map((v) => numEn(v, -1e6, 1e6, null)) })).filter((s) => s.puntos.some((v) => v !== null));
+    if (!series.length) return null;
+    return { ejes: listaDe(d.ejes, 6).map((y) => txt(y, 12)).filter(Boolean), series, apoyo: listaDe(d.apoyo, 2).map((y) => txt(y, 80)).filter(Boolean) };
+  }
+  if (molde === 'perfil') {
+    const a = lado(d.a), b = lado(d.b);
+    const l = (x) => ({ rol: x.rol, chips: x.chips, lectura: x.lectura });
+    const vacio = (x) => !x.rol && !x.chips.length && !x.lectura;
+    if (vacio(a) && vacio(b)) return null;
+    const out = { a: l(a), b: l(b) }; const s = txt(d.sello, 50); if (s) out.sello = s;
+    return out;
+  }
+  if (molde === 'cancha') {
+    const jugadores = listaDe(d.jugadores, 10).map((j) => { const o = objeto(j); const x = numEn(o.x, 0, 100, null), y = numEn(o.y, 0, 100, null); return x === null || y === null ? null : { id: txt(o.id, 6), x, y, tono: TONOS_CANCHA.includes(o.tono) ? o.tono : 'neutro' }; }).filter(Boolean);
+    const pasos = listaDe(d.pasos, 3).map((p) => {
+      const o = objeto(p);
+      const flechas = listaDe(o.flechas, 4).map((f) => {
+        const q = objeto(f), de = Array.isArray(q.de) ? q.de : [], a = Array.isArray(q.a) ? q.a : [];
+        const x1 = numEn(de[0], 0, 100, null), y1 = numEn(de[1], 0, 100, null), x2 = numEn(a[0], 0, 100, null), y2 = numEn(a[1], 0, 100, null);
+        return [x1, y1, x2, y2].some((v) => v === null) ? null : { de: [x1, y1], a: [x2, y2], tipo: TIPOS_FLECHA.includes(q.tipo) ? q.tipo : 'corte' };
+      }).filter(Boolean);
+      return { texto: txt(o.texto, 90), flechas };
+    }).filter((p) => p.texto || p.flechas.length);
+    if (!jugadores.length && !pasos.length) return null;
+    const out = { jugadores, pasos }; const pie = txt(d.pie, 90); if (pie) out.pie = pie;
+    return out;
+  }
+  if (molde === 'captura') { const l = txt(d.lectura, 160); return l ? { lectura: l } : {}; }
+  if (molde === 'pregunta') return { llamados: listaDe(d.llamados, 2).map((y) => txt(y, 100)).filter(Boolean) };
+  return {};
+}
+/* PURO. Los campos de molde de una placa: molde válido (si no, «texto»), palabra clave, serie y datos saneados. Sin datos útiles el molde cae a «texto». */
+function camposMolde(p) {
+  const q = objeto(p);
+  let molde = txt(q.molde, 30).toLowerCase(); if (!MOLDES.includes(molde)) molde = 'texto';
+  const datos = limpiarDatosMolde(molde, q.datos);
+  if (datos === null) molde = 'texto';
+  const o = { molde };
+  const clave = txt(q.clave, 40); if (clave) o.clave = clave;
+  const serie = txt(q.serie, 40); if (serie) o.serie = serie;
+  if (datos && Object.keys(datos).length) o.datos = datos;
+  return o;
+}
 /* PURO. Valida y recorta lo que contestó el agente. Devuelve null si no hay nada aprovechable (la idea no se toca). */
 function validarBorrador(r, idea) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
@@ -939,22 +1237,54 @@ function validarBorrador(r, idea) {
   const ej = { formato: /completo/i.test(txt(e.formato, 40)) ? 'juego completo' : (txt(e.formato, 40) ? 'juego reducido' : ''), variable: txt(e.variable, 400), descripcion: txt(e.descripcion, 800) };
   if ((ej.descripcion || ej.variable) && !sinEjercicio(idea)) d.ejercicio = ej; /* con false, aunque el agente lo mande igual, no se graba */
   const cc = txt(r.criterioCancha, 1200); if (cc) d.criterioCancha = cc;
-  const conTexto = (Array.isArray(r.placas) ? r.placas : []).filter((p) => p && typeof p === 'object' && txt(p.texto, 1));
+  const conTexto = (Array.isArray(r.placas) ? r.placas : []).filter((p) => placaConContenido(p));
   /* `ref` de una placa: solo vale si es el id de una referencia vinculada a ESTA idea; una ajena (o inventada) se descarta en silencio. */
   let idsRef = new Set(); try { idsRef = new Set(referenciasDeIdea((idea || {}).id).map((x) => x.id)); } catch (_) { /* índice ilegible: ninguna vale */ }
-  const conRef = (o, p) => { const rf = txt(p.ref, 40); if (rf && idsRef.has(rf)) o.ref = rf; return o; };
+  /* Un molde rico (duelo, barras…) no muestra imagen: su `ref` se descarta, así no cuenta como captura cumplida. Solo «captura» y «texto» llevan imagen. */
+  const conRef = (o, p) => { const rf = txt(p.ref, 40); if (rf && idsRef.has(rf) && (o.molde === 'captura' || o.molde === 'texto')) o.ref = rf; return o; };
   const placas = conTexto.slice(0, hist ? 6 : 12)
     .map((p, k) => {
-      if (!hist) return conRef({ n: k + 1, rol: txt(p.rol, 40), titulo: txt(p.titulo, 120), texto: txt(p.texto, 400) }, p);
+      if (!hist) return conRef(Object.assign({ n: k + 1, rol: txt(p.rol, 40), titulo: txt(p.titulo, 120), texto: txt(p.texto, 400) }, camposMolde(p)), p);
       /* Rol o formato visual desconocido: se normaliza a vacío en vez de romper la secuencia. */
       const rol = txt(p.rol, 40).toLowerCase(), fv = txt(p.formatoVisual, 40).toLowerCase();
-      return conRef({ n: k + 1, rol: ROLES_HISTORIA.includes(rol) ? rol : '', formatoVisual: FORMATOS_VISUALES.includes(fv) ? fv : '', titulo: txt(p.titulo, 120), texto: txt(p.texto, 400), visual: txt(p.visual, 300) }, p);
+      return conRef(Object.assign({ n: k + 1, rol: ROLES_HISTORIA.includes(rol) ? rol : '', formatoVisual: FORMATOS_VISUALES.includes(fv) ? fv : '', titulo: txt(p.titulo, 120), texto: txt(p.texto, 400), visual: txt(p.visual, 300) }, camposMolde(p)), p);
     });
+  /* La regla de la captura: una idea con imágenes adjuntas que sale sin ninguna imagen en la pieza está mal armada. Se arregla acá, sin IA, y queda anotado.
+     NUNCA se pisa un molde rico: va a una placa «texto» (de evidencia o propuesta, o cualquiera que no sea la primera ni la última); si no hay, se inserta
+     una placa «captura» nueva antes del cierre, y se renumera (el arco de la dirección también). */
+  const ajustes = [];
+  const dir = validarDireccion(r.direccion);
+  if (placas.length >= (hist ? 1 : 3) && idea && idea.id) {
+    let refsI = []; try { refsI = referenciasDeIdea(idea.id); } catch (_) { /* sin índice: nada que asignar */ }
+    const imgs = refsI.filter((x) => srcImagenDePlaca({ ref: x.id }, idea, refsI));
+    if (imgs.length && !placas.some((p) => (p.molde === 'captura' || p.molde === 'texto') && p.ref && srcImagenDePlaca(p, idea, refsI))) {
+      const ultima = placas.length - 1, esTexto = (p) => p.molde === 'texto', nombre = txt(imgs[0].archivo || imgs[0].id, 80);
+      const blanco = placas.find((p) => esTexto(p) && /^(evidencia|propuesta)$/.test(p.rol)) || placas.find((p, k) => esTexto(p) && k !== 0 && k !== ultima);
+      if (blanco) {
+        blanco.ref = imgs[0].id; blanco.molde = 'captura'; delete blanco.datos; if (hist) blanco.formatoVisual = 'captura';
+        if (dir && dir.arco.length) dir.arco.forEach((x) => { if (x.n === blanco.n) x.molde = 'captura'; });
+        ajustes.push('La idea tiene imágenes adjuntas y ninguna placa las usaba: la placa ' + blanco.n + ' pasó a molde «captura» con «' + nombre + '».');
+      } else if (placas.length < (hist ? 6 : 12)) {
+        const pos = placas.length > 1 ? ultima : placas.length;
+        placas.splice(pos, 0, Object.assign({ n: pos + 1, rol: hist ? 'desarrollo' : 'evidencia' }, hist ? { formatoVisual: 'captura' } : {}, { titulo: 'En el panel', texto: '', molde: 'captura', ref: imgs[0].id }));
+        placas.forEach((p, k) => { p.n = k + 1; });
+        /* El arco se regenera contra las placas FINALES: lo que apuntaba a la placa ≥ pos+1 se corre, entra la captura y se descarta lo que apunte a una placa que no existe. */
+        if (dir && dir.arco.length) {
+          const arco = dir.arco.map((x) => Object.assign({}, x, { n: x.n >= pos + 1 ? x.n + 1 : x.n })).filter((x) => x.n >= 1 && x.n <= placas.length && x.n !== pos + 1);
+          arco.push({ n: pos + 1, molde: 'captura', para: 'mostrar la captura adjunta' });
+          dir.arco = arco.sort((x, y) => x.n - y.n).slice(0, 12);
+        }
+        ajustes.push('La idea tiene imágenes adjuntas y todas las placas ya tenían un molde: se agregó la placa ' + (pos + 1) + ' (molde «captura» con «' + nombre + '») antes del cierre.');
+      } else ajustes.push('La idea tiene imágenes adjuntas pero la pieza ya tiene el máximo de placas: ninguna las usa.');
+    }
+  }
   if (placas.length >= (hist ? 1 : 3)) d.placas = placas;
   else if (placas.length) d.placas = []; /* trae placas pero < 3: las viejas no se conservan (mezclarían versiones); borradorCompleto lo va a marcar */
+  if (dir) d.direccion = dir;
   const supuestos = limpiarSupuestos(r.supuestos, 'borrador');
   if (!Object.keys(d).length && !supuestos.length) return null;
   const out = { datos: d, supuestos };
+  if (ajustes.length && d.placas) out.ajustesAutomaticos = ajustes;
   /* Opcional: solo viaja si el agente lo trajo bien formado (id + qué toma o qué no toma); nunca se exige. */
   const usadas = (Array.isArray(r.referenciasUsadas) ? r.referenciasUsadas : []).filter((x) => x && typeof x === 'object' && txt(x.id, 1) && (txt(x.toma, 1) || txt(x.noToma, 1))).slice(0, 20)
     .map((x) => ({ id: txt(x.id, 40), toma: txt(x.toma, 300), noToma: txt(x.noToma, 300) }));
@@ -996,6 +1326,9 @@ function armarBorrador(req) {
       i2.datos = Object.assign({}, i2.datos, v.datos, tipoDireccion ? { tipoHistoria: tipoDireccion } : {}, v.datos.ejercicio ? { ejercicio: Object.assign({}, (i2.datos || {}).ejercicio, Object.fromEntries(Object.entries(v.datos.ejercicio).filter(([, x]) => x))) } : {});
       /* Un REHACER sin placas no hereda el esquema viejo: sería texto nuevo sobre placas de otra versión y borradorCompleto daría ok. */
       if (eraRehacer && v.datos.placas === undefined) i2.datos.placas = [];
+      /* Un rehacer sin dirección no hereda el sentido de la versión anterior; y los ajustes automáticos son siempre los de ESTE borrador. */
+      if (eraRehacer && v.datos.direccion === undefined) delete i2.datos.direccion;
+      if (v.ajustesAutomaticos) i2.ajustesAutomaticos = v.ajustesAutomaticos; else delete i2.ajustesAutomaticos;
       /* Los supuestos a validar del borrador anterior se reemplazan; si se reabren las puertas, también los que pusieron las
          puertas viejas sobre la pieza anterior (no son de esta versión). Los ya validados por la dirección se conservan. */
       i2.supuestos = sumarSupuestos((i2.supuestos || []).filter((s) => !(s.estado === 'a-validar' && (s.origen === 'borrador' || (teniaPuertas && /^P\d+$/.test(String(s.origen || '')))))), v.supuestos);
@@ -1045,7 +1378,6 @@ function invalidarControl(i) { delete i.control; delete i.huellaControl; delete 
 
 /* ---------- la plantilla fija: la pieza se arma SIN IA ---------- */
 const escHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const FUENTE_PLANTILLA = "'Oswald','Bebas Neue','Arial Narrow',Impact,sans-serif";
 /* PURO. La URL de la imagen de una placa, o '' si no corresponde: la referencia tiene que ser un ARCHIVO de imagen vinculado a esta idea y su
    ruta tiene que pasar por la misma validación que usa el servidor de referencias (nada se arma con texto del usuario sin validar). */
 function srcImagenDePlaca(placa, idea, referencias) {
@@ -1057,38 +1389,222 @@ function srcImagenDePlaca(placa, idea, referencias) {
   if (!/^image\//.test(MIME_REF[ext] || '') || !rutaReferenciaServible(r.carpeta, r.archivo, false)) return '';
   return '/agencia/referencias/' + encodeURIComponent(r.carpeta) + '/' + encodeURIComponent(r.archivo);
 }
-/* PURO. El HTML autónomo de la pieza (sin <script>, sin recursos externos): una <section> por placa de `datos.placas`, en la plantilla fija
-   de MotorStats. `opts.referencias` son las referencias de la idea (para las imágenes). Devuelve null si la idea no tiene placas con texto.
+/* La paleta del LOGO (no la del club): noche de escenario, celeste y oro como únicos acentos. El naranja y los grises slate son de otra casa y NO van. */
+const PALETA = { noche: '#0A1930', panel: '#15315C', panel2: '#1C3D6E', linea: '#2A4874', tinta: '#FDFDFD', tenue: '#B7C4D6', celeste: '#7BB5DA', oro: '#F8AC2F', ambar: '#A86513', sube: '#4CC38A', baja: '#E07A6B' };
+/* Bahnschrift viene con Windows 10: sin bajar nada, la pieza ya tiene un marcador de cancha condensado. */
+const FUENTE_DISPLAY = "'Barlow Condensed','Bahnschrift Condensed','Bahnschrift SemiCondensed','Arial Narrow',sans-serif";
+const FUENTE_CUERPO = "'Barlow','Bahnschrift','Segoe UI',sans-serif";
+let CANCHA_LIB = null; try { CANCHA_LIB = require('../js/sgadd-cancha.js'); } catch (_) { /* sin el módulo del panel: va la media cancha simple */ }
+/* Las líneas de la media cancha FIBA salen del módulo único del panel; si no sirve en Node, un SVG simple de respaldo. */
+function lineasDeCancha() {
+  try { if (CANCHA_LIB && CANCHA_LIB.lineasCancha) return CANCHA_LIB.lineasCancha(CANCHA_LIB.geometria(null)).replace(/stroke="#6b7280"/i, 'stroke="' + PALETA.tenue + '"'); } catch (_) { /* respaldo */ }
+  return '<g fill="none" stroke="' + PALETA.tenue + '" stroke-width="0.8"><rect x="0" y="0" width="150" height="140"/><rect x="50.5" y="0" width="49" height="58"/><circle cx="75" cy="15.8" r="2.25"/></g>';
+}
+const f1 = (n) => String(Math.round(Number(n) * 10) / 10);
+/* El titular con UNA palabra en celeste. Todo se escapa por partes; la palabra que no está en el titular no hace nada. */
+function conClave(titulo, clave) {
+  const t = String(titulo == null ? '' : titulo), c = limpio(clave);
+  /* Regex escapada e insensible a mayúsculas: el índice es el del texto ORIGINAL (toLowerCase puede cambiar el largo de algunas letras). */
+  const mt = c ? new RegExp(c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').exec(t) : null;
+  if (!mt) return escHtml(t);
+  const k = mt.index, fin = k + mt[0].length;
+  return escHtml(t.slice(0, k)) + '<em data-capa="clave">' + escHtml(t.slice(k, fin)) + '</em>' + escHtml(t.slice(fin));
+}
+/* El orden de entrada: contexto → número → lectura → conclusión. Escalonado de a 0,3 s (d1…d9). */
+const anim = (a, d) => ' a-' + a + ' d' + d;
+/* Números a la argentina: coma decimal. «ar» arregla un texto que ya es un número con punto y 1 o 2 decimales («30.6», «52.1%»); con 3 («1.250») el punto es de MILES y no se toca; «fAR» formatea un número. */
+const ar = (v) => String(v == null ? '' : v).replace(/^(-?\d+)\.(\d{1,2})(%?)$/, '$1,$2$3');
+const fAR = (n) => f1(n).replace('.', ',');
+function svgLinea(d) {
+  const x0 = 70, x1 = 930, y0 = 50, y1 = 410;
+  const todos = [].concat(...d.series.map((s) => s.puntos)).filter((v) => v !== null);
+  let lo = Math.min(...todos), hi = Math.max(...todos); if (hi === lo) { hi = lo + 1; lo = lo - 1; }
+  const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+  const n = Math.max(2, d.ejes.length, ...d.series.map((s) => s.puntos.length));
+  const X = (j) => x0 + j * (x1 - x0) / (n - 1), Y = (v) => y1 - (v - lo) / (hi - lo) * (y1 - y0);
+  let g = '';
+  for (let k = 0; k <= 3; k++) { const y = y0 + k * (y1 - y0) / 3; g += '<line class="gr" x1="' + x0 + '" y1="' + f1(y) + '" x2="' + x1 + '" y2="' + f1(y) + '"/>'; }
+  const series = d.series.map((s, si) => {
+    const pts = s.puntos.map((v, j) => (v === null ? null : [X(j), Y(v), v]));
+    let trazo = '', seguido = false;
+    pts.forEach((p) => { if (!p) { seguido = false; return; } trazo += (seguido ? 'L' : 'M') + f1(p[0]) + ' ' + f1(p[1]) + ' '; seguido = true; });
+    return '<g class="s' + si + '"><path class="traza' + anim('traza', 3 + si) + '" pathLength="1" d="' + trazo.trim() + '" fill="none"/>' +
+      pts.filter(Boolean).map((p) => '<circle class="pt' + anim('pop', 4 + si) + '" cx="' + f1(p[0]) + '" cy="' + f1(p[1]) + '" r="9"/><text class="vl' + anim('fade', 5 + si) + '" x="' + f1(p[0]) + '" y="' + f1(p[1] + (si ? 38 : -22)) + '" text-anchor="middle">' + escHtml(fAR(p[2])) + '</text>').join('') + '</g>';
+  }).join('');
+  const ejes = d.ejes.map((t, j) => '<text class="ej" x="' + f1(X(j)) + '" y="470" text-anchor="middle">' + escHtml(t) + '</text>').join('');
+  return '<svg class="gl" viewBox="0 0 1000 500" role="img" aria-label="Gráfico de líneas">' + g + series + ejes + '</svg>';
+}
+/* Corta en palabra y NUNCA a mitad de un número: si el corte cae dentro de una palabra, la palabra sale entera (con «1.250» no queda «1.»). */
+const recorte = (s, n) => {
+  const t = limpio(s); if (t.length <= n) return t;
+  let c = t.slice(0, n - 1);
+  if (!/\s/.test(t.charAt(n - 1))) { const k = c.search(/\S+$/); c = k > 0 ? c.slice(0, k) : (/\d/.test(c) ? '' : c); }
+  c = c.trimEnd().replace(/[,;:·\-–—]+$/, '').trimEnd();
+  return c + '…';
+};
+/* Cuánto titular y bajada entran según el molde: en uno rico el dibujo manda; en «texto» y «pregunta» hay lugar. */
+const topesPlaca = (m) => (m.molde !== 'texto' && m.molde !== 'pregunta' ? { titulo: 70, texto: 160 } : { titulo: 100, texto: 400 });
+/* Tamaño de letra (en cqw) para que `chars` caracteres entren en `ancho` cqw sin partirse; nunca más grande que `base`. */
+const ajusteCqw = (chars, ancho, base) => Math.max(3, Math.min(base, f1(ancho / (Math.max(1, chars) * 0.7))));
+/* La densidad: cuánto lleva la placa. Las densas se achican (1 apretada, 2 muy apretada, 3 mínima: contenido al tope) para no desbordar nunca. */
+/* Lo que ocupa el dibujo del molde aunque tenga poco texto (números grandes, filas, ejes): suma al peso para elegir la densidad. */
+const PESO_ESTRUCTURA = { 'gancho-marcador': 120, barras: 120, linea: 60, cancha: 60 };
+function pesoPlaca(p, m) {
+  const tp = topesPlaca(m);
+  let n = Math.min(limpio(p.titulo).length, tp.titulo) + Math.min(limpio(p.texto).length, tp.texto);
+  const rec = (v) => { if (typeof v === 'string') n += v.length; else if (Array.isArray(v)) v.forEach(rec); else if (v && typeof v === 'object') Object.values(v).forEach(rec); };
+  rec(m.datos);
+  return n + (PESO_ESTRUCTURA[m.molde] || 0);
+}
+const densidadDe = (n) => (n > 520 ? 3 : n > 380 ? 2 : n > 220 ? 1 : 0);
+/* Una flecha de la jugada: llena (corte), punteada (pase) o con barra (bloqueo). Las coordenadas ya son números validados de 0 a 100. */
+function flechaCancha(f, k) {
+  const x1 = f.de[0] * 1.5, y1 = f.de[1] * 1.4, x2 = f.a[0] * 1.5, y2 = f.a[1] * 1.4;
+  const ang = Math.atan2(y2 - y1, x2 - x1), sen = Math.sin(ang), cos = Math.cos(ang);
+  let cabeza;
+  if (f.tipo === 'bloqueo') cabeza = '<line x1="' + f1(x2 - sen * 4) + '" y1="' + f1(y2 + cos * 4) + '" x2="' + f1(x2 + sen * 4) + '" y2="' + f1(y2 - cos * 4) + '"/>';
+  else { const bx = x2 - 5.5 * cos, by = y2 - 5.5 * sen; cabeza = '<polygon points="' + f1(x2) + ',' + f1(y2) + ' ' + f1(bx + 2.8 * sen) + ',' + f1(by - 2.8 * cos) + ' ' + f1(bx - 2.8 * sen) + ',' + f1(by + 2.8 * cos) + '"/>'; }
+  return '<g class="fl fl-' + f.tipo + anim('fade', 4 + k) + '" data-paso="' + (k + 1) + '"><line x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x2) + '" y2="' + f1(y2) + '"/>' + cabeza +
+    '<text class="np" x="' + f1((x1 + x2) / 2 + 3) + '" y="' + f1((y1 + y2) / 2 - 3) + '">' + (k + 1) + '</text></g>';
+}
+function svgCancha(d) {
+  const flechas = d.pasos.map((p, k) => p.flechas.map((f) => flechaCancha(f, k)).join('')).join('');
+  const jug = d.jugadores.map((j) => '<g class="jug jug-' + j.tono + anim('pop', 2) + '"><circle cx="' + f1(j.x * 1.5) + '" cy="' + f1(j.y * 1.4) + '" r="4.2"/><text x="' + f1(j.x * 1.5) + '" y="' + f1(j.y * 1.4 + 1.6) + '" text-anchor="middle">' + escHtml(j.id) + '</text></g>').join('');
+  return '<svg class="cancha-svg" viewBox="-4 -4 158 148" role="img" aria-label="Media cancha con la jugada">' + lineasDeCancha() + flechas + jug + '</svg>';
+}
+const fitStyle = (chars, ancho, base) => ' style="--fit:' + ajusteCqw(chars, ancho, base) + 'cqw"';
+const cartaLado = (x, cl, a, mostrar) => '<div class="carta ' + cl + anim(a, 2) + '" data-capa="numero">' + (x.rol ? '<span class="rol">' + escHtml(x.rol) + '</span>' : '') + (mostrar.valor && x.valor ? '<b class="gr"' + fitStyle(ar(x.valor).length, 31, 11) + '>' + escHtml(ar(x.valor)) + '</b>' : '') +
+  (mostrar.detalle && x.detalle.length ? '<ul>' + x.detalle.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul>' : '') + (mostrar.chips && x.chips.length ? '<div class="chips">' + x.chips.map((t) => '<span>' + escHtml(t) + '</span>').join('') + '</div>' : '') +
+  (mostrar.lectura && x.lectura ? '<p class="lec">' + escHtml(x.lectura) + '</p>' : '') + '</div>';
+/* PURO. El cuerpo de una placa según su molde: el titular, el dibujo y la bajada. `m` trae molde y datos ya saneados; sin datos útiles, lo que hay se pinta. */
+function cuerpoMolde(p0, m, src) {
+  const d = m.datos || {};
+  /* Tope de lo que entra en la hoja: en un molde rico el dibujo manda y el titular y la bajada se recortan con «…» (en «texto» y «pregunta» hay lugar). */
+  const tp = topesPlaca(m);
+  const p = Object.assign({}, p0, { titulo: recorte(p0.titulo, tp.titulo), texto: recorte(p0.texto, tp.texto) });
+  const titulo = limpio(p.titulo) ? '<h2 class="' + 'a-sube d1' + '" data-capa="titular">' + conClave(p.titulo, m.clave) + '</h2>' : '';
+  const baj = (n) => (limpio(p.texto) ? '<p class="baj' + anim('fade', n) + '" data-capa="lectura">' + escHtml(p.texto) + '</p>' : '');
+  const imagen = src ? '<img class="ref" src="' + escHtml(src) + '" alt="' + escHtml(p.titulo || '') + '">' : '';
+  if (m.molde === 'gancho-marcador') return titulo + '<div class="marcadores">' + d.marcadores.map((k, j) => '<div class="mk' + (j === 1 ? ' oro' : '') + anim('pop', 2 + j) + '" data-capa="numero"><b' + fitStyle(ar(k.valor).length, (86 - 3 * (d.marcadores.length - 1)) / d.marcadores.length - 6.6, 17) + '>' + escHtml(ar(k.valor)) + '</b><span>' + escHtml(k.etiqueta) + '</span></div>').join('') + '</div>' + baj(5);
+  if (m.molde === 'duelo') {
+    const M = { valor: true, detalle: true, chips: false, lectura: false };
+    return titulo + '<div class="duelo">' + cartaLado(d.a, 'a', 'izq', M) + '<span class="vs' + anim('pop', 3) + '">VS</span>' + cartaLado(d.b, 'b', 'der', M) + '</div>' +
+      (d.liga ? '<div class="liga' + anim('fade', 4) + '" data-capa="contexto"><span>' + escHtml(d.liga.etiqueta) + '</span><b>' + escHtml(ar(d.liga.valor)) + '</b></div>' : '') +
+      (d.filtro.length ? '<div class="chips' + anim('fade', 5) + '" data-capa="filtro">' + d.filtro.map((t) => '<span>' + escHtml(t) + '</span>').join('') + '</div>' : '') + baj(6);
+  }
+  if (m.molde === 'barras') return titulo + '<div class="barras">' + d.metricas.map((mt, mi) => '<div class="met' + anim('sube', 2 + mi) + '">' + (mt.nombre ? '<div class="mn" data-capa="contexto">' + escHtml(mt.nombre) + '</div>' : '') +
+    mt.filas.map((f, fi) => '<div class="fila"><span class="q">' + escHtml(f.q) + '</span>' + (f.pct === null || f.pct === undefined ? '<span class="nd">sin barra</span>' : '<div class="pista"><i class="barra f' + fi + anim('barra', 3 + mi) + '" style="width:' + f1(f.pct) + '%"></i>' + (mt.liga !== undefined ? '<s class="marca" style="left:' + f1(mt.liga) + '%"></s>' : '') + '</div>') + '<b>' + escHtml(ar(f.valor)) + '</b></div>').join('') + '</div>').join('') +
+    (d.conclusion ? '<div class="concl' + anim('pop', 7) + '" data-capa="conclusion">' + escHtml(d.conclusion) + '</div>' : '') + '</div>' + baj(8);
+  if (m.molde === 'linea') return titulo + '<div class="linea"><div class="leyenda">' + d.series.map((s, k) => '<span class="lc c' + k + '">' + escHtml(s.q) + '</span>').join('') + '</div>' + svgLinea(d) +
+    (d.apoyo.length ? '<ul class="apoyo' + anim('fade', 7) + '" data-capa="lectura">' + d.apoyo.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul>' : '') + '</div>' + baj(8);
+  if (m.molde === 'perfil') {
+    const M = { valor: false, detalle: false, chips: true, lectura: true };
+    return titulo + '<div class="perfil">' + cartaLado(Object.assign({ detalle: [], valor: '' }, d.a), 'a', 'izq', M) + cartaLado(Object.assign({ detalle: [], valor: '' }, d.b), 'b', 'der', M) + '</div>' +
+      '<div class="sello-l' + anim('pop', 6) + '" data-capa="sello">' + escHtml(d.sello || 'lectura, no dato medido') + '</div>' + baj(7);
+  }
+  if (m.molde === 'cancha') return titulo + '<div class="cancha"><div class="cd" data-capa="cancha">' + svgCancha(d) + '</div>' +
+    '<ol class="pasos">' + d.pasos.filter((s) => s.texto).map((s, k) => '<li class="' + 'a-sube d' + (4 + k) + '" data-capa="lectura"><b>' + (k + 1) + '</b>' + escHtml(s.texto) + '</li>').join('') + '</ol></div>' +
+    (d.pie ? '<div class="nota-c' + anim('fade', 8) + '">' + escHtml(d.pie) + '</div>' : '') + baj(8);
+  if (m.molde === 'captura') return titulo + (src ? '<div class="marco' + anim('pop', 2) + '" data-capa="imagen">' + imagen + '</div>' : '') +
+    ((d.lectura || limpio(p.texto)) ? '<div class="lect' + anim('sube', 4) + '" data-capa="lectura">' + escHtml(d.lectura || p.texto) + '</div>' : '') + (d.lectura ? baj(5) : '');
+  if (m.molde === 'pregunta') return '<div class="pregunta">' + (limpio(p.titulo) ? '<h2 class="gran a-sube d1" data-capa="titular">' + conClave(p.titulo, m.clave) + '</h2>' : '') + baj(3) +
+    ((d.llamados || []).length ? '<ul class="llam">' + d.llamados.map((t, k) => '<li class="' + 'a-sube d' + (4 + k) + '" data-capa="conclusion">' + escHtml(t) + '</li>').join('') + '</ul>' : '') + '</div>';
+  return titulo + imagen + baj(3); /* texto */
+}
+/* El visor (solo la vista completa): ▶ por placa y «▶ todas», una línea de tiempo con la Web Animations API y «Confección», que rotula cada capa. */
+const SCRIPT_VISOR = '(function(){var P=[].slice.call(document.querySelectorAll(".placa"));' +
+  'function A(e){return e.getAnimations?e.getAnimations({subtree:true}):[]}' +
+  'function R(e){A(e).forEach(function(a){a.cancel();a.play()})}' +
+  'P.forEach(function(p){var b=p.querySelector("[data-play]");if(b)b.addEventListener("click",function(){R(p)})});' +
+  'var T=document.getElementById("v-todas");if(T)T.addEventListener("click",function(){P.forEach(R)});' +
+  'var L=document.getElementById("v-linea");if(L)L.addEventListener("input",function(){var t=L.value/100*3500;P.forEach(function(p){A(p).forEach(function(a){a.pause();a.currentTime=t})})});' +
+  'var C=document.getElementById("v-conf");if(C)C.addEventListener("click",function(){var on=document.body.classList.toggle("conf");C.setAttribute("aria-pressed",on?"true":"false")});})();';
+function cssPieza(alto, visor) {
+  const v = PALETA;
+  return ':root{' + Object.keys(v).map((k) => '--' + k + ':' + v[k]).join(';') + ';--disp:' + FUENTE_DISPLAY + ';--cuerpo:' + FUENTE_CUERPO + '}' +
+    '*{box-sizing:border-box}html,body{margin:0;background:var(--noche)}body{font-family:var(--cuerpo);color:var(--tinta)}' +
+    'main{display:flex;flex-direction:column;align-items:center;gap:16px;padding:12px}' +
+    '.placa{position:relative;width:100%;max-width:1080px;container-type:inline-size;overflow:hidden;background:var(--noche);border:1px solid var(--linea)}' +
+    '.in{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:2cqw;padding:' + (alto === 1920 ? '13cqw 7cqw' : '6.5cqw 7cqw') + ';overflow:hidden}' +
+    '.esq{position:absolute;width:5cqw;height:5cqw;border:0 solid var(--celeste)}.esq.nw{top:3cqw;left:3cqw;border-top-width:.6cqw;border-left-width:.6cqw}.esq.se{bottom:3cqw;right:3cqw;border-bottom-width:.6cqw;border-right-width:.6cqw}' +
+    'header{font-family:var(--disp);font-weight:700;font-size:3.8cqw;letter-spacing:.3em;text-transform:uppercase;color:var(--celeste)}' +
+    /* `safe center`: si algo igual desborda, crece hacia abajo y nunca sube a pisar la serie; el padding-top es el hueco mínimo fijo entre la serie y el titular. */
+    '.cuerpo{display:flex;flex-direction:column;justify-content:safe center;gap:3cqw;flex:1;min-height:0;min-width:0;overflow-wrap:anywhere;padding-top:1cqw}' +
+    'h2{margin:0;font-family:var(--disp);font-weight:800;font-size:' + (alto === 1920 ? '11cqw' : '9.5cqw') + ';line-height:.95;text-transform:uppercase;letter-spacing:.01em}h2 em{font-style:normal;color:var(--celeste)}' +
+    'h2.gran{font-size:14cqw}.baj{margin:0;font-size:4.2cqw;line-height:1.3;color:var(--tenue)}' +
+    '.ref{align-self:center;max-width:100%;max-height:44cqw;object-fit:contain;border-radius:1.2cqw}' +
+    '.firma{font-family:var(--disp);font-weight:700;font-size:3.6cqw;letter-spacing:.14em;text-transform:uppercase;color:var(--oro);text-align:center}' +
+    'footer{display:flex;justify-content:space-between;align-items:flex-end;gap:3cqw;font-size:3cqw;letter-spacing:.06em;color:var(--tenue)}.pie{min-width:0;overflow-wrap:anywhere}.cont{font-family:var(--disp);font-weight:700;font-size:3.6cqw;white-space:nowrap}' +
+    'b,.gr{font-variant-numeric:tabular-nums}' +
+    '.marcadores{display:flex;gap:3cqw}.mk{flex:1;min-width:0;background:var(--panel);border:.3cqw solid var(--linea);border-radius:2cqw;padding:3cqw;text-align:center}.mk b{display:block;font-family:var(--disp);font-weight:800;font-size:min(17cqw,var(--fit,17cqw));line-height:1;white-space:nowrap}.mk.oro b{color:var(--oro)}.mk span{display:block;font-size:3.4cqw;color:var(--tenue);text-transform:uppercase;letter-spacing:.1em}' +
+    '.duelo,.perfil{display:grid;grid-template-columns:1fr auto 1fr;gap:2cqw;align-items:stretch}.perfil{grid-template-columns:1fr 1fr}' +
+    '.carta{min-width:0;background:var(--panel);border:.3cqw solid var(--linea);border-radius:2cqw;padding:3cqw;display:flex;flex-direction:column;gap:1.5cqw}.carta.a{border-top:1cqw solid var(--celeste)}.carta.b{border-top:1cqw solid var(--oro)}.carta.b .gr{color:var(--oro)}.carta.a .gr{color:var(--celeste)}' +
+    '.rol{font-family:var(--disp);font-weight:700;font-size:4cqw;letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}.gr{font-family:var(--disp);font-weight:800;font-size:min(11cqw,var(--fit,11cqw));line-height:1;white-space:nowrap}' +
+    '.carta ul{margin:0;padding:0;list-style:none}.carta li{font-size:3.5cqw;color:var(--tenue);line-height:1.35}.lec{margin:0;font-size:3.6cqw;color:var(--tinta);line-height:1.3}' +
+    '.vs{align-self:center;font-family:var(--disp);font-weight:800;font-size:5cqw;color:var(--tenue)}' +
+    '.liga{display:flex;justify-content:space-between;align-items:center;gap:2cqw;background:var(--panel2);border-radius:1.5cqw;padding:2cqw 3cqw;font-size:3.6cqw;color:var(--tenue)}.liga b{font-family:var(--disp);font-size:5cqw;color:var(--oro)}' +
+    '.chips{display:flex;flex-wrap:wrap;gap:1.5cqw}.chips span{background:var(--panel2);border:.3cqw solid var(--linea);color:var(--tenue);font-size:3cqw;border-radius:4cqw;padding:.8cqw 2.4cqw}' +
+    '.barras{display:flex;flex-direction:column;gap:3cqw}.mn{font-family:var(--disp);font-weight:700;font-size:4cqw;letter-spacing:.1em;text-transform:uppercase;color:var(--tenue);margin-bottom:1.2cqw}' +
+    '.fila{display:grid;grid-template-columns:20cqw minmax(0,1fr) 14cqw;gap:2cqw;align-items:center;margin-bottom:1.2cqw}.q{font-size:3.4cqw;color:var(--tenue)}.fila b{font-family:var(--disp);font-size:5.6cqw;text-align:right}' +
+    '.pista{position:relative;height:5.5cqw;background:var(--panel2);border-radius:1cqw}.barra{display:block;height:100%;border-radius:1cqw;background:var(--tenue)}.barra.f0{background:var(--celeste)}.barra.f1{background:var(--oro)}' +
+    '.marca{position:absolute;top:-1cqw;bottom:-1cqw;width:.5cqw;background:var(--tinta)}' +
+    '.concl{border:.6cqw solid var(--oro);background:var(--panel);border-radius:2cqw;padding:3cqw;font-family:var(--disp);font-weight:700;font-size:6cqw;line-height:1.1;text-transform:uppercase;color:var(--oro)}' +
+    '.leyenda{display:flex;gap:4cqw;font-family:var(--disp);font-weight:700;font-size:5cqw;letter-spacing:.08em;text-transform:uppercase}.lc:before{content:"";display:inline-block;width:3cqw;height:3cqw;border-radius:50%;margin-right:1.2cqw;background:currentColor}.nd{font-size:3.2cqw;font-style:italic;color:var(--tenue)}.lc.c0{color:var(--celeste)}.lc.c1{color:var(--oro)}' +
+    '.gl{width:100%;height:auto;display:block}.gl .gr{stroke:var(--linea);stroke-width:2}.gl path{stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.gl .s0 path{stroke:var(--celeste)}.gl .s1 path{stroke:var(--oro)}.gl .s0 circle{fill:var(--celeste)}.gl .s1 circle{fill:var(--oro)}' +
+    '.gl .vl{font-family:var(--disp);font-weight:700;font-size:34px;fill:var(--tinta)}.gl .ej{font-family:var(--disp);font-weight:700;font-size:30px;fill:var(--tenue)}' +
+    '.apoyo{margin:0;padding:0;list-style:none;font-size:3.6cqw;color:var(--tenue)}.apoyo li{margin-top:1cqw}' +
+    '.sello-l{align-self:flex-start;border:.4cqw dashed var(--ambar);color:var(--oro);font-family:var(--disp);font-weight:700;font-size:3.6cqw;letter-spacing:.1em;text-transform:uppercase;padding:1cqw 3cqw;border-radius:1.5cqw}' +
+    '.cancha{display:grid;grid-template-columns:minmax(0,60%) minmax(0,1fr);gap:3cqw;align-items:center}.cancha-svg{width:100%;height:auto;display:block}' +
+    '.jug circle{stroke:var(--noche);stroke-width:.6}.jug-a circle{fill:var(--celeste)}.jug-b circle{fill:var(--oro)}.jug-neutro circle{fill:var(--tenue)}.jug text{font-family:var(--disp);font-weight:800;font-size:4.4px;fill:var(--noche)}.jug,.pt{transform-box:fill-box;transform-origin:center}' +
+    '.fl line,.fl polygon{stroke:var(--celeste);stroke-width:1.1;fill:var(--celeste)}.fl-pase line{stroke:var(--oro);stroke-dasharray:3 2}.fl-pase polygon{fill:var(--oro);stroke:var(--oro)}.fl-bloqueo line{stroke:var(--tinta)}.fl .np{font-family:var(--disp);font-weight:800;font-size:5px;fill:var(--tinta);stroke:none}' +
+    '.pasos{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2cqw}.pasos li{font-size:3.6cqw;line-height:1.25;color:var(--tinta)}.pasos b{display:inline-block;min-width:5cqw;text-align:center;margin-right:1.5cqw;background:var(--celeste);color:var(--noche);border-radius:50%;font-family:var(--disp)}.nota-c{font-size:3.2cqw;color:var(--tenue);font-style:italic}' +
+    '.marco{background:var(--panel);border:.3cqw solid var(--linea);border-radius:2cqw;padding:1.5cqw;display:flex;justify-content:center}.marco .ref{max-height:62cqw}' +
+    '.lect{border:.6cqw solid var(--oro);background:var(--panel);border-radius:2cqw;padding:2.5cqw 3cqw;font-size:4cqw;line-height:1.25}' +
+    '.llam{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2cqw}.llam li{font-size:4.2cqw;color:var(--tinta);padding-left:5cqw;position:relative}.llam li:before{content:"";position:absolute;left:0;top:1.2cqw;width:2.4cqw;height:2.4cqw;border-radius:50%;background:var(--oro)}' +
+    '[data-densidad="1"] .cuerpo{gap:2cqw}[data-densidad="1"] h2{font-size:7.4cqw}[data-densidad="1"] .baj{font-size:3.4cqw}[data-densidad="1"] .lec,[data-densidad="1"] .carta li,[data-densidad="1"] .pasos li,[data-densidad="1"] .lect,[data-densidad="1"] .apoyo{font-size:3cqw}[data-densidad="1"] .carta{padding:2cqw}[data-densidad="1"] .gr{font-size:min(8.5cqw,var(--fit,8.5cqw))}[data-densidad="1"] .mk b{font-size:min(14cqw,var(--fit,14cqw))}[data-densidad="1"] .chips span{font-size:2.6cqw}' +
+    '[data-densidad="2"] .cuerpo{gap:1.4cqw}[data-densidad="2"] h2{font-size:5.8cqw}[data-densidad="2"] .baj{font-size:2.8cqw}[data-densidad="2"] .lec,[data-densidad="2"] .carta li,[data-densidad="2"] .pasos li,[data-densidad="2"] .lect,[data-densidad="2"] .apoyo{font-size:2.5cqw}[data-densidad="2"] .carta{padding:1.4cqw;gap:1cqw}[data-densidad="2"] .gr{font-size:min(7cqw,var(--fit,7cqw))}[data-densidad="2"] .mk b{font-size:min(11cqw,var(--fit,11cqw))}[data-densidad="2"] .rol{font-size:3.2cqw}[data-densidad="2"] .chips span{font-size:2.3cqw}[data-densidad="2"] .concl{font-size:4.6cqw;padding:2cqw}' +
+    '[data-densidad="3"] .cuerpo{gap:1.4cqw}[data-densidad="3"] h2{font-size:5.8cqw}[data-densidad="3"] .baj{font-size:2.8cqw}[data-densidad="3"] .lec,[data-densidad="3"] .carta li,[data-densidad="3"] .pasos li,[data-densidad="3"] .lect,[data-densidad="3"] .apoyo{font-size:2.5cqw}[data-densidad="3"] .carta{padding:1.4cqw;gap:1cqw}[data-densidad="3"] .gr{font-size:min(7cqw,var(--fit,7cqw))}[data-densidad="3"] .mk b{font-size:min(11cqw,var(--fit,11cqw))}[data-densidad="3"] .rol{font-size:3.2cqw}[data-densidad="3"] .chips span{font-size:2.3cqw}[data-densidad="3"] .concl{font-size:4.6cqw;padding:2cqw}[data-densidad="3"] .cuerpo>*{zoom:.66}[data-densidad="3"] .gl{max-height:60cqw}' +
+    /* La placa está COMPLETA en reposo (fill-mode both: el último cuadro es el PNG); la animación solo ordena cómo aparece. */
+    '@keyframes sube{from{opacity:0;transform:translateY(3cqw)}to{opacity:1;transform:none}}@keyframes izq{from{opacity:0;transform:translateX(-6cqw)}to{opacity:1;transform:none}}@keyframes der{from{opacity:0;transform:translateX(6cqw)}to{opacity:1;transform:none}}' +
+    '@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}@keyframes barra{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes traza{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes aro{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:none}}@keyframes fade{from{opacity:0}to{opacity:1}}' +
+    '.a-sube{animation:sube .6s ease-out both}.a-izq{animation:izq .6s ease-out both}.a-der{animation:der .6s ease-out both}.a-pop{animation:pop .5s ease-out both}.a-barra{transform-origin:left center;animation:barra .8s ease-out both}.a-traza{stroke-dasharray:1;animation:traza 1s ease-out both}.a-aro{animation:aro .6s ease-out both}.a-fade{animation:fade .6s ease-out both}' +
+    [0.1, 0.4, 0.7, 1, 1.3, 1.6, 1.9, 2.2, 2.5].map((s, k) => '.d' + (k + 1) + '{animation-delay:' + s + 's}').join('') +
+    '@media (prefers-reduced-motion:reduce){.placa *{animation:none!important}}' +
+    (visor ? 'main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),380px));justify-content:center;align-items:start}.in header{padding-right:14cqw}.visor-barra{position:sticky;top:0;z-index:10;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%;padding:8px;background:var(--panel)}.visor-barra button{min-height:40px;padding:0 14px;font:700 15px var(--disp);letter-spacing:.08em;color:var(--noche);background:var(--celeste);border:0;border-radius:6px;cursor:pointer}.visor-barra input{flex:1;min-width:120px;max-width:420px}' +
+      '.play{position:absolute;top:2cqw;right:3cqw;z-index:4;min-width:40px;min-height:40px;font-size:15px;color:var(--noche);background:var(--oro);border:0;border-radius:50%;cursor:pointer}' +
+      'body.conf [data-capa]{outline:.3cqw dashed var(--oro);outline-offset:.4cqw;position:relative}body.conf [data-capa]::after{content:attr(data-capa);position:absolute;top:0;left:0;z-index:5;font:700 2.4cqw var(--disp);letter-spacing:.08em;background:var(--oro);color:var(--noche);padding:0 1cqw}' : '');
+}
+/* PURO. El HTML autónomo de la pieza: una <section> por placa de `datos.placas`, con el molde que eligió el borrador, la paleta del logo y la entrada animada.
+   Sin recursos externos; con `opts.visor` y `opts.nonce` suma el visor (el único <script>). `opts.referencias` son las referencias de la idea (imágenes).
+   Devuelve null si la idea no tiene placas con texto. Todo lo que pinta sale escapado y los números del SVG son números validados.
    El ancho de diseño es 1080 px y escala por CSS (container query units): una debajo de otra, sin desborde a 375 px. */
 function renderPieza(idea, opts) {
   const d = (idea && idea.datos) || {};
-  const placas = (Array.isArray(d.placas) ? d.placas : []).filter((p) => p && typeof p === 'object' && (limpio(p.titulo) || limpio(p.texto)));
+  const placas = (Array.isArray(d.placas) ? d.placas : []).filter((p) => p && typeof p === 'object' && (limpio(p.titulo) || limpio(p.texto) || contenidoMolde(p)));
   if (!placas.length) return null;
+  const o = opts || {};
   const alto = esHistorias(idea) ? 1920 : 1350;
-  const refs = (opts && opts.referencias) || [];
+  const refs = o.referencias || [];
+  const dir = d.direccion && typeof d.direccion === 'object' && !Array.isArray(d.direccion) ? d.direccion : {};
+  const visor = o.visor === true && /^[A-Za-z0-9_-]{8,64}$/.test(String(o.nonce || ''));
+  const N = placas.length;
   const secciones = placas.map((p, k) => {
     const src = srcImagenDePlaca(p, idea, refs);
-    return '<section class="placa" data-n="' + escHtml(p.n == null ? k + 1 : p.n) + '"' + (limpio(p.rol) ? ' data-rol="' + escHtml(p.rol) + '"' : '') + ' style="aspect-ratio:1080/' + alto + '"><div class="in">' +
-      '<header><span class="sello">MotorStats AR</span><span class="num">' + (k + 1) + '/' + placas.length + '</span></header>' +
-      '<div class="cuerpo">' + (limpio(p.titulo) ? '<h2>' + escHtml(p.titulo) + '</h2>' : '') +
-      (src ? '<img class="ref" src="' + escHtml(src) + '" alt="' + escHtml(p.titulo || '') + '">' : '') +
-      (limpio(p.texto) ? '<p class="baj">' + escHtml(p.texto) + '</p>' : '') + '</div>' +
-      '<footer>motorstats.ar</footer></div></section>';
+    const m = camposMolde(p); /* molde válido y datos acotados, aunque el banco traiga cualquier cosa */
+    const serie = limpio(m.serie) || limpio(dir.serie) || 'MotorStats AR';
+    return '<section class="placa" data-n="' + escHtml(p.n == null ? k + 1 : p.n) + '"' + (limpio(p.rol) ? ' data-rol="' + escHtml(p.rol) + '"' : '') + ' data-molde="' + m.molde + '"' + (densidadDe(pesoPlaca(p, m)) ? ' data-densidad="' + densidadDe(pesoPlaca(p, m)) + '"' : '') + ' style="aspect-ratio:1080/' + alto + '"><div class="in">' +
+      '<i class="esq nw"></i><i class="esq se"></i>' + (visor ? '<button class="play" type="button" data-play aria-label="Reproducir la placa ' + (k + 1) + '">▶</button>' : '') +
+      '<header data-capa="serie">' + escHtml(serie) + '</header>' +
+      '<div class="cuerpo">' + cuerpoMolde(p, m, src) + '</div>' +
+      (k === N - 1 ? '<div class="firma">Link en Bio | @motorstats.ar</div>' : '') +
+      '<footer><span class="pie" data-capa="pie">' + escHtml(limpio(dir.pie)) + '</span><span class="cont" data-capa="contador">' + (k + 1) + ' / ' + N + '</span></footer></div></section>';
   }).join('');
-  const css = '*{box-sizing:border-box}html,body{margin:0;background:#050912}body{font-family:' + FUENTE_PLANTILLA + ';color:#f8fafc}' +
-    'main{display:flex;flex-direction:column;align-items:center;gap:16px;padding:12px}' +
-    '.placa{position:relative;width:100%;max-width:1080px;container-type:inline-size;overflow:hidden;background:#0b1220;border:1px solid #1e293b}' +
-    '.in{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:' + (alto === 1920 ? '14cqw 7cqw' : '7cqw') + ';overflow:hidden}' +
-    'header{display:flex;justify-content:space-between;align-items:center;font-size:3.6cqw;letter-spacing:.18em;text-transform:uppercase}' +
-    '.sello{color:#f97316;font-weight:700}.num{color:#94a3b8}' +
-    '.cuerpo{display:flex;flex-direction:column;gap:3cqw;min-height:0;overflow-wrap:anywhere}' +
-    'h2{margin:0;font-size:' + (alto === 1920 ? '10.5cqw' : '11cqw') + ';line-height:1;text-transform:uppercase;font-weight:700;border-left:1.4cqw solid #f97316;padding-left:3cqw}' +
-    '.ref{align-self:center;max-width:100%;max-height:32cqw;object-fit:contain;border-radius:1.2cqw}' +
-    '.baj{margin:0;font-size:5cqw;line-height:1.25;color:#cbd5e1;font-family:Arial,Helvetica,sans-serif}' +
-    'footer{color:#f97316;font-size:3.4cqw;letter-spacing:.18em;text-transform:uppercase;text-align:center}';
+  const barra = visor ? '<div class="visor-barra"><button id="v-todas" type="button">▶ todas</button><input id="v-linea" type="range" min="0" max="100" value="100" aria-label="Línea de tiempo"><button id="v-conf" type="button" aria-pressed="false">Confección</button></div>' : '';
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">' +
-    '<title>' + escHtml(limpio(d.titulo) || 'Pieza') + ' · MotorStats AR</title><style>' + css + '</style></head><body><main>' + secciones + '</main></body></html>';
+    '<title>' + escHtml(limpio(d.titulo) || 'Pieza') + ' · MotorStats AR</title><style>' + cssPieza(alto, visor) + '</style></head><body>' + barra + '<main>' + secciones + '</main>' +
+    (visor ? '<script nonce="' + o.nonce + '">' + SCRIPT_VISOR + '</script>' : '') + '</body></html>';
 }
+
 /* GET /agencia/plantilla/:id · se genera al vuelo (gratis y siempre al día con lo que se corrigió), sin escribir ningún archivo. */
 function servirPlantilla(req, res) {
   const id = String((req.params || {}).id || '');
@@ -1098,11 +1614,14 @@ function servirPlantilla(req, res) {
   const idea = (b.ideas || []).find((x) => x && x.id === id);
   if (!idea) return fin(404, 'No existe esa idea.');
   let refs = []; try { refs = referenciasDeIdea(id); } catch (_) { /* índice ilegible: la pieza sale sin imágenes */ }
-  const html = renderPieza(idea, { referencias: refs });
+  /* El visor (?visor=1) es la ÚNICA vista con un <script>, atado a un nonce nuevo por respuesta; la vista previa embebida sigue sin scripts. */
+  const visor = String(((req.query || {}).visor) == null ? '' : req.query.visor) === '1';
+  const nonce = visor ? crypto.randomBytes(16).toString('hex') : '';
+  const html = renderPieza(idea, { referencias: refs, visor, nonce });
   if (!html) return fin(404, 'Esta idea todavía no tiene placas: armá el borrador primero.');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" + (visor ? "; script-src 'nonce-" + nonce + "'" : ''));
   res.setHeader('Cache-Control', 'no-store');
   return res.status(200).end(html);
 }
@@ -1113,23 +1632,28 @@ function promptControl(b, i, id) {
     'Sos el controlador de calidad de MotorStats AR (proyecto en la carpeta actual). Español rioplatense. Corrida automática: nadie va a contestarte. Es UNA sola revisión: NO llames a otros agentes ni uses la herramienta Agent.',
     SOLO_LECTURA,
     bloqueCriterio(b),
-    'Leé contenido/memoria/MEMORIA_CONTENIDO.md y contenido/memoria/GLOSARIO_CONTENIDO.md antes de dictaminar. La pieza se ve como plantilla fija en /agencia/plantilla/' + id + ' (titular + bajada por placa).',
+    bloqueCerebro(),
+    bloqueDireccion(i),
+    bloqueAprendizaje(),
+    'Leé contenido/memoria/MEMORIA_CONTENIDO.md y contenido/memoria/GLOSARIO_CONTENIDO.md antes de dictaminar. La pieza se ve en la plantilla de MotorStats en /agencia/plantilla/' + id + ' (cada placa con su molde: gancho-marcador, duelo, barras, linea, perfil, cancha, captura, pregunta o texto, con la paleta del logo y entrada animada).',
     'LISTA DE CHEQUEO, una línea cada una:',
     '- DATOS: cada número sale de la idea o de sus referencias; nada inventado; el corte (fecha, muestra) o el rótulo «dato de muestra» está donde corresponde; la terminología respeta el glosario (PLAYS no lleva %, eFG% ≠ TS% ≠ USG%).',
     '- PRIVACIDAD: frená solo por tono negativo hacia personas o clubes, por lo específico y explotable de un equipo nombrado (scouting privado, debilidades de un cliente) o por formativas. ' + REGLA_NOMBRES + ' ' + NO_TAPAR,
+    '- ESTILO (contra la regla de estilo de arriba): los moldes de las placas son coherentes con el arco del director y ninguna placa es solo titular más bajada si un molde la puede contar; si la idea tiene imágenes adjuntas hay una placa «captura» con su ref; cada titular tiene su palabra clave (`clave`); la serie y el pie con la muestra y la fecha están; la voz es la de un integrante del cuerpo técnico (sin hype, sin «SGADD», el dato ausente se muestra ausente). Un defecto de estilo se arregla en `cambios`; no frena.',
     '- CMO: de entrenador a entrenador, con el valor al final. COPY: rioplatense, titular de 6 palabras o menos, un solo llamado a la acción. ARTE: una idea por placa, poco texto. SEO: sin link comercial en historias; el llamado a la acción apunta al link vigente. COMMUNITY: nada que invite a la pelea.',
     'SI ALGO SE ARREGLA CAMBIANDO TEXTO, NO FRENES: corregilo vos en `cambios`. «frena» SOLO por un número inventado o una contradicción con los datos, o por privacidad o tono negativo que no se puede reformular. Lo que falta (un corte, una fuente) no frena: se aclara en la bajada o en el motivo.',
     sinEjercicio(i) ? SIN_EJERCICIO_PUERTAS : CRITERIO_EJERCICIO,
     'La idea a controlar:',
     resumenIdea(i),
-    'Respondé SOLO un JSON válido, sin texto antes ni después: {"estado":"ok|frena","motivo":"hasta 3 líneas","cambios":[{"placa":1,"titulo":"","texto":""},{"campo":"titulo|gancho|dolor|dato|lectura|limite","valor":""}]}. En `cambios` van solo las correcciones que hacés (puede estar vacío).',
+    'Respondé SOLO un JSON válido, sin texto antes ni después: {"estado":"ok|frena","motivo":"hasta 3 líneas","cambios":[{"placa":1,"titulo":"","texto":""},{"placa":1,"clave":""},{"placa":1,"ref":"id de una referencia de la idea"},{"campo":"titulo|gancho|dolor|dato|lectura|limite","valor":""}]}. En `cambios` van solo las correcciones que hacés (puede estar vacío).',
   ].filter(Boolean).join('\n\n');
 }
 /* PURO. Aplica lo que el control corrigió: solo placas que existen (por `n`) y campos de texto permitidos, con los mismos topes que el borrador.
    Devuelve una copia de `datos` y cuántos cambios aplicó de verdad (un valor igual al que ya había no cuenta). */
-function aplicarCambiosControl(datos, cambios) {
+function aplicarCambiosControl(datos, cambios, idsRef) {
   const d = JSON.parse(JSON.stringify(datos || {}));
   let aplicados = 0;
+  const rechazados = []; /* lo que el control propuso y NO se aplicó, con su motivo */
   for (const c of Array.isArray(cambios) ? cambios : []) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
     if (c.placa !== undefined) {
@@ -1139,13 +1663,23 @@ function aplicarCambiosControl(datos, cambios) {
       const ti = txt(c.titulo, 120), tx = txt(c.texto, 400);
       if (ti && ti !== p.titulo) { p.titulo = ti; toco = true; }
       if (tx && tx !== p.texto) { p.texto = tx; toco = true; }
+      /* La palabra clave se acepta tal cual (tope); el ref SOLO si es una referencia de ESTA idea (sin la lista, no se toca). */
+      const cl = txt(c.clave, 40);
+      if (cl && cl !== p.clave) { p.clave = cl; toco = true; }
+      const rf = txt(c.ref, 40);
+      if (rf && rf !== p.ref) {
+        if (!Array.isArray(idsRef)) rechazados.push('placa ' + p.n + ': el ref «' + rf + '» no se pudo validar (sin la lista de referencias de la idea)');
+        else if (!idsRef.includes(rf)) rechazados.push('placa ' + p.n + ': el ref «' + rf + '» no es una imagen de esta idea');
+        else if (p.molde && p.molde !== 'texto' && p.molde !== 'captura') rechazados.push('placa ' + p.n + ': el molde «' + p.molde + '» no muestra imagen; cambiá primero el molde');
+        else { p.ref = rf; p.molde = 'captura'; toco = true; }
+      }
       if (toco) aplicados++;
     } else if (CAMPOS_TEXTO.includes(c.campo)) {
       const v = txt(c.valor, c.campo === 'titulo' ? 160 : 1200);
       if (v && v !== d[c.campo]) { d[c.campo] = v; aplicados++; }
     }
   }
-  return { datos: d, aplicados };
+  return { datos: d, aplicados, rechazados };
 }
 const motivoControl = (m) => String(m == null ? '' : m).split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 3).join('\n').slice(0, 400);
 
@@ -1190,10 +1724,12 @@ function controlar(req) {
       guardar(b2);
       return cerrar(t, null, salida, 'La idea cambió mientras se controlaba: volvé a controlar.');
     }
-    const ap = aplicarCambiosControl(i2.datos, r.cambios);
+    let idsRef = []; try { const rfs = referenciasDeIdea(id); idsRef = rfs.filter((x) => srcImagenDePlaca({ ref: x.id }, i2, rfs)).map((x) => x.id); } catch (_) { /* índice ilegible: ningún ref nuevo vale */ }
+    const ap = aplicarCambiosControl(i2.datos, r.cambios, idsRef);
     i2.datos = ap.datos;
     const cuando = ahora();
     i2.control = { estado: r.estado, motivo: motivoControl(r.motivo), cuando, cambiosAplicados: ap.aplicados };
+    if (ap.rechazados.length) { i2.control.rechazados = ap.rechazados.slice(0, 5); i2.historial.push({ cuando, que: 'Control: no se aplicó ' + ap.rechazados.slice(0, 5).join(' · ') + '.' }); }
     if (info && typeof info.costoUSD === 'number' && isFinite(info.costoUSD)) i2.control.costoUSD = info.costoUSD;
     if (r.estado === 'ok' && !i2.lista) {
       /* La métrica: cuánto tardó la idea en quedar lista (desde que se propuso, o desde su primer movimiento). */
@@ -1685,6 +2221,8 @@ function promptVideo(b, i) {
     'Sos el equipo de producción de video de MotorStats AR (proyecto en la carpeta actual). Español rioplatense, de entrenador a entrenador. Corrida automática: nadie va a contestarte.',
     SOLO_LECTURA,
     bloqueCriterio(b),
+    bloqueCerebro(),
+    bloqueDireccion(i),
     'Usá el agente mkt-productor-video con la herramienta Agent (model: "' + MODELOS.producir + '"; su definición está en .claude/agents/mkt-productor-video.md: si no pudieras llamarlo, seguí esa definición vos). Pasale la pieza (borrador, placas y copy) y las referencias de abajo. Tiene que abrir con Read cada imagen y cada cuadro de las referencias y tomar solo lo que indica «referenciasUsadas» (estilo, ritmo, tipografía, formato), nunca su contenido ni sus caras.',
     'PIEZA:\n' + resumenIdea(i),
     'Si existen, leé también los archivos de la pieza ya producida en ' + rel + '/ (pieza.json, copy.md, reel.md, carrusel.html).',
@@ -1767,6 +2305,8 @@ function montar(a, ruta) {
   a.get('/agencia/plantilla/:id', servirPlantilla);
   a.post('/api/agencia/agente', ruta((req) => hablarConAgente(req.body)));
   a.post('/api/agencia/aplicar', ruta((req) => aplicarCambios(req.body)));
+  a.post('/api/agencia/aprender', ruta(() => aprender()));
+  a.post('/api/agencia/aprender/decidir', ruta((req) => decidirAprendizaje(req.body)));
   a.post('/api/agencia/producir', ruta((req) => producir(req.body)));
   a.post('/api/agencia/producir-video', ruta((req) => producirVideo(req.body)));
   /* Referencias: la subida es la ÚNICA ruta con cuerpo crudo (express.raw solo acá; el resto sigue con el JSON global). */
@@ -1805,5 +2345,6 @@ function montar(a, ruta) {
 
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
-module.exports = { puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
-  procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio, renderPieza, controlar, promptControl, aplicarCambiosControl };
+module.exports = { pesoPlaca, densidadDe, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
+  procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio, renderPieza, controlar, promptControl, aplicarCambiosControl,
+  bloqueCerebro, bloqueDireccion, bloqueAprendizaje, validarDireccion, limpiarDatosMolde, camposMolde, MOLDES, PALETA, aprender, decidirAprendizaje, estadoAprendizaje, leerAprendizaje, servirPlantilla };

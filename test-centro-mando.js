@@ -2174,6 +2174,9 @@ titulo('Los agentes con Claude · la guarda numérica');
     const conBorrador = (id) => editarBanco(id, (i) => { i.datos = Object.assign({}, i.datos, JSON.parse(JSON.stringify(BORRADOR_OK))); });
     const espera = () => new Promise((r) => setImmediate(r));
     process.env.AGENCIA_DATOS = dirA;
+    /* Hermético: la regla de estilo del repo (contenido/memoria/ESTILO_PIEZA.md, local) no entra a los prompts de los tests; cada test que la necesita la apunta a la suya. */
+    const estiloPrevio = process.env.AGENCIA_ESTILO;
+    process.env.AGENCIA_ESTILO = pth.join(dirA, 'sin-estilo.md');
     try {
       let AGB = cargarAg();
       const llamadas = [];
@@ -2517,7 +2520,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       check('historias · proponer guarda el formato y el tipo; un tipo inválido es un error; con otro formato el tipo no se guarda', ideaDe(idHi).datos.formato === 'historias' && ideaDe(idHi).datos.tipoHistoria === 'venta' && /nutrición, venta o conexión/.test(lanza(() => AGB.proponer({ consigna: 'x', formato: 'historias', tipoHistoria: 'humor' })) || '') && !('tipoHistoria' in ideaDe(AGB.proponer({ consigna: 'x', formato: 'carrusel', tipoHistoria: 'venta' }).idNueva).datos) && AGB.proponer({ consigna: 'x', formato: 'historias' }).idNueva !== undefined);
       const iHi = ideaDe(idHi), bHi = AGB.banco(), iCar = ideaDe(idea0('CONSIGNA_CAR_HIST'));
       const pBH = AGB.promptBorrador(bHi, iHi), pBC = AGB.promptBorrador(bHi, iCar);
-      check('historias · promptBorrador nombra HISTORIAS_SISTEMA.md y GUIONES_Y_COPY.md, «1 a 6», palabraClave y 1080×1920; el del carrusel no los nombra y sigue con 3 a 12 placas', /HISTORIAS_SISTEMA\.md/.test(pBH) && /GUIONES_Y_COPY\.md/.test(pBH) && /1 a 6/.test(pBH) && /palabraClave/.test(pBH) && /1080×1920/.test(pBH) && /formatoVisual/.test(pBH) && !/HISTORIAS_SISTEMA|GUIONES_Y_COPY|palabraClave|1080×1920/.test(pBC) && /Entre 3 y 12 placas/.test(pBC));
+      check('historias · promptBorrador nombra HISTORIAS_SISTEMA.md y GUIONES_Y_COPY.md, «1 a 6», palabraClave y 1080×1920; el del carrusel no los nombra y sigue con 3 a 12 placas', /HISTORIAS_SISTEMA\.md/.test(pBH) && /GUIONES_Y_COPY\.md/.test(pBH) && /1 a 6/.test(pBH) && /palabraClave/.test(pBH) && /1080×1920/.test(pBH) && /formatoVisual/.test(pBH) && !/HISTORIAS_SISTEMA|palabraClave|1080×1920/.test(pBC) && /Entre 3 y 12 placas/.test(pBC));
       const HIST_JSON = { titulo: 'Titulo H', gancho: 'Gancho H', tipoHistoria: 'conexion', palabraClave: ' plan ', placas: [{ rol: 'gancho', formatoVisual: 'captura', texto: 'H1', visual: 'captura demo' }, { rol: 'inventado', formatoVisual: 'hologram', texto: 'H2' }], supuestos: [] };
       const vH = AGB.validarBorrador(HIST_JSON, iHi);
       check('historias · validarBorrador: palabra clave en mayúsculas, tipo de la lista, 1 historia alcanza, rol/formato desconocidos se normalizan; sin la idea de historias no se guarda nada de eso', vH.datos.palabraClave === 'PLAN' && vH.datos.tipoHistoria === 'conexion' && vH.datos.placas.length === 2 && vH.datos.placas[0].formatoVisual === 'captura' && vH.datos.placas[1].rol === '' && vH.datos.placas[1].formatoVisual === '' && AGB.validarBorrador({ palabraClave: 'DOS PALABRAS', tipoHistoria: 'venta', placas: [{ texto: 'a' }] }, iHi).datos.palabraClave === undefined && AGB.validarBorrador({ palabraClave: 'PLAN', gancho: 'g', placas: [{ texto: 'a' }] }, iCar).datos.palabraClave === undefined && AGB.validarBorrador({ gancho: 'g', placas: Array.from({ length: 9 }, (_, k) => ({ texto: 't' + k })) }, iHi).datos.placas.length === 6);
@@ -2668,7 +2671,7 @@ titulo('Los agentes con Claude · la guarda numérica');
 
       /* huella de lanzamiento: un cambio DURANTE la corrida no puede dar «sin cambios» */
       const idL = idea0('CONSIGNA_LANZ'); conBorrador(idL); instalar();
-      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); AGB.accion({ id: idL, accion: 'editar', cambios: { lectura: 'EDITADA_EN_CORRIDA' } }); setImmediate(() => cb(null, JSON.stringify({ puertas: { P1: { estado: 'ok', veredicto: 'v' } }, frenaEn: '', resumen: 'R' }), infoBuena)); };
+      AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); editarBanco(idL, (x) => { x.datos.lectura = 'EDITADA_EN_CORRIDA'; }); /* directo al banco: AGB.accion editar ya no se acepta con una tarea corriendo */ setImmediate(() => cb(null, JSON.stringify({ puertas: { P1: { estado: 'ok', veredicto: 'v' } }, frenaEn: '', resumen: 'R' }), infoBuena)); };
       AGB.puertas({ id: idL }); await espera();
       check('huella: un cambio durante la corrida (aplicarCambios/edición) no guarda la huella y la idea queda con cambios', !ideaDe(idL).huellaPuertas && AGB.estado().ideasHoy.concat(AGB.estado().enCurso).find((x) => x.id === idL).sinCambios === false && lanza(() => { AGB.puertas({ id: idL }); }) === null);
       await espera();
@@ -3411,6 +3414,406 @@ titulo('Los agentes con Claude · la guarda numérica');
         const bajando = ctxR.R_proc();
         AGR.est = estR(); AGR.est.refs = null; AGR.est.errRefs = 'roto <x>'; ctxR.R_pintar();
         check('UI: un video procesándose o un link bajándose mantiene el polling (refsEnProceso), y sin referencias (índice roto) el tablero se pinta igual y lo dice escapado', procesando === true && quieto === false && bajando === true && /No pude leer las referencias: roto &lt;x&gt;/.test(raizR.h));
+        /* ===== Director, cerebro y aprendizaje (2026-12-10) ===== */
+        titulo('Agencia · director, cerebro, moldes y aprendizaje');
+        {
+          instalar();
+          const PNG2 = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32)]);
+          const nuevaD = (formato) => AGB.proponer({ consigna: 'DIRECTOR ' + Math.random(), formato: formato || 'carrusel' }).idNueva;
+          const ideaD = (id) => AGB.banco().ideas.find((x) => x.id === id);
+          const aprFile = pth.join(dirA, 'agencia', 'aprendizaje.json');
+          const leerApr = () => JSON.parse(fsx.readFileSync(aprFile, 'utf8'));
+          const stubD = (resp) => { AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, typeof resp === 'string' ? resp : JSON.stringify(resp), { herramientas: [], turnos: 1 })); }; };
+          const TODOS = ['gancho-marcador', 'duelo', 'barras', 'linea', 'perfil', 'cancha', 'captura', 'pregunta', 'texto'];
+          const MALO = '<script>alert(1)</script>"\'&';
+          const datosTodos = {
+            'gancho-marcador': { marcadores: [{ valor: '−2', etiqueta: MALO }, { valor: '0:05', etiqueta: 'Reloj' }, { valor: '3', etiqueta: 'x' }, { valor: '4', etiqueta: 'sobra' }] },
+            duelo: { a: { rol: MALO, valor: '48/142', detalle: [MALO, 'b', 'c', 'd'] }, b: { rol: 'B', valor: '31/90', detalle: ['x'] }, liga: { etiqueta: 'Liga', valor: '34%' }, filtro: [MALO, 'f2', 'f3', 'f4', 'f5'] },
+            barras: { metricas: [{ nombre: MALO, liga: 150, filas: [{ q: 'A', valor: '18', pct: 72 }, { q: 'B', valor: '15', pct: 999 }] }], conclusion: MALO },
+            linea: { ejes: [MALO, 'F2'], series: [{ q: 'A', puntos: [30, 34, 41, 'x', 38] }, { q: 'B', puntos: [40, 30] }], apoyo: [MALO] },
+            perfil: { a: { rol: MALO, chips: [MALO, 'c2'], lectura: MALO }, b: { rol: 'B', chips: ['t'], lectura: 'l' }, sello: MALO },
+            cancha: { jugadores: [{ id: '1', x: 50, y: 75, tono: 'a' }, { id: MALO, x: 500, y: -9, tono: 'zzz' }], pasos: [{ texto: MALO, flechas: [{ de: [50, 75], a: [22, 57], tipo: 'pase' }, { de: [30, 30], a: [25, 50], tipo: 'bloqueo' }, { de: [20, 55], a: [45, 15], tipo: 'corte' }] }], pie: MALO },
+            captura: { lectura: MALO }, pregunta: { llamados: [MALO, 'dos', 'tres'] }, texto: {},
+          };
+          const ideaM = (molde, extra) => ({ id: 'x', datos: { formato: 'carrusel', direccion: { serie: 'BAJO LA LUPA', pie: 'Fase regular · 31 partidos · al 27/03/2026' }, placas: [Object.assign({ n: 1, rol: 'evidencia', molde, clave: 'tira', titulo: 'Quién tira la última', texto: 'Bajada ' + MALO, datos: datosTodos[molde] }, extra || {})] } });
+          const dibujos = { 'gancho-marcador': /class="marcadores"/, duelo: /class="duelo"/, barras: /class="barras"/, linea: /<svg class="gl"/, perfil: /class="perfil"/, cancha: /<svg class="cancha-svg"/, captura: /class="lect/, pregunta: /class="pregunta"/, texto: /class="baj/ };
+          for (const m of TODOS) {
+            const h = AGB.renderPieza(ideaM(m), {});
+            check('moldes · «' + m + '» se dibuja con su marca, la paleta del logo y todo escapado', dibujos[m].test(h) && /data-molde="/.test(h) && !/<script>alert/.test(h) && !/#f97316|#0b1220|#1e293b/i.test(h) && /#0A1930/.test(h) && /<em data-capa="clave">tira<\/em>/.test(h) && /BAJO LA LUPA/.test(h) && /Fase regular · 31 partidos · al 27\/03\/2026/.test(h) && /1 \/ 1/.test(h) && /Link en Bio \| @motorstats\.ar/.test(h));
+          }
+          const hBar = AGB.renderPieza(ideaM('barras'), {});
+          check('moldes · barras: el ancho sale del número acotado (999 → 100 %, liga 150 → 100 %) y las barras animan', /style="width:72%"/.test(hBar) && /style="width:100%"/.test(hBar) && /class="marca" style="left:100%"/.test(hBar) && /a-barra/.test(hBar));
+          const hCan = AGB.renderPieza(ideaM('cancha'), {});
+          check('moldes · cancha: líneas del módulo del panel, jugadores acotados 0-100, tres tipos de flecha y ningún número fuera de rango', /cancha-lineas/.test(hCan) && /fl-pase/.test(hCan) && /fl-bloqueo/.test(hCan) && /fl-corte/.test(hCan) && /jug-neutro/.test(hCan) && !/NaN|Infinity|undefined/.test(hCan) && /cx="150"/.test(hCan) && /cy="0"/.test(hCan));
+          check('moldes · línea: un punto no numérico queda como hueco (null) y el trazo anima', (AGB.limpiarDatosMolde('linea', datosTodos.linea).series[0].puntos.length === 5 && AGB.limpiarDatosMolde('linea', datosTodos.linea).series[0].puntos[3] === null) && /a-traza/.test(AGB.renderPieza(ideaM('linea'), {})));
+          const hDu = AGB.renderPieza(ideaM('duelo'), {});
+          check('moldes · duelo: topes (3 detalles, 4 chips) y las dos cartas entran por los costados', (hDu.match(/<li>/g) || []).length === 4 && (hDu.match(/<span>/g) || []).length === 5 && /a-izq/.test(hDu) && /a-der/.test(hDu));
+          check('moldes · un molde inválido o sin datos cae a «texto» y nunca rompe', ['inventado', '', null, 7].every((m) => /data-molde="texto"/.test(AGB.renderPieza(ideaM(m), {}))) && ['duelo', 'barras', 'linea', 'perfil', 'cancha', 'gancho-marcador'].every((m) => /data-molde="texto"/.test(AGB.renderPieza(ideaM(m, { datos: 'basura' }), {}))) && /data-molde="texto"/.test(AGB.renderPieza(ideaM('barras', { datos: { metricas: [{ filas: [] }] } }), {})));
+          check('moldes · limpiarDatosMolde es idempotente y acota (pct, liga, coordenadas)', (() => { const a = AGB.limpiarDatosMolde('barras', datosTodos.barras); return JSON.stringify(AGB.limpiarDatosMolde('barras', a)) === JSON.stringify(a) && a.metricas[0].filas[1].pct === 100 && a.metricas[0].liga === 100; })() && AGB.limpiarDatosMolde('cancha', datosTodos.cancha).jugadores[1].x === 100 && AGB.limpiarDatosMolde('cancha', datosTodos.cancha).jugadores[1].tono === 'neutro');
+          check('moldes · la plantilla tiene animaciones a-*, retrasos d1…d9, reposo completo (both) y respeta prefers-reduced-motion', ['sube', 'izq', 'der', 'pop', 'barra', 'traza', 'aro', 'fade'].every((a) => new RegExp('\\.a-' + a + '\\{').test(hDu)) && /\.d9\{/.test(hDu) && /\.d1\{/.test(hDu) && /both/.test(hDu) && /prefers-reduced-motion:reduce/.test(hDu) && !/<script/i.test(hDu));
+          const hCap = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'captura', titulo: 'Panel', texto: 't', ref: 'r1' }] } }, { referencias: [{ id: 'r1', tipo: 'archivo', ideas: ['x'], carpeta: '2026-12-10-p1', archivo: 'a.pdf' }] });
+          check('moldes · captura con un ref que no es imagen no rompe y no pinta <img>', /data-molde="captura"/.test(hCap) && !/<img/.test(hCap));
+
+          /* La captura con la imagen real, la regla de la captura y la dirección */
+          const idC = nuevaD('carrusel');
+          const rC = AGB.subirReferencia({ destino: idC, nombre: 'panel.png', buffer: PNG2 }).referencia;
+          const placasV = [1, 2, 3].map((n) => ({ n, rol: n === 2 ? 'evidencia' : 'gancho', titulo: 'P' + n, texto: 'X' + n, molde: 'duelo', datos: { a: { rol: 'A' } } }));
+          const bruto = { titulo: 'T', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { descripcion: 'd' }, placas: placasV,
+            direccion: { sentido: 'S'.repeat(500), serie: 'BAJO LA LUPA', tono: 'T'.repeat(300), pie: 'P'.repeat(300), arco: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((n) => ({ molde: n === 2 ? 'nada' : 'duelo', para: 'q'.repeat(300) })) } };
+          const vD = AGB.validarBorrador(bruto, ideaD(idC));
+          check('regla de la captura: con imágenes y ninguna placa con ref, y todas con molde rico, entra una placa «captura» nueva antes del cierre y queda anotado', vD.datos.placas.length === 4 && vD.datos.placas[2].ref === rC.id && vD.datos.placas[2].molde === 'captura' && vD.datos.placas[1].molde === 'duelo' && !vD.datos.placas[0].ref && vD.ajustesAutomaticos.length === 1 && /captura/.test(vD.ajustesAutomaticos[0]));
+          check('regla de la captura: si ya hay una placa con ref válido no se toca nada; sin imágenes tampoco', (() => { const p2 = JSON.parse(JSON.stringify(placasV)); p2[0].ref = rC.id; p2[0].molde = 'texto'; delete p2[0].datos; const v = AGB.validarBorrador(Object.assign({}, bruto, { placas: p2 }), ideaD(idC)); return !v.ajustesAutomaticos && v.datos.placas[0].ref === rC.id && v.datos.placas[1].molde === 'duelo'; })() && !AGB.validarBorrador(bruto, ideaD(nuevaD('carrusel'))).ajustesAutomaticos);
+          check('validarBorrador: guarda direccion con topes (sentido 300, tono 200, pie 160, arco regenerado contra las 4 placas finales, molde inválido → texto, para 200)', vD.datos.direccion.sentido.length === 300 && vD.datos.direccion.tono.length === 200 && vD.datos.direccion.pie.length === 160 && vD.datos.direccion.arco.length === 4 && vD.datos.direccion.arco[1].molde === 'texto' && vD.datos.direccion.arco[0].para.length === 200 && vD.datos.direccion.serie === 'BAJO LA LUPA');
+          check('validarBorrador: sin dirección o con basura no inventa nada', !('direccion' in AGB.validarBorrador(Object.assign({}, bruto, { direccion: 'x' }), ideaD(idC)).datos) && AGB.validarDireccion({}) === null && AGB.validarDireccion([1]) === null);
+          const hImg = AGB.renderPieza({ id: idC, datos: { placas: [{ n: 1, molde: 'captura', titulo: 'Panel', texto: 't', ref: rC.id }] } }, { referencias: AGB.estadoReferencias().referencias.filter((r) => (r.ideas || []).includes(idC)) });
+          check('moldes · captura con una imagen de la idea pinta <img class="ref"> en su marco', /data-capa="imagen"><img class="ref" src="\/agencia\/referencias\//.test(hImg));
+
+          /* servirPlantilla: visor, nonce y CSP */
+          const regV = { get: {}, post: {} };
+          AGB.montar({ get: (r, ...h) => { regV.get[r] = h; }, post: (r, ...h) => { regV.post[r] = h; } }, (f) => f);
+          const resV = () => { const r = { codigo: 200, cuerpo: null, cab: {} }; r.status = (c) => { r.codigo = c; return r; }; r.end = (m) => { r.cuerpo = m; return r; }; r.setHeader = (k, v) => { r.cab[k] = v; }; return r; };
+          const pideV = (id, query) => { const r = resV(); regV.get['/agencia/plantilla/:id'][0]({ params: { id }, query }, r); return r; };
+          const idV = nuevaD('carrusel'); conBorrador(idV);
+          const rSin = pideV(idV, {}), rVis = pideV(idV, { visor: '1' }), rVis2 = pideV(idV, { visor: '1' });
+          const nonceCsp = (r) => (/script-src 'nonce-([A-Za-z0-9_-]+)'/.exec(r.cab['Content-Security-Policy']) || [])[1];
+          check('plantilla sin visor: la CSP no tiene script-src y la página no lleva <script>', !/script-src/.test(rSin.cab['Content-Security-Policy']) && !/<script/i.test(rSin.cuerpo));
+          check('plantilla con ?visor=1: el nonce de la CSP coincide con el del <script nonce>, es nuevo en cada respuesta y trae ▶, línea de tiempo y Confección', !!nonceCsp(rVis) && rVis.cuerpo.includes('<script nonce="' + nonceCsp(rVis) + '">') && nonceCsp(rVis) !== nonceCsp(rVis2) && /▶ todas/.test(rVis.cuerpo) && /type="range"/.test(rVis.cuerpo) && /Confección/.test(rVis.cuerpo) && /getAnimations/.test(rVis.cuerpo) && /data-capa=/.test(rVis.cuerpo) && (rVis.cuerpo.match(/<script/g) || []).length === 1);
+          check('renderPieza: visor sin nonce válido no emite ningún <script>', !/<script/i.test(AGB.renderPieza(ideaM('duelo'), { visor: true })) && !/<script/i.test(AGB.renderPieza(ideaM('duelo'), { visor: true, nonce: '"><script>' })));
+
+          /* El cerebro */
+          const estiloTmp = pth.join(dirA, 'ESTILO_TEST.md');
+          const estiloAntes = process.env.AGENCIA_ESTILO;
+          fsx.writeFileSync(estiloTmp, 'REGLA_UNICA_DE_ESTILO ' + 'x'.repeat(20000));
+          process.env.AGENCIA_ESTILO = estiloTmp;
+          const bcCon = AGB.bloqueCerebro();
+          fsx.writeFileSync(estiloTmp, 'OTRA_REGLA_EDITADA');
+          check('bloqueCerebro: incluye el ESTILO_PIEZA.md si existe, con tope de 14 KB, y lo relee en cada llamada (sin caché)', /REGLA_UNICA_DE_ESTILO/.test(bcCon) && bcCon.length < 14 * 1024 + 800 && /OTRA_REGLA_EDITADA/.test(AGB.bloqueCerebro()) && !/REGLA_UNICA/.test(AGB.bloqueCerebro()) && /PATRONES_VISUALES\.md/.test(bcCon) && /GUIONES_Y_COPY\.md/.test(bcCon));
+          process.env.AGENCIA_ESTILO = pth.join(dirA, 'no-existe.md');
+          const bcSin = AGB.bloqueCerebro();
+          check('bloqueCerebro: sin el archivo va el resumen embebido (paleta, moldes y voz) y sigue igual', /#0A1930/.test(bcSin) && /gancho-marcador/.test(bcSin) && /integrante más de tu cuerpo técnico/.test(bcSin) && /SGADD/.test(bcSin) && /PATRONES_VISUALES\.md/.test(bcSin));
+          process.env.AGENCIA_ESTILO = estiloAntes;
+
+          /* Los prompts llevan cerebro, dirección y aprendizaje */
+          const idP2 = nuevaD('carrusel'); conBorrador(idP2);
+          editarBanco(idP2, (i) => { i.datos.direccion = { sentido: 'SENTIDO_DEL_DIRECTOR', serie: 'BAJO LA LUPA', tono: 'TONO_X', pie: 'PIE_X', arco: [{ n: 1, molde: 'duelo', para: 'PARA_X' }] }; });
+          AGB.accion({ id: idP2, accion: 'editar', cambios: { lectura: 'LECTURA_CORREGIDA_ANTES_DESPUES' } });
+          const bP = AGB.banco(), iP = ideaD(idP2);
+          const pr = {
+            borrador: AGB.promptBorrador(bP, iP), historias: AGB.promptBorrador(bP, Object.assign({}, iP, { datos: Object.assign({}, iP.datos, { formato: 'historias' }) })), control: AGB.promptControl(bP, iP, idP2),
+            puertas: AGB.promptPuertas(bP, iP, idP2, { desde: 'P1', obligatorios: ['a'], aCorrer: ['P1'], yaAprobadas: [], previas: {}, ficha: 'f.md' }), chat: AGB.promptChat(bP, 'mkt-cmo', iP, 'hola'), producir: AGB.promptProducir(bP, iP), video: AGB.promptVideo(bP, iP),
+          };
+          check('prompts · todos llevan el cerebro (los 7 prompts)', Object.values(pr).every((p) => /EL CEREBRO DE MOTORSTATS/.test(p) && /PATRONES_VISUALES\.md/.test(p)));
+          check('prompts · control, puertas, chat, producir y video llevan el BRIEF DEL DIRECTOR con su sentido y arco', ['control', 'puertas', 'chat', 'producir', 'video'].every((k) => /BRIEF DEL DIRECTOR/.test(pr[k]) && /SENTIDO_DEL_DIRECTOR/.test(pr[k]) && /1 · duelo · para PARA_X/.test(pr[k])));
+          check('prompts · borrador (carrusel e historias), control y puertas llevan lo aprendido', ['borrador', 'historias', 'control', 'puertas'].every((k) => /LO QUE LA DIRECCIÓN YA CORRIGIÓ: no repitas esos errores/.test(pr[k]) && /LECTURA_CORREGIDA_ANTES_DESPUES/.test(pr[k])));
+          check('prompts · el borrador se escribe como DIRECTOR (pide direccion, arco y moldes) y el control suma la línea ESTILO y acepta clave y ref', /ESCRIBÍ PRIMERO COMO DIRECTOR/.test(pr.borrador) && /"direccion"/.test(pr.borrador) && /gancho-marcador/.test(pr.borrador) && /ESCRIBÍ PRIMERO COMO DIRECTOR/.test(pr.historias) && /- ESTILO/.test(pr.control) && /"clave"/.test(pr.control) && /"ref"/.test(pr.control) && !/titular \+ bajada por placa/.test(pr.control));
+          check('prompts · sin dirección no hay brief (queda vacío)', AGB.bloqueDireccion({ datos: {} }) === '' && AGB.bloqueDireccion(null) === '');
+
+          /* armarBorrador con dirección guardada y ajustes */
+          const idB = nuevaD('carrusel');
+          AGB.subirReferencia({ destino: idB, nombre: 'p.png', buffer: PNG2 });
+          stubD(Object.assign({}, bruto, { direccion: { sentido: 'SENT_BORR', serie: 'EL ERROR', tono: 't', pie: 'p', arco: [{ molde: 'duelo', para: 'a' }] } }));
+          AGB.armarBorrador({ idea: idB }); await espera(); await espera();
+          check('armarBorrador: guarda la dirección en la idea y los ajustes automáticos (placa captura con ref)', ideaD(idB).datos.direccion.sentido === 'SENT_BORR' && ideaD(idB).ajustesAutomaticos.length === 1 && ideaD(idB).datos.placas.some((p) => p.molde === 'captura' && p.ref));
+          const h1 = AGB.huella(AGB.banco(), ideaD(idB));
+          editarBanco(idB, (i) => { i.datos.direccion.tono = 'otro'; });
+          check('la dirección entra en la huella (cambiarla cambia lo que miran las puertas)', AGB.huella(AGB.banco(), ideaD(idB)) !== h1);
+
+          /* editar direccion + aprendizaje */
+          AGB.accion({ id: idB, accion: 'editar', cambios: { direccion: { sentido: 'SENTIDO_NUEVO', tono: 't'.repeat(500) } } });
+          check('editar con direccion: cambia el sentido, topea el tono, conserva la serie y queda en el aprendizaje', ideaD(idB).datos.direccion.sentido === 'SENTIDO_NUEVO' && ideaD(idB).datos.direccion.tono.length === 200 && ideaD(idB).datos.direccion.serie === 'EL ERROR' && leerApr().correcciones.some((c) => c.campo === 'direccion.sentido' && c.antes === 'SENT_BORR' && c.despues === 'SENTIDO_NUEVO'));
+          editarBanco(idB, (i) => { i.control = { estado: 'ok', cuando: new Date().toISOString() }; });
+          AGB.accion({ id: idB, accion: 'editar', cambios: { direccion: { pie: 'PIE_NUEVO' } } });
+          check('editar con direccion no invalida el control (como cualquier edición de texto)', ideaD(idB).control && ideaD(idB).control.estado === 'ok' && ideaD(idB).datos.direccion.pie === 'PIE_NUEVO');
+          const nCorr = leerApr().correcciones.length;
+          AGB.accion({ id: idB, accion: 'editar', cambios: { direccion: { pie: 'PIE_NUEVO' } } });
+          check('aprendizaje: una edición que no cambia nada no registra', leerApr().correcciones.length === nCorr);
+
+          /* placa, clave, descartar, aprobar */
+          const idA = nuevaD('carrusel'); conBorrador(idA);
+          const aprAntes = leerApr().correcciones.length;
+          AGB.accion({ id: idA, accion: 'placa', n: 1, titulo: 'Titular nuevo', clave: 'nuevo' });
+          const ultima = leerApr().correcciones.slice(-1)[0];
+          check('accion placa: acepta clave, registra molde, antes y después, y solo si algo cambió', ideaD(idA).datos.placas[0].clave === 'nuevo' && ultima.idea === idA && ultima.n === 1 && ultima.molde === 'texto' && ultima.antes.titulo === 'a' && ultima.despues.titulo === 'Titular nuevo' && ultima.despues.clave === 'nuevo');
+          AGB.accion({ id: idA, accion: 'placa', n: 1, titulo: 'Titular nuevo' });
+          check('accion placa: sin cambios reales no suma una corrección y vaciar la clave la borra', leerApr().correcciones.length === aprAntes + 1 && (AGB.accion({ id: idA, accion: 'placa', n: 1, clave: '' }), !('clave' in ideaD(idA).datos.placas[0])));
+          AGB.accion({ id: idA, accion: 'descartar', texto: 'MOTIVO_DESCARTE' });
+          check('descartar con motivo registra {idea, titulo, motivo}; sin motivo no registra', leerApr().descartes.slice(-1)[0].motivo === 'MOTIVO_DESCARTE' && leerApr().descartes.slice(-1)[0].idea === idA && (() => { const n0 = leerApr().descartes.length; const x = nuevaD('carrusel'); AGB.accion({ id: x, accion: 'descartar' }); return leerApr().descartes.length === n0; })());
+          editarBanco(idP2, (i) => { i.control = { estado: 'ok', cuando: new Date().toISOString() }; });
+          AGB.accion({ id: idP2, accion: 'aprobar' });
+          const apv = leerApr().aprobadas.slice(-1)[0];
+          check('aprobar registra título, sentido y el arco (molde y titular)', apv.idea === idP2 && apv.sentido === 'SENTIDO_DEL_DIRECTOR' && apv.arco.length === 3 && /^texto: a/.test(apv.arco[0]));
+          for (let k = 0; k < 70; k++) { const x = nuevaD('carrusel'); conBorrador(x); AGB.accion({ id: x, accion: 'placa', n: 1, titulo: 'T' + k }); }
+          check('aprendizaje: los topes de las listas se respetan (correcciones ≤ 60)', leerApr().correcciones.length === 60);
+          for (let k = 0; k < 35; k++) { const x = nuevaD('carrusel'); AGB.accion({ id: x, accion: 'descartar', texto: 'm' + k }); }
+          check('aprendizaje: descartes ≤ 30 y aprobadas ≤ 12', leerApr().descartes.length === 30 && leerApr().aprobadas.length <= 12);
+          check('estado() expone el aprendizaje (correcciones, pendientes, propuestas, nuevas desde la destilación)', (() => { const a = AGB.estado().aprendizaje; return a.correcciones === 60 && a.pendientes === 0 && Array.isArray(a.propuestas) && a.nuevasDesdeDestilacion > 0; })());
+          check('bloqueAprendizaje: antes → después, motivos y piezas aprobadas, con tope de 5 KB', (() => { const t = AGB.bloqueAprendizaje(); return /Correcciones \(antes → después\)/.test(t) && /m34/.test(t) && /Piezas que la dirección aprobó/.test(t) && t.length <= 5 * 1024; })());
+
+          /* Destilar */
+          instalar(); llamadas.length = 0;
+          stubD({ propuestas: [{ texto: 'Regla nueva uno', porQue: 'p1', evidencia: 'e1' }, { texto: 'Regla nueva uno', porQue: 'dup', evidencia: '' }, { texto: AGB.CRITERIO_INICIAL[1], porQue: 'ya existe', evidencia: '' }, { texto: 'Regla nueva dos', porQue: 'p2', evidencia: 'e2' }, { texto: 'Regla tres', porQue: '', evidencia: '' }, { texto: 'Regla cuatro', porQue: '', evidencia: '' }] });
+          AGB.criterio({ accion: 'agregar', texto: AGB.CRITERIO_INICIAL[1] });
+          const rAp = AGB.aprender();
+          await espera(); await espera();
+          check('aprender: corre con el corredor reemplazado (sonnet, esfuerzo medio, tipo aprender) y guarda como mucho 3 propuestas pendientes, deduplicadas', rAp.ok === true && llamadas.length === 1 && llamadas[0].op.tipo === 'aprender' && llamadas[0].op.modelo === 'sonnet' && llamadas[0].op.esfuerzo === 'medium' && leerApr().propuestas.length === 3 && leerApr().propuestas.every((p) => p.estado === 'pendiente' && p.id && p.texto.length <= 300) && !leerApr().propuestas.some((p) => /dup|ya existe/.test(p.porQue)));
+          check('aprender: no toca el criterio por su cuenta y fija ultimaDestilacion', !AGB.estado().criterio.reglas.some((r) => r.texto === 'Regla nueva uno') && !!leerApr().ultimaDestilacion && AGB.estado().aprendizaje.pendientes === 3 && AGB.estado().aprendizaje.nuevasDesdeDestilacion === 0);
+          llamadas.length = 0;
+          const rNada = AGB.aprender();
+          check('aprender: sin nada nuevo no corre y avisa «Nada nuevo para aprender»', llamadas.length === 0 && /Nada nuevo para aprender/.test(rNada.aviso));
+          const pend = leerApr().propuestas;
+          AGB.decidirAprendizaje({ id: pend[0].id, decision: 'aceptar' });
+          const regA = AGB.estado().criterio.reglas.find((r) => r.texto === pend[0].texto);
+          check('aceptar suma la regla a «Mi criterio» con origen «aprendida» y la escribe en criterio-vigente.md', !!regA && regA.origen === 'aprendida' && regA.activa === true && mdVigente().includes(pend[0].texto) && leerApr().propuestas[0].estado === 'aceptada');
+          const nReglas = AGB.estado().criterio.reglas.length;
+          AGB.decidirAprendizaje({ id: pend[1].id, decision: 'rechazar' });
+          check('rechazar no suma la regla; una propuesta ya decidida, inexistente o una decisión inválida dan error', AGB.estado().criterio.reglas.length === nReglas && leerApr().propuestas[1].estado === 'rechazada' && !!lanza(() => AGB.decidirAprendizaje({ id: pend[1].id, decision: 'aceptar' })) && !!lanza(() => AGB.decidirAprendizaje({ id: 'a-999', decision: 'aceptar' })) && !!lanza(() => AGB.decidirAprendizaje({ id: pend[2].id, decision: 'x' })));
+          check('montar: registra las rutas de aprender y decidir', !!regV.post['/api/agencia/aprender'] && !!regV.post['/api/agencia/aprender/decidir']);
+          fsx.writeFileSync(aprFile, '{roto');
+          check('aprendizaje.json ilegible: no se pisa, la acción de la dirección sigue y lo aprendido queda vacío', (() => { const x = nuevaD('carrusel'); conBorrador(x); AGB.accion({ id: x, accion: 'placa', n: 1, titulo: 'OK' }); return fsx.readFileSync(aprFile, 'utf8') === '{roto' && AGB.bloqueAprendizaje() === '' && !!AGB.estado().aprendizaje.error; })());
+          fsx.rmSync(aprFile, { force: true });
+          instalar();
+        }
+
+        /* ===== Director, cerebro y aprendizaje · vuelta 2 (2026-12-10) ===== */
+        titulo('Agencia · vuelta 2: lo que ven control y puertas, captura sin pisar, densidad, es-AR y visor');
+        {
+          instalar();
+          const tick = () => { const t0 = Date.now(); while (Date.now() === t0) { /* un ms de diferencia entre lo registrado y la destilación */ } };
+          const regW = { get: {}, post: {} };
+          AGB.montar({ get: (r, ...h) => { regW.get[r] = h; }, post: (r, ...h) => { regW.post[r] = h; } }, (f) => f);
+          const PNGv = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32)]);
+          const PDFv = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(32, 32)]);
+          const nuevaV = () => AGB.proponer({ consigna: 'V2 ' + Math.random(), formato: 'carrusel' }).idNueva;
+          const ideaV = (id) => AGB.banco().ideas.find((x) => x.id === id);
+          const aprF = pth.join(dirA, 'agencia', 'aprendizaje.json');
+          const leerA = () => JSON.parse(fsx.readFileSync(aprF, 'utf8'));
+          const stubV = (resp) => { AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, typeof resp === 'string' ? resp : JSON.stringify(resp), { herramientas: [], turnos: 1 })); }; };
+          const base = (placas, extra) => Object.assign({ titulo: 'T', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { descripcion: 'd' }, placas }, extra || {});
+          const DUELO = { a: { rol: 'A', valor: '48/142', detalle: ['eFG% 52'] }, b: { rol: 'B', valor: '31/90' } };
+
+          /* BLOQUEA · control y puertas ven molde, clave, ref y datos con todos sus números */
+          const idR = nuevaV(); conBorrador(idR);
+          const rImg = AGB.subirReferencia({ destino: idR, nombre: 'c.png', buffer: PNGv }).referencia;
+          editarBanco(idR, (i) => { i.datos.placas = [{ n: 1, rol: 'gancho', titulo: 'a', texto: 'x', molde: 'duelo', clave: 'PAR', ref: rImg.id, datos: DUELO }, { n: 2, rol: 'dolor', titulo: 'b', texto: 'y' }, { n: 3, rol: 'cierre', titulo: 'c', texto: 'z' }]; });
+          const iR = ideaV(idR), bR = AGB.banco();
+          const pC = AGB.promptControl(bR, iR, idR), pP = AGB.promptPuertas(bR, iR, idR, { desde: 'P1', obligatorios: ['a'], aCorrer: ['P1'], yaAprobadas: [], previas: {}, ficha: 'f.md' }), pV = AGB.promptProducir(bR, iR);
+          check('resumenIdea · control, puertas y producir ven por placa el molde, la clave, el ref y los datos del molde con TODOS sus números', [pC, pP, pV].every((p) => /molde duelo/.test(p) && /clave «PAR»/.test(p) && new RegExp('ref ' + rImg.id).test(p) && /"valor":"48\/142"/.test(p) && /"valor":"31\/90"/.test(p)));
+
+          /* S1 · una placa con molde y datos no se descarta por la bajada vacía */
+          const BARRAS = { metricas: [{ nombre: 'm', filas: [{ q: 'A', valor: '1', pct: 50 }] }] };
+          const s1 = AGB.validarBorrador(base([{ rol: 'gancho', titulo: 'a', texto: 'x' }, { rol: 'evidencia', titulo: 'b', texto: '', molde: 'barras', datos: BARRAS }, { rol: 'propuesta', titulo: 'c', texto: '', molde: 'cancha', datos: { jugadores: [{ id: '1', x: 1, y: 2 }] } }, { rol: 'cierre', titulo: 'd', texto: '', molde: 'texto' }]), ideaV(nuevaV()));
+          check('S1 · validarBorrador conserva las placas con molde y datos aunque el texto esté vacío (3 de 4) y descarta la vacía de molde texto', s1.datos.placas.length === 3 && s1.datos.placas[1].molde === 'barras' && s1.datos.placas[2].molde === 'cancha' && s1.datos.placas.map((p) => p.n).join() === '1,2,3');
+          check('S1 · borradorCompleto cuenta esas placas (3 con contenido = completo)', AGB.borradorCompleto({ id: 'x', datos: { titulo: 't', gancho: 'g', dolor: 'd', dato: 'da', lectura: 'l', limite: 'li', ejercicio: { descripcion: 'd' }, placas: s1.datos.placas } }).ok === true);
+
+          /* S2 · la captura nunca pisa un molde rico */
+          const idS = nuevaV(); const rS = AGB.subirReferencia({ destino: idS, nombre: 's.png', buffer: PNGv }).referencia;
+          const ricas = [{ rol: 'gancho', titulo: 'a', texto: 'x', molde: 'duelo', datos: DUELO }, { rol: 'evidencia', titulo: 'b', texto: 'y', molde: 'barras', datos: BARRAS }, { rol: 'cierre', titulo: 'c', texto: 'z' }];
+          const sA = AGB.validarBorrador(base(ricas.map((p) => Object.assign({}, p))), ideaV(idS));
+          check('S2 · si todas las placas intermedias son ricas, la captura entra como placa NUEVA antes del cierre y los moldes ricos quedan intactos', sA.datos.placas.length === 4 && sA.datos.placas[2].molde === 'captura' && sA.datos.placas[2].ref === rS.id && sA.datos.placas[0].molde === 'duelo' && sA.datos.placas[1].molde === 'barras' && sA.datos.placas[1].datos.metricas && sA.datos.placas[3].titulo === 'c' && sA.datos.placas.map((p) => p.n).join() === '1,2,3,4' && /se agregó la placa 3/.test(sA.ajustesAutomaticos[0]));
+          const sB = AGB.validarBorrador(base([ricas[0], { rol: 'dolor', titulo: 'b', texto: 'y' }, { rol: 'evidencia', titulo: 'c', texto: 'z', molde: 'duelo', datos: DUELO }, ricas[2]].map((p) => Object.assign({}, p))), ideaV(idS));
+          check('S2 · prefiere una placa «texto» (aunque no sea evidencia) y no toca la rica de evidencia', sB.datos.placas.length === 4 && sB.datos.placas[1].molde === 'captura' && sB.datos.placas[1].ref === rS.id && sB.datos.placas[2].molde === 'duelo' && !sB.datos.placas[2].ref);
+          const sC = AGB.validarBorrador(base([ricas[0], { rol: 'evidencia', titulo: 'b', texto: 'y' }, { rol: 'dolor', titulo: 'c', texto: 'z' }, ricas[2]].map((p) => Object.assign({}, p))), ideaV(idS));
+          check('S2 · entre placas «texto» elige la de rol evidencia/propuesta', sC.datos.placas[1].molde === 'captura' && sC.datos.placas[2].molde === 'texto' && sC.datos.placas.length === 4);
+          const sD = AGB.validarBorrador(base(ricas.map((p) => Object.assign({}, p)), { direccion: { sentido: 's', arco: [{ molde: 'duelo' }, { molde: 'barras' }, { molde: 'pregunta', para: 'cierre' }] } }), ideaV(idS));
+          check('S2 · al insertar una placa se renumera también el arco de la dirección (el cierre pasa al 4 y la captura entra en el 3)', sD.datos.direccion.arco.map((a) => a.n + ':' + a.molde).join() === '1:duelo,2:barras,3:captura,4:pregunta');
+
+          /* S3 · densidad */
+          const perfilCargado = { a: { rol: 'Creador de ventaja con mucho volumen', chips: ['USG alto y sostenido', 'AST 24% sobre el equipo', 'TS 58% en la fase', 'PPP 1,05 en jugadas'], lectura: 'Fuerza la ayuda del lado fuerte y decide con la pelota en las manos casi siempre.' }, b: { rol: 'Finalizador de transición y lado débil', chips: ['TS 61% en la fase', 'USG medio y estable', 'eFG% 55 desde el perímetro', 'TOV bajo'], lectura: 'Recibe, define rápido y se mueve sin pelota para generar la segunda opción del ataque.' }, sello: 'lectura, no dato medido' };
+          const hDen = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'perfil', titulo: 'Qué tipo de jugador es cada uno', texto: 'Una bajada larga que explica por qué los dos perfiles se complementan en la cancha cuando el rival cambia.', datos: perfilCargado }, { n: 2, titulo: 'Corta', texto: 'x' }] } }, {});
+          check('S3 · una placa perfil cargada sale con densidad (data-densidad ≥ 1) y una liviana no la lleva; el CSS achica titular y textos', /data-molde="perfil" data-densidad="[123]"/.test(hDen) && !/data-molde="texto" data-densidad/.test(hDen) && /\[data-densidad="1"\] h2\{/.test(hDen) && /\[data-densidad="2"\] \.baj\{/.test(hDen));
+
+          /* S4 · es-AR y leyenda */
+          const hAR = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'linea', titulo: 'T', texto: 't', datos: { ejes: ['a', 'b'], series: [{ q: 'Beta', puntos: [30.6, 41.25] }] } }, { n: 2, molde: 'duelo', titulo: 'D', texto: 't', datos: { a: { rol: 'A', valor: '52.1%' }, b: { rol: 'B', valor: '1.05' }, liga: { etiqueta: 'l', valor: '34.5' } } }, { n: 3, molde: 'gancho-marcador', titulo: 'G', texto: 't', datos: { marcadores: [{ valor: '3.5', etiqueta: 'x' }] } }] } }, {});
+          check('S4 · los números de la línea y los valores van con coma (30,6 · 41,3 · 52,1% · 1,05 · 34,5 · 3,5) y ninguno con punto', />30,6</.test(hAR) && />41,3</.test(hAR) && />52,1%</.test(hAR) && />1,05</.test(hAR) && />34,5</.test(hAR) && />3,5</.test(hAR) && !/>30\.6<|>52\.1%<|>1\.05<|>34\.5<|>3\.5</.test(hAR));
+          check('S4 · la leyenda A/B de la línea es legible (5cqw con punto de color)', /\.leyenda\{[^}]*font-size:5cqw/.test(hAR) && /\.lc:before\{/.test(hAR) && />Beta</.test(hAR));
+
+          /* S5 y S6 · el visor */
+          const iV = { id: 'x', datos: { placas: [{ n: 1, titulo: 'T', texto: 't' }] } };
+          const hVis = AGB.renderPieza(iV, { visor: true, nonce: 'abcdef0123456789' }), hNo = AGB.renderPieza(iV, {});
+          check('S5 · el visor es una grilla de placas de ~380 px (auto-fill), con ▶ por placa y los controles arriba; sin visor la plantilla queda igual (sin grilla)', /grid-template-columns:repeat\(auto-fill,minmax\(min\(100%,380px\),380px\)\)/.test(hVis) && /min\(100%,380px\)/.test(hVis) && hVis.indexOf('visor-barra') < hVis.indexOf('<main>') && /data-play/.test(hVis) && !/auto-fill/.test(hNo) && !/data-play|visor-barra/.test(hNo) && /main\{display:flex/.test(hNo));
+          check('S6 · en el visor la serie deja lugar al ▶ (padding derecho) y sin visor no', /\.in header\{padding-right:14cqw\}/.test(hVis) && !/padding-right:14cqw/.test(hNo));
+
+          /* barras sin pct y línea con huecos */
+          const hBn = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'barras', titulo: 'T', texto: 't', datos: { metricas: [{ nombre: 'm', filas: [{ q: 'A', valor: '18,2' }, { q: 'B', valor: '15', pct: 40 }] }] } }] } }, {});
+          check('barras · un pct ausente NO dibuja barra (nunca 0 %): queda el rótulo del valor; el que sí lo trae la dibuja', !/width:0%/.test(hBn) && (hBn.match(/<i class="barra/g) || []).length === 1 && /sin barra/.test(hBn) && />18,2</.test(hBn) && AGB.limpiarDatosMolde('barras', { metricas: [{ filas: [{ q: 'A', valor: '1' }] }] }).metricas[0].filas[0].pct === null);
+          const hHu = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'linea', titulo: 'T', texto: 't', datos: { ejes: ['a', 'b', 'c', 'd'], series: [{ q: 'A', puntos: [10, null, 30, 20] }] } }] } }, {});
+          const cxs = (hHu.match(/<circle class="pt[^>]*cx="([\d.]+)"/g) || []).map((x) => Number(/cx="([\d.]+)"/.exec(x)[1]));
+          check('línea · un hueco (null) parte el trazo, no dibuja punto y NO corre los demás (3 puntos en los ejes 1, 3 y 4)', (hHu.match(/<circle class="pt/g) || []).length === 3 && (/ d="(M[^"]*)"/.exec(hHu)[1].match(/M/g) || []).length === 2 && cxs[0] === 70 && cxs[1] === 643.3 && cxs[2] === 930 && AGB.limpiarDatosMolde('linea', { series: [{ q: 'A', puntos: [1, null, 3] }] }).series[0].puntos[1] === null);
+
+          /* aplicarCambiosControl */
+          const dRef = { placas: [{ n: 1, titulo: 'a', texto: 'x' }, { n: 2, titulo: 'b', texto: 'y', molde: 'duelo', datos: DUELO }, { n: 3, titulo: 'c', texto: 'z', molde: 'captura' }] };
+          const acRefs = (cambios, ids) => AGB.aplicarCambiosControl(dRef, cambios, ids);
+          const okRef = acRefs([{ placa: 1, ref: 'r-1' }], ['r-1']);
+          check('aplicarCambiosControl · un ref de la idea (imagen) se aplica y la placa «texto» pasa a captura', okRef.datos.placas[0].ref === 'r-1' && okRef.datos.placas[0].molde === 'captura' && okRef.aplicados === 1 && okRef.rechazados.length === 0);
+          const ajeno = acRefs([{ placa: 1, ref: 'r-ajeno' }], ['r-1']);
+          check('aplicarCambiosControl · un ref ajeno (o un PDF, que no está en la lista de imágenes) se rechaza con motivo', !('ref' in ajeno.datos.placas[0]) && ajeno.aplicados === 0 && /no es una imagen de esta idea/.test(ajeno.rechazados[0]));
+          const sinLista = acRefs([{ placa: 1, ref: 'r-1' }]);
+          check('aplicarCambiosControl · sin la lista de ids (idsRef ausente) el ref se rechaza y nada se aplica', !('ref' in sinLista.datos.placas[0]) && sinLista.aplicados === 0 && /sin la lista/.test(sinLista.rechazados[0]));
+          const rico = acRefs([{ placa: 2, ref: 'r-1' }], ['r-1']);
+          check('aplicarCambiosControl · en un molde rico (duelo) el ref se rechaza con motivo y el duelo no cambia; en una captura sí vale', !('ref' in rico.datos.placas[1]) && rico.datos.placas[1].molde === 'duelo' && /no muestra imagen/.test(rico.rechazados[0]) && acRefs([{ placa: 3, ref: 'r-1' }], ['r-1']).datos.placas[2].ref === 'r-1');
+          check('aplicarCambiosControl · la clave se aplica y un cambio idéntico no cuenta', acRefs([{ placa: 1, clave: 'KEY' }]).datos.placas[0].clave === 'KEY' && acRefs([{ placa: 1, clave: 'KEY' }]).aplicados === 1 && AGB.aplicarCambiosControl({ placas: [{ n: 1, titulo: 'a', texto: 'x', clave: 'KEY' }] }, [{ placa: 1, clave: 'KEY' }]).aplicados === 0);
+          const idCtl = nuevaV(); conBorrador(idCtl);
+          const rCtlI = AGB.subirReferencia({ destino: idCtl, nombre: 'i.png', buffer: PNGv }).referencia, rCtlP = AGB.subirReferencia({ destino: idCtl, nombre: 'd.pdf', buffer: PDFv }).referencia;
+          stubV({ estado: 'ok', motivo: 'ok', cambios: [{ placa: 1, ref: rCtlP.id }, { placa: 2, ref: rCtlI.id }] });
+          AGB.controlar({ id: idCtl }); await espera(); await espera();
+          check('controlar · el control solo acepta imágenes de la idea como ref: el PDF se rechaza, la imagen se aplica y el motivo queda en control.rechazados y en el historial', ideaV(idCtl).datos.placas[1].ref === rCtlI.id && !ideaV(idCtl).datos.placas[0].ref && /no es una imagen/.test((ideaV(idCtl).control.rechazados || [])[0]) && ideaV(idCtl).historial.some((h) => /no se aplicó/.test(h.que)));
+
+          /* conClave */
+          const hCl = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, clave: 'a.b', titulo: 'axb a.b fin', texto: 't' }, { n: 2, clave: 'última', titulo: 'İstanbul ÚLTIMA vez', texto: 't' }, { n: 3, clave: '<b>', titulo: 'x <b> y', texto: 't' }] } }, {});
+          check('conClave · la clave se busca como texto literal (no regex) con índices del original, también con letras que cambian de largo al pasar a minúscula, y se escapa', /axb <em data-capa="clave">a\.b<\/em> fin/.test(hCl) && /İstanbul <em data-capa="clave">ÚLTIMA<\/em> vez/.test(hCl) && /x <em data-capa="clave">&lt;b&gt;<\/em> y/.test(hCl));
+
+          /* menores: editar, prompts, aprender */
+          const idE = nuevaV(); conBorrador(idE);
+          const pendE = []; AGB.corredor.fn = (prompt, op, cb) => { pendE.push(cb); };
+          AGB.armarBorrador({ idea: idE });
+          check('editar · con una tarea pesada corriendo en la idea se rechaza (no se pierde el cambio) y sin tarea vale', /tarea corriendo/.test(lanza(() => AGB.accion({ id: idE, accion: 'editar', cambios: { dolor: 'X' } })) || ''));
+          pendE.forEach((cb) => cb('se cayó', '')); await espera();
+          check('editar · terminada la tarea vuelve a funcionar', lanza(() => AGB.accion({ id: idE, accion: 'editar', cambios: { dolor: 'DOLOR_OK' } })) === null && ideaV(idE).datos.dolor === 'DOLOR_OK');
+          editarBanco(idE, (i) => { i.datos.direccion = { sentido: 'S', serie: '', tono: '', pie: '', arco: [] }; i.control = { estado: 'ok', cuando: new Date().toISOString() }; });
+          AGB.accion({ id: idE, accion: 'aprobar' });
+          check('editar direccion en una pieza aprobada se rechaza', /pieza aprobada/.test(lanza(() => AGB.accion({ id: idE, accion: 'editar', cambios: { direccion: { sentido: 'otro' } } })) || '') && ideaV(idE).datos.direccion.sentido === 'S');
+          const idPb = nuevaV(); conBorrador(idPb);
+          editarBanco(idPb, (i) => { i.datos.direccion = { sentido: 'SENT_PARTIDA', serie: '', tono: '', pie: '', arco: [] }; });
+          check('promptBorrador (carrusel e historias) parte de la dirección ya corregida', /SENT_PARTIDA/.test(AGB.promptBorrador(AGB.banco(), ideaV(idPb))) && /partí de ella/.test(AGB.promptBorrador(AGB.banco(), ideaV(idPb))) && /SENT_PARTIDA/.test(AGB.promptBorrador(AGB.banco(), Object.assign({}, ideaV(idPb), { datos: Object.assign({}, ideaV(idPb).datos, { formato: 'historias' }) }))));
+          AGB.accion({ id: idPb, accion: 'placa', n: 1, titulo: 'CORR_PARA_CHAT' });
+          check('promptChat lleva lo aprendido', /LO QUE LA DIRECCIÓN YA CORRIGIÓ/.test(AGB.promptChat(AGB.banco(), 'mkt-cmo', ideaV(idPb), 'hola')) && /CORR_PARA_CHAT/.test(AGB.promptChat(AGB.banco(), 'mkt-cmo', null, 'hola')));
+          check('el prompt de borrador sigue sin pedir HISTORIAS_SISTEMA.md en un carrusel', !/HISTORIAS_SISTEMA/.test(AGB.promptBorrador(AGB.banco(), ideaV(idPb))));
+
+          const pendA = []; AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); pendA.push(cb); };
+          const antesU = leerA().ultimaDestilacion, propAntes = JSON.stringify(leerA().propuestas);
+          AGB.aprender();
+          check('aprender · ya corriendo: un segundo pedido se rechaza', /Ya se está destilando/.test(lanza(() => AGB.aprender()) || '') && pendA.length === 1);
+          pendA[0]('se cayó el corredor', '');
+          check('aprender · un error del corredor NO avanza ultimaDestilacion (se puede reintentar) ni guarda propuestas', leerA().ultimaDestilacion === antesU && JSON.stringify(leerA().propuestas) === propAntes && AGB.estado().aprendizaje.nuevasDesdeDestilacion > 0);
+          stubV('esto no es JSON'); AGB.aprender(); await espera(); await espera();
+          check('aprender · una respuesta ilegible tampoco avanza ultimaDestilacion', leerA().ultimaDestilacion === antesU);
+          stubV({ propuestas: [{ texto: 'Regla RECHAZADA_X', porQue: 'a', evidencia: '' }] }); llamadas.length = 0; AGB.aprender(); await espera(); await espera();
+          const pRx = leerA().propuestas.find((p) => p.texto === 'Regla RECHAZADA_X');
+          AGB.decidirAprendizaje({ id: pRx.id, decision: 'rechazar' });
+          tick(); AGB.accion({ id: idPb, accion: 'placa', n: 2, titulo: 'OTRA_CORR' });
+          stubV({ propuestas: [{ texto: 'Regla RECHAZADA_X', porQue: 'repite', evidencia: '' }, { texto: 'Regla fresca', porQue: 'n', evidencia: '' }] }); llamadas.length = 0; AGB.aprender(); await espera(); await espera();
+          check('aprender · el prompt recibe las reglas rechazadas para no repetirlas, y una repetida no vuelve a quedar pendiente', /RECHAZÓ estas reglas/.test(llamadas[0].prompt) && /Regla RECHAZADA_X/.test(llamadas[0].prompt) && leerA().propuestas.filter((p) => p.texto === 'Regla RECHAZADA_X').length === 1 && leerA().propuestas.some((p) => p.texto === 'Regla fresca' && p.estado === 'pendiente'));
+          /* tope de 30: se podan las ACEPTADAS más viejas; las rechazadas (lista de «no repitas») no se tocan */
+          const aa = leerA(); aa.propuestas = []; for (let k = 0; k < 40; k++) aa.propuestas.push({ id: 'a-' + (k + 1), texto: 'vieja ' + k, porQue: '', evidencia: '', estado: k === 39 ? 'pendiente' : (k % 8 === 0 ? 'rechazada' : 'aceptada'), creada: 'x' }); aa.proximo = 40; fsx.writeFileSync(aprF, JSON.stringify(aa));
+          tick(); AGB.accion({ id: idPb, accion: 'placa', n: 3, titulo: 'TERCERA_CORR' });
+          stubV({ propuestas: [{ texto: 'Regla nueva tope', porQue: '', evidencia: '' }] }); AGB.aprender(); await espera(); await espera();
+          check('aprender · la poda al tope de 30 borra solo aceptadas viejas: las 5 rechazadas (incluida la más vieja) y la pendiente quedan', leerA().propuestas.filter((p) => p.estado !== 'rechazada').length === 30 && leerA().propuestas.filter((p) => p.estado === 'rechazada').length === 5 && leerA().propuestas.some((p) => p.texto === 'vieja 0' && p.estado === 'rechazada') && !leerA().propuestas.some((p) => p.texto === 'vieja 1') && leerA().propuestas.some((p) => p.texto === 'vieja 39' && p.estado === 'pendiente') && leerA().propuestas.some((p) => p.texto === 'Regla nueva tope'));
+          /* decidir: una regla que ya existe en el criterio no se duplica */
+          const aq = leerA(); aq.propuestas.push({ id: 'a-77', texto: 'Regla ya escrita por la dirección', porQue: '', evidencia: '', estado: 'pendiente', creada: 'x' }); fsx.writeFileSync(aprF, JSON.stringify(aq));
+          AGB.criterio({ accion: 'agregar', texto: 'Regla ya escrita por la dirección' });
+          const nR = AGB.estado().criterio.reglas.length;
+          AGB.decidirAprendizaje({ id: 'a-77', decision: 'aceptar' });
+          check('decidir · aceptar una regla que ya está en «Mi criterio» no la duplica y marca la propuesta aceptada', AGB.estado().criterio.reglas.length === nR && leerA().propuestas.find((p) => p.id === 'a-77').estado === 'aceptada');
+          check('montar · quedan SOLO las rutas con /api (sin las duplicadas sin prefijo)', !!regW.post['/api/agencia/aprender'] && !!regW.post['/api/agencia/aprender/decidir'] && !regW.post['/agencia/aprender'] && !regW.post['/agencia/aprender/decidir']);
+          check('prompt de borrador · la cancha aclara la orientación (y=0 línea de fondo, aro arriba, x de izquierda a derecha) y el SVG la respeta (el aro arriba, y crece hacia abajo)', /y=0 es la línea de fondo/.test(AGB.promptBorrador(AGB.banco(), ideaV(idPb))) && /x va de 0 a 100 de izquierda a derecha/.test(AGB.promptBorrador(AGB.banco(), ideaV(idPb))) && (() => { const h = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'cancha', titulo: 'T', texto: 't', datos: { jugadores: [{ id: '1', x: 50, y: 75 }] } }] } }, {}); return /cx="75" cy="105"/.test(h) && /<circle cx="75" cy="15.8"|cy="15.75"|cy="15.8"/.test(h); })());
+          fsx.rmSync(aprF, { force: true });
+          instalar();
+        }
+
+        /* ===== Director, cerebro y aprendizaje · vuelta 3 (2026-12-10) ===== */
+        titulo('Agencia · vuelta 3: ref solo en captura/texto, es-AR de miles, sin desborde, arco coherente y poda que respeta lo rechazado');
+        {
+          instalar();
+          const PNG3 = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32)]);
+          const nuevaT = (formato) => AGB.proponer({ consigna: 'V3 ' + Math.random(), formato: formato || 'carrusel' }).idNueva;
+          const ideaT = (id) => AGB.banco().ideas.find((x) => x.id === id);
+          const baseT = (placas, extra) => Object.assign({ titulo: 'T', gancho: 'G', dolor: 'D', dato: 'DA', lectura: 'L', limite: 'LI', ejercicio: { descripcion: 'd' }, placas }, extra || {});
+          const DU = { a: { rol: 'A', valor: '48/142' }, b: { rol: 'B', valor: '31/90' } };
+
+          /* 1 · el ref de un molde rico se descarta y no cuenta como captura cumplida */
+          const idRef = nuevaT();
+          const rRef = AGB.subirReferencia({ destino: idRef, nombre: 'p.png', buffer: PNG3 }).referencia;
+          const ricasRef = [1, 2, 3].map((n) => ({ n, rol: n === 3 ? 'cierre' : 'evidencia', titulo: 'P' + n, texto: 'X' + n, molde: 'duelo', datos: DU, ref: rRef.id }));
+          const vRef = AGB.validarBorrador(baseT(ricasRef), ideaT(idRef));
+          check('conRef · un molde rico (duelo) con ref NO lo conserva: ninguna placa rica queda con ref', vRef.datos.placas.filter((p) => p.molde === 'duelo').every((p) => !p.ref));
+          check('conRef · la regla de captura NO se da por cumplida con un ref de molde rico: entra la placa «captura» con su ref antes del cierre', vRef.datos.placas.length === 4 && vRef.datos.placas[2].molde === 'captura' && vRef.datos.placas[2].ref === rRef.id && vRef.ajustesAutomaticos.length === 1);
+          const vOk = AGB.validarBorrador(baseT([{ n: 1, rol: 'gancho', titulo: 'a', texto: 'x', molde: 'duelo', datos: DU }, { n: 2, rol: 'evidencia', titulo: 'b', texto: 'y', molde: 'captura', ref: rRef.id }, { n: 3, rol: 'cierre', titulo: 'c', texto: 'z' }]), ideaT(idRef));
+          check('conRef · una placa «captura» con ref válido sí cumple la regla y lo conserva (sin ajustes)', !vOk.ajustesAutomaticos && vOk.datos.placas[1].ref === rRef.id && vOk.datos.placas.length === 3);
+
+          /* 2 · es-AR: solo 1 o 2 decimales; el punto de miles no se toca */
+          const hAr = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'duelo', titulo: 'D', texto: 't', datos: { a: { rol: 'A', valor: '1.250' }, b: { rol: 'B', valor: '30.6' }, liga: { etiqueta: 'l', valor: '42.2%' } } }] } }, {});
+          check('ar · «1.250» (miles) queda igual, «30.6» pasa a «30,6» y «42.2%» a «42,2%»', />1\.250</.test(hAr) && !/>1,250</.test(hAr) && />30,6</.test(hAr) && />42,2%</.test(hAr));
+
+          /* 3 · densidad y topes: el peor caso de cada molde, en carrusel e historias, sale con la densidad máxima */
+          const W = (n) => 'Momentum '.repeat(Math.ceil(n / 9)).slice(0, n).trim();
+          const lado = () => ({ rol: W(40), valor: '8'.repeat(14), detalle: [W(80), W(80), W(80)], chips: [W(40), W(40), W(40), W(40)], lectura: W(160) });
+          const peor = {
+            'gancho-marcador': { marcadores: [0, 1, 2].map(() => ({ valor: '8'.repeat(14), etiqueta: W(40) })) },
+            duelo: { a: lado(), b: lado(), filtro: [W(40), W(40), W(40), W(40)], liga: { etiqueta: W(40), valor: '8'.repeat(14) } },
+            barras: { metricas: [0, 1].map(() => ({ nombre: W(60), liga: 50, filas: [0, 1, 2].map(() => ({ q: W(40), valor: '8'.repeat(14), pct: 70 })) })), conclusion: W(200) },
+            linea: { ejes: [0, 1, 2, 3, 4, 5].map(() => W(20)), series: [0, 1].map(() => ({ q: W(40), puntos: [10, 20, 30, 25, 35, 15] })), apoyo: [W(100), W(100), W(100)] },
+            perfil: { a: lado(), b: lado(), sello: W(60) },
+            cancha: { jugadores: [0, 1, 2, 3, 4].map((k) => ({ id: 'X' + k, x: 10 + k * 15, y: 30, tono: 'a' })), pasos: [0, 1, 2].map(() => ({ texto: W(120), flechas: [{ de: [10, 30], a: [50, 60] }] })), pie: W(120) },
+          };
+          for (const fmt of ['carrusel', 'historias']) {
+            const hP = AGB.renderPieza({ id: 'x', datos: { formato: fmt, direccion: { serie: W(40), pie: W(160) }, placas: Object.keys(peor).map((m, k) => ({ n: k + 1, molde: m, clave: 'Momentum', titulo: W(120), texto: W(400), datos: peor[m] })) } }, {});
+            const dens = Object.keys(peor).map((m) => (hP.match(new RegExp('data-molde="' + m + '"( data-densidad="(\\d)")?')) || [])[2]);
+            check('densidad · peor caso en ' + fmt + ': cada molde rico (duelo, perfil, barras, línea, cancha…) sale con la densidad máxima (3)', dens.slice(1).every((d) => d === '3') && /aspect-ratio:1080\/(1350|1920)/.test(hP));
+          }
+          const caps = AGB.limpiarDatosMolde('barras', peor.barras), cG = AGB.limpiarDatosMolde('gancho-marcador', peor['gancho-marcador']), cD = AGB.limpiarDatosMolde('duelo', peor.duelo);
+          check('topes · los números grandes valen 14 caracteres, las barras 3 filas EN TOTAL, la línea 2 de apoyo y el titular/bajada de un molde rico se recortan con «…»', caps.metricas.reduce((n, m) => n + m.filas.length, 0) === 3 && cG.marcadores.every((k) => k.valor.length === 14) && cD.a.valor.length === 14 && AGB.limpiarDatosMolde('linea', peor.linea).apoyo.length === 2 &&
+            /…<\/h2>/.test(AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'duelo', titulo: W(120), texto: 't', datos: DU }] } }, {})) && !/…<\/h2>/.test(AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, titulo: W(90), texto: 't' }] } }, {})));
+          check('densidad · el CSS trae el nivel 3 (letra mínima y zoom del cuerpo), el ajuste de números a su columna y el peso estructural de los moldes con dibujo', /\[data-densidad="3"\] h2\{/.test(hAr) && /\[data-densidad="3"\] \.cuerpo>\*\{zoom:/.test(hAr) && /--fit:/.test(hAr) && /font-size:min\(11cqw,var\(--fit,11cqw\)\)/.test(hAr) && AGB.densidadDe(530) === 3 && AGB.densidadDe(381) === 2 && AGB.densidadDe(221) === 1 && AGB.densidadDe(100) === 0 &&
+            AGB.pesoPlaca({ titulo: '', texto: '' }, { molde: 'barras', datos: {} }) > AGB.pesoPlaca({ titulo: '', texto: '' }, { molde: 'texto', datos: {} }));
+          /* Líder (vuelta 3) · un número NUNCA se recorta a medias: el molde que no entra no se dibuja, y el recorte de texto corta en palabra. */
+          check('valor · «1.250,75%» y «+12.345 pts» entran enteros (14) y uno de 15 o más NO se recorta: el molde vuelve null (la placa pasa a texto)',
+            AGB.limpiarDatosMolde('gancho-marcador', { marcadores: [{ valor: '1.250,75%', etiqueta: 'x' }, { valor: '+12.345 pts', etiqueta: 'y' }] }).marcadores.map((m) => m.valor).join('|') === '1.250,75%|+12.345 pts' &&
+            AGB.limpiarDatosMolde('gancho-marcador', { marcadores: [{ valor: '1234567890.12345', etiqueta: 'x' }] }) === null &&
+            AGB.limpiarDatosMolde('duelo', { a: { rol: 'A', valor: '33,8% de 142 triples' }, b: { rol: 'B', valor: '42,2%' } }) === null &&
+            AGB.limpiarDatosMolde('barras', { metricas: [{ nombre: 'n', filas: [{ q: 'A', valor: '1.250.000 minutos', pct: 50 }] }] }) === null);
+          {
+            const hR = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'duelo', titulo: 'T', texto: 'x'.repeat(150) + ' en 1.250 posesiones', datos: DU }] } }, {});
+            const baj = (hR.match(/<p class="baj[^>]*>([^<]*)</) || [])[1] || '';
+            check('recorte · la bajada de un molde rico corta en palabra: no queda «1.» de «1.250» y termina en «…»', /…$/.test(baj) && !/1\.\d{0,2}…/.test(baj) && baj.length <= 160 && (() => {
+              /* el corte cae DENTRO del número: la palabra sale entera, no queda ningún dígito suelto */
+              const h2 = AGB.renderPieza({ id: 'x', datos: { placas: [{ n: 1, molde: 'duelo', titulo: 'T', texto: 'x'.repeat(154) + ' 1.250,75 más', datos: DU }] } }, {});
+              const b2 = (h2.match(/<p class="baj[^>]*>([^<]*)</) || [])[1] || '';
+              return /x…$/.test(b2) && !/\d/.test(b2);
+            })());
+          }
+          check('aprender · con 9 propuestas pendientes no se paga otra destilación (error claro, el corredor no corre)', (() => {
+            const fsA = require('fs'), pA = require('path').join(process.env.AGENCIA_DATOS, 'agencia', 'aprendizaje.json');
+            let previo = null; try { previo = fsA.readFileSync(pA, 'utf8'); } catch (_) { /* no había */ }
+            const base = previo ? JSON.parse(previo) : {};
+            const prueba = Object.assign({}, base, { correcciones: [{ cuando: new Date().toISOString(), idea: 'x', n: 1, antes: { titulo: 'a' }, despues: { titulo: 'b' } }].concat(base.correcciones || []), ultimaDestilacion: '2000-01-01T00:00:00.000Z', propuestas: Array.from({ length: 9 }, (_, k) => ({ id: 'a-p' + k, texto: 'Pendiente ' + k, estado: 'pendiente' })) });
+            fsA.writeFileSync(pA, JSON.stringify(prueba));
+            let corrio = false; const fnA = AGB.corredor.fn; AGB.corredor.fn = (pr, op, cb) => { corrio = true; cb(null, '{}'); };
+            let msg = ''; try { AGB.aprender(); } catch (e) { msg = e.message; }
+            AGB.corredor.fn = fnA;
+            if (previo === null) fsA.unlinkSync(pA); else fsA.writeFileSync(pA, previo);
+            return /9 propuestas sin decidir/.test(msg) && !corrio;
+          })());
+          /* 10 · hueco mínimo fijo entre la serie y el titular */
+          check('serie ↔ titular · el cuerpo crece hacia abajo (safe center), lleva un padding-top fijo y el contenedor deja un gap: nunca se tocan', /\.cuerpo\{[^}]*justify-content:safe center[^}]*padding-top:1cqw/.test(hAr) && /\.in\{[^}]*gap:2cqw/.test(hAr));
+
+          /* 4 · el arco se regenera contra las placas finales; 5 · historias: la captura insertada lleva formatoVisual */
+          const arcoLleno = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ n, molde: n === 3 ? 'pregunta' : 'duelo', para: 'p' + n }));
+          const vArco = AGB.validarBorrador(baseT([1, 2, 3].map((n) => ({ n, rol: n === 3 ? 'cierre' : 'evidencia', titulo: 'P' + n, texto: 'X' + n, molde: n === 3 ? 'pregunta' : 'duelo', datos: n === 3 ? {} : DU })), { direccion: { sentido: 's', arco: arcoLleno } }), ideaT(idRef));
+          const arcoF = vArco.datos.direccion.arco;
+          check('arco · con el arco lleno (12) y una captura insertada queda coherente: placas 1-4, la captura en la 3, el cierre corrido a la 4 y nada apunta a una placa que no existe', vArco.datos.placas.length === 4 && arcoF.map((a) => a.n).join() === '1,2,3,4' && arcoF[2].molde === 'captura' && arcoF[3].molde === 'pregunta' && arcoF[3].para === 'p3' && arcoF.every((a) => a.n <= vArco.datos.placas.length));
+          const idH = nuevaT('historias');
+          const rH = AGB.subirReferencia({ destino: idH, nombre: 'h.png', buffer: PNG3 }).referencia;
+          const ideaH = Object.assign({}, ideaT(idH));
+          const vH = AGB.validarBorrador({ titulo: 'T', gancho: 'G', placas: [{ n: 1, rol: 'gancho', titulo: 'a', texto: 'x', molde: 'duelo', datos: DU }, { n: 2, rol: 'llamado', titulo: 'c', texto: 'z', molde: 'pregunta', datos: { llamados: ['x'] } }] }, ideaH);
+          const pCap = vH.datos.placas.find((p) => p.molde === 'captura');
+          check('historias · la placa «captura» insertada lleva formatoVisual «captura», un rol válido de historias y su ref', !!pCap && pCap.formatoVisual === 'captura' && pCap.ref === rH.id && ['gancho', 'dolor', 'desarrollo', 'solucion', 'llamado', ''].includes(pCap.rol) && vH.datos.placas.length === 3 && vH.datos.placas.map((p) => p.n).join() === '1,2,3');
+
+          fsx.rmSync(pth.join(dirA, 'agencia', 'aprendizaje.json'), { force: true });
+          /* 7 · la poda nunca borra rechazadas; las rechazadas tienen su propio tope (60) */
+          const aprFT = pth.join(dirA, 'agencia', 'aprendizaje.json');
+          const lecT = () => JSON.parse(fsx.readFileSync(aprFT, 'utf8'));
+          const idPt = nuevaT(); conBorrador(idPt);
+          const tickT = () => { const t0 = Date.now(); while (Date.now() === t0) { /* ms */ } };
+          tickT(); AGB.accion({ id: idPt, accion: 'placa', n: 1, titulo: 'CORR_T3' });
+          const ap0 = lecT(); ap0.propuestas = []; for (let k = 0; k < 70; k++) ap0.propuestas.push({ id: 'r-' + (k + 1), texto: 'rechazada ' + k, porQue: '', evidencia: '', estado: 'rechazada', creada: 'x' }); ap0.proximo = 100; fsx.writeFileSync(aprFT, JSON.stringify(ap0));
+          AGB.corredor.fn = (prompt, op, cb) => setImmediate(() => cb(null, JSON.stringify({ propuestas: [{ texto: 'Regla fresca T3', porQue: 'n', evidencia: '' }] }), { herramientas: [], turnos: 1 }));
+          AGB.aprender(); await espera(); await espera();
+          const apT = lecT();
+          check('aprender · la poda NO borra rechazadas: con 70 rechazadas quedan las 60 más nuevas (las 10 más viejas salen por SU tope) y la pendiente nueva se conserva', apT.propuestas.filter((p) => p.estado === 'rechazada').length === 60 && !apT.propuestas.some((p) => p.texto === 'rechazada 0') && apT.propuestas.some((p) => p.texto === 'rechazada 69') && apT.propuestas.some((p) => p.texto === 'Regla fresca T3' && p.estado === 'pendiente'));
+          fsx.rmSync(aprFT, { force: true });
+          instalar();
+        }
+
         /* ===== Flujo rápido en 4 pasos (2026-12-09) · plantilla fija, control único, aprobar sin producir y corregir placas ===== */
         titulo('Agencia · flujo rápido: plantilla, control único y aprobar');
         {
@@ -3433,8 +3836,8 @@ titulo('Los agentes con Claude · la guarda numérica');
           const rAjena = AGB.subirReferencia({ destino: idR2, nombre: 'otra.png', buffer: PNG }).referencia;
           const refsDe = (id) => AGB.estadoReferencias().referencias.filter((r) => (r.ideas || []).includes(id));
           let htmlR = AGB.renderPieza(ideaN(idR1), { referencias: refsDe(idR1) });
-          check('renderPieza: un carrusel arma una <section> por placa con aspecto 1080/1350 y n/total', (htmlR.match(/<section class="placa"/g) || []).length === 4 && (htmlR.match(/aspect-ratio:1080\/1350/g) || []).length === 4 && /1\/4/.test(htmlR) && /4\/4/.test(htmlR));
-          check('renderPieza: es un documento autónomo con el sello, el pie y la paleta fija, sin <script> ni recursos externos', /^<!doctype html>/i.test(htmlR) && /MotorStats AR/.test(htmlR) && /motorstats\.ar/.test(htmlR) && /#f97316/.test(htmlR) && /#0b1220/.test(htmlR) && !/<script/i.test(htmlR) && !/https?:\/\//.test(htmlR) && !/<link/i.test(htmlR) && /Impact/.test(htmlR));
+          check('renderPieza: un carrusel arma una <section> por placa con aspecto 1080/1350 y n/total', (htmlR.match(/<section class="placa"/g) || []).length === 4 && (htmlR.match(/aspect-ratio:1080\/1350/g) || []).length === 4 && /1 \/ 4/.test(htmlR) && /4 \/ 4/.test(htmlR));
+          check('renderPieza: es un documento autónomo con el sello, el pie y la paleta fija, sin <script> ni recursos externos', /^<!doctype html>/i.test(htmlR) && /MotorStats AR/.test(htmlR) && /motorstats\.ar/.test(htmlR) && /#0A1930/.test(htmlR) && /#7BB5DA/.test(htmlR) && !/#f97316|#0b1220|#1e293b/i.test(htmlR) && !/<script/i.test(htmlR) && !/https?:\/\//.test(htmlR) && !/<link/i.test(htmlR) && /Bahnschrift/.test(htmlR));
           check('renderPieza: todo lo que viene de la idea sale escapado (script, comillas, &, apóstrofo, título del documento)', !/<script>alert/.test(htmlR) && /Título &lt;script&gt;alert\(1\)&lt;\/script&gt;/.test(htmlR) && /&quot;comillas&quot; &amp; &#39;simples&#39;/.test(htmlR) && /<title>Pieza &lt;b&gt;X&lt;\/b&gt; · MotorStats AR<\/title>/.test(htmlR));
           check('renderPieza: se ve una debajo de otra y escala (ancho de diseño 1080 con container units, ancho 100%) sin desbordar', /max-width:1080px/.test(htmlR) && /container-type:inline-size/.test(htmlR) && /cqw/.test(htmlR) && /width:100%/.test(htmlR) && /overflow-wrap:anywhere/.test(htmlR) && /<meta name="viewport"/.test(htmlR));
           check('renderPieza: sin referencias en las placas no hay <img>', !/<img/.test(htmlR));
@@ -3700,7 +4103,7 @@ titulo('Los agentes con Claude · la guarda numérica');
             check('UI · «Más» recuerda que el usuario lo abrió (AG.pleg) y los botones de «Más» no son el principal', /<details class="ag-pleg ag-mas" data-pleg="mas-2026-12-09-p1" open>/.test((() => { cN.U_AG.pleg.add('mas-2026-12-09-p1'); cN.U_pintar(); return raizN.h; })()));
             /* ver la pieza y la vista previa */
             const hVer = pinta(ideaUI());
-            check('UI · «Ver la pieza» abre /agencia/plantilla/:id en pestaña nueva con rel="noopener" en cuanto hay placas; sin placas no se ofrece', /<a class="btn" target="_blank" rel="noopener" href="\/agencia\/plantilla\/2026-12-09-p1"/.test(prin(hVer)) && !/\/agencia\/plantilla\//.test(pinta(ideaUI({ datos: { titulo: 'Sin placas', consigna: 'C', formato: 'carrusel' } }))));
+            check('UI · «Ver la pieza» abre /agencia/plantilla/:id en pestaña nueva con rel="noopener" en cuanto hay placas; sin placas no se ofrece', /<a class="btn" target="_blank" rel="noopener" href="\/agencia\/plantilla\/2026-12-09-p1\?visor=1"/.test(prin(hVer)) && !/\/agencia\/plantilla\//.test(pinta(ideaUI({ datos: { titulo: 'Sin placas', consigna: 'C', formato: 'carrusel' } }))));
             check('UI · vista previa embebida: iframe con sandbox="allow-same-origin" (el navegador bloquea el vacío) y sin allow-scripts y el alto acotado por CSS, solo con placas', /<iframe class="ag-prev"[^>]*sandbox="allow-same-origin"[^>]*src="\/agencia\/plantilla\/2026-12-09-p1"/.test(hVer) && !/allow-scripts/.test(hVer) && /\.ag-prev \{[^}]*height:420px[^}]*max-height:70vh/.test(srcN) && !/<iframe/.test(pinta(ideaUI({ datos: { titulo: 'Sin placas', consigna: 'C', formato: 'carrusel' } }))));
             /* supuestos: pasada, no alarma */
             const hSup = pinta(ideaUI({ puertas: { P1: { estado: 'ok' }, P2: { estado: 'supuestos', veredicto: 'v', observacion: 'obs' } }, supuestos: [{ tipo: 'corte', que: 'Corte', valor: '15/11', estado: 'a-validar', origen: 'P3' }] }));
@@ -3729,7 +4132,7 @@ titulo('Los agentes con Claude · la guarda numérica');
             /* aprobada: ver la pieza sin obligar a producir */
             const hAp = pinta(ideaUI({ estado: 'aprobada', control: { estado: 'ok' } }), { ideasHoy: [], aprobadas: [ideaUI({ estado: 'aprobada', control: { estado: 'ok' } })] });
             cN.U_AG.vista = 'aprobadas'; cN.U_pintar();
-            check('UI · una idea aprobada con placas muestra «Ver la pieza» (plantilla) y deja «Producir con IA (opcional)» en «Más»', /class="btn pri"[^>]*href="\/agencia\/plantilla\/2026-12-09-p1"/.test(prin(raizN.h)) && !/data-ag="producir"/.test(prin(raizN.h)) && /Producir con IA \(opcional\)/.test(raizN.h));
+            check('UI · una idea aprobada con placas muestra «Ver la pieza» (plantilla) y deja «Producir con IA (opcional)» en «Más»', /class="btn pri"[^>]*href="\/agencia\/plantilla\/2026-12-09-p1\?visor=1"/.test(prin(raizN.h)) && !/data-ag="producir"/.test(prin(raizN.h)) && /Producir con IA \(opcional\)/.test(raizN.h));
             /* vuelta 2 de la revisión */
             const hOrd = pinta(ideaUI({ notas: [{ cuando: '2026-12-09T10:00:00Z', quien: 'dirección', texto: 'HILO_LARGO' }], datos: Object.assign({}, ideaUI().datos, { consigna: 'CONSIGNA_LARGA', postura: 'POSTURA_LARGA', criterioCancha: 'CANCHA_LARGA' }), supuestos: [{ tipo: 'corte', que: 'SUP_LARGO', estado: 'a-validar' }] }));
             const dDet = (hOrd.match(/<details class="ag-pleg ag-completo"[^>]*>[^]*?<\/details>\s*<details class="ag-pleg ag-mas"/) || [''])[0];
@@ -3753,6 +4156,27 @@ titulo('Los agentes con Claude · la guarda numérica');
               cN.U_pintar();
               check('UI · sin vista previa (sin placas) el repintado sigue siendo siempre completo (como antes)', sets() === s3 + 1);
               }
+            /* Director, aprendizaje y molde en el editor (2026-12-10) */
+            { const dirUI = { sentido: 'Sentido <b>x</b> del director', tono: 'Directo', serie: 'BAJO LA LUPA', pie: 'Fase regular · 31 PJ', arco: [{ n: 1, molde: 'duelo', para: 'comparar <i>' }, { n: 2, molde: 'barras', para: 'el error' }] };
+              const placasM = [{ n: 1, rol: 'gancho', molde: 'duelo', clave: 'tira "x"', titulo: 'T1', texto: 'x1' }, { n: 2, rol: 'dolor', titulo: 'T2', texto: 'x2' }, { n: 3, rol: 'cierre', titulo: 'T3', texto: 'x3' }];
+              const hD = pinta(ideaUI({ datos: Object.assign({}, ideaUI().datos, { direccion: dirUI, placas: placasM }), ajustesAutomaticos: ['La placa 2 <pasó> a captura'] }));
+              check('UI · tarjeta «Director»: sentido, tono, serie, pie y arco (n · molde · para), todo escapado, con botón de editar', /class="ag-dir"/.test(hD) && /Sentido &lt;b&gt;x&lt;\/b&gt; del director/.test(hD) && /Tono: Directo/.test(hD) && /Serie: BAJO LA LUPA/.test(hD) && /Pie: Fase regular · 31 PJ/.test(hD) && /<li>1 · duelo · comparar &lt;i&gt;<\/li>/.test(hD) && /data-ag="dir-editar"/.test(hD) && !/<b>x<\/b> del/.test(hD));
+              check('UI · el editor de placas muestra el molde de cada placa y la palabra clave escapada (y «texto» por defecto)', /ag-molde">duelo</.test(hD) && /ag-molde">texto</.test(hD) && /id="ag-pk-2026-12-09-p1-1"[^>]*value="tira &quot;x&quot;"/.test(hD));
+              check('UI · el ajuste automático se muestra como nota chica, escapada', /class="ag-ajuste">Ajuste automático: La placa 2 &lt;pasó&gt; a captura/.test(hD));
+              check('UI · la tarjeta del Director no se ofrece sin dirección, ni el botón de editar en una idea aprobada', !/class="ag-dir"/.test(pinta(ideaUI())) && !/data-ag="dir-editar"/.test(pintaVista(ideaUI({ estado: 'aprobada', datos: Object.assign({}, ideaUI().datos, { direccion: dirUI }) }), 'aprobadas')));
+              const hApr = pinta(ideaUI(), { aprendizaje: { correcciones: 5, descartes: 2, aprobadas: 1, pendientes: 1, nuevasDesdeDestilacion: 4, propuestas: [{ id: 'a-1', texto: 'Regla <script>x</script>', porQue: 'por "qué"', evidencia: 'ev', estado: 'pendiente' }] } });
+              check('UI · panel «Aprendizaje»: conteo de correcciones nuevas, botón «Aprender de lo corregido» y propuestas con Aceptar y Rechazar, escapado', /4 novedades/.test(hApr) && /data-ag="aprender"/.test(hApr) && /Aprender de lo corregido/.test(hApr) && /data-ag="apr-aceptar" data-id="a-1"/.test(hApr) && /data-ag="apr-rechazar" data-id="a-1"/.test(hApr) && /Regla &lt;script&gt;x&lt;\/script&gt;/.test(hApr) && !/<script>x/.test(hApr));
+              check('UI · sin datos de aprendizaje el panel igual se pinta (servidor viejo) y con un trabajo «aprender» corriendo el botón queda apagado', /data-ag="aprender"/.test(pinta(ideaUI())) && /data-ag="aprender" disabled/.test(pinta(ideaUI(), { trabajos: [{ id: 'ta', tipo: 'aprender', estado: 'corriendo', idea: null, inicio: '2026-12-10T10:00:00Z' }] })));
+              check('UI · fuente: el diálogo de dirección edita con cambios.direccion, usa las rutas de aprender y las nuevas clases no desbordan, con botones de 40 px', /cambios: \{ direccion \}/.test(srcN) && /\/api\/agencia\/aprender\/decidir/.test(srcN) && /\.ag-dir \{[^}]*min-width:0[^}]*overflow-wrap:anywhere/.test(srcN) && /\.ag-dir button \{[^}]*min-height:40px/.test(srcN));
+              { const dirOc = { sentido: 'S', tono: 'T', serie: 'BAJO LA LUPA', pie: 'P', arco: [] };
+                const datosOc = Object.assign({}, ideaUI().datos, { direccion: dirOc, placas: placasM });
+                const ocupada = { trabajos: [{ id: 'tb', tipo: 'borrador', estado: 'corriendo', idea: '2026-12-09-p1', inicio: '2026-12-10T10:00:00Z' }] };
+                const hOc = pinta(ideaUI({ datos: datosOc }), ocupada), hLi = pinta(ideaUI({ datos: datosOc }));
+                const dis = (h, a) => new RegExp('<button[^>]*data-ag="' + a + '"[^>]*\\sdisabled[\\s>][^>]*title="[^"]+"').test(h) || new RegExp('<button[^>]*\\sdisabled\\s[^>]*data-ag="' + a + '"').test(h);
+                check('UI · con una tarea pesada en la idea, «Editar la dirección» y «Modificar» salen con disabled REAL y el motivo en el title', dis(hOc, 'dir-editar') && dis(hOc, 'editar') && /title="Hay una tarea corriendo en esta idea/.test(hOc));
+                check('UI · con una tarea pesada, los campos del editor de placas y «Guardar la placa» salen disabled; sin tarea no hay ningún disabled en ellos', /<input id="ag-pt-2026-12-09-p1-1" data-ped="1" disabled/.test(hOc) && /<input id="ag-pk-2026-12-09-p1-1" data-ped="1" disabled/.test(hOc) && /<textarea id="ag-px-2026-12-09-p1-1" data-ped="1" disabled/.test(hOc) && /data-ag="placa-guardar"[^>]*\sdisabled/.test(hOc) &&
+                  !/<input id="ag-pt-2026-12-09-p1-1"[^>]*disabled/.test(hLi) && !dis(hLi, 'placa-guardar') && !dis(hLi, 'dir-editar') && !dis(hLi, 'editar'));
+                check('UI · «Aprender» sale disabled REAL (con motivo) mientras se destila, y habilitado si no', /data-ag="aprender" disabled title="Ya se está destilando/.test(pinta(ideaUI(), { trabajos: [{ id: 'ta', tipo: 'aprender', estado: 'corriendo', idea: null, inicio: '2026-12-10T10:00:00Z' }] })) && !/data-ag="aprender"[^>]*disabled/.test(pinta(ideaUI()))); } }
             check('UI · la tabla de trabajos rotula el tipo «control» como «Control» (no «Agente»)', /<b>Control<\/b>/.test(pinta(ideaUI(), { trabajos: [{ id: 'tc', tipo: 'control', estado: 'listo', idea: '2026-12-09-p1', inicio: '2026-12-09T10:00:00Z' }] })));
             /* data-ped por comportamiento: el campo tocado sobrevive al repintado y el que no se tocó toma el valor nuevo del servidor */
             { const tocado = { id: 'ag-pt-x-1', value: 'tipeado por mí', defaultValue: 'orig' }, intacto = { id: 'ag-pt-x-2', value: 'viejo', defaultValue: 'viejo' };
@@ -3769,6 +4193,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       }
     } finally {
       if (envPrevio === undefined) delete process.env.AGENCIA_DATOS; else process.env.AGENCIA_DATOS = envPrevio;
+      if (estiloPrevio === undefined) delete process.env.AGENCIA_ESTILO; else process.env.AGENCIA_ESTILO = estiloPrevio;
       delete require.cache[rutaMod];
       fsx.rmSync(dirA, { recursive: true, force: true });
     }
