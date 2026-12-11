@@ -101,11 +101,30 @@ npm run canva                                # el paso 4 solo
 
 La tarea de las 02:00 y las 10:00 es la red. El **vigía** corre mientras la
 PC está prendida y dispara la cadena de una competencia (LNB, LAB Norte, LAB
-Sur) apenas uno de sus partidos termina: mira el fixture cada 5 minutos con
-partidos en juego y cada 30 si no, y cuenta como terminado un partido con
-marcador y 150 minutos desde su inicio (el fixture trae el parcial de uno en
-juego). Nunca corre a la vez que la tarea: comparten el candado
+Sur) apenas uno de sus partidos termina: cuenta como terminado un partido con
+marcador y 90 minutos desde su inicio, y si la página todavía no dice
+«Finalizado» lo vuelve a mirar cada 10 minutos (el fixture trae el parcial de
+uno en juego). Sin nada pendiente, mira a la hora del próximo partido con techo
+de 30. Nunca corre a la vez que la tarea: comparten el candado
 `salida\.corrida.lock`. Detalle en el punto 127 de CLAUDE.md.
+
+**El vigía muerto (2026-12-11).** Del 4 al 10 de diciembre los partidos
+llegaron recién con la tarea de las 02:00 o las 10:00 porque el vigía no
+estaba vivo: lo mataba el cierre de sesión de cada noche (el apagado con
+inicio rápido, entre las 22 y las 02) o que alguien cerrara su consola
+(`0xC000013A`), y su único disparador era el inicio de sesión. Ahora:
+
+- corre **sin ventana** (`herramientas\vigia-oculto.vbs`): el `-Hidden` de la
+  tarea solo la esconde de la lista, la consola se veía igual;
+- la tarea lo **relanza cada 15 minutos**; si ya hay uno vivo, el nuevo sale
+  callado (lo sabe por el latido);
+- deja **`salida\vigia\latido.json`** en cada mirada, y la **Mesa de control**
+  avisa en «Decidí hoy» si se venció (próxima mirada + 25 min).
+
+Lo que esto **no** arregla: con la PC apagada no hay vigía. Un partido que
+termina después de apagarla sigue esperando a la tarea de las 02:00 (o al
+próximo encendido, por `StartWhenAvailable`). Para eso, suspender en vez de
+apagar, o llevar el vigía fuera de esta PC.
 
 En `motorstats-ingestion`:
 
@@ -121,7 +140,8 @@ powershell -ExecutionPolicy Bypass -File herramientas/programar-tarea.ps1 -Vigia
 powershell -Command "Start-ScheduledTask -TaskName 'MotorStats Vigia'"
 ```
 
-Log en `salida\vigia\AAAA-MM-DD.log`.
+Log en `salida\vigia\AAAA-MM-DD.log` · latido en `salida\vigia\latido.json`.
+Después de cambiar `programar-tarea.ps1` hay que volver a registrarla.
 
 ## 1 · El mapa · seis fuentes que tienen que coincidir
 

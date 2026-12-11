@@ -1337,6 +1337,15 @@ correr-lnb.js, y el **candado** `salida/.corrida.lock`: la tarea y el vigía
 nunca corren a la vez; un candado de un proceso muerto o de más de 70 min es
 viejo), `herramientas/vigia.js` (el bucle) y `test/test-vigia.js`.
 
+**2026-12-11 · el vigía se moría sin avisar.** Lo mataba el cierre de sesión
+de cada noche o el cierre de su consola (`0xC000013A`) y solo volvía al iniciar
+sesión: cinco noches con partidos sin vigía, del 4 al 10 de diciembre. Ahora
+corre sin ventana (`vigia-oculto.vbs`), la tarea lo relanza cada 15 minutos,
+deja `salida/vigia/latido.json` (`armarLatido`, `latidoVencido`,
+`otroVigiaVivo` en `src/vigia.js`) y la Mesa de control avisa si el latido se
+vence (`itemsVigia` en `centro-mando/mesa.js`). Detalle en
+`OPERACION_ECOSISTEMA.md`, 0 ter.
+
 **Y un defecto que cerraba la puerta a esto:** `sincronizar.js` tomaba como
 jugado cualquier fila con marcador, o sea el parcial de un partido en juego, y
 su página quedaba en el caché PARA SIEMPRE (`ttlMs: null`). Ahora filtra con

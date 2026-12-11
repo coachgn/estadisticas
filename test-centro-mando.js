@@ -1055,6 +1055,25 @@ titulo('Los agentes con Claude · la guarda numérica');
     const rBl = await mesaT({ datos: dA, agencia: dA, ingesta: dA, plataforma: 'linux', exec: exB, env: {}, sinCache: true, ahora: () => AHORA });
     check('B · fuera de Windows: fuentes.tareas = { ok:false, error:"solo Windows" }', rBl.fuentes.tareas.ok === false && rBl.fuentes.tareas.error === 'solo Windows');
 
+    /* B bis · el latido del vigía (2026-12-11): la tarea decía «Ready» con el vigía muerto */
+    const TV = { nombre: 'MotorStats Vigia', estado: 'Ready', ultima: '2026-11-25T23:28:00', resultado: 3221225786, proxima: null };
+    const latAl = (minAtras, espera) => ({ pid: 1, ultima: new Date(AHORA - minAtras * 60000).toISOString(), proxima: new Date(AHORA - minAtras * 60000 + espera * 60000).toISOString(), enSeguimiento: 2 });
+    const vVivo = MS.itemsVigia(latAl(5, 10), AHORA, TV);
+    check('B bis · latido al día: «Vigía vivo» en Corre solo, sin alarma, con la próxima mirada', vVivo.decidiHoy.length === 0 && vVivo.correSolo.length === 1 && /Vigía vivo · miró hace 5 min/.test(vVivo.correSolo[0].titulo) && /2 partido/.test(vVivo.correSolo[0].detalle));
+    const vBorde = MS.itemsVigia(latAl(10 + MS.MARGEN_LATIDO_MIN, 10), AHORA, TV), vMuerto = MS.itemsVigia(latAl(10 + MS.MARGEN_LATIDO_MIN + 1, 10), AHORA, TV);
+    check('B bis · el margen se respeta: justo en el borde sigue vivo, un minuto después está muerto', vBorde.decidiHoy.length === 0 && vMuerto.decidiHoy.length === 1);
+    check('B bis · muerto: riesgo en Decidí hoy con la hora del último latido y el comando para reanimarlo', vMuerto.decidiHoy[0].gravedad === 'riesgo' && /no da señales desde/.test(vMuerto.decidiHoy[0].titulo) && /Start-ScheduledTask -TaskName 'MotorStats Vigia'/.test(vMuerto.decidiHoy[0].comando));
+    check('B bis · sin latido o ilegible: también es riesgo', MS.itemsVigia(null, AHORA, TV).decidiHoy.length === 1 && MS.itemsVigia({ ilegible: true }, AHORA, TV).decidiHoy.length === 1);
+    check('B bis · deshabilitado a propósito: solo un dato, sin alarma', (() => { const v = MS.itemsVigia(null, AHORA, Object.assign({}, TV, { estado: 'Disabled' })); return v.decidiHoy.length === 0 && v.datos.length === 1; })());
+    const dLat = mk('lat', 'salida', 'vigia');
+    fs.writeFileSync(pth.join(dLat, 'latido.json'), JSON.stringify(latAl(3, 30)));
+    const exV = async (cmd) => (cmd === 'powershell' ? { stdout: JSON.stringify([TV]) } : { stdout: '{"cantidad":0}' });
+    const rV = await mesaT({ datos: dA, agencia: dA, ingesta: pth.dirname(pth.dirname(dLat)), plataforma: 'win32', exec: exV, env: {}, sinCache: true, ahora: () => AHORA });
+    check('B bis · la mesa lee salida/vigia/latido.json de la ingesta cuando el vigía está registrado', rV.correSolo.some((i) => /Vigía vivo/.test(i.titulo)));
+    const rVsin = await mesaT({ datos: dA, agencia: dA, ingesta: dA, plataforma: 'win32', exec: exV, env: {}, sinCache: true, ahora: () => AHORA });
+    check('B bis · vigía registrado sin latido: la mesa avisa', rVsin.decidiHoy.some((i) => /vigía no dejó ningún latido/.test(i.titulo)));
+    check('B bis · sin la tarea del vigía no se dice nada del latido', !rB.decidiHoy.concat(rB.correSolo).some((i) => /latido|Vigía vivo/.test(i.titulo)));
+
     /* C · candado */
     const cSin = MS.itemsCandado(null, AHORA), cFresco = MS.itemsCandado(AHORA.getTime() - 20 * 60000, AHORA), cViejo = MS.itemsCandado(AHORA.getTime() - 90 * 60000, AHORA);
     check('C · sin candado: «sin corrida en curso» en «Corre solo»', cSin.correSolo.length === 1 && /Sin corrida/.test(cSin.correSolo[0].titulo) && cSin.decidiHoy.length === 0);

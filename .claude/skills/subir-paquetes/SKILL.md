@@ -31,8 +31,8 @@ Que el panel lea el KV nuevo es inmediato: **no hay deploy** en este flujo.
 
 - **Tarea de Windows «MotorStats Ingestion LNB»**: todos los días a las **02:00 y 10:00** corre la cadena completa
   (`correr-lnb.cmd`) para LNB, LAB Norte y LAB Sur, y termina con `pbp.js subir --confirmar`.
-- **«MotorStats Vigia»**: arranca al iniciar sesión y dispara la misma cadena de una competencia apenas termina un
-  partido (mira el fixture cada 5 min con partidos en juego, cada 30 si no).
+- **«MotorStats Vigia»**: arranca al iniciar sesión, sin ventana, se relanza cada 15 min si murió y dispara la misma
+  cadena de una competencia apenas termina un partido. Si está vivo, `salida/vigia/latido.json` está al día.
 - Las dos comparten el candado `../motorstats-ingestion/salida/.corrida.lock` (70 min, con chequeo de PID).
   **`subir-paquetes.js` y `pbp.js subir` a mano NO toman el candado**: pueden pisar el KV en medio de una corrida.
 

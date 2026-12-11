@@ -204,6 +204,40 @@ function itemsTareas(tareas, ahora, rutas) {
   return out;
 }
 
+/** B bis · EL LATIDO DEL VIGÍA (2026-12-11). Su tarea de Windows dice «Ready» y un 0xC000013A que esta
+ *  misma mesa mostraba como info, mientras el vigía estaba MUERTO: del 4 al 10 de diciembre se perdieron
+ *  así cinco noches de partidos y todo llegó con la tarea de las 02:00 o de las 10:00. Lo que manda es
+ *  `salida/vigia/latido.json`, que el vigía reescribe en cada mirada con la hora de la próxima.
+ *  El margen es el de motorstats-ingestion/src/vigia.js (MARGEN_LATIDO_MIN): si se cambia allá, acá también.
+ *  `latido` = objeto | null (no existe) | { ilegible: true }. */
+const MARGEN_LATIDO_MIN = 25;
+function itemsVigia(latido, ahora, tarea) {
+  const out = { decidiHoy: [], correSolo: [], datos: [] };
+  if (tarea && /disabled/i.test(String(tarea.estado || ''))) {
+    out.datos.push(item('tareas', 'El vigía está deshabilitado', 'Los partidos que terminen se descargan recién a las 02:00 o a las 10:00.', 'info'));
+    return out;
+  }
+  const ahoraMs = new Date(ahora).getTime();
+  const prox = latido && !latido.ilegible ? Date.parse(latido.proxima || '') : NaN;
+  const reanimar = "Start-ScheduledTask -TaskName 'MotorStats Vigia'";
+  if (!isFinite(prox) || ahoraMs > prox + MARGEN_LATIDO_MIN * 60000) {
+    const desde = latido && latido.ultima ? String(latido.ultima).slice(0, 16).replace('T', ' ') + ' (UTC)' : null;
+    out.decidiHoy.push(item('tareas', desde ? 'El vigía no da señales desde ' + desde : 'El vigía no dejó ningún latido',
+      'Sin vigía, un partido que termina se descarga recién a las 02:00 o a las 10:00. La tarea lo relanza sola cada 15 minutos mientras la sesión esté abierta; '
+      + 'si sigue así, arrancalo a mano y mirá su log (salida/vigia/).', 'riesgo', reanimar));
+    return out;
+  }
+  const min = Math.max(0, Math.round((ahoraMs - Date.parse(latido.ultima || '')) / 60000));
+  const hhmm = new Date(prox - 3 * 3600000).toISOString().slice(11, 16);
+  out.correSolo.push(item('tareas', 'Vigía vivo · miró hace ' + (isFinite(min) ? min : '?') + ' min',
+    'Próxima mirada ' + hhmm + ' (hora de Argentina) · ' + (latido.enSeguimiento || 0) + ' partido(s) en seguimiento.', 'info'));
+  return out;
+}
+function leerLatido(D) {
+  try { return leerJson(D, path.join(D.ingesta, 'salida', 'vigia', 'latido.json')); }
+  catch (e) { return e && e.code === 'ENOENT' ? null : { ilegible: true }; }
+}
+
 /** C · El candado de la ingesta. `mtimeMs` null = no existe. */
 function itemsCandado(mtimeMs, ahora) {
   const out = { decidiHoy: [], correSolo: [], datos: [] };
@@ -388,7 +422,15 @@ async function fuenteTareas(D) {
   const r = await D.exec('powershell', ['-NoProfile', '-Command', PS_TAREAS], { timeout: 15000 });
   const t = String(r.stdout || '').trim();
   const j = t ? JSON.parse(t) : [];
-  return { items: itemsTareas(Array.isArray(j) ? j : [j], D.ahora(), { agencia: D.agencia, ingesta: D.ingesta }) };
+  const lista = Array.isArray(j) ? j : [j];
+  const items = itemsTareas(lista, D.ahora(), { agencia: D.agencia, ingesta: D.ingesta });
+  /* El latido solo se mira si el vigía está registrado: en una PC sin él no hay nada que avisar. */
+  const tareaV = lista.find((x) => x && /Vig[ií]a/i.test(String(x.nombre || '')));
+  if (tareaV) {
+    const v = itemsVigia(leerLatido(D), D.ahora(), tareaV);
+    ['decidiHoy', 'correSolo', 'datos'].forEach((c) => items[c].push(...v[c]));
+  }
+  return { items };
 }
 
 /** Se lee UNA vez por lectura de la mesa: la fuente «candado» y las guardas de las operaciones comparten el dato. */
@@ -586,4 +628,4 @@ function montar(a, ruta) {
   a.get('/api/mesa', ruta((req) => mesa(null, { fresco: req.query && req.query.fresco === '1' })));
 }
 
-module.exports = { montar, mesa, vaciarCache, logDeTarea, itemsAuditor, itemsTareas, interpretarResultado, itemsCandado, itemsCola, itemsBanco, itemsCiclosEquipo, camposSellos, itemsManuales, itemsCerebro, ordenar, operacion, nombreSeguro, slugSeguro, guardasIngesta, armarOperaciones, ARGS_MANUALES, PS_TAREAS, TTL_CACHE_MS };
+module.exports = { montar, mesa, vaciarCache, logDeTarea, itemsAuditor, itemsTareas, itemsVigia, MARGEN_LATIDO_MIN, interpretarResultado, itemsCandado, itemsCola, itemsBanco, itemsCiclosEquipo, camposSellos, itemsManuales, itemsCerebro, ordenar, operacion, nombreSeguro, slugSeguro, guardasIngesta, armarOperaciones, ARGS_MANUALES, PS_TAREAS, TTL_CACHE_MS };
