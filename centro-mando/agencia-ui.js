@@ -36,6 +36,11 @@ const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercici
   .ag-sup > summary, details.ag-mas > summary, .ag-plac-ed > summary { cursor:pointer; min-height:40px; display:flex; align-items:center; } .ag-sup > summary b { display:inline; }
   details.ag-mas { flex:1 1 100%; min-width:0; } details.ag-mas > .ag-btns { margin-top:0; }
   .ag-dir { border:1px solid var(--cel); border-radius:8px; padding:8px 10px; background:rgba(116,172,223,.07); min-width:0; overflow-wrap:anywhere; } .ag-dir p { margin:4px 0; } .ag-dir .ag-arco { margin:4px 0 0; padding-left:20px; } .ag-dir .ag-arco li { margin:2px 0; } .ag-dir button { min-height:40px; padding:4px 12px; font-size:13px; }
+  .ag-avisos { margin:2px 0 0; font-size:12px; color:var(--tenue); min-width:0; } .ag-avisos > summary { cursor:pointer; min-height:40px; display:flex; align-items:center; } .ag-avisos ul { margin:2px 0 6px; padding-left:18px; } .ag-avisos li { overflow-wrap:anywhere; }
+  .ag-brief { border:1px solid var(--cel); border-radius:8px; padding:8px 10px; min-width:0; overflow-wrap:anywhere; } .ag-brief p { margin:4px 0; } .ag-brief button, .ag-entendi button { min-height:40px; padding:4px 12px; }
+  .ag-tope { display:block; font-size:12px; margin:0 0 4px; }
+  .ag-entendi { margin:4px 0; min-width:0; overflow-wrap:anywhere; } .ag-entendi b { display:inline; text-transform:none; letter-spacing:0; font-size:13px; }
+  #ag-prop .ag-brief-f { display:grid; gap:6px; border:1px dashed var(--borde); border-radius:8px; padding:8px 10px; min-width:0; } #ag-prop .ag-cap-q { display:grid; gap:4px; margin:2px 0 6px; min-width:0; } #ag-prop .ag-cap-q input { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
   .ag-ajuste { font-size:12px; color:var(--tenue); margin:2px 0; overflow-wrap:anywhere; } .ag-molde { margin-left:6px; }
   .ag-prev { width:100%; height:420px; max-height:70vh; border:1px solid var(--borde); border-radius:8px; background:#050912; }
   .ag-plac-ed .ag-plac { display:grid; gap:6px; margin:8px 0; min-width:0; } .ag-plac-ed input, .ag-plac-ed textarea { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
@@ -259,23 +264,49 @@ function puedeAprobar(i) {
   if ((i.control && i.control.estado === 'frena') || puertaFrenaVigente(i)) return false;
   return (!!i.control && i.control.estado === 'ok') || (i.sinCambios === true && pasaPuerta(pt.P3) && pasaPuerta(pt.P5));
 }
+/* Qué confirma «Lo revisé» según lo que frenó el control local (el texto del motivo): números, tono, menores o privacidad. Vacío si no se sabe. */
+function queConfirma(i) {
+  const m = String((i && i.control && i.control.motivo) || ''), c = i && i.control;
+  if (!c || c.local !== true || c.estado !== 'frena' || c.revisable !== true) return '';
+  const q = [];
+  if (/N[uú]mero sin fuente/i.test(m)) q.push('los números');
+  if (/Tono negativo/i.test(m)) q.push('el tono');
+  if (/Menores|formativa/i.test(m)) q.push('que no hay menores');
+  if (/privacidad/i.test(m)) q.push('la privacidad');
+  return q.join(' y ');
+}
 /* UNA línea que dice en qué paso está la idea. Todo lo que viene de la idea o del agente va escapado. */
 function lineaEstado(i) {
   const corriendo = (tipo) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && t.tipo === tipo) || AG.enVuelo.has('v' + tipo + i.id);
   const falta = Array.isArray(i.faltaBorrador) ? i.faltaBorrador : [];
   let txt, cls = '';
+  const conf = queConfirma(i);
   if (i.estado === 'descartada') return '';
   if (i.estado === 'aprobada') txt = '✅ Aprobada';
   else if (corriendo('borrador')) txt = '⏳ Armando borrador…';
   else if (corriendo('control')) txt = '⏳ Controlando…';
   else if (falta.length) txt = 'Falta el borrador';
-  else if (i.control && i.control.estado === 'frena') { txt = '🔴 Frenada: ' + String(i.control.motivo || 'sin motivo').split('\n')[0].slice(0, 200); cls = ' frena'; }
+  else if (i.control && i.control.estado === 'frena') { txt = '🔴 Frenada: ' + String(i.control.motivo || 'sin motivo').split('\n')[0].slice(0, 200) + (conf ? ' · «Lo revisé» confirma ' + conf : ''); cls = ' frena'; }
   else if (puertaFrenaVigente(i)) { txt = '🔴 Frenada en una puerta (' + Object.keys(i.puertas).filter((k) => i.puertas[k] && i.puertas[k].estado === 'frena').join(', ') + ')'; cls = ' frena'; }
-  else if (puedeAprobar(i)) { txt = '🟢 Lista para aprobar' + (i.minutosHastaLista != null && isFinite(Number(i.minutosHastaLista)) ? ' · ' + Number(i.minutosHastaLista) + ' min' : ''); cls = ' lista'; }
+  else if (puedeAprobar(i)) { txt = '🟢 Lista para aprobar' + (i.control && i.control.local === true ? ' · control local' : '') + (i.minutosHastaLista != null && isFinite(Number(i.minutosHastaLista)) ? ' · ' + Number(i.minutosHastaLista) + ' min' : ''); cls = ' lista'; }
   /* Puertas que pasaron pero sobre otra versión: decirlo, si no parece que las puertas en ok no sirvieron para nada. */
   else if (pasaPuerta((i.puertas || {}).P3) && pasaPuerta((i.puertas || {}).P5)) txt = 'Las puertas son de otra versión · falta controlar';
   else txt = 'Borrador listo · falta controlar';
-  return '<div class="ag-estado' + cls + '">' + esc(txt) + '</div>';
+  /* Un brief guardado DESPUÉS de armar el borrador no lo tomó: se sugiere rehacerlo (el servidor marca `briefNuevo`). */
+  const rehacerBrief = i.briefNuevo && !falta.length && i.estado !== 'aprobada' ? '<div class="ag-estado">📝 Brief nuevo: «Rehacer borrador» para que el director lo tome.</div>' : '';
+  return '<div class="ag-estado' + cls + '">' + esc(txt) + '</div>' + rehacerBrief + avisosDe(i);
+}
+/* Los avisos del control local (no frenan): en un <details> cerrado, escapados. */
+function avisosDe(i) {
+  const av = i.control && i.control.local === true && Array.isArray(i.control.avisos) ? i.control.avisos.filter((x) => typeof x === 'string' && x) : [];
+  if (!av.length || i.estado === 'aprobada' || i.estado === 'descartada') return '';
+  return '<details class="ag-pleg ag-avisos" data-pleg="avi-' + esc(i.id) + '"' + abiertoSi('avi-' + i.id) + '><summary>' + av.length + (av.length === 1 ? ' aviso' : ' avisos') + ' del control local</summary><ul>' + av.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></details>';
+}
+/* Hasta cuánto pinta la plantilla de la bajada de una placa (y de la placa entera): los MISMOS números del servidor (`est.topes`, de topesPlaca y TOPE_CARACTERES); sin ellos, los de siempre. */
+function topesBajada(p) {
+  const t = (AG.est && AG.est.topes) || {}, m = p && p.molde;
+  const rico = !!m && m !== 'texto' && m !== 'pregunta', liviano = !m || ['texto', 'pregunta', 'captura', 'mockup'].includes(m);
+  return { texto: Number(rico ? t.bajadaMolde : t.bajadaTexto) || (rico ? 160 : 400), total: Number(liviano ? t.caracteres : t.caracteresMolde) || (liviano ? 240 : 150) };
 }
 /* Titular y bajada de cada placa, editables y gratis (no gasta IA): se ven corregidos al recargar la pieza. */
 function editorPlacas(i) {
@@ -283,11 +314,12 @@ function editorPlacas(i) {
   if (!ps.length || i.estado === 'aprobada' || i.estado === 'descartada') return '';
   const dd = pesadaIdea(i) ? DIS_OCUPADA : '';
   return '<details class="ag-pleg ag-plac-ed" data-pleg="ped-' + esc(i.id) + '"' + abiertoSi('ped-' + i.id) + '><summary>Corregir las placas (gratis, sin IA)</summary>' + ps.map((p) => {
-    const n = esc(p.n), k = esc(i.id) + '-' + n;
+    const n = esc(p.n), k = esc(i.id) + '-' + n, tb = topesBajada(p);
     return '<div class="ag-plac"><b>Placa ' + n + (p.rol ? ' · ' + esc(p.rol) : '') + '<span class="chip ag-molde">' + esc(p.molde || 'texto') + '</span></b>' +
       '<input id="ag-pt-' + k + '" data-ped="1"' + dd + ' maxlength="120" value="' + esc(p.titulo || '') + '" aria-label="Titular de la placa ' + n + '">' +
       '<input id="ag-pk-' + k + '" data-ped="1"' + dd + ' maxlength="40" value="' + esc(p.clave || '') + '" placeholder="Palabra clave (va en celeste)" aria-label="Palabra clave de la placa ' + n + '">' +
-      '<textarea id="ag-px-' + k + '" data-ped="1"' + dd + ' maxlength="400" aria-label="Bajada de la placa ' + n + '">' + esc(p.texto || '') + '</textarea>' +
+      '<textarea id="ag-px-' + k + '" data-ped="1"' + dd + ' maxlength="' + tb.texto + '" aria-label="Bajada de la placa ' + n + '">' + esc(p.texto || '') + '</textarea>' +
+      '<span class="tenue ag-tope">La plantilla pinta hasta ' + tb.texto + ' caracteres de bajada' + (p.molde && p.molde !== 'texto' && p.molde !== 'pregunta' ? ' en una placa con molde «' + esc(p.molde) + '»' : '') + ' y ' + tb.total + ' entre titular, bajada y molde: lo que pasa se recorta al pintar.</span>' +
       '<div class="ag-btns" style="margin-top:0"><button data-ag="placa-guardar" data-id="' + esc(i.id) + '" data-n="' + n + '"' + dd + '>Guardar la placa ' + n + '</button></div></div>';
   }).join('') + '</details>';
 }
@@ -308,6 +340,7 @@ function tarjetaDirector(i) {
   const arco = Array.isArray(dr.arco) ? dr.arco : [];
   const editable = i.estado !== 'aprobada' && i.estado !== 'descartada';
   return '<div class="ag-dir" data-dir="' + esc(i.id) + '"><b>Director</b>' + (dr.sentido ? '<p>' + esc(dr.sentido) + '</p>' : '<p class="tenue">Sin sentido definido.</p>') +
+    (dr.entendi ? '<p class="ag-entendi"><b>El director entendió:</b> ' + esc(dr.entendi) + (editable ? ' <button data-ag="dir-editar" data-id="' + esc(i.id) + '"' + (pesadaIdea(i) ? DIS_OCUPADA : '') + '>Corregir</button>' : '') + '</p>' : '') +
     '<p class="tenue">' + [dr.tono ? 'Tono: ' + esc(dr.tono) : '', dr.serie ? 'Serie: ' + esc(dr.serie) : '', dr.pie ? 'Pie: ' + esc(dr.pie) : ''].filter(Boolean).join(' · ') + '</p>' +
     (arco.length ? '<ol class="ag-arco">' + arco.map((a) => '<li>' + esc(a.n) + ' · ' + esc(a.molde) + (a.para ? ' · ' + esc(a.para) : '') + '</li>').join('') + '</ol>' : '') +
     (editable ? '<div class="ag-btns" style="margin-top:6px"><button data-ag="dir-editar" data-id="' + esc(i.id) + '"' + (pesadaIdea(i) ? DIS_OCUPADA : '') + '>✏️ Editar la dirección</button></div>' : '') + '</div>';
@@ -317,7 +350,22 @@ function notaAjustes(i) {
   const a = Array.isArray(i.ajustesAutomaticos) ? i.ajustesAutomaticos : [];
   return a.length ? '<div class="ag-ajuste">' + a.map((t) => 'Ajuste automático: ' + esc(t)).join('<br>') + '</div>' : '';
 }
-function arribaDe(i) { return '<div class="ag-det">' + lineaEstado(i) + tarjetaDirector(i) + vistaPrevia(i) + notaAjustes(i) + editorPlacas(i) + '</div>'; }
+/* El brief de la idea: lo que pidió la dirección (mensaje, público, tipo, cierre, qué mirar de cada captura). Editable y gratis. Todo escapado. */
+const TIPOS_BRIEF_UI = [['', 'Sin tipo'], ['tactica', 'Táctica'], ['plataforma', 'Plataforma'], ['formativa', 'Formativa']];
+function tarjetaBrief(i) {
+  const br = (i.datos || {}).brief;
+  const editable = i.estado !== 'aprobada' && i.estado !== 'descartada';
+  const sinBorrador = Array.isArray(i.faltaBorrador) && i.faltaBorrador.length > 0;
+  /* «＋ Agregar brief» se ofrece también con borrador (no aprobada, editable): es el caso de rehacer con brief. */
+  if (!br || typeof br !== 'object') return editable ? '<div class="ag-brief"><b>Brief</b><p class="tenue">Sin brief: el director decide solo.' + (sinBorrador ? '' : ' Agregalo y rehacé el borrador para que lo tome.') + '</p><div class="ag-btns" style="margin-top:6px"><button data-ag="brief-editar" data-id="' + esc(i.id) + '"' + (pesadaIdea(i) ? DIS_OCUPADA : '') + '>＋ Agregar brief</button></div></div>' : '';
+  const caps = br.capturas && typeof br.capturas === 'object' ? Object.keys(br.capturas) : [];
+  const tipo = (TIPOS_BRIEF_UI.find((t) => t[0] === br.tipo) || ['', ''])[1];
+  return '<div class="ag-brief" data-brief="' + esc(i.id) + '"><b>Brief</b>' + (br.mensaje ? '<p>' + esc(br.mensaje) + '</p>' : '') +
+    '<p class="tenue">' + [br.publico ? 'Público: ' + esc(br.publico) : '', tipo && br.tipo ? 'Tipo: ' + esc(tipo) : '', br.cta ? 'Cierre: ' + esc(br.cta) : ''].filter(Boolean).join(' · ') + '</p>' +
+    (caps.length ? '<ul class="ag-placas">' + caps.map((k) => '<li>' + esc(k) + ': ' + esc(br.capturas[k]) + '</li>').join('') + '</ul>' : '') +
+    (editable ? '<div class="ag-btns" style="margin-top:6px"><button data-ag="brief-editar" data-id="' + esc(i.id) + '"' + (pesadaIdea(i) ? DIS_OCUPADA : '') + '>✏️ Editar el brief</button></div>' : '') + '</div>';
+}
+function arribaDe(i) { return '<div class="ag-det">' + lineaEstado(i) + tarjetaDirector(i) + tarjetaBrief(i) + vistaPrevia(i) + notaAjustes(i) + editorPlacas(i) + '</div>'; }
 /* TODO el texto largo (consigna, postura, hilo, dolor, dato, lectura, límite, supuestos, esquema, fuentes, puertas) en un <details> cerrado. */
 function completoDe(i, corre, extra) {
   return '<details class="ag-pleg ag-completo" data-pleg="det-' + esc(i.id) + '"' + abiertoSi('det-' + i.id) + '><summary>Detalle completo</summary>' + extra + '</details>';
@@ -421,11 +469,23 @@ function botonesDe(i, modo) {
        reescribiría la pieza ya aprobada. */
     if (puedeAprobar(i)) return pesada ? '<button class="pri" data-ag="aprobar" data-id="' + id + '" aria-label="Aprobar (no publica)"' + dis + '>✅<span class="ag-txt"> Aprobar (no publica)</span></button>' : bp('aprobar', '✅', 'Aprobar (no publica)');
     if (sinCambiosControl) return '<button class="pri" data-ag="control-off" data-id="' + id + '" aria-disabled="true" aria-label="Controlar: sin cambios desde el último control" title="Sin cambios desde el último control">⏸<span class="ag-txt"> sin cambios desde el último control</span></button>';
+    /* El control local frenó: lo que sigue es corregir las placas (gratis), no pagar otra corrida. */
+    /* El botón dice QUÉ se confirma (números, tono, menores, privacidad) según lo que frenó. */
+    /* Con una tarea corriendo, «Corregir» y «Lo revisé» salen con disabled REAL (corregir a mano mientras algo reescribe la idea se pisaría). «Lo revisé» sale siempre que el control local
+       frena (todo freno es revisable: números, tono, menores, privacidad; el servidor lo marca `revisable`): es la salida gratis cuando la dirección confirma que está bien. */
+    if (i.control && i.control.local === true && i.control.estado === 'frena') {
+      const corregir = '<button class="pri" data-ag="corregir" data-id="' + id + '" aria-label="Corregir"' + (pesada ? DIS_OCUPADA : ' title="Corregir"') + '>✏️<span class="ag-txt"> Corregir</span></button>';
+      const conf = queConfirma(i);
+      const revisado = i.control.revisable === true ? '<button data-ag="revisado" data-id="' + id + '" aria-label="Lo revisé, está bien"' + (pesada ? DIS_OCUPADA : ' title="Confirmás que revisaste ' + esc(conf || 'estas placas') + ': levanta el freno, gratis. Si cambiás una placa o el brief, vuelve a frenar."') + '>✔<span class="ag-txt"> Lo revisé' + (conf ? ': ' + esc(conf) : ', está bien') + '</span></button>' : '';
+      return corregir + revisado;
+    }
     return bpp('control', '🔍', 'Controlar', 'control');
   };
+  /* El control con IA ya no es el paso: es opcional y vive en «Más» (el local corre solo al armar el borrador). */
+  const controlIA = !falta.length && i.control && i.control.local === true ? bpg('control', '🤖 Controlar con IA (opcional)', 'control') : '';
   const controlIgual = sinCambiosControl && !pesada && !falta.length ? '<button data-ag="control-forzar" data-id="' + id + '">Controlar igual</button>' : '';
-  if (modo === 'nueva') { principal = paso() + verPieza; resto = aviso + controlIgual + (falta.length ? '' : botonPuertas('Revisión completa (10 puertas)', '', false)) + igual + rehacer + video + completar + bEd('✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
-  else if (modo === 'curso') { principal = paso() + verPieza; resto = aviso + controlIgual + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + bEd('✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
+  if (modo === 'nueva') { principal = paso() + verPieza; resto = aviso + controlIA + controlIgual + (falta.length ? '' : botonPuertas('Revisión completa (10 puertas)', '', false)) + igual + rehacer + video + completar + bEd('✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar (al banco)'); }
+  else if (modo === 'curso') { principal = paso() + verPieza; resto = aviso + controlIA + controlIgual + completar + botonPuertas('🔁 Volver a pasar por las puertas', '🔁', false) + igual + (falta.length ? '' : selectorDesde(i)) + rehacer + video + bEd('✏️ Modificar') + b('hablar', '💬 Pedir algo a un agente') + b('descartar', '🗑 Descartar'); }
   else if (modo === 'banco') { principal = bp('restaurar', '↩️', 'Restaurar'); resto = b('hablar', '💬 Pedir algo a un agente'); }
   else if (modo === 'aprobada') {
     const enlPlantilla = '<a class="btn' + '" target="_blank" rel="noopener" href="/agencia/plantilla/' + esc(encodeURIComponent(i.id)) + '?visor=1">👁 Ver la pieza (plantilla)</a>';
@@ -537,10 +597,15 @@ function formProponer() {
     /* Solo con formato «Historias»: la UI lo muestra al elegirlo (change) y el servidor ignora el tipo con otro formato. */
     '<label id="ag-p-tipo-l" hidden>Tipo de historia<select id="ag-p-tipo"><option value="nutricion">Nutrición</option><option value="venta">Venta</option><option value="conexion">Conexión</option></select></label>' +
     '<label id="ag-p-ej-l" class="ag-check"><input type="checkbox" id="ag-p-ej" checked> Incluir ejercicio sugerido</label>' +
+    '<div class="ag-brief-f"><b>Brief (opcional): lo que pide la dirección manda sobre lo que arme el agente</b>' +
+    '<label>Mensaje: qué tiene que quedar dicho<textarea id="ag-p-b-mensaje" maxlength="200" rows="2"></textarea></label>' +
+    '<label>Público<input id="ag-p-b-publico" maxlength="120" autocomplete="off"></label>' +
+    '<label>Tipo<select id="ag-p-b-tipo">' + TIPOS_BRIEF_UI.map((t) => '<option value="' + esc(t[0]) + '">' + esc(t[1]) + '</option>').join('') + '</select></label>' +
+    '<label>Cierre (la última placa lo usa)<input id="ag-p-b-cta" maxlength="120" autocomplete="off"></label></div>' +
     '<label>Tu postura (opcional)<textarea id="ag-p-postura" maxlength="800" rows="2"></textarea></label>' +
     '<label>Referencias (opcional, una por línea, hasta 10: links o rutas; no se abren desde acá)<textarea id="ag-p-refs" rows="3"></textarea></label>' +
     '<label>Imágenes, videos o documentos (PDF, CSV, XLSX) de referencia (opcional, hasta 10, 50 MB c/u)<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
-    (AG.propArchivos.length ? '<ul class="ag-archivos">' + AG.propArchivos.map((f, k) => '<li>' + esc(f.name) + ' <span class="tenue">(' + Math.max(1, Math.round(f.size / 1024)) + ' KB)</span> <button type="button" class="ag-chico" data-ag="prop-quitar" data-k="' + k + '" aria-label="Quitar ' + esc(f.name) + '">✕</button></li>').join('') + '</ul>' : '') +
+    (AG.propArchivos.length ? '<ul class="ag-archivos">' + AG.propArchivos.map((f, k) => '<li>' + esc(f.name) + ' <span class="tenue">(' + Math.max(1, Math.round(f.size / 1024)) + ' KB)</span> <button type="button" class="ag-chico" data-ag="prop-quitar" data-k="' + k + '" aria-label="Quitar ' + esc(f.name) + '">✕</button><label class="ag-cap-q">Qué mirar en esta captura<input id="ag-p-cap-' + k + '" maxlength="160" autocomplete="off" value="' + esc((AG.propQue || {})[f.name] || '') + '" data-cap-nombre="' + esc(f.name) + '"></label></li>').join('') + '</ul>' : '') +
     '<label>Links de referencia para guardar (opcional, uno por línea, hasta 10; después se pueden bajar con yt-dlp)<textarea id="ag-p-links" rows="3"></textarea></label>' +
     (AG.errProp ? '<div class="aviso error" role="alert">' + esc(AG.errProp) + '</div>' : '') +
     '<div class="ag-btns"><button type="button" class="pri" data-ag="proponer-enviar">Proponer</button><button type="button" data-ag="proponer-cerrar">Cancelar</button></div></form>';
@@ -799,13 +864,39 @@ function dialogoDireccion(i) {
   const dr = (i.datos || {}).direccion || {};
   if (!AG.dlg) { AG.dlg = document.createElement('dialog'); AG.dlg.id = 'ag-dlg'; document.body.appendChild(AG.dlg); }
   const campo = (k, t, max, grande) => '<label>' + t + (grande ? '<textarea id="dr-' + k + '" maxlength="' + max + '">' : '<input id="dr-' + k + '" maxlength="' + max + '" value="') + esc(dr[k] || '') + (grande ? '</textarea>' : '">') + '</label>';
-  AG.dlg.innerHTML = '<h3>Dirección de la pieza</h3>' + campo('sentido', 'Sentido: qué cambia para el entrenador', 300, true) + campo('tono', 'Tono', 200) + campo('serie', 'Serie (el rótulo de arriba)', 40) + campo('pie', 'Pie (contexto y muestra)', 160) +
+  AG.dlg.innerHTML = '<h3>Dirección de la pieza</h3>' + campo('sentido', 'Sentido: qué cambia para el entrenador', 300, true) + campo('tono', 'Tono', 200) + campo('serie', 'Serie (el rótulo de arriba)', 40) + campo('pie', 'Pie (contexto y muestra)', 160) + campo('entendi', 'Lo que el director entendió (corregilo si no es lo que pediste)', 200, true) +
     '<div class="ag-btns"><button class="pri" id="dr-ok">Guardar</button><button id="dr-no">Cancelar</button></div>';
   AG.dlg.showModal();
   $('dr-no').onclick = () => AG.dlg.close();
   $('dr-ok').onclick = async () => {
-    const direccion = { sentido: $('dr-sentido').value, tono: $('dr-tono').value, serie: $('dr-serie').value, pie: $('dr-pie').value };
+    const direccion = { sentido: $('dr-sentido').value, tono: $('dr-tono').value, serie: $('dr-serie').value, pie: $('dr-pie').value, entendi: $('dr-entendi').value };
     try { AG.est = await mutar('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: { direccion } }); AG.dlg.close(); pintarAgencia(); } catch (err) { alert(err.message); }
+  };
+}
+/* «Qué mirar» de cada captura adjunta: se guarda por nombre antes de repintar el form (si no, agregar o quitar un archivo borra lo tipeado). */
+function guardarQue() {
+  AG.propQue = AG.propQue || {};
+  document.querySelectorAll('#ag-prop [data-cap-nombre]').forEach((e) => { AG.propQue[e.dataset.capNombre] = e.value; });
+}
+/* El brief de la idea: se edita acá y se guarda con «editar» (gratis; el servidor re-corre el control local). Las capturas, una por línea: «nombre = qué mirar». */
+function dialogoBrief(i) {
+  const br = (i.datos || {}).brief || {};
+  if (!AG.dlg) { AG.dlg = document.createElement('dialog'); AG.dlg.id = 'ag-dlg'; document.body.appendChild(AG.dlg); }
+  const caps = br.capturas && typeof br.capturas === 'object' ? Object.keys(br.capturas).map((k) => k + ' = ' + br.capturas[k]).join('\n') : '';
+  AG.dlg.innerHTML = '<h3>Brief de la idea</h3>' +
+    '<label>Mensaje: qué tiene que quedar dicho<textarea id="br-mensaje" maxlength="200">' + esc(br.mensaje || '') + '</textarea></label>' +
+    '<label>Público<input id="br-publico" maxlength="120" value="' + esc(br.publico || '') + '"></label>' +
+    '<label>Tipo<select id="br-tipo">' + TIPOS_BRIEF_UI.map((t) => '<option value="' + esc(t[0]) + '"' + (t[0] === (br.tipo || '') ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select></label>' +
+    '<label>Cierre (la última placa lo usa)<input id="br-cta" maxlength="120" value="' + esc(br.cta || '') + '"></label>' +
+    '<label>Qué mirar en cada captura (una por línea: nombre = qué mirar)<textarea id="br-caps" rows="3">' + esc(caps) + '</textarea></label>' +
+    '<div class="ag-btns"><button class="pri" id="br-ok">Guardar</button><button id="br-no">Cancelar</button></div>';
+  AG.dlg.showModal();
+  $('br-no').onclick = () => AG.dlg.close();
+  $('br-ok').onclick = async () => {
+    const capturas = {};
+    $('br-caps').value.split(/\r?\n/).forEach((l) => { const k = l.indexOf('='); if (k > 0) { const n = l.slice(0, k).trim(), q = l.slice(k + 1).trim(); if (n && q) capturas[n] = q; } });
+    const brief = { mensaje: $('br-mensaje').value, publico: $('br-publico').value, tipo: $('br-tipo').value, cta: $('br-cta').value, capturas };
+    try { AG.est = await mutar('/api/agencia/accion', { id: i.id, accion: 'editar', cambios: { brief } }); AG.dlg.close(); pintarAgencia(); } catch (err) { alert(err.message); }
   };
 }
 /* El servidor recorta una regla a 600 caracteres: mejor decirlo que cortarla en silencio. */
@@ -884,6 +975,10 @@ document.addEventListener('click', async (ev) => {
       return cargarAgencia();
     }
     if (a === 'control-off') return;
+    /* «Corregir»: abre el editor de placas de esa idea (gratis); al guardar, el servidor vuelve a correr el control local. */
+    if (a === 'corregir') { AG.abiertas.add(id); AG.pleg.add('ped-' + id); return pintarAgencia(); }
+    /* «Lo revisé, está bien»: gratis y local. El servidor guarda la huella de las placas de hoy y re-corre el control local. */
+    if (a === 'revisado') { if (ocupadaPesada()) return; try { AG.est = await mutar('/api/agencia/accion', { id, accion: 'revisado' }); } catch (err) { alert(err.message); return; } return pintarAgencia(); }
     /* Corregir una placa: local y gratis. Los inputs se leen por id (ag-pt-<idea>-<n> el titular, ag-px-<idea>-<n> la bajada). */
     if (a === 'placa-guardar') {
       const n = b.dataset.n, ti = $('ag-pt-' + id + '-' + n), tx = $('ag-px-' + id + '-' + n), kl = $('ag-pk-' + id + '-' + n);
@@ -908,6 +1003,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'aprobar') { if (ocupadaPesada()) return; if (!confirm('Vas a aprobar esta pieza (puerta P11). Eso NO la publica ni la programa: solo deja constancia de tu aprobación. ¿Aprobar?')) return; AG.est = await mutar('/api/agencia/accion', { id, accion: 'aprobar' }); return pintarAgencia(); }
     if (a === 'editar') return dialogoEdicion(ideaPorId(id));
     if (a === 'dir-editar') { const x = ideaPorId(id); return x ? dialogoDireccion(x) : undefined; }
+    if (a === 'brief-editar') { const x = ideaPorId(id); return x ? dialogoBrief(x) : undefined; }
     if (a === 'aprender') {
       if (AG.enVuelo.has('aprender')) return;
       AG.enVuelo.add('aprender'); AG.avisoAprender = '';
@@ -980,16 +1076,21 @@ document.addEventListener('click', async (ev) => {
       const links = v('ag-p-links').split(/\r?\n/).map((x) => x.trim()).filter(Boolean), archivos = AG.propArchivos.slice();
       const falla = !consigna ? 'Escribí la consigna.' : refs.length > 10 ? 'Máximo 10 referencias, una por línea.' : links.length > 10 ? 'Máximo 10 links de referencia, uno por línea.' : archivos.length > 10 ? 'Máximo 10 archivos de referencia.' : archivos.some((f) => f.size > TOPE_REF_BYTES) ? 'Un archivo pesa más de 50 MB.' : '';
       if (falla) { AG.errProp = falla; return pintarAgencia(!consigna ? '#ag-p-consigna' : '#ag-p-refs'); }
+      /* El brief: solo viaja si trae algo. «Qué mirar» se manda por nombre de archivo (el servidor lo resuelve a la referencia). */
+      const capturas = {};
+      archivos.forEach((f, k) => { const q = v('ag-p-cap-' + k).trim(); if (q) capturas[f.name] = q; });
+      const brief = { mensaje: v('ag-p-b-mensaje').trim(), publico: v('ag-p-b-publico').trim(), tipo: v('ag-p-b-tipo'), cta: v('ag-p-b-cta').trim(), capturas };
+      const conBrief = !!(brief.mensaje || brief.publico || brief.tipo || brief.cta || Object.keys(capturas).length);
       if (AG.enVuelo.has('proponer')) return;
       AG.enVuelo.add('proponer');
-      try { AG.est = await mutar('/api/agencia/proponer', { titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', tipoHistoria: v('ag-p-formato') === 'historias' ? v('ag-p-tipo') : '', conEjercicio: v('ag-p-formato') === 'historias' || !$('ag-p-ej') ? true : !!$('ag-p-ej').checked, postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; }
+      try { AG.est = await mutar('/api/agencia/proponer', Object.assign({ titulo: v('ag-p-titulo').trim(), consigna, formato: v('ag-p-formato') || 'carrusel', tipoHistoria: v('ag-p-formato') === 'historias' ? v('ag-p-tipo') : '', conEjercicio: v('ag-p-formato') === 'historias' || !$('ag-p-ej') ? true : !!$('ag-p-ej').checked, postura: v('ag-p-postura').trim(), referencias: refs.join('\n') }, conBrief ? { brief } : {})); AG.proponiendo = false; AG.errProp = ''; AG.vista = 'hoy'; AG.verTodas = false; AG.propArchivos = []; AG.propQue = {}; }
       catch (err) { AG.errProp = err.message; return pintarAgencia('#ag-p-consigna'); } finally { AG.enVuelo.delete('proponer'); }
       /* Archivos y links de la propuesta: a la idea recién creada (el servidor devuelve su id). */
       const idNueva = AG.est && AG.est.idNueva;
       if (idNueva && (archivos.length || links.length)) { try { await subirPropuesta(idNueva, archivos, links); } finally { await cargarAgencia(); } return; }
       return pintarAgencia('[data-ag="proponer-abrir"]');
     }
-    if (a === 'prop-quitar') { AG.propArchivos.splice(Number(b.dataset.k), 1); return pintarAgencia('#ag-p-archivos'); }
+    if (a === 'prop-quitar') { guardarQue(); AG.propArchivos.splice(Number(b.dataset.k), 1); return pintarAgencia('#ag-p-archivos'); }
     if (a === 'crit-tog') { const r = ((AG.est.criterio || {}).reglas || []).find((x) => x.id === id); if (!r) return; AG.est = await mutar('/api/agencia/criterio', { accion: r.activa ? 'desactivar' : 'activar', id }); return pintarAgencia('[data-ag="crit-tog"][data-id="' + escCss(id) + '"]'); }
     if (a === 'crit-ed') { AG.editandoRegla = id; AG.borrandoRegla = null; return pintarAgencia('#ag-c-ed-' + escCss(id)); }
     if (a === 'crit-cancelar') { AG.editandoRegla = null; return pintarAgencia('[data-ag="crit-ed"][data-id="' + escCss(id) + '"]'); }
@@ -1064,6 +1165,6 @@ document.addEventListener('change', (ev) => {
   if (t.dataset.agDesde) AG.desdeElegido[t.dataset.agDesde] = t.value;
   if (t.id === 'ag-p-formato') { const l = $('ag-p-tipo-l'); if (l) l.hidden = t.value !== 'historias'; const le = $('ag-p-ej-l'); if (le) le.hidden = t.value === 'historias'; }
   /* Los archivos elegidos para una propuesta se guardan en AG (el input se vacía y el repintado del polling lo borraría). */
-  if (t.id === 'ag-p-archivos' && t.files) { AG.propArchivos = AG.propArchivos.concat(Array.from(t.files)); t.value = ''; pintarAgencia('#ag-p-archivos'); }
+  if (t.id === 'ag-p-archivos' && t.files) { guardarQue(); AG.propArchivos = AG.propArchivos.concat(Array.from(t.files)); t.value = ''; pintarAgencia('#ag-p-archivos'); }
   if (t.dataset.agSubir && t.files && t.files.length) { const lista = Array.from(t.files), destino = t.dataset.agSubir; t.value = ''; subirVarios(destino, lista).catch((e) => alert(e.message)); }
 });
