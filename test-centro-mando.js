@@ -2249,6 +2249,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       const conBloque = (p) => /CRITERIO VIGENTE DE LA DIRECCIÓN/.test(p) && /AAA_ACTIVA/.test(p) && !/ZZZ_APAGADA/.test(p);
       check('prompts: producir, puertas y chat llevan el bloque de criterio, y la regla desactivada no aparece', conBloque(pPro) && conBloque(pPue) && conBloque(pCha));
       check('prompts: lo de siempre sigue (SOLO_LECTURA, el pedido y la idea con consigna, postura y referencias)', /Nada se publica ni se aprueba/.test(pPro) && /Nada se publica ni se aprueba/.test(pCha) && /Pedido de la dirección: Pedido de prueba/.test(pCha) && /CONSIGNA_PROPIA/.test(pCha) && /POSTURA_PROPIA/.test(pPue) && /C:\/ruta\/local\.md/.test(pPro));
+      check('prompts: producir manda la paleta del LOGO y el marco §2.5, sin los hex viejos ni la edad del buyer persona', !/f5a623|74acdf|22 a 40/i.test(pPro) && /#7BB5DA/.test(pPro) && /#F8AC2F/.test(pPro) && /§2\.5/.test(pPro));
       const bVacio = Object.assign({}, bC, { criterio: { reglas: [] } });
       check('prompts: sin reglas activas no se inventa el bloque en ninguno de los tres', !/CRITERIO VIGENTE/.test(AGB.promptProducir(bVacio, iP)) && !/CRITERIO VIGENTE/.test(AGB.promptPuertas(bVacio, iP, idP, { desde: 'P1', obligatorios: [], aCorrer: [], yaAprobadas: [], previas: {}, ficha: 'f' })) && !/CRITERIO VIGENTE/.test(AGB.promptChat(bVacio, 'mkt-cmo', iP, 'x')));
 
