@@ -791,6 +791,23 @@ const SGADD_DATA = (function () {
     return cuerpo;
   }
   function guardarCortesia(intencion, opciones) { return postConToken('/api/v1/cortesias', intencion, opciones); }
+  /* LAS ENCUESTAS A CLIENTES (punto 189): solo el Panel Master las usa, con el
+     token de ADMIN. La página que abre el cliente NO pasa por acá: no carga este
+     módulo (ver `encuesta.html`). */
+  async function encuestas(opciones) {
+    const o = opciones || {};
+    if (!baseApi) throw Object.assign(new Error('No hay backend configurado.'), { codigo: 'SIN_API' });
+    if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
+    const r = await (o.fetch || fetch)(baseApi + '/api/v1/encuestas', { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const cuerpo = await r.json().catch(() => null);
+    if (!r.ok || !cuerpo || !cuerpo.ok) {
+      const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
+      e.codigo = (cuerpo && cuerpo.codigo) || 'HTTP_' + r.status;
+      throw e;
+    }
+    return cuerpo;
+  }
+  function guardarEncuesta(pedido, opciones) { return postConToken('/api/v1/encuestas', pedido, opciones); }
   /* Fase 2: la solicitud de la landing (sin token) y la telemetría de la
      muestra (con el token del pase). */
   function paseSolicitar(datos, opciones) { return postSinToken('/api/v1/pase/solicitar', datos || {}, opciones); }
@@ -802,7 +819,7 @@ const SGADD_DATA = (function () {
     matrizAFilas, matrizALegacy, tipoDeColumna,
     cargarCategoria, cargarDelBackend, limpiarCache, catalogo, guardarCatalogo, equiposDelLibro,
     fixtureDeTorneo, llaveDeTorneo, rivalDeTorneo, prediccionesDeZona,
-    login, fijarClave, paseConsultar, paseCanjear, paseSolicitar, paseActividad, cortesias, guardarCortesia, clientes, guardarClientes, fichas, guardarFicha,
+    login, fijarClave, paseConsultar, paseCanjear, paseSolicitar, paseActividad, cortesias, guardarCortesia, encuestas, guardarEncuesta, clientes, guardarClientes, fichas, guardarFicha,
     estadosCompartibles, conSesion, leerEstados, guardarEstados, leerPbp, ciclosSellados, sellarCiclo, ciclosGestion, ciclosGestionar, ciclosPublicar, ciclosPaquete, cerrarCiclo, ciclosPublicados, cicloFoto,
     varaJugadores, fichajesTorneos, fichajesZona, fichajesTiros, fichajesGuardarFichas, fichajesPadron, fichajesGuardarPadron,
   };

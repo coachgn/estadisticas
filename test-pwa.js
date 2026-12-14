@@ -36,20 +36,21 @@ check('estrategia red primero (fetch antes que cache.match)', SW.indexOf('await 
   const pedir = (url, mode) => { let r; listeners.fetch({ request: { method: 'GET', url, mode }, respondWith: (p) => { r = p; } }); return r; };
   check('un pedido de otro origen no se intercepta', pedir('https://api.otro.com/x') === undefined);
   check('un POST no se intercepta', (() => { let r; listeners.fetch({ request: { method: 'POST', url: 'https://x.test/estadisticas/a' }, respondWith: (p) => { r = p; } }); return r === undefined; })());
+  check('la encuesta de un cliente no se intercepta: ni cachea ni cae al index (punto 189)', pedir('https://x.test/estadisticas/encuesta.html?e=abc', 'navigate') === undefined && /endsWith\('\/encuesta\.html'\)\) return/.test(SW) && ![...(caches.get('sgadd-pwa-v3') || { m: new Map() }).m.keys()].some(k => k.includes('encuesta.html')));
   red = true;
   const a = await pedir('https://x.test/estadisticas/js/sgadd-core.js?v=371');
-  check('con red sirve lo publicado y lo guarda', a.ok === true && [...caches.get('sgadd-pwa-v2').m.keys()].some(k => k.includes('sgadd-core.js?v=371')));
+  check('con red sirve lo publicado y lo guarda', a.ok === true && [...caches.get('sgadd-pwa-v3').m.keys()].some(k => k.includes('sgadd-core.js?v=371')));
   red = false;
   const b = await pedir('https://x.test/estadisticas/js/sgadd-core.js?v=371');
   check('sin red sirve la copia guardada', b && b.ok === true);
   const c = await pedir('https://x.test/estadisticas/js/otro.js');
   check('sin red y sin copia: 503 claro, no un cuelgue', c.status === 503);
-  await caches.get('sgadd-pwa-v2').add('index.html');
+  await caches.get('sgadd-pwa-v3').add('index.html');
   const d = await pedir('https://x.test/estadisticas/?club=jujuy', 'navigate');
   check('sin red, una navegación cae al index.html guardado', d && d.ok === true);
   caches.set('sgadd-pwa-v0', mkCache()); caches.set('otra-app', mkCache());
   await new Promise((res) => { listeners.activate({ waitUntil: (p) => p.then(res) }); });
-  check('activate borra las cachés viejas de SGADD y no toca las ajenas', !caches.has('sgadd-pwa-v0') && caches.has('otra-app') && caches.has('sgadd-pwa-v2'));
+  check('activate borra las cachés viejas de SGADD y no toca las ajenas', !caches.has('sgadd-pwa-v0') && caches.has('otra-app') && caches.has('sgadd-pwa-v3'));
 
   console.log('4 · registro y botón');
   const P = require('./js/sgadd-pwa.js');

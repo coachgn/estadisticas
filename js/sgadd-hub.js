@@ -2014,7 +2014,10 @@ const SGADD_HUB = (function () {
       + '<div class="space-y-4">' + html() + '</div>'
       /* Los pases de cortesía (punto 179): una muestra sin dar de alta un cliente. */
       + (typeof SGADD_CORTESIA !== 'undefined'
-        ? '<div id="hubCortesias" class="mt-4">' + SGADD_CORTESIA.adminHtml(cs) + '</div>' : '');
+        ? '<div id="hubCortesias" class="mt-4">' + SGADD_CORTESIA.adminHtml(cs) + '</div>' : '')
+      /* Las encuestas a clientes (punto 189): un link por persona. */
+      + (typeof SGADD_ENCUESTAS_ADMIN !== 'undefined'
+        ? '<div id="hubEncuestas" class="mt-4">' + SGADD_ENCUESTAS_ADMIN.adminHtml() + '</div>' : '');
   }
 
   /** La intención que se manda. Nunca un catálogo (punto 30). */
@@ -2147,6 +2150,7 @@ const SGADD_HUB = (function () {
       alta.fuente = 'mantener';
       const n = document.getElementById('hubClientes');
       if (n) conFoco(() => { n.innerHTML = html(); });
+      if (n && typeof SGADD_ENCUESTAS_ADMIN !== 'undefined' && SGADD_ENCUESTAS_ADMIN.posPintado) SGADD_ENCUESTAS_ADMIN.posPintado();
       /* LA FICHA VA DESPUÉS DEL CATÁLOGO: la categoría tiene que existir
          para que el servidor acepte su ficha y para que la bienvenida diga
          el plan y el vencimiento que acaban de quedar. */
@@ -2256,6 +2260,9 @@ const SGADD_HUB = (function () {
   function repintarLista() {
     const n = document.getElementById('hubClientes');
     if (n) conFoco(() => { n.innerHTML = pantalla(); });
+    /* El bloque de Encuestas tiene partes que no van en un string (vista previa,
+       mensaje del link recién creado, «Ver respuesta»): se rearman del estado del módulo. */
+    if (n && typeof SGADD_ENCUESTAS_ADMIN !== 'undefined' && SGADD_ENCUESTAS_ADMIN.posPintado) SGADD_ENCUESTAS_ADMIN.posPintado();
   }
 
   /**

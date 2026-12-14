@@ -9,7 +9,7 @@
    y cada respuesta buena se guarda para cuando no haya red. La clave incluye
    el `?v=` de cada script, así que una entrega nueva se suma a la anterior;
    subir VERSION limpia las cachés viejas. */
-const VERSION = 'sgadd-pwa-v2';
+const VERSION = 'sgadd-pwa-v3';
 const CACHE = VERSION;
 const BASE = new URL('./', self.location).pathname;
 const SHELL = ['./', 'index.html', 'sgadd.css', 'manifest.json', 'icons/app-192.png', 'icons/app-512.png'];
@@ -39,6 +39,9 @@ self.addEventListener('fetch', (e) => {
   // son de otro origen y siguen su camino.
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith(BASE)) return;
+  // La encuesta de un cliente (?e=<código>): ni se cachea ni cae al index.html
+  // sin red (punto 189). El código no tiene que quedar en una caché.
+  if (url.pathname.endsWith('/encuesta.html')) return;
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

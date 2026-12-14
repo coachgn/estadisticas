@@ -257,6 +257,8 @@ const SGADD_CLIENTES = (function () {
       if (n && typeof SGADD_HUB !== 'undefined') {
         if (typeof SGADD_UI !== 'undefined' && SGADD_UI.conservarFoco) SGADD_UI.conservarFoco(repintarHub);
         else repintarHub();
+        /* Las encuestas tienen partes que no van en un string (vista previa, link): se rearman. */
+        if (typeof SGADD_ENCUESTAS_ADMIN !== 'undefined' && SGADD_ENCUESTAS_ADMIN.posPintado) SGADD_ENCUESTAS_ADMIN.posPintado();
       }
     } catch (e) { /* el hub puede no estar en pantalla */ }
     /* LO PUBLICADO PUEDE LLEGAR DESPUÉS DEL PRIMER PINTADO, si la red tardó
