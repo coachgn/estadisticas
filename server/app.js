@@ -66,8 +66,13 @@ function crearApp(opciones) {
   /* Una sola excepción: cerrar un ciclo trae el informe armado (la foto de las 6
      secciones, ~400 KB de HTML). La ruta es solo de ADMIN y valida el tamaño. */
   const jsonChico = express.json({ limit: '16kb' }), jsonInforme = express.json({ limit: '4mb' });
+  /* La respuesta de una encuesta (punto 189) puede llevar hasta 20 abiertas de
+     1000 caracteres: 16 KB no alcanzan. Es una ruta pública, así que el tope
+     sigue siendo chico. */
+  const jsonEncuesta = express.json({ limit: '48kb' });
   const RUTA_CERRAR = /^\/api\/v1\/ciclos\/[^/]+\/[^/]+\/cerrar$/;
-  app.use((req, res, next) => (RUTA_CERRAR.test(req.path) ? jsonInforme : jsonChico)(req, res, next));
+  app.use((req, res, next) => (RUTA_CERRAR.test(req.path) ? jsonInforme
+    : (req.path === '/api/v1/encuesta/responder' ? jsonEncuesta : jsonChico))(req, res, next));
   /* La medición llega por sendBeacon como text/plain (punto 180). */
   app.use('/api/v1/medicion', express.text({ type: 'text/plain', limit: '4kb' }));
 
@@ -194,6 +199,17 @@ function crearApp(opciones) {
   app.get('/api/v1/cortesias', responder(cortesias.manejarCortesias));
   app.post('/api/v1/cortesias', responder(cortesias.manejarCortesiasEscribir));
   app.post('/api/v1/clave', responder(h.manejarClave));
+
+  /* LAS ENCUESTAS A CLIENTES (punto 189). `ver` y `responder` son PÚBLICAS y
+     SIN TOKEN, como el login: el código del link viaja en el cuerpo y no se
+     canjea por ninguna sesión, así que un link filtrado no abre nada más.
+     Las otras dos son de ADMIN (el rol se re-deriva adentro). Ninguna de las
+     cuatro está en la lista blanca de un pase de cortesía. */
+  const encuestas = require('./rutas/encuestas.js');
+  app.post('/api/v1/encuesta/ver', responder(encuestas.manejarEncuestaVer));
+  app.post('/api/v1/encuesta/responder', responder(encuestas.manejarEncuestaResponder));
+  app.get('/api/v1/encuestas', responder(encuestas.manejarEncuestas));
+  app.post('/api/v1/encuestas', responder(encuestas.manejarEncuestasEscribir));
 
   /* Los accesos de cada club. Las dos con gate de ADMIN adentro del
      handler, re-derivado contra la lista del servidor. */

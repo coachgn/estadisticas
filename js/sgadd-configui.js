@@ -1151,6 +1151,13 @@ function configPintar() {
      que llegan mientras el admin escribe. */
   if (typeof SGADD_UI !== 'undefined' && SGADD_UI.conservarFoco) SGADD_UI.conservarFoco(pintar);
   else pintar();
+  configPosPintado();
+}
+
+/* Las encuestas del hub (vista previa, link recién creado) no van en un string: se
+   rearman después de CADA pintado de #hubClientes (configPintar y la entrada del router). */
+function configPosPintado() {
+  if (typeof SGADD_ENCUESTAS_ADMIN !== 'undefined' && SGADD_ENCUESTAS_ADMIN.posPintado) SGADD_ENCUESTAS_ADMIN.posPintado();
 }
 
 /* La vista previa y los avisos son lo único que cambia al tipear, así

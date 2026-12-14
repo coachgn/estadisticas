@@ -235,6 +235,9 @@ node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la l
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
                            #             personales, el embudo de admin y el cableado (punto 180)
 
+node test-encuestas.js     # 197 tests · las encuestas a clientes: el link por persona que NUNCA se canjea por un token, la huella, la respuesta
+                           #             única (HSETNX), la plantilla congelada, que ningún Bearer abra otra ruta y encuesta.html (punto 189)
+
 node test-medir-simulador.js # 80 tests · la vara del Simulador (medir-simulador.js): la recencia parametrizable sin cambiar el default, la
                            #             corrección por forma encogida con y sin señal plantada, la demo contra la auditoría y la forma
                            #             del Simulador como contexto (punto 185, fase 4), `--libro club/categoria` sin red y la diferencia pareada contra la recencia de hoy,
@@ -334,10 +337,15 @@ js/
                           NO es seguridad: leer el punto 19 antes de tocarlo.
   sgadd-diagnostico.js  ← auditoría de datos, visible en la app
   sgadd-unidades.js     ← quintetos, tríos y dúos a elección: mejor, más usado, juntos y rotaciones (punto 187)
+  sgadd-encuesta-render.js ← el render de la encuesta, COMPARTIDO por `encuesta.html` y la vista previa del Panel Master (punto 189)
+  sgadd-encuestas-admin.js ← el bloque «📝 Encuestas» del Panel Master: editor, vista previa, links por persona (punto 189)
+  sgadd-encuesta-puerta.js ← lo único que corre en `encuesta.html`: lee el ?e=, pide y manda. El código queda en la URL, a propósito (punto 189)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
   sgadd-fases.js        ← fases, cruces y series: la llave de playoffs (punto 75). Motor PURO
                           arriba, pegamento con la app abajo
+encuesta.html           ← la página APARTE que abre el cliente desde WhatsApp: sin módulos de la app, CSP por meta, noindex (punto 189)
+server/lib/encuestas.js + server/rutas/encuestas.js ← las encuestas: plantillas, links con huella, respuesta única (punto 189)
 server/lib/fixture-fuentes.js ← los ADAPTADORES de fixture externo. PURO: entra
                           HTML, salen partidos. Punto 70
 server/rutas/fixture.js   ← baja la fuente, la cachea en KV y sirve la ultima
@@ -375,7 +383,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=411`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=412`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -674,4 +682,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 186 · EVOLUCIÓN EN BALAS · los % que explotaban y la barra del Plan que desbordaba (2026-12-04) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 187 · QUINTETOS A ELECCIÓN · mejor y más usado, fotos para tocar y rotaciones a todo el ancho (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 188 · POSESIONES EXACTAS POR TRAMO Y JUGADORES · QUINTETOS CON LA LÓGICA DE EQUIPOS (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
+| 189 · LAS ENCUESTAS A CLIENTES · un link por persona que solo abre la encuesta (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

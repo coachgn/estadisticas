@@ -798,3 +798,34 @@ server/rutas/medicion.js     POST /api/v1/medicion (público) · GET /api/v1/med
 
 ---
 
+---
+
+## 189. LAS ENCUESTAS A CLIENTES · un link por persona que solo abre la encuesta (2026-12-13)
+
+La dirección edita dos encuestas, las previsualiza y le manda a cada persona (cliente actual o ex cliente) un link propio por WhatsApp. Ese link muestra SOLO la encuesta, en una página aparte con la marca, y acepta UNA respuesta. No es un pase de cortesía: no hay sesión.
+
+### El diseño de seguridad (lo que no se negocia)
+- **El código NUNCA se canjea por un token.** Viaja en el cuerpo de dos POST públicos, `/api/v1/encuesta/ver` y `/api/v1/encuesta/responder`, que devuelven la encuesta o el acuse y nada más. No hay JWT, cookie ni nada reusable: un link filtrado no abre ningún otro endpoint. `test-encuestas.js` lo recorre: el código mandado como `Authorization: Bearer` a TODAS las rutas registradas da 401/403 (503 en los crons sin secreto), igual que sin token.
+- **Del código se guarda la huella sha256** (mismo patrón que `cortesias.js`: `randomBytes(24)` base64url). Ningún valor del KV contiene el código. Regenerar invalida el anterior. El link se ve **una sola vez**, al crearlo o regenerarlo.
+- **Una respuesta por link, con HSETNX** (`sgadd:encuestas:respuestas`, un campo por link). La segunda da 409 `ENCUESTA_RESPONDIDA`; dos a la vez, uno 200 y otro 409.
+- **La plantilla se congela al generar el link**: editar la plantilla después no cambia lo que ya se mandó, y la respuesta se valida contra esa copia (tipo, opción existente, escala 1-5, obligatorias, abiertas hasta 1000 caracteres).
+- **`paraPuerta` devuelve lista cerrada**: título, intro, gracias, saludo («Hola, Juan») y las preguntas. Nunca el WhatsApp, la nota, la huella, el id interno ni respuestas. Los errores (`ENCUESTA_INEXISTENTE` / `_VENCIDA` / `_RESPONDIDA`) no traen datos; un link revocado o regenerado contesta igual que uno inexistente. Solo llevan el WhatsApp de MotorStats.
+- **Las 4 rutas nuevas no están en la lista blanca de un pase de cortesía.** `ver` y `responder` son las únicas `encuesta*` sin token; `GET/POST /api/v1/encuestas` son ADMIN (rol re-derivado en el servidor, punto 19).
+- **`encuesta.html` es una página APARTE**: no carga el panel ni módulos de datos ni gráficos; CSP por `<meta>` (`default-src 'self'`, `script-src 'self'`, `connect-src` solo la API y localhost, sin `unsafe-eval`), `noindex`, `Referrer-Policy: no-referrer` por `<meta>`. **El código QUEDA en la URL** (decisión de la vuelta 2, sin `replaceState` ni storage): el navegador interno de WhatsApp recarga al volver de segundo plano y «Abrir en Chrome» pasa la URL actual, así que sin el código caían en «Link incompleto» y perdían lo contestado; el código ya está en el chat. Lo protegen el `no-referrer`, el `noindex`, que el service worker NO cachee `encuesta.html` (`sw.js` la deja pasar) y que el código solo sirve para ver y contestar SU encuesta (probado contra todas las rutas con Bearer, `?access_token=`, `?token=` y body). Todo texto del servidor entra por `textContent`. `?api=` solo acepta localhost.
+- El cuerpo de `responder` tiene tope de 48 KB (20 abiertas de 1000) en vez de los 16 KB del resto.
+
+### Las piezas
+- `server/lib/encuestas.js` (motor puro + KV inyectado por `deps.kv`), `server/rutas/encuestas.js`, registradas en `server/app.js` junto a los pases.
+- `js/sgadd-encuesta-render.js`: el render, compartido por `encuesta.html` y la vista previa («Así lo ve el cliente») del Panel Master: se previsualiza exactamente lo que se ve.
+- `js/sgadd-encuestas-admin.js`: el bloque «📝 Encuestas» (plegado, solo ADMIN, montado en `#hubEncuestas` junto a `#hubCortesias`). Guardar, generar, regenerar y revocar pasan por `SGADD_CONFIRMAR` (punto 30). Un solo listener delegado con `data-enc`: sin handlers inline (3 quinquies).
+- Claves de KV: `sgadd:encuestas` (plantillas), `sgadd:encuestas:links` (huella, plantilla congelada, estado) y `sgadd:encuestas:respuestas`.
+- Las plantillas A («Probaste MotorStats», 8 preguntas) y B («Tu uso de MotorStats», 7, sin precio) se siembran SOLO desde la acción ADMIN «sembrar» y solo si la clave está vacía; nunca en un GET.
+
+- **Vuelta 2 (revisión):** la apertura va a un hash aparte `sgadd:encuestas:aperturas` con HSETNX (campo = id), así `ver` no reescribe el link ni deshace un Revocar/Regenerar; el estado «abierto» se deriva al listar. Índice `sgadd:encuestas:huellas` (huella → id): una ruta pública resuelve el código con un HMGET, nunca lee todos los links. Inventado, regenerado y revocado contestan EXACTAMENTE igual (`ENCUESTA_INEXISTENTE`); vencida y respondida solo las ve quien tiene el código vigente. `responder` ya no reescribe el link: «respondido» sale de la respuesta guardada.
+
+### Para producción
+1. Deploy del backend (`cd server && npx vercel --prod`): sin él las rutas dan 404.
+2. Push del front (`?v=412`).
+3. En el Panel Master: «Encuestas» → «Sembrar las plantillas A y B» → generar un link por persona. El botón solo abre `wa.me`: lo manda la dirección.
+
+---
