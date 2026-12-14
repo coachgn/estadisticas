@@ -58,9 +58,10 @@ const SGADD_ENCUESTAS_ADMIN = (function () {
     return { id: b.id, titulo: b.titulo, intro: b.intro, gracias: b.gracias,
       preguntas: b.preguntas.map((q) => {
         const o = { id: q.id, texto: q.texto, tipo: q.tipo, obligatoria: !!q.obligatoria };
-        /* La marca de «pregunta del rol» no tiene control en el editor: se conserva al
-           guardar, o el link de equipo volvería a preguntar el rol que ya pidió. */
-        if (q.rol) o.rol = true;
+        /* La marca de «pregunta del rol» tiene su control en el editor («Es la pregunta de
+           rol»). Se manda SIEMPRE, también `false`: sin el false explícito el servidor
+           volvería a aplicar el default de las plantillas viejas y la destildada no valdría. */
+        o.rol = !!q.rol;
         if (q.tipo === 'una' || q.tipo === 'varias') {
           o.opciones = String(q.opcionesTxt || '').split('\n').map(s => s.trim()).filter(Boolean);
         }

@@ -361,7 +361,9 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   const bor = ADM.borradorDe(A);
   check('el borrador pasa las opciones a una por línea', bor.preguntas[0].opcionesTxt.split('\n').length === 6);
   const ida = ADM.plantillaDe(bor);
-  check('ida y vuelta del borrador: la plantilla vuelve igual y valida', JSON.stringify(E.validarPlantilla(ida).plantilla) === JSON.stringify(E.validarPlantilla(A).plantilla));
+  /* El editor manda `rol:false` explícito en las demás (hallazgo 2); es lo mismo que no tener la marca. */
+  const sinRolFalso = (pl) => JSON.stringify(pl, (k, v) => (k === 'rol' && v === false ? undefined : v));
+  check('ida y vuelta del borrador: la plantilla vuelve igual y valida', sinRolFalso(E.validarPlantilla(ida).plantilla) === sinRolFalso(E.validarPlantilla(A).plantilla));
   const mod = ADM.borradorDe(A); mod.titulo = 'Nuevo'; mod.preguntas.pop(); mod.preguntas[1].texto = 'Otra';
   const dif = ADM.cambiosDe(A, ADM.plantillaDe(mod));
   check('el diff dice título, cantidad y pregunta cambiada', dif.some(c => c.label === 'Título') && dif.some(c => c.label === 'Cantidad de preguntas' && c.antes === '8' && c.despues === '7') && dif.some(c => c.label === 'Pregunta 2')
@@ -617,7 +619,7 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   check('190 · validarPlantilla acepta rol:true y lo normaliza a booleano', E.validarPlantilla(Object.assign({}, base, { preguntas: [{ id: 'p1', texto: 'q', tipo: 'abierta', rol: 'true' }] })).plantilla.preguntas[0].rol === true);
   check('190 · y no inventa la marca donde no estaba', !('rol' in E.validarPlantilla(base).plantilla.preguntas[0]));
   check('190 · dos preguntas de rol en la misma plantilla no', !E.validarPlantilla(Object.assign({}, base, { preguntas: [{ texto: 'a', tipo: 'abierta', rol: true }, { texto: 'b', tipo: 'abierta', rol: true }] })).ok);
-  check('190 · el editor del panel conserva la marca al guardar (si no, el equipo volvería a pedir el rol)', ADM.plantillaDe(ADM.borradorDe(A)).preguntas[0].rol === true && !('rol' in ADM.plantillaDe(ADM.borradorDe(A)).preguntas[1]));
+  check('190 · el editor del panel conserva la marca al guardar (si no, el equipo volvería a pedir el rol)', ADM.plantillaDe(ADM.borradorDe(A)).preguntas[0].rol === true && ADM.plantillaDe(ADM.borradorDe(A)).preguntas[1].rol === false);
 
   /* --- 1 · crear y ver */
   check('1 · sin cupo, o con cupo 0 / 16 / decimal, no hay link de equipo', (await crearEq({ cupo: undefined })).status === 400 && (await crearEq({ cupo: 0 })).status === 400
@@ -1096,6 +1098,35 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   Object.assign(ADM._adm, { abierto: false, plantillas: [], editId: '', borrador: null });
   check('18 · dos preguntas de rol en una plantilla: el servidor la rechaza igual', !E.validarPlantilla(Object.assign({}, base, { preguntas: [{ texto: 'a', tipo: 'abierta', rol: true }, { texto: 'b', tipo: 'abierta', rol: true }] })).ok);
 
+  /* --- destildar «Es la pregunta de rol» se respeta */
+  seccion('18 · Hallazgo 2: destildar la pregunta de rol se respeta (rol:false explícito)');
+  {
+    check('18 · validarPlantilla conserva rol:false (y «false» como string) y no inventa la propiedad si no viene',
+      E.validarPlantilla(Object.assign({}, base, { preguntas: [{ id: 'p1', texto: 'q', tipo: 'abierta', rol: false }] })).plantilla.preguntas[0].rol === false
+      && E.validarPlantilla(Object.assign({}, base, { preguntas: [{ id: 'p1', texto: 'q', tipo: 'abierta', rol: 'false' }] })).plantilla.preguntas[0].rol === false
+      && !('rol' in E.validarPlantilla(base).plantilla.preguntas[0]));
+    const KVrol = kvMemoria();
+    const dRol = { kv: KVrol, padron: {} };
+    await R.manejarEncuestasEscribir(pedido(tokAdmin, { accion: 'sembrar' }), dRol);
+    const bB = ADM.borradorDe(E.plantillasDeArranque()[1]);
+    ADM.marcarRol(bB, 0, false);
+    const pB = ADM.plantillaDe(bB);
+    check('18 · el editor manda rol:false en p1 al destildar', pB.preguntas[0].rol === false && pB.preguntas.every(q => q.rol === false));
+    const gB = await R.manejarEncuestasEscribir(pedido(tokAdmin, { accion: 'guardarPlantilla', plantilla: pB }), dRol);
+    const opsRol = KVrol.ops.length;
+    const leidaB = await E.listarPlantillas(dRol);
+    const lista2 = await R.manejarEncuestas(pedido(tokAdmin), dRol);
+    check('18 · guardada la B con p1 destildada, al releer rol es false (no vuelve el default)', gB.status === 200 && leidaB.b.preguntas[0].rol === false && lista2.body.plantillas.find(x => x.id === 'b').preguntas[0].rol === false, leidaB.b.preguntas[0]);
+    check('18 · y leer/listar no escribe nada en el KV (0 HSET)', KVrol.ops.slice(opsRol).every(o => !/^(HSET|HSETNX|HMSET|HDEL|DEL)$/.test(o)), KVrol.ops.slice(opsRol));
+    const eqRol = await R.manejarEncuestasEscribir(pedido(tokAdmin, { accion: 'crearLink', tipo: 'equipo', cupo: 3, plantillaId: 'b', nombre: 'Contacto Rol', whatsapp: NUM, dias: 14 }), dRol);
+    const verRol = await R.manejarEncuestaVer(pedido(null, { codigo: codDe(eqRol.body) }), dRol);
+    check('18 · la página del link de equipo NO saltea la p1 destildada', verRol.status === 200 && verRol.body.preguntas.some(q => q.id === 'p1') && verRol.body.preguntas.length === 7, verRol.body.preguntas && verRol.body.preguntas.map(q => q.id));
+    const vieja = E.plantillasDeArranque()[1]; vieja.preguntas.forEach((q) => { delete q.rol; });
+    check('18 · una plantilla vieja SIN la propiedad en ninguna pregunta sigue resolviendo el default', E.rolPorDefecto(vieja).preguntas[0].rol === true);
+    const mixta = E.plantillasDeArranque()[1]; mixta.preguntas.forEach((q) => { delete q.rol; }); mixta.preguntas[3].rol = false;
+    check('18 · con UNA pregunta que ya trae rol definido (aunque sea false) no se aplica el default', E.rolPorDefecto(mixta).preguntas[0].rol === undefined);
+  }
+
   /* --- doble lugar por falla de red */
   seccion('18 · Un fallo de red DESPUÉS de escribir el lugar no deja a la persona en dos lugares');
   const qF = await crearEq({ cupo: 3 });
@@ -1129,6 +1160,55 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   MEM.hashes[E.claveEquipo(idS)] = { 'nombre:ana lopez': JSON.stringify({ reservando: Date.now() - 10 * 60 * 1000 }), 'nombre:eva reciente': JSON.stringify({ reservando: Date.now() }) };
   check('18 · un nombre en «reservando» hace más de 2 minutos se puede volver a tomar', (await respEq(cS, 'Ana López', 'Otro')).status === 200 && lugaresDeLink(idS).length === 1 && E.RESERVA_VENCE_MS === 120000);
   check('18 · uno reciente sigue ocupado (otro POST en curso)', (await respEq(cS, 'Eva Reciente', 'Otro')).body.codigo === 'NOMBRE_REPETIDO');
+
+  /* --- hallazgo 1: dos POST a la vez sobre la MISMA reserva vieja */
+  seccion('18 · Hallazgo 1: la retoma de una reserva vieja tiene candado');
+  {
+    const qC = await crearEq({ cupo: 3 });
+    const cC = codDe(qC.body), idC = qC.body.registro.id;
+    const claveC = E.claveEquipo(idC);
+    MEM.hashes[claveC] = { 'nombre:rita carrera': JSON.stringify({ reservando: Date.now() - 10 * 60 * 1000 }) };
+    /* El HDEL del nombre se demora: los dos POST leen la reserva vieja antes de que ninguno la borre. */
+    const kvC = Object.create(MEM);
+    kvC.comando = async (partes, d) => { if (partes[0] === 'HDEL' && /^nombre:/.test(partes[2])) await new Promise(r => setTimeout(r, 30)); return MEM.comando(partes, d); };
+    const dC = { kv: kvC, padron: {} };
+    const post = () => R.manejarEncuestaResponder(pedido(null, { codigo: cC, nombre: 'Rita Carrera', rol: 'Analista', respuestas: bueno }), dC);
+    const [s1, s2] = await Promise.all([post(), post()]);
+    const st = [s1.status, s2.status].sort();
+    check('18 · dos POST simultáneos sobre la misma reserva vieja: exactamente un 200 y un 409 NOMBRE_REPETIDO', st[0] === 200 && st[1] === 409 && [s1, s2].some(x => x.body.codigo === 'NOMBRE_REPETIDO'), [s1.status, s2.status, s1.body, s2.body]);
+    check('18 · y un solo lugar para ese nombre', lugaresDeLink(idC).length === 1, lugaresDeLink(idC));
+    const lugOcup = await E.ocupacion({ id: idC, cupo: 3 }, deps);
+    check('18 · el campo candado `retoma:*` no cuenta como lugar ni rompe ocupacion', Object.keys(MEM.hashes[claveC]).some(k => /^retoma:/.test(k)) && lugOcup.ocupados === 1 && lugOcup.cupo === 3);
+    const listaC = await R.manejarEncuestas(pedido(tokAdmin), deps);
+    const lkC = listaC.body.links.find(l => l.id === idC);
+    check('18 · el admin cuenta 1 respuesta y no muestra el candado', lkC.respondidos === 1 && JSON.stringify(listaC.body).indexOf('retoma:') === -1 && (lkC.respuestasEquipo || []).length === 1, lkC);
+  }
+
+  /* --- hallazgo 1 y 4: el catch no suelta lo AJENO */
+  seccion('18 · Hallazgos 1 y 4: el catch solo suelta lo que lleva SU nonce');
+  {
+    const qX = await crearEq({ cupo: 3 });
+    const cX = codDe(qX.body), idX = qX.body.registro.id, claveX = E.claveEquipo(idX);
+    const ajenoNombre = JSON.stringify({ reservando: Date.now(), nonce: 'ajeno-nombre' });
+    const ajenoLugar = JSON.stringify({ nombre: 'Otra Persona', rol: 'Otro', nonce: 'ajeno-lugar', fecha: '2026-12-14' });
+    let fallaX = true;
+    const kvX = Object.create(MEM);
+    /* Falla el HSET del nombre con NUESTRO lugar:1 ya escrito, y justo antes otro POST retomó el
+       nombre (otro nonce) y ocupó el lugar:2. */
+    kvX.escribirCampos = async (clave, mapa) => {
+      if (fallaX && clave === claveX) {
+        fallaX = false;
+        MEM.hashes[claveX]['nombre:xavi ajeno'] = ajenoNombre;
+        MEM.hashes[claveX]['lugar:2'] = ajenoLugar;
+        throw new Error('HSET caído');
+      }
+      return MEM.escribirCampos(clave, mapa);
+    };
+    const rX = await R.manejarEncuestaResponder(pedido(null, { codigo: cX, nombre: 'Xavi Ajeno', rol: 'Otro', respuestas: bueno }), { kv: kvX, padron: {} });
+    check('18 · el POST que falla da 503 y suelta SU lugar por nonce (lugar:1)', rX.status === 503 && !MEM.hashes[claveX]['lugar:1'], rX.status);
+    check('18 · el catch NO borra el nombre si ya lo retomó otro (otro nonce)', MEM.hashes[claveX]['nombre:xavi ajeno'] === ajenoNombre);
+    check('18 · el catch NO suelta un lugar AJENO ocupado al momento de la falla', MEM.hashes[claveX]['lugar:2'] === ajenoLugar);
+  }
 
   /* --- sumar lugares con un Regenerar en el medio */
   const qMM = await crearEq({ cupo: 2 });

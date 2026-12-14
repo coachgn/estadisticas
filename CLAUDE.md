@@ -235,7 +235,7 @@ node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la l
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
                            #             personales, el embudo de admin y el cableado (punto 180)
 
-node test-encuestas.js     # 393 tests · las encuestas a clientes: el link por persona que NUNCA se canjea por un token, la huella, la respuesta
+node test-encuestas.js     # 407 tests · las encuestas a clientes: el link por persona que NUNCA se canjea por un token, la huella, la respuesta
                            #             única (HSETNX), la plantilla congelada, que ningún Bearer abra otra ruta y encuesta.html (punto 189)
                            #             · y el link de EQUIPO con cupo: la reserva atómica con 8 respuestas simultáneas, nombre repetido, sumar lugares,
                            #               cerrar, regenerar, el borrador que no guarda el código y el panel (punto 190)

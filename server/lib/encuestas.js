@@ -130,6 +130,10 @@ function validarPlantilla(p) {
       if (conRol) return { ok: false, mensaje: 'Solo una pregunta puede ser la del rol.' };
       conRol = true;
       out.rol = true;
+    } else if (q.rol === false || q.rol === 'false') {
+      /* `rol:false` explícito se guarda: es lo que dice «el admin lo destildó». Sin esto
+         rolPorDefecto volvía a marcar p1 al leer. */
+      out.rol = false;
     }
     if (tipo === 'una' || tipo === 'varias') {
       const opciones = [];
@@ -200,7 +204,9 @@ function plantillasDeArranque() {
 function rolPorDefecto(plantilla) {
   const p = plantilla;
   if (!p || !Array.isArray(p.preguntas) || !p.preguntas.length) return p;
-  if (p.preguntas.some(q => q && q.rol)) return p;
+  /* El default es SOLO para las viejas: si alguna pregunta trae la propiedad `rol` definida
+     (true o false), el admin ya decidió y no se le vuelve a marcar nada. */
+  if (p.preguntas.some(q => q && typeof q.rol !== 'undefined')) return p;
   const q = p.preguntas[0];
   if (!q || q.tipo !== 'una' || !Array.isArray(q.opciones) || JSON.stringify(q.opciones) !== JSON.stringify(ROLES)) return p;
   return Object.assign({}, p, { preguntas: [Object.assign({}, q, { rol: true })].concat(p.preguntas.slice(1)) });
@@ -632,17 +638,29 @@ const RESERVA_VENCE_MS = 2 * 60 * 1000;
 async function reservarLugar(link, cupo, norm, registro, deps) {
   const a = almacen(deps);
   const clave = claveEquipo(link.id), campoNombre = 'nombre:' + norm;
-  const marca = () => JSON.stringify({ reservando: Date.now() });
+  /* El nonce va también en la marca del nombre: es lo que permite, en el catch, soltar SOLO
+     el nombre que es nuestro y no uno que otro POST retomó mientras tanto. */
+  const nonce = require('crypto').randomBytes(12).toString('hex');
+  const marca = () => JSON.stringify({ reservando: Date.now(), nonce: nonce });
   let n = await a.comando(['HSETNX', clave, campoNombre, marca()], deps);
   if (Number(n) !== 1) {
     const actual = (await a.leerCampos(clave, [campoNombre]))[campoNombre];
     const vieja = actual && typeof actual === 'object' && Number(actual.reservando) > 0 && Date.now() - Number(actual.reservando) > RESERVA_VENCE_MS;
     if (!vieja) return { ok: false, motivo: 'NOMBRE' };
+    /* Retoma con CANDADO: sin él, dos POST que leen la misma reserva vieja hacen los dos
+       HDEL + HSETNX y ganan ambos (dos lugares para el mismo nombre). El candado es un campo
+       derivado del VALOR viejo (su marca de tiempo): HSETNX lo gana uno solo, y como cada
+       reserva nueva tiene otra marca, el candado de una reserva ya retomada no se reutiliza.
+       No se borra a propósito: borrarlo dejaría que un lector atrasado lo vuelva a ganar y
+       pise la reserva nueva. Es un campo `retoma:*` que ninguna vista lee (ocupacion lee
+       campos explícitos; lugaresDe solo toma `lugar:`). */
+    const candado = 'retoma:' + norm + ':' + Number(actual.reservando);
+    const g = await a.comando(['HSETNX', clave, candado, '1'], deps);
+    if (Number(g) !== 1) return { ok: false, motivo: 'NOMBRE' };
     await a.comando(['HDEL', clave, campoNombre], deps);
     n = await a.comando(['HSETNX', clave, campoNombre, marca()], deps);
     if (Number(n) !== 1) return { ok: false, motivo: 'NOMBRE' };
   }
-  const nonce = require('crypto').randomBytes(12).toString('hex');
   const mio = Object.assign({}, registro, { nonce: nonce });
   let lugar = 0;
   try {
@@ -662,7 +680,14 @@ async function reservarLugar(link, cupo, norm, registro, deps) {
         if (hay[k] && hay[k].nonce === nonce) await a.comando(['HDEL', clave, k], deps);
       }
     } catch (e2) { /* best-effort */ }
-    try { await a.comando(['HDEL', clave, campoNombre], deps); } catch (e2) { /* best-effort */ }
+    /* El nombre se suelta solo si sigue siendo NUESTRO (marca con nuestro nonce, o el número
+       de nuestro lugar si el HSET llegó a escribirse). Queda una ventana mínima entre la
+       lectura y el HDEL: sin Lua en el KV no hay compare-and-delete atómico. */
+    try {
+      const v = (await a.leerCampos(clave, [campoNombre]))[campoNombre];
+      const mioNombre = v && ((typeof v === 'object' && v.nonce === nonce) || (lugar && v === lugar));
+      if (mioNombre) await a.comando(['HDEL', clave, campoNombre], deps);
+    } catch (e2) { /* best-effort */ }
     throw e;
   }
   if (lugar) return { ok: true, lugar: lugar };
