@@ -39,7 +39,7 @@ const SGADD_ENCUESTAS_ADMIN = (function () {
 
   const adm = { abierto: false, cargado: false, cargando: false, error: '', plantillas: [], links: [], respuestas: {},
     editId: '', borrador: null, envio: null, yendo: false, verId: '', sucio: false, errorCarga: false, copiado: '',
-    staffPorClub: {}, recordatorio: null, copiadoRec: '', sumar: null,
+    staffPorClub: {}, recordatorio: null, copiadoRec: '', sumar: null, verResultados: false,
     f: { tipo: 'persona', plantillaId: '', nombre: '', whatsapp: '', dias: 14, nota: '', clubId: '', cupo: CUPO_DEFECTO } };
 
   /* ----------------------------------------------------------- PURAS */
@@ -290,12 +290,21 @@ const SGADD_ENCUESTAS_ADMIN = (function () {
       }).join('') + '</tbody></table></div><div id="encRespuesta" class="mt-4"></div>';
   }
 
+  /** La vista de RESPUESTAS (punto 191): el botón vive acá; el contenido lo pinta
+      `sgadd-encuestas-resultadosui.js` en #encResultados y no depende del «Ver respuesta» por link. */
+  function resultadosHtml() {
+    if (!adm.cargado || adm.errorCarga || !adm.links.length) return '';
+    return '<div class="mt-6"><button type="button" data-enc="resultados" aria-expanded="' + (adm.verResultados ? 'true' : 'false') + '" class="border border-hairline rounded-md px-3 py-2 text-sm hover:bg-surface2 focus-visible:ring-2 focus-visible:ring-accent">'
+      + (adm.verResultados ? 'Ocultar las respuestas' : 'Respuestas · resumen y por persona') + '</button>'
+      + '<div id="encResultados" class="mt-3"></div></div>';
+  }
+
   function adminHtml() {
     if (adm.abierto && !adm.cargado && !adm.cargando) setTimeout(cargar, 0);
     return '<details class="card hub-plegable rounded-xl border border-hairline" id="encDetails"' + (adm.abierto ? ' open' : '') + '>'
       + '<summary class="cursor-pointer p-4 sm:p-5"><span class="font-display uppercase tracking-wide text-sm text-ink">📝 Encuestas</span>'
       + '<span class="text-[11px] text-muted ml-2">un link por persona que solo abre la encuesta</span></summary>'
-      + '<div class="px-4 sm:px-5 pb-4 sm:pb-5">' + (adm.abierto ? '<div id="encEditor">' + editorHtml() + '</div>' + formLinkHtml() + envioHtml() + recordatorioHtml() + sumarHtml() + listaHtml() : '') + '</div></details>';
+      + '<div class="px-4 sm:px-5 pb-4 sm:pb-5">' + (adm.abierto ? '<div id="encEditor">' + editorHtml() + '</div>' + formLinkHtml() + envioHtml() + recordatorioHtml() + sumarHtml() + listaHtml() + resultadosHtml() : '') + '</div></details>';
   }
 
   /* ------------------------------------------------------ DOM / estado */
@@ -312,6 +321,8 @@ const SGADD_ENCUESTAS_ADMIN = (function () {
     const mr = document.getElementById('encMensajeRec');
     if (mr && adm.recordatorio) mr.value = adm.recordatorio.mensaje;
     pintarRespuesta();
+    const rs = document.getElementById('encResultados');
+    if (rs && adm.verResultados && typeof SGADD_ENCUESTAS_RESULTADOSUI !== 'undefined') SGADD_ENCUESTAS_RESULTADOSUI.montar(rs, adm.links, adm.respuestas);
   }
   function montarVista() {
     const v = typeof document !== 'undefined' && document.getElementById('encVista');
@@ -544,6 +555,7 @@ const SGADD_ENCUESTAS_ADMIN = (function () {
       } catch (e) { falla(); }
       return;
     }
+    if (a === 'resultados') { adm.verResultados = !adm.verResultados; return repintar(); }
     if (a === 'ver') { adm.verId = t.getAttribute('data-id'); return pintarRespuesta(); }
     if (a === 'regenerar' || a === 'revocar') return void accionLink(a, t.getAttribute('data-id'));
     if (a === 'sumar-lugares') return void sumarLugares(t.getAttribute('data-id'));
