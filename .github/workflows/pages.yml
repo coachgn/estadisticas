@@ -38,7 +38,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir _site
-          ARCHIVOS="index.html sgadd.css manifest.json sw.js CNAME LICENSE"
+          # encuesta.html es la página aparte del punto 189: sin ella acá el link
+          # de WhatsApp daba 404 en Pages aunque estuviera en el repo.
+          ARCHIVOS="index.html encuesta.html sgadd.css manifest.json sw.js CNAME LICENSE"
           CARPETAS="js logos clubes torneos demo icons placas-tmp"
           for f in $ARCHIVOS; do
             if [ -f "$f" ]; then cp "$f" _site/; else echo "falta $f"; fi
@@ -47,7 +49,7 @@ jobs:
             if [ -d "$d" ]; then cp -R "$d" _site/; fi
           done
           # Lo indispensable tiene que estar: sin esto el sitio sale roto.
-          for f in index.html sgadd.css CNAME js/sgadd-core.js; do
+          for f in index.html encuesta.html sgadd.css CNAME js/sgadd-core.js; do
             test -f "_site/$f" || { echo "FALTA $f en _site"; exit 1; }
           done
           # Y lo interno NO puede colarse por una carpeta de la lista.

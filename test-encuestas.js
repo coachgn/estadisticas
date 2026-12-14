@@ -1361,6 +1361,17 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   check('ninguna llamada al módulo kv.js real', usosReales.length === 0, usosReales);
   check('todo fue a las tres claves de encuestas', Object.keys(MEM.hashes).every(k => /^sgadd:encuestas/.test(k)), Object.keys(MEM.hashes));
 
+  /* Pages publica con LISTA BLANCA (.github/workflows/pages.yml): un archivo
+     que no está en ella no sale, aunque esté en el repo. encuesta.html quedó
+     afuera en el 189 y el link de WhatsApp daba 404 en producción. */
+  seccion('19 · Pages publica encuesta.html');
+  {
+    const yml = require('fs').readFileSync(require('path').join(__dirname, '.github/workflows/pages.yml'), 'utf8');
+    const arch = (yml.match(/ARCHIVOS="([^"]*)"/) || [])[1] || '';
+    check('19 · encuesta.html está en la lista blanca de Pages', arch.split(/\s+/).includes('encuesta.html'), arch);
+    check('19 · y en los indispensables que frenan la publicación si faltan', yml.split('\n').some((l, i, ls) => /^\s*for f in .*\bencuesta\.html\b/.test(l) && /test -f "_site\/\$f"/.test(ls[i + 1] || '')));
+  }
+
   console.log('\n' + (mal ? '✗ ' + mal + ' fallaron' : '✓ todo verde') + ' · ' + ok + ' checks');
   process.exit(mal ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
