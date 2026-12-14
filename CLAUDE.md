@@ -235,8 +235,10 @@ node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la l
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
                            #             personales, el embudo de admin y el cableado (punto 180)
 
-node test-encuestas.js     # 197 tests · las encuestas a clientes: el link por persona que NUNCA se canjea por un token, la huella, la respuesta
+node test-encuestas.js     # 407 tests · las encuestas a clientes: el link por persona que NUNCA se canjea por un token, la huella, la respuesta
                            #             única (HSETNX), la plantilla congelada, que ningún Bearer abra otra ruta y encuesta.html (punto 189)
+                           #             · y el link de EQUIPO con cupo: la reserva atómica con 8 respuestas simultáneas, nombre repetido, sumar lugares,
+                           #               cerrar, regenerar, el borrador que no guarda el código y el panel (punto 190)
 
 node test-medir-simulador.js # 80 tests · la vara del Simulador (medir-simulador.js): la recencia parametrizable sin cambiar el default, la
                            #             corrección por forma encogida con y sin señal plantada, la demo contra la auditoría y la forma
@@ -383,7 +385,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=412`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=413`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -683,4 +685,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 187 · QUINTETOS A ELECCIÓN · mejor y más usado, fotos para tocar y rotaciones a todo el ancho (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 188 · POSESIONES EXACTAS POR TRAMO Y JUGADORES · QUINTETOS CON LA LÓGICA DE EQUIPOS (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 189 · LAS ENCUESTAS A CLIENTES · un link por persona que solo abre la encuesta (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 190 · EL LINK DE EQUIPO PARA LAS ENCUESTAS · un solo link por club, con cupo, nombre y rol (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

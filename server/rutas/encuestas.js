@@ -5,7 +5,10 @@
      POST /api/v1/encuesta/responder  sin token · { codigo, respuestas } → el acuse
      GET  /api/v1/encuestas           ADMIN · plantillas, links y respuestas
      POST /api/v1/encuestas           ADMIN · { accion: guardarPlantilla | crearLink
-                                                | regenerar | revocar | sembrar }
+                                                | regenerar | revocar | sembrar
+                                                | sumarLugares | recordatorio }
+
+   Punto 190: el link de EQUIPO (un link por club con cupo; ver lib/encuestas.js).
 
    LAS DOS PÚBLICAS NO EMITEN NINGÚN TOKEN. El código viaja en el cuerpo y
    solo devuelve la encuesta o el acuse: por construcción, un link filtrado
@@ -18,6 +21,7 @@ const E = require('../lib/encuestas.js');
 const AUTHS = require('../lib/auth.js');
 const AUTH = require('../lib/compartido/sgadd-auth.js');
 const WHATSAPP_MS = require('../lib/mail-plantillas.js').WHATSAPP;
+const CLIENTES = require('../lib/clientes.js');
 
 function error(status, codigo, mensaje, extra) {
   return { status: status, body: Object.assign({ ok: false, codigo: codigo, mensaje: mensaje }, extra || {}) };
@@ -58,6 +62,16 @@ async function buscar(codigo, deps) {
   if (!link) return { error: inexistente };
   const estado = E.estadoEfectivo(link);
   if (estado === 'revocado') return { error: inexistente };
+  /* Equipo (punto 190): «completo» lo ve solo quien tiene el código vigente, igual que
+     respondido/vencido en persona, y se evalúa ANTES que «vencido». */
+  if (E.esEquipo(link)) {
+    let oc;
+    try { oc = await E.ocupacion(link, deps); }
+    catch (e) { return { error: error(503, 'KV', 'No se pudo verificar el link. Probá en un rato.') }; }
+    if (oc.ocupados >= oc.cupo) return { error: error(409, 'ENCUESTA_COMPLETA', 'Ya respondió todo el cuerpo técnico. ¡Gracias!', { whatsapp: WHATSAPP_MS }) };
+    if (estado === 'vencido') return { error: error(410, 'ENCUESTA_VENCIDA', 'Este link venció. Escribinos y te mandamos uno nuevo.', { whatsapp: WHATSAPP_MS }) };
+    return { link: link, ocupados: oc.ocupados, cupo: oc.cupo };
+  }
   const yaRespondida = { error: error(409, 'ENCUESTA_RESPONDIDA', 'Esta encuesta ya fue respondida. ¡Gracias!', { whatsapp: WHATSAPP_MS }) };
   if (estado === 'respondido') return yaRespondida;
   /* «Respondido» se evalúa ANTES que «vencido»: quien contestó y reabre el link
@@ -79,7 +93,28 @@ async function manejarEncuestaVer(peticion, deps) {
      entero acá podía deshacer un Revocar o un Regenerar concurrente. Si no se
      puede escribir, la encuesta se muestra igual (la marca es informativa). */
   try { await E.marcarApertura(link.id, deps); } catch (e) { /* informativa */ }
-  return { status: 200, body: Object.assign({ ok: true }, E.paraPuerta(link)) };
+  return { status: 200, body: Object.assign({ ok: true }, E.paraPuerta(link, { ocupados: r.ocupados, cupo: r.cupo })) };
+}
+
+/** Responder por el equipo: nombre y rol validados, respuestas contra la plantilla
+    sin la pregunta del rol, y la reserva atómica del lugar. Nada de lo que se
+    devuelve es de otra persona. */
+async function responderEquipo(link, cupo, b, deps) {
+  const nom = E.normalizarNombreEquipo(b.nombre);
+  if (!nom.ok) return error(400, 'NOMBRE', nom.mensaje);
+  if (!E.rolValido(b.rol)) return error(400, 'ROL', 'Elegí tu rol de la lista.');
+  const v = E.validarRespuestas(link.plantilla, b.respuestas, { equipo: true });
+  if (!v.ok) return error(400, 'RESPUESTAS', v.mensaje, v.pregunta ? { pregunta: v.pregunta } : null);
+  const registro = { nombre: nom.original, rol: b.rol, dispositivo: E.dispositivoValido(b.dispositivo),
+    fecha: new Date().toISOString(), respuestas: v.respuestas };
+  let res;
+  try { res = await E.reservarLugar(link, cupo, nom.norm, registro, deps); }
+  catch (e) { return error(503, 'KV', 'No se pudo guardar tu respuesta. Probá en un rato.'); }
+  if (!res.ok && res.motivo === 'NOMBRE') {
+    return error(409, 'NOMBRE_REPETIDO', 'Ya hay una respuesta con ese nombre. Si sos otra persona, agregá tu apellido.');
+  }
+  if (!res.ok) return error(409, 'ENCUESTA_COMPLETA', 'Ya respondió todo el cuerpo técnico. ¡Gracias!', { whatsapp: WHATSAPP_MS });
+  return { status: 200, body: { ok: true, gracias: (link.plantilla && link.plantilla.gracias) || '', equipo: true } };
 }
 
 async function manejarEncuestaResponder(peticion, deps) {
@@ -87,6 +122,7 @@ async function manejarEncuestaResponder(peticion, deps) {
   const r = await buscar(b.codigo, deps);
   if (r.error) return r.error;
   const link = r.link;
+  if (E.esEquipo(link)) return responderEquipo(link, r.cupo, b, deps);
   const v = E.validarRespuestas(link.plantilla, b.respuestas);
   if (!v.ok) return error(400, 'RESPUESTAS', v.mensaje, v.pregunta ? { pregunta: v.pregunta } : null);
   const ahora = new Date().toISOString();
@@ -112,11 +148,45 @@ async function manejarEncuestas(peticion, deps) {
     links = await E.listarLinks(deps);
     respuestas = await E.listarRespuestas(deps);
   } catch (e) { return error(503, 'KV', 'No se pudieron leer las encuestas.'); }
-  const lista = Object.keys(links).map(k => E.paraAdmin(links[k], respuestas[k]))
+  /* Los links de equipo guardan sus respuestas en su propio hash: se leen de a uno
+     (es la ruta de admin; la puerta pública nunca lee esto). */
+  const equipos = {};
+  try {
+    for (const k of Object.keys(links)) if (E.esEquipo(links[k])) equipos[k] = await E.leerEquipo(k, deps);
+  } catch (e) { return error(503, 'KV', 'No se pudieron leer las encuestas.'); }
+  const lista = Object.keys(links).map(k => E.paraAdmin(links[k], respuestas[k], undefined, equipos[k]))
     .sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
   return { status: 200, body: { ok: true,
     plantillas: Object.keys(plantillas).sort().map(k => plantillas[k]),
-    links: lista, respuestas: respuestas, diasRapidos: [7, 14, 30], diasMax: E.DIAS_MAX } };
+    links: lista, respuestas: respuestas, diasRapidos: [7, 14, 30], diasMax: E.DIAS_MAX,
+    staffPorClub: await staffPorClub(deps), cupoMax: E.CUPO_MAX } };
+}
+
+/**
+ * Cuántos usuarios registrados tiene cada club, para proponer el cupo. SOLO
+ * cantidades (nunca mails ni nombres) y solo lectura del padrón (punto 29). Si el
+ * padrón no se puede leer, devuelve {} : el listado no se rompe por esto.
+ */
+async function staffPorClub(deps) {
+  try {
+    const d = deps || {};
+    const padron = d.padron || await CLIENTES.cargar(d.kvOpciones);
+    const out = {};
+    const clubes = Object.keys(padron || {}).map(e => String((padron[e] || {}).club || '').trim().toLowerCase()).filter(Boolean);
+    /* Solo los usuarios que de verdad pueden entrar: sin bloqueados ni invitaciones sin aceptar. */
+    clubes.filter((c, i) => clubes.indexOf(c) === i).forEach((c) => {
+      out[c] = CLIENTES.delClub(padron, c).filter(x => !x.bloqueado && !x.invitacionPendiente).length;
+    });
+    return out;
+  } catch (e) { return {}; }
+}
+
+/** El registro de un link para el panel; el de equipo trae sus respuestas. */
+async function registroAdmin(link, deps) {
+  if (!E.esEquipo(link)) return E.paraAdmin(link);
+  let hash = {};
+  try { hash = await E.leerEquipo(link.id, deps); } catch (e) { hash = {}; }
+  return E.paraAdmin(link, undefined, undefined, hash);
 }
 
 async function manejarEncuestasEscribir(peticion, deps) {
@@ -161,8 +231,12 @@ async function manejarEncuestasEscribir(peticion, deps) {
     catch (e) { return error(503, 'KV', 'No se pudo leer el link.'); }
     if (!link) return error(404, 'SIN_LINK', 'Ese link no existe.');
     let ya;
-    try { ya = await E.leerRespuesta(link.id, deps); } catch (e) { return error(503, 'KV', 'No se pudo leer la respuesta.'); }
-    if (ya || link.estado === 'respondido') {
+    /* Equipo: cerrar y regenerar SIEMPRE se pueden (las respuestas ya guardadas se
+       conservan); el «ya respondió» es de persona. */
+    if (!E.esEquipo(link)) {
+      try { ya = await E.leerRespuesta(link.id, deps); } catch (e) { return error(503, 'KV', 'No se pudo leer la respuesta.'); }
+    }
+    if (ya || (!E.esEquipo(link) && link.estado === 'respondido')) {
       return error(409, 'ENCUESTA_RESPONDIDA', accion === 'revocar'
         ? 'Esa persona ya respondió: el link no se puede revocar.' : 'Esa persona ya respondió: no hace falta un link nuevo.');
     }
@@ -173,7 +247,7 @@ async function manejarEncuestasEscribir(peticion, deps) {
       /* Best-effort: el link ya quedó revocado; la huella vieja sin quitar no abre nada
          (porCodigo verifica la huella contra el link leído). */
       try { await E.quitarHuella(link.huella, deps); } catch (e) { console.warn('encuestas: no se pudo quitar la huella', e && e.message); }
-      return { status: 200, body: { ok: true, registro: E.paraAdmin(nuevo) } };
+      return { status: 200, body: { ok: true, registro: await registroAdmin(nuevo, deps) } };
     }
     const dias = E.normalizarDias(b.dias == null ? link.dias : b.dias);
     if (!dias) return error(400, 'DIAS', 'La vigencia va de ' + E.DIAS_MIN + ' a ' + E.DIAS_MAX + ' días.');
@@ -188,7 +262,36 @@ async function manejarEncuestasEscribir(peticion, deps) {
        acá; devolver 503 lo perdería. Si fallan, se loguea y se sigue. */
     try { await E.quitarHuella(link.huella, deps); } catch (e) { console.warn('encuestas: no se pudo quitar la huella', e && e.message); }
     try { await E.quitarApertura(link.id, deps); } catch (e) { console.warn('encuestas: no se pudo quitar la apertura', e && e.message); }
-    return { status: 200, body: Object.assign({ ok: true, registro: E.paraAdmin(nuevo) }, envio(nuevo, codigo)) };
+    return { status: 200, body: Object.assign({ ok: true, registro: await registroAdmin(nuevo, deps) }, envio(nuevo, codigo)) };
+  }
+
+  if (accion === 'sumarLugares') {
+    let link;
+    try { link = await E.leerLink(b.id, deps); }
+    catch (e) { return error(503, 'KV', 'No se pudo leer el link.'); }
+    if (!link) return error(404, 'SIN_LINK', 'Ese link no existe.');
+    if (!E.esEquipo(link)) return error(400, 'TIPO', 'Solo el link de equipo tiene cupo.');
+    const cupo = E.normalizarCupo(b.cupo);
+    if (!cupo) return error(400, 'CUPO', 'El cupo va de 1 a ' + E.CUPO_MAX + ' respuestas.');
+    let actual;
+    try { actual = (await E.ocupacion(link, deps)).cupo; } catch (e) { return error(503, 'KV', 'No se pudo leer el link.'); }
+    /* Solo AUMENTA: bajarlo dejaría respuestas ya guardadas fuera del cupo. */
+    if (cupo <= actual) return error(400, 'CUPO', 'El cupo nuevo tiene que ser mayor que el actual (' + actual + ').');
+    /* El cupo nuevo va al HASH DEL EQUIPO y el link no se reescribe: así un Regenerar o un
+       Cerrar concurrente no puede ser deshecho por una lectura vieja del link. */
+    try { await E.guardarCupo(link.id, cupo, deps); } catch (e) { return error(503, 'KV', 'No se pudo guardar.'); }
+    return { status: 200, body: { ok: true, registro: await registroAdmin(link, deps) } };
+  }
+
+  if (accion === 'recordatorio') {
+    /* No escribe nada: arma el texto y el wa.me para que la dirección lo mande. */
+    let link, oc;
+    try { link = await E.leerLink(b.id, deps); if (link) oc = await E.ocupacion(link, deps); }
+    catch (e) { return error(503, 'KV', 'No se pudo leer el link.'); }
+    if (!link) return error(404, 'SIN_LINK', 'Ese link no existe.');
+    if (!E.esEquipo(link)) return error(400, 'TIPO', 'El recordatorio es del link de equipo.');
+    const mensaje = E.mensajeRecordatorio(Object.assign({}, link, { cupo: oc.cupo }), oc.ocupados);
+    return { status: 200, body: { ok: true, mensaje: mensaje, whatsappUrl: E.urlWhatsapp(link.whatsapp, mensaje) } };
   }
 
   return error(400, 'ACCION', 'Acción desconocida.');

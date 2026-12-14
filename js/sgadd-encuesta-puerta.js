@@ -22,6 +22,12 @@
      no cachee `encuesta.html` (punto 4 de la revisión) y que el código solo
      sirve para ver y contestar SU encuesta.
    · Todo dato del servidor entra por `textContent` (ver el render).
+
+   EL LINK DE EQUIPO (punto 190): lo único que se guarda en el dispositivo es
+   el BORRADOR (nombre, rol y respuestas, bajo un hash del código, nunca
+   bajo el código ni con el código adentro; vale también para persona) y un id aleatorio de dispositivo,
+   que es solo informativo para el panel. Si el storage no está (modo privado)
+   la encuesta funciona igual, sin borrador.
    ===================================================================== */
 (function () {
   'use strict';
@@ -94,22 +100,96 @@
     return j;
   }
 
-  const TITULOS_FINALES = { ENCUESTA_VENCIDA: 'Este link venció', ENCUESTA_RESPONDIDA: 'Ya respondiste', ENCUESTA_INEXISTENTE: 'Link no válido' };
+  const TITULOS_FINALES = { ENCUESTA_VENCIDA: 'Este link venció', ENCUESTA_RESPONDIDA: 'Ya respondiste', ENCUESTA_INEXISTENTE: 'Link no válido',
+    ENCUESTA_COMPLETA: 'Encuesta completa' };
+
+  /* ------------------------------------------------ storage (equipo) */
+  const CLAVE_BORRADOR = 'sgadd.encuesta.borrador.';
+  const CLAVE_DISPOSITIVO = 'sgadd.encuesta.dispositivo';
+
+  function almacenLocal() {
+    try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { return null; }
+  }
+  /* La CLAVE del borrador sale de un SHA-256 del código (con un prefijo propio, para que no
+     sea la huella que guarda el servidor): sirve para encontrar el borrador aunque `ver`
+     falle (completo, vencido, inexistente), y el código mismo no se escribe en ningún lado. */
+  async function claveDeBorrador(cod) {
+    try {
+      if (typeof crypto === 'undefined' || !crypto.subtle || typeof TextEncoder === 'undefined') return null;
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('borrador:' + cod));
+      let hex = '';
+      new Uint8Array(buf).forEach((b) => { hex += ('0' + b.toString(16)).slice(-2); });
+      return CLAVE_BORRADOR + hex.slice(0, 32);
+    } catch (e) { return null; }
+  }
+  function leerBorrador(clave) {
+    const a = almacenLocal();
+    if (!a || !clave) return null;
+    try { const v = JSON.parse(a.getItem(clave)); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+  }
+  function guardarBorrador(clave, b) {
+    const a = almacenLocal();
+    if (!a || !clave) return;
+    try { a.setItem(clave, JSON.stringify({ nombre: b.nombre, rol: b.rol, respuestas: b.respuestas })); } catch (e) { /* sin lugar o bloqueado: sin borrador */ }
+  }
+  function borrarBorrador(clave) {
+    const a = almacenLocal();
+    if (!a || !clave) return;
+    try { a.removeItem(clave); } catch (e) { /* nada */ }
+  }
+  /** Un id aleatorio por dispositivo (base64url, 24 caracteres). El panel lo usa para
+      marcar «mismo dispositivo»; no bloquea nada, porque dos personas pueden usar un celular. */
+  function idDispositivo() {
+    const a = almacenLocal();
+    try {
+      const previo = a && a.getItem(CLAVE_DISPOSITIVO);
+      if (previo && /^[A-Za-z0-9_-]{16,40}$/.test(previo)) return previo;
+      const b = new Uint8Array(18);
+      crypto.getRandomValues(b);
+      let bin = '';
+      for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+      const id = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (a) a.setItem(CLAVE_DISPOSITIVO, id);
+      return id;
+    } catch (e) { return ''; }
+  }
+  /** Compartir el MISMO link (el de la barra): el panel del dispositivo si existe, y si
+      no, copiarlo. Devuelve el texto que se muestra debajo del botón. */
+  async function compartirLink() {
+    const url = window.location.href;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      await navigator.share({ title: 'Encuesta · MotorStats', url: url });
+      return '';
+    }
+    await navigator.clipboard.writeText(url);
+    return 'Link copiado: pegalo en el grupo del cuerpo técnico.';
+  }
 
   async function arrancar() {
     if (!raiz) return;
     inyectar();
     if (!codigo) return mensaje('Link incompleto', 'Abrí el link tal cual te lo mandamos por WhatsApp.', WHATSAPP_MS);
     mensaje('Cargando…', '');
+    const claveB = await claveDeBorrador(codigo);
     let enc;
     try { enc = await post('/api/v1/encuesta/ver', { codigo: codigo }); }
     catch (e) {
       const titulos = TITULOS_FINALES;
+      /* Completo, vencido, respondido o inexistente: lo guardado ya no sirve para nada. */
+      if (titulos[e.codigo]) borrarBorrador(claveB);
       return mensaje(titulos[e.codigo] || 'No pudimos abrir la encuesta', e.message, e.whatsapp || WHATSAPP_MS);
     }
+    const equipo = enc.tipo === 'equipo';
     SGADD_ENCUESTA_RENDER.montar(raiz, enc, {
-      alTerminar: (e) => mensaje(TITULOS_FINALES[e.codigo], e.message, e.whatsapp || WHATSAPP_MS),
-      onEnviar: (respuestas) => post('/api/v1/encuesta/responder', { codigo: codigo, respuestas: respuestas }),
+      alTerminar: (e) => { borrarBorrador(claveB); mensaje(TITULOS_FINALES[e.codigo], e.message, e.whatsapp || WHATSAPP_MS); },
+      onEnviar: (respuestas, quien) => post('/api/v1/encuesta/responder', equipo
+        ? { codigo: codigo, respuestas: respuestas, nombre: quien.nombre, rol: quien.rol, dispositivo: idDispositivo() }
+        : { codigo: codigo, respuestas: respuestas }),
+      borrador: leerBorrador(claveB),
+      alCambiar: (b) => guardarBorrador(claveB, b),
+      alEnviado: () => borrarBorrador(claveB),
+      alBorrar: () => borrarBorrador(claveB),
+      compartir: equipo ? compartirLink : null,
     });
   }
 
