@@ -240,6 +240,10 @@ node test-encuestas.js     # 409 tests · las encuestas a clientes: el link por 
                            #             · y el link de EQUIPO con cupo: la reserva atómica con 8 respuestas simultáneas, nombre repetido, sumar lugares,
                            #               cerrar, regenerar, el borrador que no guarda el código y el panel (punto 190)
 
+node test-encuestas-resultados.js # 114 tests · la vista de RESPUESTAS de las encuestas (punto 191): filas, rol canónico, % de una/varias/escala,
+                           #             filtros con A y B siempre separadas, texto cambiado = otra pregunta, CSV con BOM y fórmulas neutralizadas,
+                           #             y la sección del panel contra un DOM falso (sin innerHTML con datos)
+
 node test-medir-simulador.js # 80 tests · la vara del Simulador (medir-simulador.js): la recencia parametrizable sin cambiar el default, la
                            #             corrección por forma encogida con y sin señal plantada, la demo contra la auditoría y la forma
                            #             del Simulador como contexto (punto 185, fase 4), `--libro club/categoria` sin red y la diferencia pareada contra la recencia de hoy,
@@ -341,6 +345,8 @@ js/
   sgadd-unidades.js     ← quintetos, tríos y dúos a elección: mejor, más usado, juntos y rotaciones (punto 187)
   sgadd-encuesta-render.js ← el render de la encuesta, COMPARTIDO por `encuesta.html` y la vista previa del Panel Master (punto 189)
   sgadd-encuestas-admin.js ← el bloque «📝 Encuestas» del Panel Master: editor, vista previa, links por persona (punto 189)
+  sgadd-encuestas-resultados.js ← MOTOR PURO de las respuestas: filas, agregados, filtros y CSV (punto 191)
+  sgadd-encuestas-resultadosui.js ← la sección «Respuestas» del bloque de Encuestas: Resumen, Por persona y exportar (punto 191)
   sgadd-encuesta-puerta.js ← lo único que corre en `encuesta.html`: lee el ?e=, pide y manda. El código queda en la URL, a propósito (punto 189)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
@@ -385,7 +391,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=413`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=414`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -686,4 +692,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 188 · POSESIONES EXACTAS POR TRAMO Y JUGADORES · QUINTETOS CON LA LÓGICA DE EQUIPOS (2026-12-05) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 189 · LAS ENCUESTAS A CLIENTES · un link por persona que solo abre la encuesta (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 190 · EL LINK DE EQUIPO PARA LAS ENCUESTAS · un solo link por club, con cupo, nombre y rol (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 191 · LA VISTA DE RESPUESTAS DE LAS ENCUESTAS · resumen, por persona y CSV (2026-12-14) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |
