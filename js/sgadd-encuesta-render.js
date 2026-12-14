@@ -11,6 +11,11 @@
      saludo con el nombre) entra por `textContent`. Nunca `innerHTML` con
      datos: la plantilla la edita una persona y el nombre lo tipea la
      dirección, y esta página la abre un tercero.
+   · EL LINK DE EQUIPO (punto 190) agrega un paso 0, «¿Quién responde?»,
+     con nombre y rol (lista cerrada que manda el servidor), antes de las
+     preguntas. El borrador (nombre, rol y respuestas) sale por
+     `opciones.alCambiar` y vuelve por `opciones.borrador`: quien guarda y
+     dónde lo decide la puerta, este módulo no toca storage.
    · No depende de ningún otro módulo de la app: `encuesta.html` NO carga
      `sgadd-core.js` ni `sgadd-data.js` (ver su cabecera).
    · Los estilos van en un <style> propio con prefijo `enc-`: la vista
@@ -65,6 +70,12 @@ const SGADD_ENCUESTA_RENDER = (function () {
   font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:800;font-size:20px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 .enc-btn:disabled{opacity:.55;cursor:not-allowed}
 .enc-btn:focus-visible{outline:3px solid var(--celeste);outline-offset:3px}
+.enc-lab{display:block;font-size:15px;font-weight:600;color:#fff;margin:0 0 6px}
+.enc-inp{display:block;width:100%;min-height:48px;padding:10px 12px;margin:0 0 4px;border-radius:10px;border:1px solid rgba(123,181,218,.35);
+  background:var(--noche);color:var(--texto);font:inherit;font-size:16px}
+.enc-inp:focus-visible{outline:3px solid var(--celeste);outline-offset:2px}
+.enc-cupo{margin:0 0 12px;color:var(--oro);font-weight:600;font-size:15px}
+.enc-nota{margin:14px 0 0;color:var(--tenue);font-size:15px}
 .enc-fin{text-align:center;padding:36px 8px}
 .enc-fin .enc-titulo{font-size:34px}
 `;
@@ -105,20 +116,66 @@ const SGADD_ENCUESTA_RENDER = (function () {
 
   /* ------------------------------------------------------------- render */
 
+  const TERMINALES = ['ENCUESTA_RESPONDIDA', 'ENCUESTA_VENCIDA', 'ENCUESTA_INEXISTENTE', 'ENCUESTA_COMPLETA'];
+  /* Errores que se arreglan volviendo al paso 0 (el nombre ya está, o no valió). */
+  const VUELVE_AL_PASO0 = ['NOMBRE_REPETIDO', 'NOMBRE', 'ROL'];
+  const NOMBRE_MIN = 2, NOMBRE_MAX = 60;
+
+  /** Un valor que viene de un borrador guardado en el dispositivo solo vuelve si
+      todavía es una respuesta posible de esa pregunta (la plantilla es la del link). */
+  function valorRestaurable(q, v) {
+    if (vacia(v)) return false;
+    if (q.tipo === 'abierta') return typeof v === 'string' && v.length <= MAX_ABIERTA;
+    if (q.tipo === 'una') return typeof v === 'string' && (q.opciones || []).indexOf(v) !== -1;
+    if (q.tipo === 'varias') return Array.isArray(v) && v.every(x => typeof x === 'string' && (q.opciones || []).indexOf(x) !== -1);
+    if (q.tipo === 'escala') return Number.isInteger(v) && v >= 1 && v <= 5;
+    if (q.tipo === 'sino') return v === 'si' || v === 'no';
+    return false;
+  }
+  function nombreLimpio(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+
   /**
    * Pinta la encuesta en `raiz`.
    *   opciones.vistaPrevia  true → sin envío (el botón queda apagado)
-   *   opciones.onEnviar     async (respuestas) => ({ gracias }) ; si lanza, se muestra el mensaje
+   *   opciones.onEnviar     async (respuestas, identidad) => ({ gracias }) ; si lanza, se muestra el mensaje
+   *                         (`identidad` = { nombre, rol } solo en el link de equipo)
+   *   opciones.borrador     { nombre, rol, respuestas } guardado antes en el dispositivo
+   *   opciones.alCambiar    (borrador) => void : cada vez que cambia algo
+   *   opciones.alEnviado    () => void : se envió bien (la puerta borra el borrador)
+   *   opciones.alBorrar     () => void : «Soy otra persona»: la puerta borra el borrador
+   *   opciones.compartir    async () => texto : el botón «Compartir» del agradecimiento de equipo
    *   opciones.doc          el document (por defecto el global)
-   * Devuelve { respuestas, validar() } para poder mirar el estado.
+   * Devuelve { respuestas, ident, validar() } para poder mirar el estado.
    */
   function montar(raiz, enc, opciones) {
     const o = opciones || {};
     const doc = o.doc || (typeof document !== 'undefined' ? document : null);
     if (!raiz || !doc) return null;
     inyectarEstilos(doc);
+    const equipo = !!enc && enc.tipo === 'equipo' && !o.vistaPrevia;
+    const roles = (enc && Array.isArray(enc.roles)) ? enc.roles : [];
     const respuestas = {};
+    const ident = { nombre: '', rol: '' };
     const preguntas = (enc && enc.preguntas) || [];
+
+    const bor = o.borrador && typeof o.borrador === 'object' ? o.borrador : null;
+    if (bor) {
+      if (equipo) {
+        const n = nombreLimpio(typeof bor.nombre === 'string' ? bor.nombre : '');
+        if (n.length <= NOMBRE_MAX) ident.nombre = n;
+        if (typeof bor.rol === 'string' && roles.indexOf(bor.rol) !== -1) ident.rol = bor.rol;
+      }
+      const rs = bor.respuestas && typeof bor.respuestas === 'object' && !Array.isArray(bor.respuestas) ? bor.respuestas : {};
+      preguntas.forEach((q) => { if (valorRestaurable(q, rs[q.id])) respuestas[q.id] = rs[q.id]; });
+    }
+    /* Con un borrador de identidad válida, el paso 0 se muestra SIEMPRE, precargado y con
+       «Seguir como…» / «Soy otra persona»: en un celular compartido, el que viene después
+       no puede terminar enviando las respuestas de otro a su nombre sin darse cuenta. */
+    let restaurado = equipo && ident.nombre.length >= NOMBRE_MIN && roles.indexOf(ident.rol) !== -1;
+    function guardarBorrador() {
+      if (o.alCambiar && !o.vistaPrevia) o.alCambiar({ nombre: ident.nombre, rol: ident.rol, respuestas: Object.assign({}, respuestas) });
+    }
+
     raiz.textContent = '';
     const cont = crear(doc, 'div', 'enc');
     raiz.appendChild(cont);
@@ -128,21 +185,13 @@ const SGADD_ENCUESTA_RENDER = (function () {
     cab.appendChild(crear(doc, 'h1', 'enc-titulo', enc.titulo));
     if (enc.intro) cab.appendChild(crear(doc, 'p', 'enc-intro', enc.intro));
     cont.appendChild(cab);
+    /* Debajo de la cabecera vive el paso 0 o las preguntas: se repinta SOLO este nodo. */
+    const cuerpo = crear(doc, 'div', '');
+    cont.appendChild(cuerpo);
 
-    const prog = crear(doc, 'div', 'enc-prog');
-    const progTxt = crear(doc, 'p', 'enc-prog-txt', '');
-    const pista = crear(doc, 'div', 'enc-prog-pista');
-    pista.setAttribute('role', 'progressbar');
-    pista.setAttribute('aria-valuemin', '0');
-    pista.setAttribute('aria-valuemax', String(preguntas.length));
-    const barra = crear(doc, 'div', 'enc-prog-barra');
-    pista.appendChild(barra);
-    prog.appendChild(progTxt);
-    prog.appendChild(pista);
-    cont.appendChild(prog);
-
-    const bloques = {};
+    let bloques = {}, progTxt = null, pista = null, barra = null, aviso = null;
     function actualizar() {
+      if (!progTxt) return;
       const n = contestadas(enc, respuestas);
       progTxt.textContent = n + ' de ' + preguntas.length + ' contestadas';
       barra.style.width = (preguntas.length ? Math.round(100 * n / preguntas.length) : 0) + '%';
@@ -152,83 +201,229 @@ const SGADD_ENCUESTA_RENDER = (function () {
       if (vacia(v)) delete respuestas[id]; else respuestas[id] = v;
       if (bloques[id]) bloques[id].classList.remove('enc-falta');
       actualizar();
+      guardarBorrador();
+    }
+    function enfocar(n) { if (n && typeof n.focus === 'function') n.focus(); }
+
+    /* ------------------------------------------------ paso 0 (solo equipo) */
+    function mostrarPaso0(errorNombre, errorRol) {
+      cuerpo.textContent = '';
+      bloques = {}; progTxt = pista = barra = aviso = null;
+      const caja = crear(doc, 'div', 'enc-preg');
+      caja.appendChild(crear(doc, 'p', 'enc-n', 'Antes de empezar'));
+      caja.appendChild(crear(doc, 'h2', 'enc-q', '¿Quién responde?'));
+      if (enc.lugaresLibres != null) {
+        const n = Number(enc.lugaresLibres);
+        caja.appendChild(crear(doc, 'p', 'enc-cupo', n === 1 ? 'Queda 1 lugar.' : 'Quedan ' + n + ' lugares.'));
+      }
+      const labN = crear(doc, 'label', 'enc-lab', 'Tu nombre y apellido');
+      labN.setAttribute('for', 'enc-nombre');
+      const inp = crear(doc, 'input', 'enc-inp');
+      inp.type = 'text'; inp.id = 'enc-nombre'; inp.name = 'nombre'; inp.maxLength = NOMBRE_MAX; inp.value = ident.nombre;
+      inp.setAttribute('autocomplete', 'name');
+      inp.setAttribute('aria-describedby', 'enc-err-nombre');
+      const errN = crear(doc, 'p', 'enc-aviso', errorNombre || '');
+      errN.id = 'enc-err-nombre'; errN.setAttribute('role', 'alert');
+      inp.addEventListener('input', () => { ident.nombre = inp.value; errN.textContent = ''; guardarBorrador(); });
+      caja.appendChild(labN); caja.appendChild(inp); caja.appendChild(errN);
+
+      const labR = crear(doc, 'p', 'enc-lab', 'Tu rol');
+      labR.id = 'enc-t-rol';
+      const grupo = crear(doc, 'div', '');
+      grupo.setAttribute('role', 'radiogroup');
+      grupo.setAttribute('aria-labelledby', 'enc-t-rol');
+      const errR = crear(doc, 'p', 'enc-aviso', errorRol || '');
+      errR.id = 'enc-err-rol'; errR.setAttribute('role', 'alert');
+      grupo.setAttribute('aria-describedby', 'enc-err-rol');
+      let primerRadio = null;
+      roles.forEach((r) => {
+        const lab = crear(doc, 'label', 'enc-op');
+        const rad = crear(doc, 'input');
+        rad.type = 'radio'; rad.name = 'enc-rol'; rad.value = r; rad.checked = ident.rol === r;
+        if (!primerRadio) primerRadio = rad;
+        rad.addEventListener('change', () => { ident.rol = r; errR.textContent = ''; guardarBorrador(); });
+        lab.appendChild(rad);
+        lab.appendChild(crear(doc, 'span', '', r));
+        grupo.appendChild(lab);
+      });
+      caja.appendChild(labR); caja.appendChild(grupo); caja.appendChild(errR);
+      cuerpo.appendChild(caja);
+
+      /* Valida y pasa a las preguntas; los dos botones (Empezar / Seguir como) lo comparten. */
+      const avanzar = () => {
+        const n = nombreLimpio(inp.value);
+        let primero = null;
+        if (n.length < NOMBRE_MIN || n.length > NOMBRE_MAX) {
+          errN.textContent = 'Escribí tu nombre y apellido (de ' + NOMBRE_MIN + ' a ' + NOMBRE_MAX + ' caracteres).';
+          primero = inp;
+        }
+        if (roles.indexOf(ident.rol) === -1) { errR.textContent = 'Elegí tu rol.'; if (!primero) primero = primerRadio; }
+        if (primero) return enfocar(primero);
+        ident.nombre = n;
+        restaurado = false;
+        guardarBorrador();
+        mostrarPreguntas(true);
+      };
+      if (restaurado) {
+        const seguir = crear(doc, 'button', 'enc-btn', 'Seguir como ' + ident.nombre);
+        seguir.type = 'button';
+        seguir.addEventListener('click', avanzar);
+        inp.addEventListener('input', () => { seguir.textContent = 'Seguir como ' + (nombreLimpio(inp.value) || '…'); });
+        const otra = crear(doc, 'button', 'enc-btn', 'Soy otra persona');
+        otra.type = 'button';
+        otra.style.cssText = 'margin-top:10px;background:transparent;color:var(--celeste);border:1px solid var(--celeste)';
+        otra.addEventListener('click', () => {
+          if (o.alBorrar) o.alBorrar();
+          ident.nombre = ''; ident.rol = '';
+          Object.keys(respuestas).forEach((k) => { delete respuestas[k]; });
+          restaurado = false;
+          mostrarPaso0('');
+        });
+        cuerpo.appendChild(seguir);
+        cuerpo.appendChild(otra);
+      } else {
+        const empezar = crear(doc, 'button', 'enc-btn', 'Empezar');
+        empezar.type = 'button';
+        empezar.addEventListener('click', avanzar);
+        cuerpo.appendChild(empezar);
+      }
+      if (errorRol) enfocar(primerRadio);
+      else       if (errorNombre) enfocar(inp);
     }
 
-    preguntas.forEach((q, i) => {
-      /* Un div con role=group y un título propio, NO fieldset/legend: el legend
-         se monta sobre el borde de la tarjeta y deja el título fuera del padding. */
-      const fs = crear(doc, 'div', 'enc-preg');
-      fs.setAttribute('role', 'group');
-      bloques[q.id] = fs;
-      fs.appendChild(crear(doc, 'p', 'enc-n', 'Pregunta ' + (i + 1) + ' de ' + preguntas.length));
-      const leg = crear(doc, 'h2', 'enc-q', q.texto);
-      leg.id = 'enc-t-' + q.id;
-      fs.setAttribute('aria-labelledby', leg.id);
-      if (q.obligatoria) { const s = crear(doc, 'span', 'enc-obl', ' *'); s.setAttribute('aria-label', 'obligatoria'); leg.appendChild(s); }
-      fs.appendChild(leg);
-      const name = 'enc-' + q.id;
-
-      if (q.tipo === 'abierta') {
-        const ta = crear(doc, 'textarea', 'enc-area');
-        ta.maxLength = MAX_ABIERTA;
-        ta.setAttribute('aria-label', q.texto);
-        ta.addEventListener('input', () => poner(q.id, ta.value));
-        fs.appendChild(ta);
-      } else if (q.tipo === 'una' || q.tipo === 'varias' || q.tipo === 'sino') {
-        const opts = q.tipo === 'sino' ? [{ v: 'si', t: 'Sí' }, { v: 'no', t: 'No' }]
-          : (q.opciones || []).map(t => ({ v: t, t: t }));
-        const marcadas = [];
-        opts.forEach((op) => {
-          const lab = crear(doc, 'label', 'enc-op');
-          const inp = crear(doc, 'input');
-          inp.type = q.tipo === 'varias' ? 'checkbox' : 'radio';
-          inp.name = name;
-          inp.value = op.v;
-          inp.addEventListener('change', () => {
-            if (q.tipo === 'varias') {
-              const k = marcadas.indexOf(op.v);
-              if (inp.checked && k === -1) marcadas.push(op.v);
-              if (!inp.checked && k !== -1) marcadas.splice(k, 1);
-              poner(q.id, marcadas.slice());
-            } else poner(q.id, op.v);
-          });
-          lab.appendChild(inp);
-          lab.appendChild(crear(doc, 'span', '', op.t));
-          fs.appendChild(lab);
-        });
-      } else if (q.tipo === 'escala') {
-        const fila = crear(doc, 'div', 'enc-esc');
-        ESCALA.forEach((n) => {
-          const lab = crear(doc, 'label', '');
-          const inp = crear(doc, 'input');
-          inp.type = 'radio'; inp.name = name; inp.value = String(n);
-          inp.setAttribute('aria-label', String(n));
-          inp.addEventListener('change', () => poner(q.id, n));
-          lab.appendChild(inp);
-          lab.appendChild(crear(doc, 'span', '', n));
-          fila.appendChild(lab);
-        });
-        fs.appendChild(fila);
-        const ref = crear(doc, 'div', 'enc-esc-ref');
-        ref.appendChild(crear(doc, 'span', '', '1 · Nada'));
-        ref.appendChild(crear(doc, 'span', '', '5 · Muchísimo'));
-        fs.appendChild(ref);
+    /* ----------------------------------------------------------- preguntas */
+    function mostrarPreguntas(desdePaso0) {
+      cuerpo.textContent = '';
+      bloques = {};
+      if (equipo) {
+        const quien = crear(doc, 'p', 'enc-nota', 'Respondés como ' + ident.nombre + ' · ' + ident.rol + '. ');
+        const cambiar = crear(doc, 'button', 'enc-btn', 'Cambiar');
+        cambiar.type = 'button';
+        cambiar.style.cssText = 'display:inline-block;width:auto;min-height:36px;padding:0 12px;font-size:14px;margin-left:6px';
+        cambiar.addEventListener('click', () => mostrarPaso0(''));
+        quien.appendChild(cambiar);
+        cuerpo.appendChild(quien);
       }
-      cont.appendChild(fs);
-    });
 
-    const aviso = crear(doc, 'p', 'enc-aviso', '');
-    aviso.setAttribute('role', 'status');
-    aviso.setAttribute('aria-live', 'polite');
-    const btn = crear(doc, 'button', 'enc-btn', o.vistaPrevia ? 'Vista previa · no se envía' : 'Enviar respuestas');
-    btn.type = 'button';
-    if (o.vistaPrevia || !o.onEnviar) btn.disabled = true;
-    cont.appendChild(aviso);
-    cont.appendChild(btn);
+      const prog = crear(doc, 'div', 'enc-prog');
+      progTxt = crear(doc, 'p', 'enc-prog-txt', '');
+      pista = crear(doc, 'div', 'enc-prog-pista');
+      pista.setAttribute('role', 'progressbar');
+      pista.setAttribute('aria-valuemin', '0');
+      pista.setAttribute('aria-valuemax', String(preguntas.length));
+      barra = crear(doc, 'div', 'enc-prog-barra');
+      pista.appendChild(barra);
+      prog.appendChild(progTxt);
+      prog.appendChild(pista);
+      cuerpo.appendChild(prog);
+
+      preguntas.forEach((q, i) => {
+        /* Un div con role=group y un título propio, NO fieldset/legend: el legend
+           se monta sobre el borde de la tarjeta y deja el título fuera del padding. */
+        const fs = crear(doc, 'div', 'enc-preg');
+        fs.setAttribute('role', 'group');
+        bloques[q.id] = fs;
+        fs.appendChild(crear(doc, 'p', 'enc-n', 'Pregunta ' + (i + 1) + ' de ' + preguntas.length));
+        const leg = crear(doc, 'h2', 'enc-q', q.texto);
+        leg.id = 'enc-t-' + q.id;
+        fs.setAttribute('aria-labelledby', leg.id);
+        if (q.obligatoria) { const s = crear(doc, 'span', 'enc-obl', ' *'); s.setAttribute('aria-label', 'obligatoria'); leg.appendChild(s); }
+        fs.appendChild(leg);
+        const name = 'enc-' + q.id;
+        const previo = respuestas[q.id];
+
+        if (q.tipo === 'abierta') {
+          const ta = crear(doc, 'textarea', 'enc-area');
+          ta.maxLength = MAX_ABIERTA;
+          ta.setAttribute('aria-label', q.texto);
+          if (typeof previo === 'string') ta.value = previo;
+          ta.addEventListener('input', () => poner(q.id, ta.value));
+          fs.appendChild(ta);
+        } else if (q.tipo === 'una' || q.tipo === 'varias' || q.tipo === 'sino') {
+          const opts = q.tipo === 'sino' ? [{ v: 'si', t: 'Sí' }, { v: 'no', t: 'No' }]
+            : (q.opciones || []).map(t => ({ v: t, t: t }));
+          const marcadas = q.tipo === 'varias' && Array.isArray(previo) ? previo.slice() : [];
+          opts.forEach((op) => {
+            const lab = crear(doc, 'label', 'enc-op');
+            const inp = crear(doc, 'input');
+            inp.type = q.tipo === 'varias' ? 'checkbox' : 'radio';
+            inp.name = name;
+            inp.value = op.v;
+            inp.checked = q.tipo === 'varias' ? marcadas.indexOf(op.v) !== -1 : previo === op.v;
+            inp.addEventListener('change', () => {
+              if (q.tipo === 'varias') {
+                const k = marcadas.indexOf(op.v);
+                if (inp.checked && k === -1) marcadas.push(op.v);
+                if (!inp.checked && k !== -1) marcadas.splice(k, 1);
+                poner(q.id, marcadas.slice());
+              } else poner(q.id, op.v);
+            });
+            lab.appendChild(inp);
+            lab.appendChild(crear(doc, 'span', '', op.t));
+            fs.appendChild(lab);
+          });
+        } else if (q.tipo === 'escala') {
+          const fila = crear(doc, 'div', 'enc-esc');
+          ESCALA.forEach((n) => {
+            const lab = crear(doc, 'label', '');
+            const inp = crear(doc, 'input');
+            inp.type = 'radio'; inp.name = name; inp.value = String(n);
+            inp.checked = previo === n;
+            inp.setAttribute('aria-label', String(n));
+            inp.addEventListener('change', () => poner(q.id, n));
+            lab.appendChild(inp);
+            lab.appendChild(crear(doc, 'span', '', n));
+            fila.appendChild(lab);
+          });
+          fs.appendChild(fila);
+          const ref = crear(doc, 'div', 'enc-esc-ref');
+          ref.appendChild(crear(doc, 'span', '', '1 · Nada'));
+          ref.appendChild(crear(doc, 'span', '', '5 · Muchísimo'));
+          fs.appendChild(ref);
+        }
+        cuerpo.appendChild(fs);
+      });
+
+      aviso = crear(doc, 'p', 'enc-aviso', '');
+      aviso.setAttribute('role', 'status');
+      aviso.setAttribute('aria-live', 'polite');
+      const btn = crear(doc, 'button', 'enc-btn', o.vistaPrevia ? 'Vista previa · no se envía' : 'Enviar respuestas');
+      btn.type = 'button';
+      if (o.vistaPrevia || !o.onEnviar) btn.disabled = true;
+      cuerpo.appendChild(aviso);
+      cuerpo.appendChild(btn);
+
+      btn.addEventListener('click', async () => {
+        if (!o.onEnviar || o.vistaPrevia || !validar()) return;
+        btn.disabled = true;
+        aviso.textContent = 'Enviando…';
+        try {
+          const r = equipo ? await o.onEnviar(Object.assign({}, respuestas), { nombre: ident.nombre, rol: ident.rol })
+            : await o.onEnviar(Object.assign({}, respuestas));
+          if (o.alEnviado) o.alEnviado();
+          fin((r && r.gracias) || enc.gracias, equipo || !!(r && r.equipo));
+        } catch (e) {
+          /* 409 / 410 / link ya no válido: estado final, no un botón que reintenta en vano. */
+          if (e && o.alTerminar && TERMINALES.indexOf(e.codigo) !== -1) return o.alTerminar(e);
+          /* El nombre repetido o inválido se arregla en el paso 0, sin perder lo contestado. */
+          if (equipo && e && VUELVE_AL_PASO0.indexOf(e.codigo) !== -1) return e.codigo === 'ROL' ? mostrarPaso0('', e.message) : mostrarPaso0(e.message);
+          aviso.textContent = (e && e.message) || 'No se pudo enviar. Probá de nuevo.';
+          btn.disabled = false;
+        }
+      });
+      actualizar();
+      /* Después del paso 0 el foco va a la primera pregunta: si no, queda en el <body>. */
+      if (desdePaso0 && preguntas.length && bloques[preguntas[0].id]) {
+        const b0 = bloques[preguntas[0].id];
+        b0.setAttribute('tabindex', '-1');
+        enfocar(b0);
+      }
+    }
 
     function validar() {
       const f = faltantes(enc, respuestas);
       f.forEach(id => bloques[id] && bloques[id].classList.add('enc-falta'));
+      if (!aviso) return f.length === 0;
       if (f.length) {
         aviso.textContent = f.length === 1 ? 'Te falta una pregunta obligatoria (la marcada).' : 'Te faltan ' + f.length + ' preguntas obligatorias (las marcadas).';
         const b = bloques[f[0]];
@@ -239,32 +434,36 @@ const SGADD_ENCUESTA_RENDER = (function () {
       return true;
     }
 
-    function fin(texto) {
+    function fin(texto, esEquipo) {
       raiz.textContent = '';
       const c = crear(doc, 'div', 'enc');
       const f = crear(doc, 'div', 'enc-fin');
       f.appendChild(crear(doc, 'h1', 'enc-titulo', texto || '¡Gracias!'));
+      if (esEquipo) {
+        /* El link es de todo el cuerpo técnico: quien terminó lo puede pasar. */
+        f.appendChild(crear(doc, 'p', 'enc-intro', '¿Alguien más del cuerpo técnico? Pasales este mismo link.'));
+        if (o.compartir) {
+          const nota = crear(doc, 'p', 'enc-nota', '');
+          nota.setAttribute('role', 'status');
+          const b = crear(doc, 'button', 'enc-btn', 'Compartir');
+          b.type = 'button';
+          b.style.cssText = 'margin-top:16px';
+          b.addEventListener('click', async () => {
+            try { const m = await o.compartir(); if (typeof m === 'string') nota.textContent = m; }
+            catch (e) {
+              /* Cerrar la hoja de compartir no es un error. */
+              if (e && e.name === 'AbortError') return; nota.textContent = 'No se pudo compartir: copiá el link de la barra del navegador.'; }
+          });
+          f.appendChild(b);
+          f.appendChild(nota);
+        }
+      }
       c.appendChild(f);
       raiz.appendChild(c);
     }
 
-    btn.addEventListener('click', async () => {
-      if (!o.onEnviar || o.vistaPrevia || !validar()) return;
-      btn.disabled = true;
-      aviso.textContent = 'Enviando…';
-      try {
-        const r = await o.onEnviar(Object.assign({}, respuestas));
-        fin((r && r.gracias) || enc.gracias);
-      } catch (e) {
-        /* 409 / 410 / link ya no válido: estado final, no un botón que reintenta en vano. */
-        if (e && o.alTerminar && ['ENCUESTA_RESPONDIDA', 'ENCUESTA_VENCIDA', 'ENCUESTA_INEXISTENTE'].indexOf(e.codigo) !== -1) return o.alTerminar(e);
-        aviso.textContent = (e && e.message) || 'No se pudo enviar. Probá de nuevo.';
-        btn.disabled = false;
-      }
-    });
-
-    actualizar();
-    return { respuestas: respuestas, validar: validar };
+    if (equipo) mostrarPaso0(''); else mostrarPreguntas();
+    return { respuestas: respuestas, ident: ident, validar: validar };
   }
 
   return { montar, faltantes, contestadas, inyectarEstilos, CSS };

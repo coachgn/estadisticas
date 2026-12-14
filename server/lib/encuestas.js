@@ -25,6 +25,22 @@
      WhatsApp, la nota, la huella, el id interno ni respuestas.
    · NADA SE SIEMBRA EN UN GET: `asegurarPlantillas` solo corre desde la
      acción ADMIN «sembrar».
+
+   EL LINK DE EQUIPO (punto 190)
+
+   Un solo link por club con CUPO de respuestas: todo el cuerpo técnico
+   contesta la misma encuesta, cada uno con su nombre y rol, sin que la
+   dirección tenga el WhatsApp de cada uno. Se guarda aparte, en
+   `sgadd:encuestas:equipo:<linkId>`, un hash POR LINK: lo que lee la puerta
+   es solo SU hash (nunca un HGETALL global) y nadie ve lo de otro link.
+
+   · LA RESERVA ES ATÓMICA Y SOLO CON HSETNX (como la respuesta única de
+     persona): primero se reserva el nombre (`nombre:<normalizado>`), después
+     se busca lugar con HSETNX `lugar:1..cupo`. Cada campo lo gana uno solo,
+     así que con N respuestas simultáneas y cupo C quedan a lo sumo C
+     lugares escritos, sin leer-y-escribir.
+   · El nombre original va al registro (lo ve el admin); a la puerta, nunca.
+   · Persona NO CAMBIA: un link sin `tipo` (los del punto 189) es persona.
    ===================================================================== */
 'use strict';
 
@@ -55,6 +71,13 @@ const ID_LINK = /^[a-z0-9]{10}$/;
 const ID_PLANTILLA = /^[a-z0-9][a-z0-9-]{0,29}$/;
 const ID_PREGUNTA = /^[a-z0-9][a-z0-9_-]{0,19}$/;
 const FORMA_CODIGO = /^[A-Za-z0-9_-]{20,64}$/;
+/* Link de equipo (punto 190) */
+const CLAVE_EQUIPO = 'sgadd:encuestas:equipo:';
+const CUPO_MAX = 15;
+const ROLES_EQUIPO = ['DT principal', 'Asistente', 'Preparador físico', 'Analista', 'Coordinador', 'Dirigente', 'Otro'];
+const NOMBRE_MIN = 2;
+const NOMBRE_MAX = 60;
+const FORMA_DISPOSITIVO = /^[A-Za-z0-9_-]{16,40}$/;
 const BASE_ENCUESTA = 'https://motorstats.ar/encuesta.html';
 
 function almacen(deps) { return (deps && deps.kv) || kv; }
@@ -87,6 +110,7 @@ function validarPlantilla(p) {
   if (x.preguntas.length > MAX_PREGUNTAS) return { ok: false, mensaje: 'Hasta ' + MAX_PREGUNTAS + ' preguntas.' };
   const vistos = {};
   const preguntas = [];
+  let conRol = false;
   for (let i = 0; i < x.preguntas.length; i++) {
     const q = x.preguntas[i] || {};
     const n = i + 1;
@@ -100,6 +124,13 @@ function validarPlantilla(p) {
     if (vistos[qid]) return { ok: false, mensaje: 'La pregunta ' + n + ' repite su id.' };
     vistos[qid] = true;
     const out = { id: qid, texto: texto, tipo: tipo, obligatoria: q.obligatoria !== false && q.obligatoria !== 'false' && q.obligatoria !== 0 };
+    /* `rol: true` marca la pregunta «¿qué rol tenés?»: en un link de EQUIPO el rol se
+       pide antes de empezar, así que esa pregunta se omite. A lo sumo una por plantilla. */
+    if (q.rol === true || q.rol === 'true') {
+      if (conRol) return { ok: false, mensaje: 'Solo una pregunta puede ser la del rol.' };
+      conRol = true;
+      out.rol = true;
+    }
     if (tipo === 'una' || tipo === 'varias') {
       const opciones = [];
       (Array.isArray(q.opciones) ? q.opciones : []).forEach((o) => {
@@ -125,7 +156,7 @@ const PLANTILLA_A = {
   intro: 'Gracias por haber probado la plataforma. Tu opinión nos sirve mucho, justamente porque decidieron no seguir. Son 8 preguntas, se contesta en 3 minutos y no hay respuestas incorrectas.',
   gracias: '¡Gracias! Tu respuesta ya nos llegó.',
   preguntas: [
-    { id: 'p1', texto: '¿Qué rol tenés en el club?', tipo: 'una', opciones: ROLES, obligatoria: true },
+    { id: 'p1', texto: '¿Qué rol tenés en el club?', tipo: 'una', opciones: ROLES, obligatoria: true, rol: true },
     { id: 'p2', texto: '¿Qué esperabas resolver cuando lo probaron?', tipo: 'abierta', obligatoria: true },
     { id: 'p3', texto: '¿Qué secciones usaron?', tipo: 'varias', opciones: SECCIONES.concat(['Ninguna']), obligatoria: true },
     { id: 'p4', texto: 'Lo que más usaron, ¿qué tan útil les resultó para preparar los partidos?', tipo: 'escala', obligatoria: true },
@@ -143,7 +174,7 @@ const PLANTILLA_B = {
   intro: 'Estoy armando las mejoras de la plataforma para lo que queda de la temporada y quiero priorizar lo que más le sirve al cuerpo técnico. Son 7 preguntas, 3 minutos.',
   gracias: '¡Gracias! Tu respuesta ya nos llegó.',
   preguntas: [
-    { id: 'p1', texto: '¿Qué rol tenés?', tipo: 'una', opciones: ROLES, obligatoria: true },
+    { id: 'p1', texto: '¿Qué rol tenés?', tipo: 'una', opciones: ROLES, obligatoria: true, rol: true },
     { id: 'p2', texto: '¿Cuándo lo usás, en general?', tipo: 'varias', obligatoria: true,
       opciones: ['Antes del partido', 'Después del partido', 'En el partido', 'En la semana para planificar', 'Casi no lo uso'] },
     { id: 'p3', texto: '¿Qué secciones usás más?', tipo: 'varias', obligatoria: true,
@@ -159,7 +190,27 @@ function plantillasDeArranque() {
   return [PLANTILLA_A, PLANTILLA_B].map(p => JSON.parse(JSON.stringify(p)));
 }
 
-async function listarPlantillas(deps) { return almacen(deps).leerHash(CLAVE_PLANTILLAS); }
+/**
+ * La pregunta del rol de una plantilla GUARDADA ANTES del punto 190 no lleva `rol: true`.
+ * Se resuelve AL LEER, en memoria: si ninguna pregunta tiene la marca y la primera es
+ * una «una» con exactamente las opciones de rol de arranque, se la trata como la del rol.
+ * NADA escribe en el KV para migrar: la marca se guarda recién cuando el admin guarda la
+ * plantilla desde el editor (que tiene el control «Es la pregunta de rol»).
+ */
+function rolPorDefecto(plantilla) {
+  const p = plantilla;
+  if (!p || !Array.isArray(p.preguntas) || !p.preguntas.length) return p;
+  if (p.preguntas.some(q => q && q.rol)) return p;
+  const q = p.preguntas[0];
+  if (!q || q.tipo !== 'una' || !Array.isArray(q.opciones) || JSON.stringify(q.opciones) !== JSON.stringify(ROLES)) return p;
+  return Object.assign({}, p, { preguntas: [Object.assign({}, q, { rol: true })].concat(p.preguntas.slice(1)) });
+}
+
+async function listarPlantillas(deps) {
+  const h = await almacen(deps).leerHash(CLAVE_PLANTILLAS);
+  Object.keys(h || {}).forEach((k) => { h[k] = rolPorDefecto(h[k]); });
+  return h;
+}
 async function guardarPlantilla(p, deps) {
   await almacen(deps).escribirCampos(CLAVE_PLANTILLAS, { [p.id]: p });
   return p;
@@ -199,6 +250,15 @@ function armarLink(pedido, plantillas, opciones) {
   if (!whatsapp) return { ok: false, codigo: 'WHATSAPP', mensaje: 'Falta un WhatsApp válido.' };
   const dias = normalizarDias(p.dias);
   if (!dias) return { ok: false, codigo: 'DIAS', mensaje: 'La vigencia va de ' + DIAS_MIN + ' a ' + DIAS_MAX + ' días.' };
+  const tipoPedido = p.tipo == null || p.tipo === '' ? 'persona' : p.tipo;
+  if (tipoPedido !== 'persona' && tipoPedido !== 'equipo') return { ok: false, codigo: 'TIPO', mensaje: 'El tipo de link es «persona» o «equipo».' };
+  let cupo = null, clubId = '';
+  if (tipoPedido === 'equipo') {
+    cupo = normalizarCupo(p.cupo);
+    if (!cupo) return { ok: false, codigo: 'CUPO', mensaje: 'El cupo va de 1 a ' + CUPO_MAX + ' respuestas.' };
+    const c = String(p.clubId == null ? '' : p.clubId).trim().toLowerCase();
+    clubId = /^[a-z0-9_-]{1,40}$/.test(c) ? c : '';
+  }
   /* La copia congelada pasa otra vez por el validador: si una plantilla vieja
      en KV quedó inválida, no se manda. */
   const v = validarPlantilla(plantilla);
@@ -208,7 +268,7 @@ function armarLink(pedido, plantillas, opciones) {
     id: nuevoId(),
     huella: C.huella(codigo),
     plantillaId: v.plantilla.id,
-    plantilla: v.plantilla,
+    plantilla: rolPorDefecto(v.plantilla),
     nombre: nombre,
     whatsapp: whatsapp,
     nota: limpiar(p.nota).slice(0, 200),
@@ -217,8 +277,18 @@ function armarLink(pedido, plantillas, opciones) {
     vence: C.venceDe(dias, ahora),
     estado: 'enviado',
   };
+  /* Persona NO lleva `tipo`: queda byte a byte como los links del punto 189. */
+  if (tipoPedido === 'equipo') { link.tipo = 'equipo'; link.cupo = cupo; if (clubId) link.clubId = clubId; }
   return { ok: true, link: link, codigo: codigo };
 }
+
+/** Cupo de un link de equipo: entero de 1 a CUPO_MAX, o null. */
+function normalizarCupo(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return (Number.isInteger(n) && n >= 1 && n <= CUPO_MAX) ? n : null;
+}
+function esEquipo(link) { return !!link && link.tipo === 'equipo'; }
 
 function nuevoId() {
   const abc = 'abcdefghijkmnopqrstuvwxyz23456789';
@@ -232,6 +302,16 @@ function nuevoId() {
 function estadoEfectivo(link, opciones) {
   if (!link) return 'inexistente';
   const e = ESTADOS.indexOf(link.estado) !== -1 ? link.estado : 'revocado';
+  if (esEquipo(link)) {
+    /* Equipo: revocado > completo > vencido. «Completo» gana sobre «vencido» por lo
+       mismo que respondido gana en persona. `opciones.ocupados` lo calcula quien leyó
+       el hash del link (el link no se reescribe al responder). */
+    if (e === 'revocado') return 'revocado';
+    const cupoE = Number((opciones && opciones.cupo) || link.cupo || 0);
+    if (Number((opciones && opciones.ocupados) || 0) >= cupoE) return 'completo';
+    if (new Date(link.vence).getTime() <= ahoraDe(opciones).getTime()) return 'vencido';
+    return e === 'respondido' ? 'abierto' : e;
+  }
   if (e === 'revocado' || e === 'respondido') return e;
   return new Date(link.vence).getTime() <= ahoraDe(opciones).getTime() ? 'vencido' : e;
 }
@@ -240,27 +320,65 @@ function estadoEfectivo(link, opciones) {
  * Lo que ve QUIEN TIENE EL LINK. Lista cerrada de campos: lo que no se
  * nombra acá no sale (WhatsApp, nota, huella, id, fechas, otras personas).
  */
-function paraPuerta(link) {
-  const q = (link && link.plantilla) || {};
-  const primero = String((link && link.nombre) || '').split(' ')[0];
-  return {
+function paraPuerta(link, extra) {
+  const equipo = esEquipo(link);
+  /* Un link de equipo congelado antes del 190 tampoco tiene la marca: se resuelve acá. */
+  const q = (equipo ? rolPorDefecto(link.plantilla) : (link && link.plantilla)) || {};
+  /* El saludo con el nombre es del CONTACTO: a todo un cuerpo técnico no se lo saluda
+     con el nombre de uno solo. */
+  const primero = equipo ? '' : String((link && link.nombre) || '').split(' ')[0];
+  const out = {
     titulo: q.titulo || '',
     intro: q.intro || '',
     gracias: q.gracias || '',
     saludo: primero ? 'Hola, ' + primero : 'Hola',
-    preguntas: (q.preguntas || []).map((x) => {
+    preguntas: (q.preguntas || []).filter(x => !(equipo && x.rol)).map((x) => {
       const o = { id: x.id, texto: x.texto, tipo: x.tipo, obligatoria: !!x.obligatoria };
       if (x.opciones) o.opciones = x.opciones.slice();
       return o;
     }),
   };
+  if (equipo) {
+    /* Sin `linkId`: la lista de claves vuelve a ser la del 189 (+ tipo y roles). La
+       página nombra su borrador con un hash del código. `lugaresLibres` solo avisa
+       cuando quedan pocos. */
+    out.tipo = 'equipo';
+    out.roles = ROLES_EQUIPO.slice();
+    const libres = Number((extra && extra.cupo) || link.cupo || 0) - Number((extra && extra.ocupados) || 0);
+    if (libres >= 1 && libres <= 2) out.lugaresLibres = libres;
+  }
+  return out;
+}
+
+/** Los lugares ocupados de un hash de equipo, en orden de lugar. */
+function lugaresDe(hash) {
+  return Object.keys(hash || {}).filter(k => /^lugar:\d+$/.test(k))
+    .map(k => Object.assign({ lugar: Number(k.slice(6)) }, hash[k]))
+    .sort((a, b) => a.lugar - b.lugar);
 }
 
 /** Lo que ve el Panel Master: todo menos la huella. */
-function paraAdmin(link, respuesta, opciones) {
+function paraAdmin(link, respuesta, opciones, hashEquipo) {
   if (!link) return null;
   const out = Object.assign({}, link);
   delete out.huella;
+  if (esEquipo(link)) {
+    const lugares = lugaresDe(hashEquipo);
+    const conteo = {};
+    lugares.forEach((l) => { if (l.dispositivo) conteo[l.dispositivo] = (conteo[l.dispositivo] || 0) + 1; });
+    /* El cupo vigente puede haber subido (campo `cupo` del hash del equipo): así sumar
+       lugares no reescribe el link entero desde una lectura vieja. */
+    const extraCupo = Number(hashEquipo && hashEquipo.cupo);
+    const cupo = (Number.isInteger(extraCupo) && extraCupo > link.cupo && extraCupo <= CUPO_MAX) ? extraCupo : link.cupo;
+    out.cupo = cupo;
+    out.respondidos = lugares.length;
+    out.respuestasEquipo = lugares.map(l => ({ lugar: l.lugar, nombre: l.nombre, rol: l.rol, fecha: l.fecha,
+      dispositivoRepetido: !!(l.dispositivo && conteo[l.dispositivo] > 1), respuestas: l.respuestas }));
+    out.estadoEfectivo = estadoEfectivo(link, Object.assign({ ocupados: lugares.length, cupo: cupo }, opciones || {}));
+    /* El campo crudo `estado` también dice «completo» con el cupo lleno. */
+    if (out.estadoEfectivo === 'completo') out.estado = 'completo';
+    return out;
+  }
   out.estadoEfectivo = respuesta && estadoEfectivo(link, opciones) !== 'revocado' ? 'respondido' : estadoEfectivo(link, opciones);
   return out;
 }
@@ -278,10 +396,13 @@ function vacia(v) {
  * existente, escala 1-5, obligatorias y abiertas con tope. Un id que la
  * plantilla no tiene se rechaza (no se guarda nada que no se haya preguntado).
  */
-function validarRespuestas(plantilla, respuestas) {
+function validarRespuestas(plantilla, respuestas, opciones) {
   const r = respuestas;
   if (!r || typeof r !== 'object' || Array.isArray(r)) return { ok: false, mensaje: 'Faltan las respuestas.' };
-  const preguntas = (plantilla && plantilla.preguntas) || [];
+  /* En un link de equipo la pregunta del rol no se hace (ya se pidió antes de empezar):
+     ni es obligatoria ni se acepta una respuesta para ella. */
+  const base = (opciones && opciones.equipo) ? rolPorDefecto(plantilla) : plantilla;
+  const preguntas = ((base && base.preguntas) || []).filter(q => !(opciones && opciones.equipo && q.rol));
   const ids = {};
   preguntas.forEach((q) => { ids[q.id] = q; });
   const extra = Object.keys(r).find(k => !Object.prototype.hasOwnProperty.call(ids, k));
@@ -334,6 +455,18 @@ function urlDelLink(codigo, base) {
  * tarda, sin precios ni venta. El link va solo en su renglón.
  */
 function mensajeInvitacion(link, url) {
+  if (esEquipo(link)) {
+    const nombreE = String((link && link.nombre) || '').split(' ')[0];
+    return [
+      'Hola' + (nombreE ? ' ' + nombreE : '') + ', ¿cómo andás? Te escribimos de MotorStats.',
+      '',
+      'Te paso el link para el cuerpo técnico: cada uno responde con su nombre, son 3 minutos y nadie ve lo que contestan los demás. '
+        + 'Está abierto hasta el ' + C.fechaCorta(link && link.vence) + ':',
+      url,
+      '',
+      'Gracias por el tiempo.',
+    ].join('\n');
+  }
   const nombre = String((link && link.nombre) || '').split(' ')[0];
   const n = (((link && link.plantilla) || {}).preguntas || []).length;
   return [
@@ -348,6 +481,48 @@ function mensajeInvitacion(link, url) {
     'Gracias por el tiempo.',
   ].join('\n');
 }
+
+/**
+ * El recordatorio al contacto de un link de equipo. SIN URL, a propósito: el código
+ * no se guarda (solo la huella), así que no hay link que repetir; se le pide que
+ * reenvíe el que ya tiene. No escribe nada.
+ */
+function mensajeRecordatorio(link, respondidos) {
+  const nombre = String((link && link.nombre) || '').split(' ')[0];
+  return [
+    'Hola' + (nombre ? ' ' + nombre : '') + ', ¿cómo andás? Te escribimos de MotorStats.',
+    '',
+    'Ya respondieron ' + Number(respondidos || 0) + ' de ' + Number((link && link.cupo) || 0) + ' del cuerpo técnico. '
+      + 'A los que faltan, pasales el mismo link que te mandamos.',
+    '',
+    'Gracias por la ayuda.',
+  ].join('\n');
+}
+
+/* --------------------------------------------------------------------
+   EL EQUIPO · nombre, rol y reserva de lugar (punto 190)
+   -------------------------------------------------------------------- */
+
+/**
+ * Valida y normaliza el nombre de quien responde por el equipo. El original va al
+ * registro; el normalizado (sin tildes, minúsculas, espacios colapsados) es la
+ * clave que impide que «José Pérez» y « jose  perez » cuenten como dos personas.
+ */
+function normalizarNombreEquipo(v) {
+  if (typeof v !== 'string') return { ok: false, mensaje: 'Escribí tu nombre y apellido.' };
+  const original = limpiar(v);
+  if (original.length < NOMBRE_MIN || original.length > NOMBRE_MAX) {
+    return { ok: false, mensaje: 'Tu nombre va de ' + NOMBRE_MIN + ' a ' + NOMBRE_MAX + ' caracteres.' };
+  }
+  const norm = original.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+  if (norm.length < NOMBRE_MIN) return { ok: false, mensaje: 'Escribí tu nombre y apellido.' };
+  return { ok: true, original: original, norm: norm };
+}
+function rolValido(r) { return typeof r === 'string' && ROLES_EQUIPO.indexOf(r) !== -1; }
+/** El id del dispositivo es INFORMATIVO (el admin ve «mismo dispositivo»): si no
+    tiene la forma esperada se descarta, no se rechaza la respuesta. */
+function dispositivoValido(d) { return typeof d === 'string' && FORMA_DISPOSITIVO.test(d) ? d : ''; }
 
 /* --------------------------------------------------------------------
    KV
@@ -413,7 +588,91 @@ async function guardarRespuestaUnica(linkId, registro, deps) {
   return Number(n) === 1;
 }
 
+function claveEquipo(linkId) { return CLAVE_EQUIPO + linkId; }
+
+/** Cuánto pasa el link de equipo: el cupo VIGENTE y los lugares ocupados. Solo HMGET (el
+    campo `cupo` y `lugar:1..15`), un comando que ya tienen kv.js y kv-memoria.js; nada
+    de HKEYS ni HLEN, que el KV en memoria de los tests no implementa. */
+async function ocupacion(link, deps) {
+  if (!link || !ID_LINK.test(String(link.id || ''))) return { cupo: 0, ocupados: 0, lugares: {} };
+  const campos = ['cupo'];
+  for (let i = 1; i <= CUPO_MAX; i++) campos.push('lugar:' + i);
+  const r = await almacen(deps).leerCampos(claveEquipo(link.id), campos);
+  const extra = Number(r.cupo);
+  const cupo = (Number.isInteger(extra) && extra > link.cupo && extra <= CUPO_MAX) ? extra : link.cupo;
+  let ocupados = 0;
+  for (let i = 1; i <= cupo; i++) if (r['lugar:' + i]) ocupados++;
+  return { cupo: cupo, ocupados: ocupados, lugares: r };
+}
+/** El hash de respuestas de un link de equipo, parseado (solo el panel de admin). */
+async function leerEquipo(linkId, deps) {
+  if (!ID_LINK.test(String(linkId || ''))) return {};
+  return almacen(deps).leerHash(claveEquipo(linkId));
+}
+/** Sube el cupo en el hash del equipo (el link NO se reescribe). */
+async function guardarCupo(linkId, cupo, deps) {
+  await almacen(deps).escribirCampos(claveEquipo(linkId), { cupo: cupo });
+}
+
+/* Una reserva de nombre que quedó en «reservando» más de esto (la función murió entre el
+   HSETNX y el HDEL) se puede volver a tomar. */
+const RESERVA_VENCE_MS = 2 * 60 * 1000;
+
+/**
+ * Reserva un lugar para una persona del equipo, SOLO con HSETNX:
+ *   1. el nombre (`nombre:<norm>`): si ya estaba, es el mismo nombre → 'NOMBRE'
+ *      (salvo una reserva «reservando» de más de 2 minutos, que se retoma);
+ *   2. el primer `lugar:<n>` (1..cupo) que dé 1 → ese es el lugar;
+ *   3. si no hay ninguno, se suelta el nombre → 'COMPLETA'.
+ * Cada campo lo gana un solo POST, así que con N a la vez y cupo C quedan a lo sumo C.
+ * El registro lleva un NONCE: si la respuesta de red se pierde DESPUÉS de que el lugar
+ * se escribió, el catch lo busca por nonce y lo suelta, así el reintento no deja a la
+ * misma persona en dos lugares.
+ */
+async function reservarLugar(link, cupo, norm, registro, deps) {
+  const a = almacen(deps);
+  const clave = claveEquipo(link.id), campoNombre = 'nombre:' + norm;
+  const marca = () => JSON.stringify({ reservando: Date.now() });
+  let n = await a.comando(['HSETNX', clave, campoNombre, marca()], deps);
+  if (Number(n) !== 1) {
+    const actual = (await a.leerCampos(clave, [campoNombre]))[campoNombre];
+    const vieja = actual && typeof actual === 'object' && Number(actual.reservando) > 0 && Date.now() - Number(actual.reservando) > RESERVA_VENCE_MS;
+    if (!vieja) return { ok: false, motivo: 'NOMBRE' };
+    await a.comando(['HDEL', clave, campoNombre], deps);
+    n = await a.comando(['HSETNX', clave, campoNombre, marca()], deps);
+    if (Number(n) !== 1) return { ok: false, motivo: 'NOMBRE' };
+  }
+  const nonce = require('crypto').randomBytes(12).toString('hex');
+  const mio = Object.assign({}, registro, { nonce: nonce });
+  let lugar = 0;
+  try {
+    for (let i = 1; i <= cupo; i++) {
+      const g = await a.comando(['HSETNX', clave, 'lugar:' + i, JSON.stringify(mio)], deps);
+      if (Number(g) === 1) { lugar = i; break; }
+    }
+    if (lugar) await a.escribirCampos(clave, { [campoNombre]: lugar });
+  } catch (e) {
+    /* Un fallo de red puede haber dejado el lugar escrito sin que nos enteráramos: se
+       busca el que tiene NUESTRO nonce y se suelta, y también el nombre. */
+    try {
+      const campos = [];
+      for (let i = 1; i <= cupo; i++) campos.push('lugar:' + i);
+      const hay = await a.leerCampos(clave, campos);
+      for (const k of Object.keys(hay)) {
+        if (hay[k] && hay[k].nonce === nonce) await a.comando(['HDEL', clave, k], deps);
+      }
+    } catch (e2) { /* best-effort */ }
+    try { await a.comando(['HDEL', clave, campoNombre], deps); } catch (e2) { /* best-effort */ }
+    throw e;
+  }
+  if (lugar) return { ok: true, lugar: lugar };
+  try { await a.comando(['HDEL', clave, campoNombre], deps); } catch (e) { /* best-effort: queda reservando, y el nombre no entró */ }
+  return { ok: false, motivo: 'COMPLETA' };
+}
+
 module.exports = {
+  CLAVE_EQUIPO, CUPO_MAX, ROLES_EQUIPO, NOMBRE_MIN, NOMBRE_MAX, esEquipo, normalizarCupo, lugaresDe,
+  mensajeRecordatorio, normalizarNombreEquipo, rolValido, dispositivoValido, claveEquipo, ocupacion, leerEquipo, guardarCupo, reservarLugar, rolPorDefecto, RESERVA_VENCE_MS,
   CLAVE_PLANTILLAS, CLAVE_LINKS, CLAVE_RESPUESTAS, CLAVE_APERTURAS, CLAVE_HUELLAS, TIPOS, MAX_PREGUNTAS, MAX_TEXTO, MAX_OPCIONES, MAX_ABIERTA,
   MAX_PLANTILLAS, DIAS_MIN, DIAS_MAX, DIAS_DEFECTO, ESTADOS, BASE_ENCUESTA,
   validarPlantilla, plantillasDeArranque, listarPlantillas, guardarPlantilla, asegurarPlantillas,
