@@ -2196,6 +2196,9 @@ titulo('Los agentes con Claude · la guarda numérica');
     /* Hermético: la regla de estilo del repo (contenido/memoria/ESTILO_PIEZA.md, local) no entra a los prompts de los tests; cada test que la necesita la apunta a la suya. */
     const estiloPrevio = process.env.AGENCIA_ESTILO;
     process.env.AGENCIA_ESTILO = pth.join(dirA, 'sin-estilo.md');
+    const HERMETICAS = ['AGENCIA_MEMORIA', 'AGENCIA_BRIEF', 'AGENCIA_CEREBRO', 'AGENCIA_HERRAMIENTAS'];
+    const hermPrevio = HERMETICAS.map((k) => process.env[k]);
+    HERMETICAS.forEach((k) => { process.env[k] = pth.join(dirA, 'no-hay-' + k); });
     try {
       let AGB = cargarAg();
       const llamadas = [];
@@ -2441,7 +2444,8 @@ titulo('Los agentes con Claude · la guarda numérica');
       const BORR_JSON = { titulo: 'Titulo del borrador', gancho: 'GANCHO_B', dolor: 'DOLOR_B', dato: 'DATO_B', lectura: 'LECTURA_B', limite: 'LIMITE_B', ejercicio: { formato: 'juego reducido', variable: 'VAR_B', descripcion: 'DESC_B' }, criterioCancha: 'CANCHA_B', placas: [1, 2, 3, 4].map((n) => ({ n, rol: 'evidencia', titulo: 'P' + n, texto: 'TEXTO_' + n })), supuestos: [{ tipo: 'corte', que: 'Corte a la fecha 10', valor: 'fecha 10', porQue: 'último dato cargado' }, { tipo: 'proxy', que: 'La última pelota se mide con el tiro final del cuarto', valor: 'tiro final', porQue: 'sin play-by-play' }] };
 
       /* 1 · la tabla de modelos y por dónde entra */
-      check('modelos: MODELOS es la tabla única (coordinar, tareas y las diez puertas) y ESFUERZO tiene solo lo que se usa', ['coordinar', 'chat', 'borrador', 'producir'].every((k) => AGB.MODELOS[k]) && ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'].every((k) => AGB.MODELOS[k]) && AGB.MODELOS.borrador === 'opus' && AGB.MODELOS.P4 === 'opus' && AGB.MODELOS.producir === 'opus' && AGB.MODELOS.coordinar === 'haiku' && AGB.MODELOS.chat === 'sonnet' && AGB.ESFUERZO.coordinar === 'low' && Object.keys(AGB.ESFUERZO).every((k) => AGB.MODELOS[k]));
+      check('modelos: MODELOS es la tabla única (coordinar, tareas y las diez puertas) y ESFUERZO tiene solo lo que se usa', ['coordinar', 'chat', 'borrador', 'producir'].every((k) => AGB.MODELOS[k]) && ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'].every((k) => AGB.MODELOS[k]) && AGB.MODELOS.borrador === 'sonnet' && AGB.MODELOS.P4 === 'opus' && AGB.MODELOS.producir === 'sonnet' && AGB.MODELOS.coordinar === 'haiku' && AGB.MODELOS.chat === 'sonnet' && AGB.ESFUERZO.coordinar === 'low' && Object.keys(AGB.ESFUERZO).every((k) => AGB.MODELOS[k]));
+      check('modelos: las puertas con veto (P3 datos y P5 privacidad) van en opus (BRIEF_MARCA §9)', AGB.MODELOS.P3 === 'opus' && AGB.MODELOS.P5 === 'opus');
       const idM = idea0('CONSIGNA_MODELOS');
       instalar();
       AGB.hablarConAgente({ idea: idM, agente: 'mkt-cmo', texto: 'Pedido modelo' }); await espera();
@@ -2450,7 +2454,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, JSON.stringify(BORR_JSON))); };
       AGB.armarBorrador({ idea: idM }); await espera();
       const opBorr = llamadas.find((x) => x.op.tipo === 'borrador').op;
-      check('modelos: el borrador llega al corredor con opus y su esfuerzo', opBorr.modelo === 'opus' && opBorr.esfuerzo === AGB.ESFUERZO.borrador);
+      check('modelos: el borrador llega al corredor con sonnet y su esfuerzo', opBorr.modelo === 'sonnet' && opBorr.esfuerzo === AGB.ESFUERZO.borrador);
       fnPuertas({ P1: { estado: 'ok', veredicto: 'v' } });
       AGB.puertas({ id: idM }); await espera();
       const opPue = llamadas.find((x) => x.op.tipo === 'puertas').op;
@@ -2459,10 +2463,14 @@ titulo('Los agentes con Claude · la guarda numérica');
       instalar(); AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); setImmediate(() => cb(null, '{}')); };
       AGB.producir({ id: idM }); await espera();
       const opProd = llamadas.find((x) => x.op.tipo === 'producir').op;
-      check('modelos: producir llega con opus', opProd.modelo === 'opus' && opProd.esfuerzo === AGB.ESFUERZO.producir);
+      check('modelos: producir llega con sonnet', opProd.modelo === 'sonnet' && opProd.esfuerzo === AGB.ESFUERZO.producir);
       const aW = AGB.argumentosClaude({ modelo: 'opus', esfuerzo: 'low', extra: ['Bash(node:*)'], stream: true }, 'win32', true), aL = AGB.argumentosClaude({ modelo: 'haiku', esfuerzo: 'medium' }, 'linux', false), aD = AGB.argumentosClaude({}, 'linux', false);
       const val = (a, flag) => a[a.indexOf(flag) + 1];
       check('modelos: argumentosClaude arma --model y --effort desde las opciones (y el stream, la lista entre comillas en win32 y --add-dir)', val(aW, '--model') === 'opus' && val(aW, '--effort') === 'low' && aW.includes('--verbose') && val(aW, '--output-format') === 'stream-json' && /^".*Bash\(node:\*\)"$/.test(val(aW, '--allowedTools')) && aW.includes('--add-dir') && val(aL, '--model') === 'haiku' && !/^"/.test(val(aL, '--allowedTools')) && !aL.includes('--add-dir'));
+      const dirsX = ['C:/x/motorstats cerebro', 'C:/x/herr'];
+      const addDirs = (a) => a.map((x, n) => (a[n - 1] === '--add-dir' ? x : null)).filter(Boolean);
+      check('carpetas hermanas: argumentosClaude suma un --add-dir por cada dirsExtra (entre comillas solo en win32) y sin dirsExtra queda igual que antes', JSON.stringify(addDirs(AGB.argumentosClaude({ dirsExtra: dirsX }, 'win32', false))) === JSON.stringify(dirsX.map((d) => '"' + d + '"')) && JSON.stringify(addDirs(AGB.argumentosClaude({ dirsExtra: dirsX }, 'linux', false))) === JSON.stringify(dirsX) && addDirs(AGB.argumentosClaude({ dirsExtra: dirsX }, 'win32', true)).length === 3 && JSON.stringify(AGB.argumentosClaude({ dirsExtra: [] }, 'win32', true)) === JSON.stringify(AGB.argumentosClaude({}, 'win32', true)) && addDirs(AGB.argumentosClaude({}, 'linux', false)).length === 0);
+      check('carpetas hermanas (fuente): lanzarClaude pasa como dirsExtra solo las que existen', /dirsExtra: \[dirCerebro\(\), dirHerramientas\(\)\]\.filter\(\(d\) => fs\.existsSync\(d\)\)/.test(srcAgB));
       check('modelos: sin opciones queda lo de siempre (sonnet / medium)', val(aD, '--model') === 'sonnet' && val(aD, '--effort') === 'medium' && val(aD, '--output-format') === 'json');
       check('modelos (fuente): lanzarClaude arma los argumentos con argumentosClaude y registra el modelo y el esfuerzo de las opciones', /const args = argumentosClaude\(opciones, process\.platform, aislado\)/.test(srcAgB) && /const ef = modeloYEsfuerzo\(opciones\);\s*registrarConsumo\([^;]*ef\.modelo, ef\.esfuerzo/.test(srcAgB) && !/'--model', 'sonnet', '--effort', 'medium'/.test(srcAgB));
 
@@ -2499,7 +2507,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       check('borrador · arranca un trabajo «borrador» visible en el estado y devuelve el id', rBor.ok === true && /^borrador-/.test(rBor.trabajo) && rBor.estado.trabajos.some((t) => t.tipo === 'borrador' && t.estado === 'corriendo' && t.idea === idB));
       await espera();
       const iB = ideaDe(idB);
-      check('borrador · una respuesta válida llena datos, placas y supuestos', iB.datos.gancho === 'GANCHO_B' && iB.datos.dolor === 'DOLOR_B' && iB.datos.criterioCancha === 'CANCHA_B' && iB.datos.ejercicio.descripcion === 'DESC_B' && iB.datos.placas.length === 4 && iB.datos.placas[0].texto === 'TEXTO_1' && iB.supuestos.length === 2 && iB.supuestos.every((s) => s.estado === 'a-validar' && s.origen === 'borrador') && iB.borrador.modelo === 'opus' && !!iB.borrador.cuando && /Borrador armado/.test(iB.historial[iB.historial.length - 1].que));
+      check('borrador · una respuesta válida llena datos, placas y supuestos', iB.datos.gancho === 'GANCHO_B' && iB.datos.dolor === 'DOLOR_B' && iB.datos.criterioCancha === 'CANCHA_B' && iB.datos.ejercicio.descripcion === 'DESC_B' && iB.datos.placas.length === 4 && iB.datos.placas[0].texto === 'TEXTO_1' && iB.supuestos.length === 2 && iB.supuestos.every((s) => s.estado === 'a-validar' && s.origen === 'borrador') && iB.borrador.modelo === 'sonnet' && !!iB.borrador.cuando && /Borrador armado/.test(iB.historial[iB.historial.length - 1].que));
       check('borrador · NO pisa la consigna, la postura, las referencias ni el formato de la dirección', iB.datos.consigna === antesB.consigna && iB.datos.postura === antesB.postura && JSON.stringify(iB.datos.referencias) === JSON.stringify(antesB.referencias) && iB.datos.formato === antesB.formato);
       check('borrador · el trabajo se cierra «listo» y la idea ya pasa borradorCompleto', AGB.estado().trabajos.find((t) => t.id === rBor.trabajo).estado === 'listo' && AGB.borradorCompleto(iB).ok === true && AGB.estado().ideasHoy.find((x) => x.id === idB).faltaBorrador.length === 0);
       /* rehacer: reemplaza SUS supuestos a validar, conserva los que la dirección ya resolvió y no duplica */
@@ -3029,7 +3037,7 @@ titulo('Los agentes con Claude · la guarda numérica');
       AGB.corredor.fn = (prompt, op, cb) => { llamadas.push({ prompt, op }); fsx.mkdirSync(pvDir, { recursive: true }); fsx.writeFileSync(pth.join(pvDir, 'reel.mp4'), FIRMAS.mp4); fsx.writeFileSync(pth.join(pvDir, 'notas.txt'), 'x'); setImmediate(() => cb(null, JSON.stringify({ archivos: [{ ruta: 'reel.mp4', duracion: '28', resolucion: '1080x1920' }], pendientes: ['Falta música'] }))); };
       const rPv = AGB.producirVideo({ idea: idPv, confirmar: true });
       const lPv = llamadas[llamadas.length - 1];
-      check('producir video: con confirmar llama al corredor UNA vez con opus, el tipo producir-video, 40 min y el extra de video (ffmpeg, ffprobe, auto-editor y npx, sobre PRODUCCION)', rPv.ok === true && llamadas.length === nLl0 + 1 && lPv.op.modelo === 'opus' && lPv.op.esfuerzo === AGB.ESFUERZO.producir && lPv.op.tipo === 'producir-video' && lPv.op.maxMs === 40 * 60 * 1000 && JSON.stringify(lPv.op.extra) === JSON.stringify(AGB.PRODUCCION_VIDEO) && ['Bash(node:*)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(auto-editor:*)', 'Bash(npx --no-install:*)'].every((x) => lPv.op.extra.includes(x)));
+      check('producir video: con confirmar llama al corredor UNA vez con sonnet, el tipo producir-video, 40 min y el extra de video (ffmpeg, ffprobe, auto-editor y npx, sobre PRODUCCION)', rPv.ok === true && llamadas.length === nLl0 + 1 && lPv.op.modelo === 'sonnet' && lPv.op.esfuerzo === AGB.ESFUERZO.producir && lPv.op.tipo === 'producir-video' && lPv.op.maxMs === 40 * 60 * 1000 && JSON.stringify(lPv.op.extra) === JSON.stringify(AGB.PRODUCCION_VIDEO) && ['Bash(node:*)', 'Bash(ffmpeg:*)', 'Bash(ffprobe:*)', 'Bash(auto-editor:*)', 'Bash(npx --no-install:*)'].every((x) => lPv.op.extra.includes(x)));
       check('producir video: el prompt nombra al agente mkt-productor-video, la carpeta piezas/<id>/video/, el reel 1080×1920 y que no se publica', /mkt-productor-video/.test(lPv.prompt) && lPv.prompt.includes('piezas/' + idPv + '/video/') && /1080×1920/.test(lPv.prompt) && /No des me gusta/.test(lPv.prompt) && /NO publiques ni programes/.test(lPv.prompt));
       check('producir video: el trabajo «video» corre, y un segundo pedido (o cualquier otra tarea pesada) sobre la misma idea es un error mientras tanto', AGB.estado().trabajos.some((t) => t.tipo === 'video' && t.idea === idPv && t.estado === 'corriendo') && /Ya se está produciendo el video/.test(lanza(() => AGB.producirVideo({ idea: idPv, confirmar: true }))) && /Ya hay una tarea corriendo/.test(lanza(() => AGB.armarBorrador({ idea: idPv }))) && /Ya hay una tarea corriendo/.test(lanza(() => AGB.puertas({ id: idPv }))));
       await espera();
@@ -3503,15 +3511,47 @@ titulo('Los agentes con Claude · la guarda numérica');
           /* El cerebro */
           const estiloTmp = pth.join(dirA, 'ESTILO_TEST.md');
           const estiloAntes = process.env.AGENCIA_ESTILO;
-          fsx.writeFileSync(estiloTmp, 'REGLA_UNICA_DE_ESTILO ' + 'x'.repeat(20000));
+          fsx.writeFileSync(estiloTmp, 'REGLA_UNICA_DE_ESTILO ' + 'x'.repeat(30000));
           process.env.AGENCIA_ESTILO = estiloTmp;
           const bcCon = AGB.bloqueCerebro();
           fsx.writeFileSync(estiloTmp, 'OTRA_REGLA_EDITADA');
-          check('bloqueCerebro: incluye el ESTILO_PIEZA.md si existe, con tope de 14 KB, y lo relee en cada llamada (sin caché)', /REGLA_UNICA_DE_ESTILO/.test(bcCon) && bcCon.length < 14 * 1024 + 800 && /OTRA_REGLA_EDITADA/.test(AGB.bloqueCerebro()) && !/REGLA_UNICA/.test(AGB.bloqueCerebro()) && /PATRONES_VISUALES\.md/.test(bcCon) && /GUIONES_Y_COPY\.md/.test(bcCon));
+          check('bloqueCerebro: incluye el ESTILO_PIEZA.md si existe, con tope de 24 KB, y lo relee en cada llamada (sin caché)', /REGLA_UNICA_DE_ESTILO/.test(bcCon) && bcCon.length < 24 * 1024 + 800 && /OTRA_REGLA_EDITADA/.test(AGB.bloqueCerebro()) && !/REGLA_UNICA/.test(AGB.bloqueCerebro()) && /PATRONES_VISUALES\.md/.test(bcCon) && /GUIONES_Y_COPY\.md/.test(bcCon));
           process.env.AGENCIA_ESTILO = pth.join(dirA, 'no-existe.md');
           const bcSin = AGB.bloqueCerebro();
           check('bloqueCerebro: sin el archivo va el resumen embebido (paleta, moldes y voz) y sigue igual', /#0A1930/.test(bcSin) && /gancho-marcador/.test(bcSin) && /integrante más de tu cuerpo técnico/.test(bcSin) && /SGADD/.test(bcSin) && /PATRONES_VISUALES\.md/.test(bcSin));
+          fsx.writeFileSync(estiloTmp, 'x'.repeat(20 * 1024) + ' MARCA_FINAL_ESTILO');
+          process.env.AGENCIA_ESTILO = estiloTmp;
+          check('estilo: un archivo de 20 KB entra entero, con su última regla (con el tope de 14 KB se cortaba)', /MARCA_FINAL_ESTILO/.test(AGB.bloqueCerebro()));
           process.env.AGENCIA_ESTILO = estiloAntes;
+
+          /* Las carpetas hermanas: se nombran solo si existen */
+          const cerTmp = pth.join(dirA, 'cerebro-t'), herTmp = pth.join(dirA, 'herr-t');
+          fsx.mkdirSync(cerTmp); fsx.mkdirSync(herTmp);
+          const herm = { c: process.env.AGENCIA_CEREBRO, h: process.env.AGENCIA_HERRAMIENTAS };
+          const sinHermanas = AGB.bloqueCerebro();
+          process.env.AGENCIA_CEREBRO = cerTmp; process.env.AGENCIA_HERRAMIENTAS = herTmp;
+          const conHermanas = AGB.bloqueCerebro();
+          process.env.AGENCIA_CEREBRO = herm.c; process.env.AGENCIA_HERRAMIENTAS = herm.h;
+          check('carpetas hermanas: el cerebro nombra decisiones/ y repos solo si las carpetas existen', conHermanas.includes('CONTEXTO DE NEGOCIO (solo lectura') && conHermanas.includes(cerTmp) && /decisiones\//.test(conHermanas) && /nada de precios, clientes ni montos/.test(conHermanas) && conHermanas.includes(herTmp + '/repos') && !/decisiones\/|HERRAMIENTAS DE PRODUCCIÓN/.test(sinHermanas));
+
+          /* El marco de marca, pegado */
+          const marco = () => (typeof AGB.bloqueMarco === 'function' ? AGB.bloqueMarco() : null);
+          const memTmp = pth.join(dirA, 'MEM_T.md'), briefTmp = pth.join(dirA, 'BRIEF_T.md');
+          fsx.writeFileSync(memTmp, ['## 2. Cliente', '### 2.4 x', 'NO_24', '### 2.5 Marco operativo', 'SI_MARCO_25', '#### sub', 'SI_SUB_25', '## 3. Voz', 'NO_MEM_3'].join('\r\n'));
+          fsx.writeFileSync(briefTmp, ['## 0. En una página', 'NO_BRIEF_0', '## 8. Para la Agencia (versión consumible)', 'SI_BRIEF_8', '### 8.1', 'SI_SUB_8', '## 9. Gestión', 'NO_BRIEF_9'].join('\n'));
+          const sinMarco = marco();
+          const hermM = { m: process.env.AGENCIA_MEMORIA, b: process.env.AGENCIA_BRIEF };
+          process.env.AGENCIA_MEMORIA = memTmp; process.env.AGENCIA_BRIEF = briefTmp;
+          const idMa = nuevaD('carrusel'); conBorrador(idMa);
+          const bMa = AGB.banco(), iMa = ideaD(idMa), iMaH = Object.assign({}, iMa, { datos: Object.assign({}, iMa.datos, { formato: 'historias' }) });
+          const argMa = { desde: 'P1', obligatorios: ['a'], aCorrer: ['P1'], yaAprobadas: [], previas: {}, ficha: 'f.md' };
+          const conMarco = { borrador: AGB.promptBorrador(bMa, iMa), historias: AGB.promptBorrador(bMa, iMaH), producir: AGB.promptProducir(bMa, iMa), puertas: AGB.promptPuertas(bMa, iMa, idMa, argMa), control: AGB.promptControl(bMa, iMa, idMa) };
+          check('marco: borrador, historias, producir, puertas y control llevan PEGADOS §2.5 y BRIEF §8 (y nada de las otras secciones), después del cerebro', Object.values(conMarco).every((p) => ['SI_MARCO_25', 'SI_SUB_25', 'SI_BRIEF_8', 'SI_SUB_8'].every((x) => p.includes(x)) && !/NO_24|NO_MEM_3|NO_BRIEF_0|NO_BRIEF_9/.test(p) && p.indexOf('EL MARCO DE MARCA') > p.indexOf('EL CEREBRO DE MOTORSTATS')));
+          check('marco: borrador, historias, producir y control mandan leer también la investigación de cliente', ['borrador', 'historias', 'producir', 'control'].every((k) => /INVESTIGACION_CLIENTE_CLASE3\.md \(buyer persona §0/.test(conMarco[k])));
+          fsx.writeFileSync(memTmp, '### 2.5 Editado\nRELEIDO_DEL_DISCO ' + 'y'.repeat(20000));
+          const largo = marco();
+          check('marco: se relee en cada llamada y el tope combinado es 16 KB; sin ninguno de los dos archivos el bloque es vacío', sinMarco === '' && /RELEIDO_DEL_DISCO/.test(largo) && largo.length < 16 * 1024 + 400 && largo.length > 16 * 1024);
+          process.env.AGENCIA_MEMORIA = hermM.m; process.env.AGENCIA_BRIEF = hermM.b;
 
           /* Los prompts llevan cerebro, dirección y aprendizaje */
           const idP2 = nuevaD('carrusel'); conBorrador(idP2);
@@ -3896,6 +3936,11 @@ titulo('Los agentes con Claude · la guarda numérica');
           check('controlLocal · frena formativas y menores (sub-13, u15, infantil, menores); una Sub-21 no', ['Sub-13 en cancha', 'La U15 juega', 'sub 15 de Atenas', 'Categoría infantil', 'Las categorías menores aprenden', 'formativas del club', 'El técnico de menores', 'Las inferiores del club', 'Menores de edad'].every((t) => rl([placaN(t)]).estado === 'frena') && ['La U21 gana', 'Con menores pérdidas', 'Un equipo de menores pérdidas', 'Valores inferiores a la liga', 'Los menores turnovers'].every((t) => rl([placaN(t)]).estado === 'ok'));
           check('controlLocal · un brief «formativa» frena SIEMPRE, pero revisable y con la advertencia fuerte (nombres, caras y datos de menores); sin brief formativa, solo si la placa lo menciona', (() => { const r = rl([placaN('Pase y corte', 'dos contra uno en juego reducido')], { brief: { tipo: 'formativa' } }); return r.estado === 'frena' && r.revisable === true && /Menores\/formativas: confirmá que no hay nombres, caras ni datos de jugadores menores \(pieza «formativa»\)/.test(r.motivos.join()); })() && rl([placaN('Pase y corte')], { brief: { tipo: 'tactica' } }).estado === 'ok' && rl([placaN('Formativas: el ejercicio')], { brief: { tipo: 'tactica' } }).estado === 'frena');
           check('controlLocal · una duda de privacidad del propio borrador frena; una duda de datos solo avisa', rl([placaN('Algo')], { autochequeo: { datos: 'ok', privacidad: 'duda', notas: ['nombra un club'] } }).estado === 'frena' && (() => { const r = rl([placaN('Algo')], { autochequeo: { datos: 'duda', privacidad: 'ok', notas: ['una muestra corta'] } }); return r.estado === 'ok' && r.avisos.some((a) => /dudó de sus datos/.test(a)); })());
+          const conDuda = (notas) => rl([placaN('Algo')], { autochequeo: { datos: 'ok', privacidad: 'duda', notas } });
+          const NOTA_ESC = 'Las capturas tienen escudos reales mezclados en datos de muestra: hay que taparlos antes de publicar y P5 tiene que confirmar';
+          const pasaEsc = (r) => r.estado === 'ok' && r.avisos.some((a) => a === 'El borrador dudó por escudos o nombres reales: el criterio vigente los permite (MEMORIA §15.3); no frena.');
+          check('privacidad · una duda SOLO por escudos o nombres reales no frena: va como aviso', pasaEsc(conDuda([NOTA_ESC])) && pasaEsc(conDuda(['El logo se ve', 'Usa nombres reales: ¿anonimizar?'])));
+          check('privacidad · sigue frenando una duda por formativas, por un cliente, mezclada o sin notas', pasaEsc(conDuda([NOTA_ESC])) && [['jugadores de categoría formativa'], ['escudos de un club cliente'], [NOTA_ESC, 'nombra una debilidad de un equipo'], ['Los nombres reales de la Sub 15'], ['El escudo va al lado de un tono agresivo hacia el club'], ['Escudo junto a una crítica al entrenador'], []].every((n) => { const r = conDuda(n); return r.estado === 'frena' && /duda de privacidad/.test(r.motivos.join()); }));
           const rAv = rl([placaN('uno dos tres cuatro cinco seis siete ocho nueve', Array.from({ length: 45 }, () => 'palabra').join(' '))]);
           check('controlLocal · AVISA (no frena) una placa de más de 40 palabras, un titular de más de 8, un carrusel fuera de 5-8 y un color prohibido', rAv.estado === 'ok' && rAv.avisos.some((a) => /palabras \(el tope es 40\)/.test(a)) && rAv.avisos.some((a) => /titular/.test(a)) && rAv.avisos.some((a) => /1 placas/.test(a)) &&
             !rl(cinco()).avisos.length && rl(cinco(), { formato: 'historias' }).avisos.length === 0 && rl(cinco([{ texto: 'fondo #F97316' }])).avisos.some((a) => /color prohibido/.test(a)));
@@ -4308,6 +4353,8 @@ titulo('Los agentes con Claude · la guarda numérica');
           check('prompts: puertas y control dicen «No pidas tapar escudos ni anonimizar nombres por defecto»; borrador y producir no lo necesitan', [todos.puertas, todos.control].every((p) => /No pidas tapar escudos ni anonimizar nombres por defecto: están permitidos por el criterio vigente\./.test(p)));
           check('prompts: el borrador (con y sin historias) pide el TEXTO FINAL: titular de 6 palabras, bajada corta, ref y máximo 5 supuestos', [todos.borrador, todos.historias].every((p) => /TEXTO FINAL DE LAS PLACAS/.test(p) && /6 palabras como máximo/.test(p) && /"ref":"id de la referencia que la respalda/.test(p) && /como mucho 5/.test(p)));
 
+          check('privacidad · la regla de nombres y el autochequeo del borrador (con y sin historias) dicen que los escudos de la demo no son duda', [todos.borrador, todos.historias].every((p) => /Las capturas de la DEMO pública muestran a propósito escudos reales/.test(p) && /no son una duda de privacidad/.test(p) && /las capturas de la demo NO son duda \(criterio vigente, MEMORIA_CONTENIDO §15\.3\)/.test(p) && /Marcá «duda» SOLO por menores o formativas/.test(p)));
+
           /* 7 bis · vuelta 2: invalidar el control, cambio en vuelo, «elegida», KPI P11, placa con tarea corriendo, rol, promptVideo */
           const BORR_NUEVO = { titulo: 'T2', gancho: 'G2', dolor: 'D2', dato: 'DA2', lectura: 'L2', limite: 'LI2', ejercicio: { formato: 'juego reducido', variable: 'v', descripcion: 'd2' }, placas: [1, 2, 3].map((n) => ({ n, rol: 'gancho', titulo: 'N' + n, texto: 'NT' + n })) };
           const conControlOk = (id) => editarBanco(id, (i) => { i.control = { estado: 'ok', motivo: '', cuando: new Date().toISOString(), cambiosAplicados: 0 }; i.huellaControl = 'h'; i.lista = new Date().toISOString(); i.minutosHastaLista = 3; });
@@ -4586,6 +4633,7 @@ titulo('Los agentes con Claude · la guarda numérica');
     } finally {
       if (envPrevio === undefined) delete process.env.AGENCIA_DATOS; else process.env.AGENCIA_DATOS = envPrevio;
       if (estiloPrevio === undefined) delete process.env.AGENCIA_ESTILO; else process.env.AGENCIA_ESTILO = estiloPrevio;
+      HERMETICAS.forEach((k, n) => { if (hermPrevio[n] === undefined) delete process.env[k]; else process.env[k] = hermPrevio[n]; });
       delete require.cache[rutaMod];
       fsx.rmSync(dirA, { recursive: true, force: true });
     }
