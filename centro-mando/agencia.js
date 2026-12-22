@@ -1865,8 +1865,9 @@ function mockupHtml(d, src, alt) {
     b.ty = Math.min(78, b.y + 8); a.ty = Math.max(8, Math.min(a.y - 8, b.ty - 18)); /* la de abajo no se corta contra el borde de la pantalla */
   }
   const marcas = vis.map((m) => {
+    /* La etiqueta a la izquierda del punto se ancla con `right`: con `left` + translate el navegador le daba de ancho solo lo que quedaba hasta el borde derecho y la partía palabra por palabra (placa 7 de 2026-12-22-p2). */
     const der = m.x <= 55, ancho = Math.max(12, Math.min(40, der ? 97 - m.x : m.x - 3)), tras = cam ? ' a-tras' : '';
-    return '<i class="punto' + tras + '" style="left:' + f1(m.x) + '%;top:' + f1(m.y) + '%"></i><span class="marca-t ' + (der ? 'd' : 'i') + tras + '" data-capa="marca" style="left:' + f1(m.x) + '%;top:' + f1(m.ty) + '%;max-width:' + f1(ancho) + '%">' + escHtml(m.texto) + '</span>';
+    return '<i class="punto' + tras + '" style="left:' + f1(m.x) + '%;top:' + f1(m.y) + '%"></i><span class="marca-t ' + (der ? 'd' : 'i') + tras + '" data-capa="marca" style="' + (der ? 'left:' + f1(m.x) : 'right:' + f1(100 - m.x)) + '%;top:' + f1(m.ty) + '%;max-width:' + f1(ancho) + '%">' + escHtml(m.texto) + '</span>';
   }).join('');
   return '<div class="marco ' + (laptop ? 'laptop' : 'navegador') + ' mockup a-pop d2" data-capa="imagen">' + (laptop ? '' : barraNavegador) + '<div class="pantalla">' + cuerpo + marcas + '</div>' + (laptop ? '<div class="base" aria-hidden="true"></div>' : '') + '</div>';
 }
@@ -2010,7 +2011,7 @@ function cssPieza(alto, visor) {
     '.zona{position:absolute;border:.5cqw solid var(--celeste);border-radius:.6cqw;box-shadow:0 0 0 .3cqw rgba(10,25,48,.55);opacity:0;animation:zonaVa 3.7s ease-in-out .3s both}' +
     '@keyframes camara{0%,28%{transform:none}80%,100%{transform:var(--fin)}}@keyframes zonaVa{0%{opacity:0}12%,58%{opacity:1}85%,100%{opacity:0}}.a-tras{animation:fade .5s ease-out 3.6s both}' +
     '.punto{position:absolute;width:2.6cqw;height:2.6cqw;margin:-1.3cqw 0 0 -1.3cqw;border-radius:50%;background:var(--oro);border:.4cqw solid var(--noche)}' +
-    '.marca-t{position:absolute;font-size:2.8cqw;line-height:1.2;font-weight:700;background:var(--oro);color:var(--noche);padding:.6cqw 1.2cqw;border-radius:1cqw}.marca-t.d{transform:translate(2cqw,-50%)}.marca-t.i{transform:translate(calc(-100% - 2cqw),-50%)}' +
+    '.marca-t{position:absolute;font-size:2.8cqw;line-height:1.2;font-weight:700;background:var(--oro);color:var(--noche);padding:.6cqw 1.2cqw;border-radius:1cqw}.marca-t.d{transform:translate(2cqw,-50%)}.marca-t.i{transform:translate(-2cqw,-50%)}' +
     '.lect{border:.6cqw solid var(--oro);background:var(--panel);border-radius:2cqw;padding:2.5cqw 3cqw;font-size:3.7cqw;line-height:1.3}' +
     '.tarjetas{display:flex;flex-direction:column;gap:2.4cqw}.tj{display:grid;grid-template-columns:11cqw minmax(0,1fr);gap:3cqw;align-items:center;background:var(--panel);border:.3cqw solid var(--linea);border-radius:2cqw;padding:1.6cqw 3cqw}.tj .ic{display:flex;align-items:center;justify-content:center;width:11cqw;height:11cqw;border-radius:50%;background:var(--panel2);color:var(--celeste)}.tj .ic svg{width:6.5cqw;height:6.5cqw}' +
     '.tj b{display:block;font-family:var(--f-tit);font-weight:800;font-size:4.4cqw;line-height:1.1;text-transform:uppercase;letter-spacing:.04em}.tj p{margin:.6cqw 0 0;font-size:3.2cqw;line-height:1.3;color:var(--tenue)}' +
