@@ -235,6 +235,25 @@ function proponer(req) {
 function archivosDeIdeas() {
   try { return fs.readdirSync(IDEAS).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort(); } catch (_) { return []; }
 }
+/* Los veredictos locales guardados (`i.control` con `local: true`) se recalculan solos al leer el banco cuando cambian las reglas: subir este número
+   CADA vez que cambie `controlLocal`. 2 (2026-12-22) = clubes clientes y notas mezcladas del autochequeo. */
+const VERSION_CONTROL_LOCAL = 2;
+/* Sin IA y sin tocar `revisadoPor`. Devuelve true si tocó alguna idea. */
+function recalcularControlesViejos(b) {
+  let cambio = false;
+  for (const i of b.ideas) {
+    try {
+      const c = i.control;
+      if (!c || c.local !== true || c.version === VERSION_CONTROL_LOCAL || i.estado === 'aprobada' || i.estado === 'descartada') continue;
+      if (pesadaCorriendo(i.id) || !borradorCompleto(i).ok) continue;
+      const antes = c.estado;
+      aplicarControlLocal(b, i);
+      cambio = true;
+      if (i.control.estado !== antes) i.historial.push({ cuando: ahora(), que: 'Control local recalculado con las reglas vigentes (versión ' + VERSION_CONTROL_LOCAL + ').' });
+    } catch (e) { console.error('[agencia] No pude recalcular el control de ' + (i && i.id) + ': ' + e.message); }
+  }
+  return cambio;
+}
 function ingerir() {
   const b = banco();
   let cambio = false;
@@ -262,6 +281,7 @@ function ingerir() {
     }
     b.ingeridos.push(clave); cambio = true;
   }
+  if (recalcularControlesViejos(b)) cambio = true;
   if (b._recienSembrado || cambio) guardar(b);
   asegurarCriterioVigente(b);
   return b;
@@ -2231,7 +2251,7 @@ function marcarLista(i, cuando) {
 /* Guarda el control local en la idea con la forma del control de IA. Sin `huellaControl`: no tapa el botón del control de IA (que sigue disponible). */
 function aplicarControlLocal(b, i) {
   const r = controlLocal(i), cuando = ahora(), antes = i.control && i.control.local ? i.control.estado : null;
-  i.control = { estado: r.estado, motivo: motivoControl(r.estado === 'frena' ? r.motivos.join('\n') : (r.revisado ? 'Control local: revisado por la dirección (números, tono y menores).' : 'Control local: cada número tiene fuente y no hay tono negativo ni menores.')), cambios: [], local: true, avisos: r.avisos.slice(0, 6), cuando, huella: huella(b, i) };
+  i.control = { estado: r.estado, motivo: motivoControl(r.estado === 'frena' ? r.motivos.join('\n') : (r.revisado ? 'Control local: revisado por la dirección (números, tono y menores).' : 'Control local: cada número tiene fuente y no hay tono negativo ni menores.')), cambios: [], local: true, version: VERSION_CONTROL_LOCAL, avisos: r.avisos.slice(0, 6), cuando, huella: huella(b, i) };
   /* «Lo revisé» se ofrece siempre que frene: todo lo que frena el control local lo levanta la dirección (números sin fuente, tono, menores y duda de privacidad). */
   if (r.estado === 'frena' && r.revisable) i.control.revisable = true;
   if (r.estado === 'ok') marcarLista(i, cuando);

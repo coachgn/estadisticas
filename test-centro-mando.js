@@ -3923,6 +3923,27 @@ titulo('Los agentes con Claude · la guarda numérica');
           AGB.accion({ id: idB, accion: 'placa', n: 1, titulo: 'Tiran con 52,3%' });
           check('control local · corregir la placa re-corre el control gratis (sin otra corrida) y levanta el frena', llamadas.length === 1 && ideaQ(idB).control.estado === 'ok' && ideaQ(idB).control.local === true && lanza(() => { AGB.accion({ id: idB, accion: 'aprobar' }); }) === null);
 
+          /* 2 bis · los veredictos locales guardados con reglas viejas se recalculan solos al leer el banco (versión del control) */
+          {
+            const NOTA = 'Las capturas tienen escudos reales de un club cliente: hay que taparlos antes de publicar';
+            const armar = async (titulo, autochequeo) => { const id = nuevaQ({ consigna: 'El eFG% de la liga es 52,3% en 31 partidos' }); stubQ(brQ(cinco([{ titulo }]), autochequeo ? { autochequeo } : {})); AGB.armarBorrador({ idea: id }); await espera(); await espera(); return id; };
+            const duda = { datos: 'ok', privacidad: 'duda', notas: [NOTA] };
+            const idVieja = await armar('Tiran con 52,3%', duda), idApr = await armar('Tiran con 52,3%', duda), idAlDia = await armar('Tiran con 52,3%', duda), idTono = await armar('Qué desastre');
+            const envejecer = (id, extra, sinVersion) => editarBanco(id, (i) => { i.control = { estado: 'frena', motivo: 'viejo', cambios: [], local: true, avisos: [], cuando: '2026-12-01T00:00:00Z', huella: 'h' }; if (!sinVersion) i.control.version = 2; delete i.lista; Object.assign(i, extra || {}); });
+            envejecer(idVieja, null, true); envejecer(idApr, { estado: 'aprobada' }, true); envejecer(idAlDia); envejecer(idTono, null, true);
+            const revisadoAntes = JSON.stringify(ideaQ(idVieja).revisadoPor);
+            llamadas.length = 0; AGB.estado();
+            const enDisco = (id) => leerBanco().ideas.find((x) => x.id === id);
+            const v = enDisco(idVieja), recal = (i) => i.historial.filter((h) => h.que === 'Control local recalculado con las reglas vigentes (versión 2).').length;
+            check('versión · un «frena» local sin versión, que hoy no frena, queda ok con version 2, guardado en disco, sin IA y sin marcar «Lo revisé»', v.control.estado === 'ok' && v.control.version === 2 && v.control.local === true && !!v.lista && llamadas.length === 0 && JSON.stringify(v.revisadoPor) === revisadoAntes && recal(v) === 1);
+            check('versión · una idea aprobada no se toca y una con version 2 no se recalcula (su «cuando» no cambia)', enDisco(idApr).control.motivo === 'viejo' && !('version' in enDisco(idApr).control) && enDisco(idAlDia).control.cuando === '2026-12-01T00:00:00Z' && enDisco(idAlDia).control.estado === 'frena');
+            const tn = enDisco(idTono);
+            check('versión · lo que sigue frenando de verdad (tono negativo) sigue frenado, con version 2 y sin línea de recálculo en el historial', tn.control.estado === 'frena' && /Tono negativo/.test(tn.control.motivo) && tn.control.version === 2 && recal(tn) === 0);
+            const antes = fsx.readFileSync(pth.join(dirA, 'agencia', 'banco.json'), 'utf8'); AGB.estado();
+            check('versión · recalculado una vez, la lectura siguiente no vuelve a escribir nada', fsx.readFileSync(pth.join(dirA, 'agencia', 'banco.json'), 'utf8') === antes);
+            stubQ(brQ(cinco()));
+          }
+
           /* 3 · controlLocal puro */
           const placaN = (titulo, texto, extra) => Object.assign({ n: 1, titulo, texto: texto || '', molde: 'texto' }, extra || {});
           const rl = (placas, datos) => AGB.controlLocal(ideaCL(placas, datos));
