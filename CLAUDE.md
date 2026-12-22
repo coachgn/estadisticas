@@ -111,7 +111,7 @@ node test-ciclosadmin.js   #  58 tests · la gestión de ciclos (Ciclos, fase 5)
 node test-ciclospublicar.js #  73 tests · publicar y enviar el ciclo (Ciclos, fase 6): el mail MIME con el PDF adjunto, el informe HTML autónomo,
                            #             /api/v1/ciclos/.../publicar solo ADMIN (ensayo, HSETNX, reintento de fallidos, el PDF que no compila) y el paquete de ciclos del cliente ORO sin la capa pbp
 
-node test-cicloinforme.js  #  71 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
+node test-cicloinforme.js  #  72 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
                            #             y las 6 secciones sobre el paquete REAL de LAB 2026-27 si está en la máquina (punto 165)
 
 node test-pbp.js           # 281 tests · la capa de laboratorio de play-by-play: el catálogo,

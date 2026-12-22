@@ -42,21 +42,35 @@ if (fs.existsSync(f)) {
   const paq = JSON.parse(fs.readFileSync(f, 'utf8'));
   const c = SGADD_CICLOS.armarCiclo(paq, 0);
   t(c && c.resultados.record.g === 0 && c.resultados.record.p === 4, 'Ciclo 0 real: 0-4');
-  const g8 = (paq.partidosPbp || []).filter(x => c.resultados.partidos.some(p => String(p.id) === String(x.id)));
+  /* `partidosPbp` trae solo los últimos TOPE_PARTIDOS (10) de la ingesta: cuando la temporada avanza,
+     los partidos del Ciclo 0 salen de la ventana (2026-12-22: quedaban 2 de 4 y el test dio rojo sin
+     ningún cambio de código). Lo que se mide sobre el play-by-play —tramos, reloj, tiros, ritmo—
+     corre entonces sobre el último ciclo cerrado que siga entero en la ventana; lo demás del Ciclo 0
+     sale del bloque `ciclos`, que no se recorta, y se sigue verificando contra sus números fijos. */
+  const pbpDe = (k) => (paq.partidosPbp || []).filter(x => k.resultados.partidos.some(p => String(p.id) === String(x.id)));
+  const entero = (k) => k && k.resultados.partidos.length === 4 && pbpDe(k).length === 4;
+  let cp = entero(c) ? c : null;
+  if (!cp) {
+    for (let n = 1; ; n++) { const k = SGADD_CICLOS.armarCiclo(paq, n); if (!k) break; if (entero(k)) cp = k; }
+    console.log('  (el play-by-play del Ciclo 0 salió de la ventana del paquete: tramos, reloj y tiros se verifican sobre el Ciclo ' + (cp ? cp.meta.numero : '—') + ')');
+  }
+  t(cp, 'hay un ciclo cerrado con sus 4 partidos en la ventana de play-by-play');
+  const g8 = cp ? pbpDe(cp) : [];
   const rr = CI.rotacion(g8, {});
   t(rr.quintetos.length > 0 && rr.on.length >= 8, 'rotación real: quintetos y on/off');
-  const tot = rr.total.pf, real = c.resultados.puntos.favor;
+  const tot = rr.total.pf, real = cp ? cp.resultados.puntos.favor : NaN;
   t(Math.abs(tot - real) <= 2, 'los puntos de los tramos suman el marcador real del ciclo (±2) · ' + tot + ' vs ' + real);
   const rl = CI.relojDelCiclo(g8);
   t(rl.con === 4 && rl.favor.f[1][0] > 0, 'reloj del ciclo: los 4 partidos');
   const m = CI.armar({ idx: { lista: () => [], liga: {} }, paq, ciclo: c });
+  const mp = cp === c ? m : CI.armar({ idx: { lista: () => [], liga: {} }, paq, ciclo: cp || c });
   t(m.ok, 'armar no falla sin índice del libro');
   ['principal', 'equipos', 'jugadores', 'clasificacion', 'fixture', 'plan'].forEach((s) => {
     const h = CI.html(m, s);
     t(h.indexOf('ci-card') >= 0 && !/undefined|NaN/.test(h), 'la sección ' + s + ' pinta sin undefined ni NaN');
   });
   /* El 4.º cuarto sin el suplementario: el bloque `ciclos` lo suma al 4.º; la línea del play-by-play lo separa. */
-  const suardi = g8.find(g => g.fecha === '2026-11-02');
+  const suardi = pbpDe(c).find(g => g.fecha === '2026-11-02');  /* un solo partido del Ciclo 0: corre mientras siga en la ventana */
   if (suardi) {
     const per = CI.porPeriodo(suardi);
     t(per.length === 5 && per[3][0] === 12 && per[3][1] === 12 && per[4][0] === 7, 'el suplementario va aparte del 4.º cuarto (12-12 y 7-11)');
@@ -75,17 +89,17 @@ if (fs.existsSync(f)) {
   t(/temporadaAnterior/.test(JSON.stringify(Object.keys(doc))) && doc.temporadaAnterior.categoriaPorClub.jujuy === 'jujuy-primera', 'el torneo declara la temporada anterior por club (sin sheetId)');
   /* El tirador y la franja de cada tiro (ingesta del 06/11): quién tira y los mapas salen solo del ciclo. */
   if (g8.every(x => x.tiros && x.tiros.favor.every(p => p.length >= 6))) {
-    const D = CI.detalleDe(m.contexto);
+    const D = CI.detalleDe(mp.contexto);
     const tirosC = g8.reduce((a, x) => a + x.tiros.favor.length, 0);
     t(D.delCiclo && D.puntos.favor.length === tirosC, 'el detalle del ciclo: los tiros propios de los 4 partidos (' + tirosC + ')');
     t(D.jugadores.reduce((a, j) => a + j.i, 0) === D.puntos.favor.filter(p => p[4] >= 0).length && D.jugadores.every(j => j.pj >= 1 && j.pj <= 4), 'cada tiro con tirador cuenta una vez y nadie suma más de 4 partidos');
-    const hj = CI.html(m, 'jugadores');
+    const hj = CI.html(mp, 'jugadores');
     t(/4 partidos del ciclo/.test(hj) && !/temporada \(/.test(hj), 'Jugadores dice que los mapas son de los partidos del ciclo');
-    const r3 = CI.ritmoCuarto(m.contexto, 3);
+    const r3 = CI.ritmoCuarto(mp.contexto, 3);
     t(esNum(r3) && r3 > 60 && r3 < 100, 'el ritmo del 3.er cuarto del ciclo (' + (esNum(r3) ? r3.toFixed(1) : r3) + ')');
     /* Un paquete viejo (tiro sin tirador) vuelve al detalle de temporada. */
     const viejo = JSON.parse(JSON.stringify(paq)); viejo.partidosPbp.forEach(x => { x.tiros.favor = x.tiros.favor.map(p => p.slice(0, 4)); delete x.juego; });
-    const mv = CI.armar({ idx: { lista: () => [], liga: {} }, paq: viejo, ciclo: c });
+    const mv = CI.armar({ idx: { lista: () => [], liga: {} }, paq: viejo, ciclo: cp || c });
     t(!CI.detalleDe(mv.contexto).delCiclo && CI.ritmoCuarto(mv.contexto, 3) === null, 'paquete viejo: detalle de temporada y sin ritmo por cuarto');
   }
   const hp = CI.html(me, 'plan');
