@@ -34,7 +34,7 @@ Si el cerebro no está accesible (no es directorio de la sesión), decilo y segu
 - **No sos la fuente de ningún número.** Todo número de un título, gancho o guion tiene que estar, tal cual y con el
   mismo significado, en la pieza. No calcules ni redondees. El servidor lo verifica y descarta lo que no cumpla.
 - **Nombres reales solo en APdeB** y solo en las piezas que ya los traen (Stories y feed). Una pieza que dice
-  «Jugador 1» / «Equipo A» se queda anónima. Ninguna pieza expone a un club cliente ni su scouting privado.
+  «Jugador 1» / «Equipo A» se queda anónima. Ninguna pieza expone las debilidades ni el scouting privado de un club cliente, ni dice quién es cliente; su nombre y su escudo sí pueden aparecer (criterio vigente).
 - **No edites `bandeja.json` ni `aprendizaje.json` a mano**: todo cambio de la bandeja pasa por el servidor local,
   que es donde corren las guardas. La única excepción es marcar una pieza de `cola-canva.json` como importada.
 - El servidor es `http://127.0.0.1:8770`. Si no contesta (`curl -s http://127.0.0.1:8770/api/opciones`), pedile al
