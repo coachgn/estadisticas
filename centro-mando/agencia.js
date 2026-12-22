@@ -1730,6 +1730,7 @@ function lineasDeCancha() {
   return '<g fill="none" stroke="' + PALETA.tenue + '" stroke-width="0.8"><rect x="0" y="0" width="150" height="140"/><rect x="50.5" y="0" width="49" height="58"/><circle cx="75" cy="15.8" r="2.25"/></g>';
 }
 const f1 = (n) => String(Math.round(Number(n) * 10) / 10);
+const f2 = (n) => Math.round(n * 100) / 100;
 /* El titular con UNA palabra en celeste. Todo se escapa por partes; la palabra que no está en el titular no hace nada. */
 function conClave(titulo, clave) {
   const t = String(titulo == null ? '' : titulo), c = limpio(clave);
@@ -1897,12 +1898,19 @@ const SCRIPT_VISOR = '(function(){var P=[].slice.call(document.querySelectorAll(
   'var L=document.getElementById("v-linea");if(L)L.addEventListener("input",function(){var t=L.value/100*3500;P.forEach(function(p){A(p).forEach(function(a){a.pause();a.currentTime=t})})});' +
   'var C=document.getElementById("v-conf");if(C)C.addEventListener("click",function(){var on=document.body.classList.toggle("conf");C.setAttribute("aria-pressed",on?"true":"false")});})();';
 /* LAS REGLAS DE PRODUCCIÓN (2026-12-12). Lienzo 1080×1350 (historias 1080×1920); 1cqw = 10,8 px de lienzo.
-   · Margen de seguridad de 90 px = 8,33cqw en los 4 bordes para TODO el contenido (escuadras y pie incluidos); en historias, además, 250 px libres arriba (23,15cqw) y
+   · Margen de seguridad de 90 px = 8,33cqw para TODO el contenido (serie, titular, moldes, contador y pie); en historias, además, 250 px libres arriba (23,15cqw) y
      300 abajo (27,78cqw): son las zonas de la app. El margen de arriba y de abajo ya las incluye.
-   · Tamaños mínimos: titular 60-90 px (5,6-8,3cqw), bajada 36-48 px (3,3-4,4cqw), nada de la pieza baja de 30 px (2,8cqw). La plantilla NO achica la letra:
+   · El MARCO es el de las placas reales de @motorstats.ar (medido en 1080×1350) y vive en la franja de 30-90 px: cuatro escuadras a 30 px (brazo 30, trazo 3),
+     la marca arriba a la izquierda (x 45, y 40), el isotipo abajo al centro (95 px, centro a 60 px del borde) y la firma abajo a la derecha hasta x 1020.
+     En historias las escuadras quedan en las esquinas y la marca, el isotipo y la firma entran hacia adentro de las zonas de la app. El isotipo asoma sobre los
+     90 px: por eso el contenido termina un poco más arriba (padding inferior).
+   · Tamaños mínimos: titular 60-90 px (5,6-8,3cqw), bajada 36-48 px (3,3-4,4cqw), nada del contenido baja de 30 px (2,8cqw; la marca y la firma del marco son la excepción). La plantilla NO achica la letra:
      lo que no entra se parte o se recorta en los datos (presupuesto de palabras). Sin `zoom` ni densidades.
    · Dos familias: --f-tit (títulos y números, con cifras tabulares) y --f-txt (apoyo). */
 const MARGEN = 8.33, ARRIBA_HIST = 23.15, ABAJO_HIST = 27.78;
+/* El marco, en cqw: escuadra (30/30/3 px), marca (x 45, y 40), isotipo (95 px, base a 12,5 px) y firma (base a 40 px, hasta x 1020). */
+const ESQ_BORDE = 2.78, ESQ_BRAZO = 2.78, ESQ_TRAZO = 0.28, MARCA_X = 4.17, MARCA_Y = 3.7, ISO_LADO = 8.8, ISO_BASE = 1.16, FIRMA_BASE = 3.7, FIRMA_DER = 5.56;
+const RUTA_ISOTIPO = '/agencia/isotipo.png', ARCHIVO_ISOTIPO = path.join(RAIZ, 'icons', 'app-512.png');
 const FUENTE_DISPLAY = "'Barlow Condensed','Bahnschrift Condensed','Arial Narrow',sans-serif";
 const FUENTE_CUERPO = "'Segoe UI',Roboto,Arial,sans-serif";
 /* El hilo conductor: UNA curva larga (un arco de triples por placa y la línea media) que cada placa muestra desplazada -(n-1)×1080: entra por el borde izquierdo y sale
@@ -1915,25 +1923,29 @@ function hiloSvg(k, N, alto) {
 const texturaSvg = () => '<svg class="textura" viewBox="-4 -4 158 148" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + lineasDeCancha() + '</svg>';
 function cssPieza(alto, visor) {
   const v = PALETA, hist = alto === 1920;
-  const pad = hist ? ARRIBA_HIST + 'cqw ' + MARGEN + 'cqw ' + ABAJO_HIST + 'cqw' : MARGEN + 'cqw';
-  const esqN = hist ? ARRIBA_HIST : MARGEN, esqS = hist ? ABAJO_HIST : MARGEN;
+  const isoBase = hist ? ABAJO_HIST : ISO_BASE, firmaBase = hist ? f2(ABAJO_HIST + FIRMA_BASE - ISO_BASE) : FIRMA_BASE, marcaY = hist ? ARRIBA_HIST : MARCA_Y;
+  /* El contenido termina arriba del isotipo (y en historias empieza debajo de la marca). */
+  const pad = (hist ? f2(ARRIBA_HIST + 3.5) : MARGEN) + 'cqw ' + MARGEN + 'cqw ' + f2(isoBase + ISO_LADO + 0.8) + 'cqw';
   return ':root{' + Object.keys(v).map((k) => '--' + k + ':' + v[k]).join(';') + ';--f-tit:' + FUENTE_DISPLAY + ';--f-txt:' + FUENTE_CUERPO + '}' +
     '*{box-sizing:border-box}html,body{margin:0;background:var(--noche)}body{font-family:var(--f-txt);color:var(--tinta)}' +
     'main{display:flex;flex-direction:column;align-items:center;gap:16px;padding:12px}' +
     '.placa{position:relative;width:100%;max-width:1080px;container-type:inline-size;overflow:hidden;background:var(--noche);border:1px solid var(--linea)}' +
     '.textura,.hilo{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.textura{opacity:.04}.hilo{opacity:.13}.hilo path{fill:none;stroke:var(--celeste);stroke-width:7;stroke-linecap:round}.hilo .h-med{stroke-dasharray:18 22;stroke-width:4}' +
     '.in{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:space-between;gap:2cqw;padding:' + pad + ';overflow:hidden}' +
-    '.esq{position:absolute;z-index:1;width:4cqw;height:4cqw;border:0 solid var(--celeste)}.esq.nw{top:' + esqN + 'cqw;left:' + MARGEN + 'cqw;border-top-width:.6cqw;border-left-width:.6cqw}.esq.se{bottom:' + esqS + 'cqw;right:' + MARGEN + 'cqw;border-bottom-width:.6cqw;border-right-width:.6cqw}' +
-    'header{padding-left:5.5cqw;font-family:var(--f-tit);font-weight:700;font-size:3.2cqw;line-height:1.3;letter-spacing:.2em;text-transform:uppercase;color:var(--celeste)}' +
+    '.esq{position:absolute;z-index:2;width:' + ESQ_BRAZO + 'cqw;height:' + ESQ_BRAZO + 'cqw;border:0 solid var(--celeste)}' +
+    ['nw:top:left', 'ne:top:right', 'sw:bottom:left', 'se:bottom:right'].map((e) => { const [c, y, x] = e.split(':'); return '.esq.' + c + '{' + y + ':' + ESQ_BORDE + 'cqw;' + x + ':' + ESQ_BORDE + 'cqw;border-' + y + '-width:' + ESQ_TRAZO + 'cqw;border-' + x + '-width:' + ESQ_TRAZO + 'cqw}'; }).join('') +
+    '.logo-ms{position:absolute;z-index:2;left:' + MARCA_X + 'cqw;top:' + marcaY + 'cqw;font-family:var(--f-tit);font-weight:800;font-size:1.6cqw;line-height:1;letter-spacing:.22em;white-space:nowrap;color:var(--tinta)}.logo-ms b{color:var(--celeste)}.logo-ms sup{font-size:.6em;line-height:0;letter-spacing:.05em;color:var(--celeste)}' +
+    '.iso-ms{position:absolute;z-index:2;left:50%;bottom:' + isoBase + 'cqw;width:' + ISO_LADO + 'cqw;height:' + ISO_LADO + 'cqw;transform:translateX(-50%);background:url("' + RUTA_ISOTIPO + '") center/contain no-repeat}' +
+    '.firma{position:absolute;z-index:2;right:' + FIRMA_DER + 'cqw;bottom:' + firmaBase + 'cqw;font-family:var(--f-txt);font-weight:700;font-size:2.13cqw;line-height:1;white-space:nowrap;color:var(--tinta)}' +
+    'header{font-family:var(--f-tit);font-weight:700;font-size:3.2cqw;line-height:1.3;letter-spacing:.2em;text-transform:uppercase;color:var(--celeste)}' +
     /* `safe center`: si algo igual desborda, crece hacia abajo y nunca sube a pisar la serie; el padding-top es el hueco mínimo fijo entre la serie y el titular. Un solo foco: 4cqw entre titular, dibujo y bajada. */
     '.cuerpo{display:flex;flex-direction:column;justify-content:safe center;gap:4cqw;flex:1;min-height:0;min-width:0;overflow-wrap:anywhere;padding:1cqw 0 1.5cqw}' +
     'h2{margin:0;font-family:var(--f-tit);font-weight:800;font-size:7.4cqw;line-height:1.1;text-transform:uppercase;letter-spacing:.01em}h2 em{font-style:normal;color:var(--celeste)}' +
     'h2.gran{font-size:8.3cqw}.baj{margin:0;font-size:3.7cqw;line-height:1.3;color:var(--tenue)}' +
     '.ref{display:block;max-width:100%;max-height:50cqw;object-fit:contain}' +
     '.cta{min-width:0;overflow-wrap:anywhere;border-left:.8cqw solid var(--oro);padding:.5cqw 0 .5cqw 2.4cqw;font-family:var(--f-tit);font-weight:700;font-size:3.6cqw;line-height:1.25;color:var(--oro)}' +
-    '.firma{font-family:var(--f-tit);font-weight:700;font-size:3.2cqw;letter-spacing:.14em;text-transform:uppercase;color:var(--oro);white-space:nowrap}' +
     '.pie{min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:2.8cqw;line-height:1.3;letter-spacing:.04em;color:var(--tenue)}' +
-    'footer{display:flex;justify-content:space-between;align-items:flex-end;gap:3cqw;padding-right:5.5cqw;font-size:2.8cqw;letter-spacing:.06em;color:var(--tenue)}.cont{font-family:var(--f-tit);font-weight:700;font-size:3.2cqw;white-space:nowrap}.marca-ms{font-family:var(--f-tit);font-weight:700;font-size:3.2cqw;letter-spacing:.08em;white-space:nowrap;color:var(--tenue)}' +
+    'footer{display:flex;align-items:flex-end;gap:3cqw;color:var(--tenue)}.cont{font-family:var(--f-tit);font-weight:700;font-size:3.2cqw;line-height:1.14;white-space:nowrap}' +
     'b,.gr{font-variant-numeric:tabular-nums}' +
     '.t-sube{color:var(--sube)}.t-vigilar{color:var(--oro)}.t-baja{color:var(--baja)}' +
     '.marcadores{display:flex;gap:3cqw}.mk{flex:1;min-width:0;background:var(--panel);border:.3cqw solid var(--linea);border-radius:2cqw;padding:3cqw;text-align:center}.mk b{display:block;font-family:var(--f-tit);font-weight:800;font-size:min(17cqw,var(--fit,17cqw));line-height:1;white-space:nowrap}.mk.oro b{color:var(--oro)}.mk span{display:block;margin-top:1cqw;font-size:3cqw;line-height:1.2;color:var(--tenue);text-transform:uppercase;letter-spacing:.08em}' +
@@ -1980,11 +1992,14 @@ function cssPieza(alto, visor) {
     [0.1, 0.4, 0.7, 1, 1.3, 1.6, 1.9, 2.2, 2.5].map((s, k) => '.d' + (k + 1) + '{animation-delay:' + s + 's}').join('') +
     '@media (prefers-reduced-motion:reduce){.placa *{animation:none!important}}' +
     (visor ? 'main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),380px));justify-content:center;align-items:start}.in header{padding-right:14cqw}.visor-barra{position:sticky;top:0;z-index:10;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%;padding:8px;background:var(--panel)}.visor-barra button{min-height:40px;padding:0 14px;font:700 15px var(--f-tit);letter-spacing:.08em;color:var(--noche);background:var(--celeste);border:0;border-radius:6px;cursor:pointer}.visor-barra input{flex:1;min-width:120px;max-width:420px}' +
-      '.play{position:absolute;top:2cqw;right:3cqw;z-index:4;min-width:40px;min-height:40px;font-size:15px;color:var(--noche);background:var(--oro);border:0;border-radius:50%;cursor:pointer}' +
+      '.play{position:absolute;top:2cqw;right:7cqw;z-index:4;min-width:40px;min-height:40px;font-size:15px;color:var(--noche);background:var(--oro);border:0;border-radius:50%;cursor:pointer}' +
       'body.conf [data-capa]{outline:.3cqw dashed var(--oro);outline-offset:.4cqw;position:relative}body.conf [data-capa]::after{content:attr(data-capa);position:absolute;top:0;left:0;z-index:5;font:700 2.8cqw var(--f-tit);letter-spacing:.08em;background:var(--oro);color:var(--noche);padding:0 1cqw}' : '');
 }
+/* El marco, igual en TODAS las placas (incluida la última). */
+const MARCO_PLACA = '<i class="esq nw"></i><i class="esq ne"></i><i class="esq sw"></i><i class="esq se"></i>' +
+  '<span class="logo-ms"><b>MOTOR</b>STATS<sup>AR</sup></span><i class="iso-ms" aria-hidden="true"></i><span class="firma">Link en Bio | @motorstats.ar</span>';
 /* PURO. El HTML autónomo de la pieza: una <section> por placa de `datos.placas`, con el molde que eligió el borrador, la paleta del logo y la entrada animada.
-   Sin recursos externos; con `opts.visor` y `opts.nonce` suma el visor (el único <script>). `opts.referencias` son las referencias de la idea (imágenes).
+   Sin recursos externos (el isotipo del marco lo sirve este mismo servidor); con `opts.visor` y `opts.nonce` suma el visor (el único <script>). `opts.referencias` son las referencias de la idea (imágenes).
    Devuelve null si la idea no tiene placas con texto. Todo lo que pinta sale escapado y los números del SVG/CSS son números validados y acotados.
    El ancho de diseño es 1080 px y escala por CSS (container query units): una debajo de otra, sin desborde a 375 px. NUNCA achica la letra: una placa vieja que pasa
    del presupuesto de palabras se recorta al pintar (sin partirse) con el mismo criterio que validarBorrador. */
@@ -2005,13 +2020,13 @@ function renderPieza(idea, opts) {
     const p = Object.assign({}, p0, { titulo: rp.titulo, texto: rp.texto }), m = rp.datos ? Object.assign({}, m0, { datos: rp.datos }) : m0;
     const serie = limpio(m.serie) || limpio(dir.serie) || 'MotorStats AR';
     return '<section class="placa" data-n="' + escHtml(p.n == null ? k + 1 : p.n) + '"' + (limpio(p.rol) ? ' data-rol="' + escHtml(p.rol) + '"' : '') + ' data-molde="' + m.molde + '" style="aspect-ratio:1080/' + alto + '">' + texturaSvg() + hiloSvg(k, N, alto) + '<div class="in">' +
-      '<i class="esq nw"></i><i class="esq se"></i>' + (visor ? '<button class="play" type="button" data-play aria-label="Reproducir la placa ' + (k + 1) + '">▶</button>' : '') +
+      /* La serie ya no lleva escuadra propia: las cuatro son del marco (van fuera de este bloque). */
+      (visor ? '<button class="play" type="button" data-play aria-label="Reproducir la placa ' + (k + 1) + '">▶</button>' : '') +
       '<header data-capa="serie">' + escHtml(serie) + '</header>' +
       '<div class="cuerpo">' + cuerpoMolde(p, m, src) + '</div>' +
       (ctaDe(p0) ? '<div class="cta" data-capa="cierre">' + escHtml(ctaDe(p0)) + '</div>' : '') +
-      /* La firma de la última placa va EN el pie (entre el contador y la marca): así no le roba altura al cuerpo ni lo deja pegado al pie. */
-      (limpio(dir.pie) ? '<div class="pie" data-capa="pie">' + escHtml(limpio(dir.pie)) + '</div>' : '<div class="pie" data-capa="pie"></div>') +
-      '<footer><span class="cont" data-capa="contador">' + (k + 1) + ' / ' + N + '</span>' + (k === N - 1 ? '<span class="firma">Link en Bio</span>' : '') + '<span class="marca-ms">@motorstats.ar</span></footer></div></section>';
+      /* Contador y muestra en una sola fila, abajo a la izquierda, arriba de la franja del marco. */
+      '<footer><span class="cont" data-capa="contador">' + (k + 1) + ' / ' + N + '</span><div class="pie" data-capa="pie">' + escHtml(limpio(dir.pie)) + '</div></footer></div>' + MARCO_PLACA + '</section>';
   }).join('');
   const barra = visor ? '<div class="visor-barra"><button id="v-todas" type="button">▶ todas</button><input id="v-linea" type="range" min="0" max="100" value="100" aria-label="Línea de tiempo"><button id="v-conf" type="button" aria-pressed="false">Confección</button></div>' : '';
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">' +
@@ -2876,6 +2891,7 @@ function montar(a, ruta) {
   a.post('/api/agencia/borrador', ruta((req) => armarBorrador(req.body)));
   a.post('/api/agencia/control', ruta((req) => controlar(req.body)));
   a.get('/agencia/plantilla/:id', servirPlantilla);
+  a.get(RUTA_ISOTIPO, (req, res) => res.sendFile(ARCHIVO_ISOTIPO));
   a.post('/api/agencia/agente', ruta((req) => hablarConAgente(req.body)));
   a.post('/api/agencia/aplicar', ruta((req) => aplicarCambios(req.body)));
   a.post('/api/agencia/aprender', ruta(() => aprender()));
