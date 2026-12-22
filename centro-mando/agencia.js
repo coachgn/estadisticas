@@ -121,7 +121,17 @@ function textoCriterio(b) {
   if (!act.length) return '';
   return 'CRITERIO VIGENTE DE LA DIRECCIÓN (manda sobre cualquier otra pauta si choca):\n' + act.map((r, k) => (k + 1) + '. ' + r.texto).join('\n');
 }
-const bloqueCriterio = textoCriterio;
+/* 2026-12-22: lo que la dirección escribe en «Instrucción general» y lo que contesta en las decisiones se guardaba en el banco pero NO
+   llegaba a ningún prompt. Ahora viaja con el criterio en todas las corridas (las 8 más nuevas, la más nueva primero). */
+const TOPE_INSTRUCCIONES = 8;
+function bloqueInstrucciones(b) {
+  const l = ((b && b.instrucciones) || []).filter((x) => x && (x.de === 'dirección' || /^decisión/.test(String(x.de || ''))) && String(x.texto || '').trim())
+    .slice(-TOPE_INSTRUCCIONES).reverse();
+  if (!l.length) return '';
+  return 'LO QUE LA DIRECCIÓN INDICÓ EN GENERAL (instrucciones y decisiones, la más nueva primero; si dos chocan, manda la más nueva):\n' +
+    l.map((x) => '- ' + String(x.cuando || '').slice(0, 10) + ' · ' + (x.de === 'dirección' ? '' : x.de + ': ') + String(x.texto).replace(/\s+/g, ' ').trim().slice(0, 400)).join('\n');
+}
+const bloqueCriterio = (b) => [textoCriterio(b), bloqueInstrucciones(b)].filter(Boolean).join('\n\n');
 /* El corredor diario (rutina externa) lee este archivo. Escritura atómica simple: temporal + rename. */
 const CRITERIO_MD = path.join(BASE, 'agencia', 'criterio-vigente.md');
 let ultimoErrorMd = '';
@@ -626,7 +636,8 @@ const TEXTO_FINAL_PLACAS = 'TEXTO FINAL DE LAS PLACAS (va tal cual a la plantill
    ESTA pieza) y lo que la dirección ya corrigió. Los tres son determinísticos: no gastan una corrida de IA.
    ===================================================================== */
 /* El estilo real ya pesaba 13,7 KB contra 14 KB de tope: dos reglas más y se cortaba la cola en silencio. */
-const TOPE_ESTILO = 24 * 1024, TOPE_APRENDIZAJE_TXT = 5 * 1024;
+/* 2026-12-22: con el §0 (todas las indicaciones juntas) el archivo llegó a 23,9 KB; 40 KB deja aire sin cortar la cola. */
+const TOPE_ESTILO = 40 * 1024, TOPE_APRENDIZAJE_TXT = 5 * 1024;
 /* La regla de estilo es local e ignorada por git (contenido/): se lee del disco en CADA llamada, sin caché, así lo que el usuario edita rige
    en la próxima corrida. AGENCIA_ESTILO la apunta a otro archivo (los tests). */
 const rutaEstilo = () => process.env.AGENCIA_ESTILO || path.join(RAIZ, 'contenido', 'memoria', 'ESTILO_PIEZA.md');
@@ -637,6 +648,9 @@ function bloqueCerebro() {
   const cuerpo = t ? 'REGLA DE ESTILO DE LA PIEZA (contenido/memoria/ESTILO_PIEZA.md; si choca con otra pauta, manda esta):\n' + t.slice(0, TOPE_ESTILO) : RESUMEN_CEREBRO;
   /* Las carpetas hermanas solo se nombran si existen: una ruta inventada haría perder turnos buscándola. */
   const hermanas = [];
+  /* 2026-12-22: las decisiones del cerebro iban solo como ruta «si hace falta». Ahora van pegados los títulos de todas y la más nueva entera (hasta 4 KB). */
+  const decs = decisionesCerebro();
+  if (decs) hermanas.push(decs);
   if (fs.existsSync(dirCerebro())) hermanas.push('CONTEXTO DE NEGOCIO (solo lectura, si hace falta): ' + dirCerebro() + ' → decisiones/ (fechadas: la más nueva manda) y negocio/marco-estrategico.md; nada de precios, clientes ni montos en una pieza.');
   if (fs.existsSync(dirHerramientas())) hermanas.push('HERRAMIENTAS DE PRODUCCIÓN: ' + dirHerramientas() + '/repos (skills de video y marketing instaladas).');
   /* 2026-12-22, la dirección: «la agencia se nutre de TODO el proyecto». La plataforma y la demo están en el repo (cwd + --add-dir);
@@ -652,6 +666,16 @@ const dirCerebro = () => process.env.AGENCIA_CEREBRO || path.join(RAIZ, '..', 'm
 const dirHerramientas = () => process.env.AGENCIA_HERRAMIENTAS || path.join(RAIZ, '..', 'motorstats-herramientas');
 const dirIngesta = () => process.env.AGENCIA_INGESTA || path.join(RAIZ, '..', 'motorstats-ingestion');
 const dirMotor = () => process.env.AGENCIA_MOTOR || path.join(process.env.USERPROFILE || process.env.HOME || path.join(RAIZ, '..', '..'), 'mi-motor-stats');
+const TOPE_DECISION = 4 * 1024;
+function decisionesCerebro() {
+  const dir = path.join(dirCerebro(), 'decisiones');
+  let fs0; try { fs0 = fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}.*\.md$/.test(f)).sort(); } catch (_) { return ''; }
+  if (!fs0.length) return '';
+  const titulo = (f) => { try { const l = fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).find((x) => /^#\s/.test(x)); return (l || f).replace(/^#+\s*/, '').trim().slice(0, 160); } catch (_) { return f; } };
+  let ultima = ''; try { ultima = fs.readFileSync(path.join(dir, fs0[fs0.length - 1]), 'utf8').replace(/^\uFEFF/, '').trim().slice(0, TOPE_DECISION); } catch (_) { /* sin la última, quedan los títulos */ }
+  return 'DECISIONES DEL CEREBRO (fechadas; la más nueva manda; nada de precios, clientes ni montos en una pieza):\n' + fs0.slice().reverse().map((f) => '- ' + titulo(f)).join('\n') +
+    (ultima ? '\n\nLA MÁS NUEVA, ENTERA (' + fs0[fs0.length - 1] + '):\n' + ultima : '');
+}
 /* Todas las carpetas del proyecto que la corrida puede leer, además del repo. Solo las que existen: una ruta inventada hace perder turnos. */
 const carpetasProyecto = () => [dirCerebro(), dirHerramientas(), dirIngesta(), dirMotor()].filter((d) => fs.existsSync(d));
 
@@ -2963,6 +2987,6 @@ function montar(a, ruta) {
 
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
-module.exports = { controlLocal, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, camaraDeZoom, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
+module.exports = { controlLocal, bloqueInstrucciones, decisionesCerebro, bloqueCriterio, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, camaraDeZoom, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
   procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio, renderPieza, controlar, promptControl, aplicarCambiosControl,
   bloqueCerebro, bloqueMarco, bloqueDireccion, bloqueAprendizaje, validarDireccion, limpiarDatosMolde, camposMolde, MOLDES, PALETA, aprender, decidirAprendizaje, estadoAprendizaje, leerAprendizaje, servirPlantilla };

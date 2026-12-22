@@ -3517,11 +3517,11 @@ titulo('Los agentes con Claude · la guarda numérica');
           /* El cerebro */
           const estiloTmp = pth.join(dirA, 'ESTILO_TEST.md');
           const estiloAntes = process.env.AGENCIA_ESTILO;
-          fsx.writeFileSync(estiloTmp, 'REGLA_UNICA_DE_ESTILO ' + 'x'.repeat(30000));
+          fsx.writeFileSync(estiloTmp, 'REGLA_UNICA_DE_ESTILO ' + 'x'.repeat(50000));
           process.env.AGENCIA_ESTILO = estiloTmp;
           const bcCon = AGB.bloqueCerebro();
           fsx.writeFileSync(estiloTmp, 'OTRA_REGLA_EDITADA');
-          check('bloqueCerebro: incluye el ESTILO_PIEZA.md si existe, con tope de 24 KB, y lo relee en cada llamada (sin caché)', /REGLA_UNICA_DE_ESTILO/.test(bcCon) && bcCon.length < 24 * 1024 + 1600 && /LA PLATAFORMA Y LA DEMO/.test(bcCon) && /OTRA_REGLA_EDITADA/.test(AGB.bloqueCerebro()) && !/REGLA_UNICA/.test(AGB.bloqueCerebro()) && /PATRONES_VISUALES\.md/.test(bcCon) && /GUIONES_Y_COPY\.md/.test(bcCon));
+          check('bloqueCerebro: incluye el ESTILO_PIEZA.md si existe, con tope de 40 KB (el real ya pesa 24 KB con el §0), y lo relee en cada llamada (sin caché)', /REGLA_UNICA_DE_ESTILO/.test(bcCon) && bcCon.length < 40 * 1024 + 1600 && bcCon.length > 39 * 1024 && /LA PLATAFORMA Y LA DEMO/.test(bcCon) && /OTRA_REGLA_EDITADA/.test(AGB.bloqueCerebro()) && !/REGLA_UNICA/.test(AGB.bloqueCerebro()) && /PATRONES_VISUALES\.md/.test(bcCon) && /GUIONES_Y_COPY\.md/.test(bcCon));
           process.env.AGENCIA_ESTILO = pth.join(dirA, 'no-existe.md');
           const bcSin = AGB.bloqueCerebro();
           check('bloqueCerebro: sin el archivo va el resumen embebido (paleta, moldes y voz) y sigue igual', /#0A1930/.test(bcSin) && /gancho-marcador/.test(bcSin) && /integrante más de tu cuerpo técnico/.test(bcSin) && /SGADD/.test(bcSin) && /PATRONES_VISUALES\.md/.test(bcSin));
@@ -3539,6 +3539,19 @@ titulo('Los agentes con Claude · la guarda numérica');
           const conHermanas = AGB.bloqueCerebro();
           process.env.AGENCIA_CEREBRO = herm.c; process.env.AGENCIA_HERRAMIENTAS = herm.h; process.env.AGENCIA_INGESTA = herm.i; process.env.AGENCIA_MOTOR = herm.m;
           check('todo el proyecto: la plataforma y la demo se nombran siempre; la ingesta (ESPECIFICACION_DATOS_PBP) y el motor (METRICAS.md) solo si existen, y ninguna deja sacar config ni clientes a una pieza', /LA PLATAFORMA Y LA DEMO \(solo lectura/.test(sinHermanas) && /demo\//.test(sinHermanas) && !/DE DÓNDE SALE EL DATO/.test(sinHermanas) && conHermanas.includes(ingTmp) && /ESPECIFICACION_DATOS_PBP/.test(conHermanas) && conHermanas.includes(motTmp) && /METRICAS\.md/.test(conHermanas) && /Nada de config\//.test(conHermanas) && /Nada de cliente\//.test(conHermanas));
+          /* Las decisiones del cerebro: los títulos de todas y la más nueva entera */
+          const decDir = pth.join(cerTmp, 'decisiones'); fsx.mkdirSync(decDir);
+          fsx.writeFileSync(pth.join(decDir, '2026-01-01-vieja.md'), '# Decisión VIEJA_TITULO\nCUERPO_VIEJO');
+          fsx.writeFileSync(pth.join(decDir, '2026-02-01-nueva.md'), '# Decisión NUEVA_TITULO\nCUERPO_NUEVO ' + 'y'.repeat(6000));
+          fsx.writeFileSync(pth.join(decDir, 'notas.txt'), 'NO_ES_DECISION');
+          process.env.AGENCIA_CEREBRO = cerTmp;
+          const dc = AGB.decisionesCerebro(), bcDec = AGB.bloqueCerebro();
+          process.env.AGENCIA_CEREBRO = herm.c;
+          check('cerebro: las decisiones van PEGADAS (títulos de todas, la más nueva primero, y la más nueva entera hasta 4 KB), sin otros archivos; sin carpeta, nada', /^DECISIONES DEL CEREBRO/.test(dc) && dc.indexOf('NUEVA_TITULO') < dc.indexOf('VIEJA_TITULO') && /CUERPO_NUEVO/.test(dc) && !/CUERPO_VIEJO/.test(dc) && !/NO_ES_DECISION/.test(dc) && dc.length < 4 * 1024 + 600 && bcDec.includes('CUERPO_NUEVO') && AGB.decisionesCerebro() === '');
+          /* Las instrucciones generales llegan a los prompts */
+          const bI = { criterio: { reglas: [] }, instrucciones: [{ cuando: '2026-12-01T10:00', de: 'dirección', texto: 'INSTR_VIEJA' }].concat(Array.from({ length: 8 }, (_, k) => ({ cuando: '2026-12-1' + k + 'T10:00', de: k === 7 ? 'decisión SÍ' : 'dirección', texto: 'INSTR_' + k }))).concat([{ cuando: '2026-12-20', de: 'mkt-cmo', texto: 'DE_UN_AGENTE' }]) };
+          const bi = AGB.bloqueInstrucciones(bI);
+          check('instrucciones generales: las 8 más nuevas de la dirección (y sus decisiones), la más nueva primero; lo que contesta un agente no entra; y viajan con el criterio', /^LO QUE LA DIRECCIÓN INDICÓ EN GENERAL/.test(bi) && bi.indexOf('INSTR_7') < bi.indexOf('INSTR_0') && /decisión SÍ: INSTR_7/.test(bi) && !/INSTR_VIEJA/.test(bi) && !/DE_UN_AGENTE/.test(bi) && AGB.bloqueCriterio(bI).includes('INSTR_7') && AGB.bloqueInstrucciones({ instrucciones: [] }) === '');
           check('carpetas hermanas: el cerebro nombra decisiones/ y repos solo si las carpetas existen', conHermanas.includes('CONTEXTO DE NEGOCIO (solo lectura') && conHermanas.includes(cerTmp) && /decisiones\//.test(conHermanas) && /nada de precios, clientes ni montos/.test(conHermanas) && conHermanas.includes(herTmp + '/repos') && !/decisiones\/|HERRAMIENTAS DE PRODUCCIÓN/.test(sinHermanas));
 
           /* El marco de marca, pegado */
