@@ -904,6 +904,15 @@ function argumentosClaude(opciones, plataforma, aislado) {
   if (Array.isArray(o.dirsExtra)) for (const d of o.dirsExtra) args.push('--add-dir', plataforma === 'win32' ? '"' + d + '"' : d);
   return args;
 }
+/* PURO. El motivo que se muestra cuando la corrida falla: primero el `result` del JSON del CLI, después stderr sin códigos de color.
+   Una sesión vencida del CLI se dice con la salida para el usuario (no se arregla desde acá: hay que volver a iniciar sesión). */
+function mensajeDeError(codigo, j, err, texto) {
+  const res = j && j.is_error && typeof j.result === 'string' ? j.result.trim() : '';
+  const limpio = String(err || '').replace(/\x1b\[[0-9;]*m/g, '').trim();
+  let m = res || limpio || String(texto || '').trim() || ('Terminó con código ' + codigo);
+  if (/OAuth|authenticat|not logged in|\/login|Invalid API key/i.test(m)) m = 'La sesión del CLI de Claude venció: abrí una terminal, corré «claude» y volvé a iniciar sesión (/login). Detalle: ' + m;
+  return m.slice(0, 400);
+}
 function lanzarClaude(prompt, opciones, alTerminar) {
   const aislado = entornoAislado();
   const stream = !!(opciones && opciones.stream);
@@ -939,7 +948,9 @@ function lanzarClaude(prompt, opciones, alTerminar) {
       if (typeof j.result === 'string') texto = j.result;
       const ef = modeloYEsfuerzo(opciones);
       registrarConsumo((opciones && opciones.tipo) || 'agente', j, inicio, !!aislado, ef.modelo, ef.esfuerzo);
-      if (j.is_error && codigo === 0) return alTerminar(String(j.result || 'Error del agente').slice(0, 400), texto, { herramientas, turnos: j.num_turns, costoUSD: j.total_cost_usd });
+      /* Con is_error el motivo real viene en `result` (p. ej. «OAuth session expired»), también con código 1: si se usaba stderr,
+         los avisos del CLI («workspace has not been trusted») llenaban los 400 caracteres y el motivo no se veía (2026-12-22). */
+      if (j.is_error) return alTerminar(mensajeDeError(codigo, j, err, texto), texto, { herramientas, turnos: j.num_turns, costoUSD: j.total_cost_usd });
       turnos = j.num_turns; costoUSD = j.total_cost_usd;
     } catch (_) { /* salida no JSON: queda cruda */ }
     alTerminar(codigo === 0 ? null : (err.slice(0, 400) || texto.slice(0, 400) || 'Terminó con código ' + codigo), texto, { herramientas, turnos, costoUSD });
@@ -2934,6 +2945,6 @@ function montar(a, ruta) {
 
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
-module.exports = { controlLocal, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
+module.exports = { controlLocal, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
   procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio, renderPieza, controlar, promptControl, aplicarCambiosControl,
   bloqueCerebro, bloqueMarco, bloqueDireccion, bloqueAprendizaje, validarDireccion, limpiarDatosMolde, camposMolde, MOLDES, PALETA, aprender, decidirAprendizaje, estadoAprendizaje, leerAprendizaje, servirPlantilla };
