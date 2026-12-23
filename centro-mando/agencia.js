@@ -831,13 +831,13 @@ function decidirAprendizaje(req) {
 
 /* El director escribe primero: el sentido de la pieza baja a todas las placas y a todos los agentes. */
 const DIRECTOR_BORRADOR = 'ESCRIBÍ PRIMERO COMO DIRECTOR DEL PROYECTO. Antes de las placas definí la `direccion` de la pieza: `sentido` (qué cambia para el entrenador con esta pieza, hasta 300 caracteres: derivalo de la consigna y la postura de la dirección, del criterio vigente, del cerebro y de lo que la dirección ya corrigió), `serie` (el rótulo de arriba, por ejemplo «BAJO LA LUPA»), `tono` (hasta 200 caracteres), `pie` (el contexto y la muestra, por ejemplo «Fase regular · 31 partidos · al 27/03/2026»; si no sabés la muestra, no la inventes) y el `arco`: hasta 12 entradas {n, molde, para} con el molde de cada placa y su «para qué». Y `entendi`: UNA frase (hasta 200 caracteres) con lo que entendiste que pide la dirección, para que la lea y te corrija. DESPUÉS armá las placas SIGUIENDO ese arco, una por entrada, con el molde que el arco dice.';
-const MOLDES_BORRADOR = 'MOLDES (la placa NO es siempre titular más bajada; elegí el que cuenta mejor lo que la placa tiene que decir). Cada placa lleva `molde`, `clave` (UNA palabra del titular, que va en celeste) y `datos` según el molde: gancho-marcador {marcadores:[{valor,etiqueta}] hasta 3} · duelo {a:{rol,valor,detalle:[hasta 3; el PRIMER detalle es la etiqueta del número],tono}, b:{...}, liga:{etiqueta,valor}, filtro:[hasta 4]} · barras {metricas:[{nombre, liga (0-100), filas:[{q,valor,pct 0-100,tono} hasta 3]} hasta 2], conclusion} · linea {ejes:[hasta 6], series:[{q,puntos:[números, hasta 6]} hasta 2], apoyo:[hasta 3]} · perfil {a:{rol,chips:[hasta 4],lectura}, b:{...}, sello} · cancha {jugadores:[{id,x,y,tono:"a|b|neutro"} hasta 10; coordenadas 0-100 sobre la MEDIA CANCHA vista desde arriba: y=0 es la línea de fondo (el aro está arriba, en x=50 e y≈11), y crece hacia la mitad de la cancha; x va de 0 a 100 de izquierda a derecha], pasos:[{texto, flechas:[{de:[x,y],a:[x,y],tipo:"corte|pase|bloqueo"} hasta 4]} hasta 3], pie} · captura {lectura} (la imagen sale de `ref`, va en un marco de navegador) · mockup {marco:"navegador|laptop", zoom:{x,y,w,h} (porcentajes 0-100 de la imagen; w y h de 5 como mínimo: la zona a la que la CÁMARA SE ACERCA con movimiento, de la captura entera a la zona llenando la pantalla; elegí una zona chica y concreta, no media pantalla: lo que se ve al final del acercamiento es exactamente lo que dice la lectura), lectura: "Qué ves: <qué ES esa parte de la plataforma y cómo se lee: qué elementos tiene, qué significan sus colores, flechas, ejes o cuadrantes> · Para qué te sirve: <la decisión concreta de la semana que cambia>" (hasta 160 caracteres en total; DESCRIBÍ la función, NO repitas los números ni los nombres de la captura —eso ya se ve en la imagen— y NO pongas «demo»: lo dice el pie. Sacá la descripción de la documentación de esa sección, ver «DÓNDE ESTÁ DESCRIPTA CADA SECCIÓN». Mal: «Equipo 17 ataca y defiende». Bien: «Cada escudo es un equipo según los puntos que anota y recibe cada 100 posesiones; arriba a la derecha, los que hacen las dos cosas»)} (la imagen sale de `ref`: una captura de la plataforma con el acercamiento a la función; NO hay etiquetas sobre la captura: no mandes `marcas`; el titular de la placa dice el BENEFICIO de esa sección, no su nombre, y el nombre de la sección va en `clave` o en la bajada) · tarjetas {items:[{icono:"entrenador|analista|jugador|reloj|grafico|pizarra", titulo de hasta 24, texto de hasta 50 (una línea)} hasta 3]; la bajada va vacía o en 8 palabras} · contraste {apagado:{titulo de hasta 24, items:[hasta 3 de hasta 36]}, encendido:{...}} (sin la herramienta / con la herramienta) · pregunta {llamados:[hasta 2]} · texto (solo de respaldo). `tono` es opcional: "sube" (ventaja), "vigilar" o "baja" (déficit); sin tono el color es neutro. La jugada de una placa «cancha» se describe como DATOS, nunca como dibujo. Si la idea trae imágenes adjuntas, por lo menos una placa es «captura» con su `ref`. Lo que no es dato medido lleva su sello. Sin números inventados: un dato que falta se deja afuera del molde. Cada `valor` de un molde (el número grande) va con 14 caracteres como máximo y SOLO el número con su unidad (42,2% · 48/142 · 1.250 · −2 · 0:05): el contexto va en la etiqueta o el detalle, y todo número grande lleva su etiqueta pegada debajo («114,2 · eficiencia ofensiva»); si no tenés la etiqueta, no la inventes. Un valor más largo no se recorta: el molde no se dibuja y la placa queda como texto. Cada número que pongas en una placa (valores, puntos de la línea, detalles) tiene que repetirse en el campo `dato` de la idea con su fuente: si no está ahí, el control lo frena como «número sin fuente». El sello («estimado», «ejemplo», «demo») vale solo pegado al número, en la misma frase.';
+const MOLDES_BORRADOR = 'MOLDES (la placa NO es siempre titular más bajada; elegí el que cuenta mejor lo que la placa tiene que decir). Cada placa lleva `molde`, `clave` (UNA palabra del titular, que va en celeste) y `datos` según el molde: gancho-marcador {marcadores:[{valor,etiqueta}] hasta 3} · duelo {a:{rol,valor,detalle:[hasta 3; el PRIMER detalle es la etiqueta del número],tono}, b:{...}, liga:{etiqueta,valor}, filtro:[hasta 4]} · barras {metricas:[{nombre, liga (0-100), filas:[{q,valor,pct 0-100,tono} hasta 3]} hasta 2], conclusion} · linea {ejes:[hasta 6], series:[{q,puntos:[números, hasta 6]} hasta 2], apoyo:[hasta 3]} · perfil {a:{rol,chips:[hasta 4],lectura}, b:{...}, sello} · cancha {jugadores:[{id,x,y,tono:"a|b|neutro"} hasta 10; coordenadas 0-100 sobre la MEDIA CANCHA vista desde arriba: y=0 es la línea de fondo (el aro está arriba, en x=50 e y≈11), y crece hacia la mitad de la cancha; x va de 0 a 100 de izquierda a derecha], pasos:[{texto, flechas:[{de:[x,y],a:[x,y],tipo:"corte|pase|bloqueo"} hasta 4]} hasta 3], pie} · captura {lectura} (la imagen sale de `ref`, va en un marco de navegador) · mockup {marco:"navegador|laptop", zoom:{x,y,w,h} (porcentajes 0-100 de la imagen; w y h de 5 como mínimo: la zona a la que la CÁMARA SE ACERCA con movimiento, de la captura entera a la zona llenando la pantalla; elegí una zona chica y concreta, no media pantalla: lo que se ve al final del acercamiento es exactamente lo que dice la lectura), paradas: [{x,y,w,h,texto}] (OPCIONAL, de 2 a 4, en el orden de lectura, en vez del zoom: la cámara recorre la captura POR BLOQUES y para en cada uno; usalo cuando la captura tiene partes que se leen distinto —en una tabla de posiciones, cada zona de color (directo, reclasificación, descenso), en un mapa de cuadrantes, cada cuadrante, en una vista general, cada sección—; cada zona encierra su bloque entero y nada más, y `texto` (hasta 60 caracteres) es la SÍNTESIS de qué significa ese bloque, sin números: «Arriba a la derecha: atacan y defienden mejor que la media»), lectura: "Qué ves: <una frase de síntesis de lo que muestra la captura> · Para qué te sirve: <el uso DIRECTO de lo que se ve>" (Qué ves hasta 90 caracteres y va en la banda del marco; Para qué te sirve hasta 80, una sola línea debajo; nada de listas ni de emojis. El «para qué» sale de lo que la captura muestra, sin estirarlo a una decisión que la captura no sostiene. Mal, en Líderes: «si uno es del rival, definir su marca y el bloqueo de rebote». Bien: «Ver si tu próximo rival tiene a uno de los líderes en esas métricas»; DESCRIBÍ la función, NO repitas los números ni los nombres de la captura —eso ya se ve en la imagen— y NO pongas «demo»: lo dice el pie. Sacá la descripción de la documentación de esa sección, ver «DÓNDE ESTÁ DESCRIPTA CADA SECCIÓN». Mal: «Equipo 17 ataca y defiende». Bien: «Cada escudo es un equipo según los puntos que anota y recibe cada 100 posesiones; arriba a la derecha, los que hacen las dos cosas»)} (la imagen sale de `ref`: una captura de la plataforma con el acercamiento a la función; NO hay etiquetas sobre la captura: no mandes `marcas`; el titular de la placa dice el BENEFICIO de esa sección, no su nombre, y el nombre de la sección va en `clave` o en la bajada) · tarjetas {items:[{icono:"entrenador|analista|jugador|reloj|grafico|pizarra", titulo de hasta 24, texto de hasta 50 (una línea)} hasta 3]; la bajada va vacía o en 8 palabras} · contraste {apagado:{titulo de hasta 24, items:[hasta 3 de hasta 36]}, encendido:{...}} (sin la herramienta / con la herramienta) · pregunta {llamados:[hasta 2]} · texto (solo de respaldo). `tono` es opcional: "sube" (ventaja), "vigilar" o "baja" (déficit); sin tono el color es neutro. La jugada de una placa «cancha» se describe como DATOS, nunca como dibujo. Si la idea trae imágenes adjuntas, por lo menos una placa es «captura» con su `ref`. Lo que no es dato medido lleva su sello. Sin números inventados: un dato que falta se deja afuera del molde. Cada `valor` de un molde (el número grande) va con 14 caracteres como máximo y SOLO el número con su unidad (42,2% · 48/142 · 1.250 · −2 · 0:05): el contexto va en la etiqueta o el detalle, y todo número grande lleva su etiqueta pegada debajo («114,2 · eficiencia ofensiva»); si no tenés la etiqueta, no la inventes. Un valor más largo no se recorta: el molde no se dibuja y la placa queda como texto. Cada número que pongas en una placa (valores, puntos de la línea, detalles) tiene que repetirse en el campo `dato` de la idea con su fuente: si no está ahí, el control lo frena como «número sin fuente». El sello («estimado», «ejemplo», «demo») vale solo pegado al número, en la misma frase.';
 /* Las reglas de producción de la plantilla (2026-12-12): una placa = un foco. El servidor las vuelve a aplicar (validarBorrador), pero el borrador tiene que nacer ya con ellas. */
 const REGLAS_PRODUCCION = 'REGLAS DE LA PLACA (la plantilla no achica la letra: lo que no entra se parte o se recorta): UN solo foco por placa; hasta 40 palabras por placa sumando titular, bajada y textos del molde; titular de 8 palabras como máximo; una pieza de carrusel lleva entre 5 y 8 placas. Una bajada larga no va: se parte en dos placas o se recorta. El acento (celeste, oro) va solo en la palabra clave, el dato y la flecha.';
 /* El autochequeo que viaja en el borrador: el control LOCAL (gratis) lo lee. «duda» no es un error: es lo que la dirección tiene que mirar antes de aprobar. */
 const AUTOCHEQUEO_BORRADOR = 'AUTOCHEQUEO (lo hacés vos al terminar, antes de responder): DATOS (P3): cada número de las placas sale de los datos, de la consigna o de las referencias de esta idea, o lleva el sello «estimado», «ejemplo» o «demo» PEGADO al número (en la misma frase: «73% (demo)»); nada inventado. Y TODO número que uses en una placa (también los que sacaste de los datos) tiene que estar además escrito en el campo `dato` de la idea (o en `lectura`) con su fuente: el control automático busca los números ahí, y uno que no esté lo frena. PRIVACIDAD (P5): sin menores ni categorías formativas, sin tono negativo hacia personas o clubes y nada específico y explotable de un equipo nombrado. Nombres reales, escudos reales (también de clubes clientes) y las capturas de la demo NO son duda (criterio vigente, MEMORIA_CONTENIDO §15.3). Marcá «duda» SOLO por menores o formativas, tono negativo, lo específico y explotable de un equipo nombrado, una debilidad de un club cliente, scouting privado, o datos de la demo atribuidos con nombre a un club real. Devolvelo en `autochequeo`: {"datos":"ok|duda","privacidad":"ok|duda","notas":[hasta 3 frases cortas con lo que dudás]}. En `notas` va SOLO lo que dudás: nada de aclaraciones sobre lo que está permitido. Ante la duda, marcá «duda» y decí por qué: no la tapes.';
 const ESTRUCTURA_BRIEF = {
-  plataforma: 'ESTRUCTURA SUGERIDA (plataforma): gancho → problema (molde «contraste») → vista general (molde «mockup») → una placa por sección de la plataforma (molde «mockup», de 3 a 5: titular = el beneficio de esa sección, la cámara se acerca a la zona exacta, lectura «Qué ves · Para qué te sirve»; el número real lo muestra la captura y la lectura no lo repite) → para quién (molde «tarjetas») → cierre con «Todo esto, de tu equipo y tu liga» y «Pedí una demo». Cada sección sin su beneficio no está terminada. Referentes de estética: ver ANALISIS_COMPETENCIA.md §3 bis. La serie va solo en la portada: en las demás placas el rótulo de sección es la bajada (una a tres palabras, «Tabla de posiciones»). DÓNDE ESTÁ DESCRIPTA CADA SECCIÓN (leela antes de escribir la lectura de su placa): Principal (resumen general con equipos, jugadores, partidos y mejor ataque; líderes · promedios por jugador; tabla; mapa ORTG vs DRTG) → index.html (sección Principal) y js/sgadd-charts.js · Tabla de posiciones (zonas, desempate FIBA, movimiento ▲▼) → docs/claude/competencia-fases-fixture.md (puntos 16, 132 y 184) y js/sgadd-clasificacion.js · ORTG, DRTG y NET por 100 posesiones → js/sgadd-glosario.js y docs/claude/datos-y-motor.md (punto 66) · Equipos y Diagnóstico → docs/claude/equipos-y-diagnostico.md · Jugadores, rankings y umbrales → docs/claude/jugadores-y-umbrales.md · Scouting y Simulador → docs/claude/scouting-y-simulador.md · Fixture y fases → docs/claude/competencia-fases-fixture.md · Ciclos y play-by-play → docs/claude/laboratorio-pbp-ciclos.md · Fichajes → docs/claude/fichajes-y-lnb.md · Métricas → contenido/memoria/GLOSARIO_CONTENIDO.md.',
+  plataforma: 'ESTRUCTURA SUGERIDA (plataforma): gancho → problema (molde «contraste») → vista general (molde «mockup») → una placa por sección de la plataforma (molde «mockup», de 3 a 5: titular = el beneficio de esa sección, la cámara se acerca a la zona exacta o, si la sección tiene bloques que se leen distinto (las zonas de la tabla, los cuadrantes del mapa), la recorre con «paradas», lectura «Qué ves · Para qué te sirve» en síntesis; el número real lo muestra la captura y la lectura no lo repite) → para quién (molde «tarjetas») → cierre con «Todo esto, de tu equipo y tu liga» y «Pedí una demo». Cada sección sin su beneficio no está terminada. Con el pie «Demo · datos de muestra» NO escribas «(demo)» en ninguna placa: el pie ya lo dice en todas. Referentes de estética: ver ANALISIS_COMPETENCIA.md §3 bis. La serie va solo en la portada: en las demás placas el rótulo de sección es la bajada (una a tres palabras, «Tabla de posiciones»). DÓNDE ESTÁ DESCRIPTA CADA SECCIÓN (leela antes de escribir la lectura de su placa): Principal (resumen general con equipos, jugadores, partidos y mejor ataque; líderes · promedios por jugador; tabla; mapa ORTG vs DRTG) → index.html (sección Principal) y js/sgadd-charts.js · Tabla de posiciones (zonas, desempate FIBA, movimiento ▲▼) → docs/claude/competencia-fases-fixture.md (puntos 16, 132 y 184) y js/sgadd-clasificacion.js · ORTG, DRTG y NET por 100 posesiones → js/sgadd-glosario.js y docs/claude/datos-y-motor.md (punto 66) · Equipos y Diagnóstico → docs/claude/equipos-y-diagnostico.md · Jugadores, rankings y umbrales → docs/claude/jugadores-y-umbrales.md · Scouting y Simulador → docs/claude/scouting-y-simulador.md · Fixture y fases → docs/claude/competencia-fases-fixture.md · Ciclos y play-by-play → docs/claude/laboratorio-pbp-ciclos.md · Fichajes → docs/claude/fichajes-y-lnb.md · Métricas → contenido/memoria/GLOSARIO_CONTENIDO.md.',
   tactica: 'ESTRUCTURA SUGERIDA (táctica): gancho-marcador → duelo o barras → línea → perfil o cancha → captura → pregunta.',
   formativa: 'ESTRUCTURA SUGERIDA (formativa): sin nombres de jugadores; el foco va en el ejercicio y en lo que se entrena, no en quién lo hizo.',
 };
@@ -1302,7 +1302,7 @@ function promptBorrador(b, i) {
 const txt = (v, max) => (typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '')).trim().slice(0, max);
 /* Como txt, pero si no entra corta en la última palabra entera y cierra con «…»: la lectura «Qué ves · Para qué te sirve» de 2026-12-22-p3 salía cortada a mitad de palabra («saber la muestr»). */
 const txtPalabra = (v, max) => { const s = txt(v, 100000); if (s.length <= max) return s; const c = s.slice(0, max - 1); const k = c.lastIndexOf(' '); return (k > max * 0.6 ? c.slice(0, k) : c).replace(/[\s,;:·.—-]+$/, '') + '…'; };
-const TOPE_LECTURA_MOCKUP = 200;
+const TOPE_LECTURA_MOCKUP = 200, TOPE_TEXTO_PARADA = 70;
 /* ¿La placa tiene algo para decir? Texto, o un molde con datos (o una captura / pregunta con titular): una placa con molde y datos válidos NO se descarta por tener la bajada vacía. */
 function contenidoMolde(p) {
   const m = camposMolde(p);
@@ -1399,6 +1399,10 @@ function limpiarDatosMoldeSinTope(molde, datos) {
     if (zw !== null && zh !== null && zx !== null && zy !== null && zw >= 5 && zh >= 5) out.zoom = { x: Math.min(zx, 100 - zw), y: Math.min(zy, 100 - zh), w: zw, h: zh };
     const marcas = listaDe(d.marcas, 2).map((m) => { const o = objeto(m); const x = numEn(o.x, 0, 100, null), y = numEn(o.y, 0, 100, null); return x === null || y === null ? null : { x, y, texto: txt(o.texto, 40) }; }).filter(Boolean);
     if (marcas.length) out.marcas = marcas;
+    /* Las paradas del recorrido (2 a 4): cada una una zona válida como el zoom, con su texto corto (lo que dice la banda cuando la cámara está ahí). */
+    const paradas = listaDe(d.paradas, 8).map((q) => { const o = objeto(q); const w = numEn(o.w, 0, 100, null), h = numEn(o.h, 0, 100, null), x = numEn(o.x, 0, 100, null), y = numEn(o.y, 0, 100, null);
+      return w === null || h === null || x === null || y === null || w < 5 || h < 5 ? null : { x: Math.min(x, 100 - w), y: Math.min(y, 100 - h), w, h, texto: txtPalabra(String(typeof o.texto === 'string' ? o.texto : '').replace(/\s*\((?:datos? )?demo\)/gi, ''), TOPE_TEXTO_PARADA) }; }).filter(Boolean).slice(0, 4);
+    if (paradas.length >= 2) out.paradas = paradas;
     /* «(demo)» no va en la lectura: lo dice el pie de la pieza (2026-12-22, la dirección). */
     const l = txtPalabra(String(typeof d.lectura === 'string' ? d.lectura : '').replace(/\s*\((?:datos? )?demo\)/gi, ''), TOPE_LECTURA_MOCKUP); if (l) out.lectura = l;
     return out;
@@ -1908,37 +1912,100 @@ const barraNavegador = '<div class="bar" aria-hidden="true"><i></i><i></i><i></i
 const ZOOM_MAX = 3.5; /* más que eso pixela la captura y se pierde el contexto */
 /* La cámara: la capa .camara tiene la forma de la IMAGEN (ai = ancho/alto) y la pantalla la del recorte (ap). Las traslaciones van en % del tamaño de la capa
    (el de CSS translate). Con ai = ap es la cuenta de siempre. `ini` es el plano de arranque: la captura ENTERA dentro de la pantalla, centrada. */
-function camaraDeZoom(z, ai, ap) {
+function camaraDeZoom(z, ai, ap, ajusta) {
   ai = ai > 0 ? ai : 1.6; ap = ap > 0 ? ap : ai;
   const k = ai / ap; /* alto visible de la pantalla, en «altos de imagen» */
-  const s = Math.max(Math.min(1, k), Math.min(ZOOM_MAX, 100 / z.w, (100 * k) / z.h));
+  /* La captura CUBRE la pantalla siempre (escala >= max(1, k)): con la escala de «entra entera» quedaban franjas vacías entre la ventana y la imagen
+     (2026-12-23, la dirección: «esos espacios no deben estar»). */
+  const cubre = Math.max(1, k), sW = 100 / z.w, sH = (100 * k) / z.h;
+  /* Una zona mucho más alta (o más ancha) que la pantalla no se achica hasta entrar entera: así la tabla de posiciones quedaba ilegible. Se acerca hasta el
+     ancho (o el alto) de la zona y la cámara la RECORRE de punta a punta (`pan`), con tiempo para leerla. */
+  const vertical = !ajusta && sH < sW * 0.75, horizontal = !ajusta && sW < sH * 0.75;
+  const s = Math.max(cubre, Math.min(ZOOM_MAX, vertical ? sW : horizontal ? sH : Math.min(sW, sH)));
   const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
   const acota = (v, vis) => { const min = vis - 100 * s; return min > 0 ? min / 2 : Math.max(min, Math.min(0, v)); }; /* que nunca se vea el borde; si sobra, centrada */
-  const s0 = Math.min(1, k);
-  return { s, tx: acota(50 - s * cx, 100), ty: acota(50 * k - s * cy, 100 * k), ini: { s: s0, tx: ((1 - s0) / 2) * 100, ty: (k - s0) * 50 } };
+  const ini = { s: cubre, tx: ((1 - cubre) / 2) * 100, ty: (k - cubre) * 50 };
+  if (vertical) {
+    const a = acota(-s * z.y, 100 * k), b = acota(100 * k - s * (z.y + z.h), 100 * k);
+    return { s, tx: acota(50 - s * cx, 100), ty: a, ini, pan: Math.abs(a - b) > 1 ? { tx: acota(50 - s * cx, 100), ty: b } : null };
+  }
+  if (horizontal) {
+    const a = acota(-s * z.x, 100), b = acota(100 - s * (z.x + z.w), 100);
+    return { s, tx: a, ty: acota(50 * k - s * cy, 100 * k), ini, pan: Math.abs(a - b) > 1 ? { tx: b, ty: acota(50 * k - s * cy, 100 * k) } : null };
+  }
+  return { s, tx: acota(50 - s * cx, 100), ty: acota(50 * k - s * cy, 100 * k), ini, pan: null };
 }
+/* Cuánto dura el scroll de una captura sin zoom: más cuanto más queda fuera de la pantalla (la tabla alta necesita tiempo para leerse). */
+const durDesliza = (ai, ap) => Math.min(18, 6 + 14 * (1 - Math.min(ai / ap, ap / ai)));
+/* Cuánto dura la cámara: 4 s para acercarse; si recorre la zona, el recorrido suma según la distancia (en % de la capa). */
+const durCamara = (cam) => (cam.pan ? Math.min(16, 6 + Math.hypot(cam.pan.tx - cam.tx, cam.pan.ty - cam.ty) / 12) : 4);
 /* Forma de la pantalla: la del recorte del zoom (o la de la imagen sin zoom), entre 4:5 (vertical) y 16:9 (horizontal). */
 const AR_MIN = 0.8, AR_MAX = 16 / 9;
 const formaPantalla = (z, ai) => Math.max(AR_MIN, Math.min(AR_MAX, z ? (z.w * ai) / z.h : ai));
-function mockupHtml(d, src, alt, dims) {
-  const z = d.zoom, laptop = d.marco === 'laptop';
-  const ai = dims ? dims.w / dims.h : 1.6, ap = formaPantalla(z, ai);
+/* EL RECORRIDO POR PARADAS (2026-12-23, la dirección: «el zoom de la tabla debe mostrar la distinción de cada zona e ir recorriéndola por bloques; lo mismo
+   con el mapa, destacando de qué trata cada cuadrante»). Con `paradas` (2 a 4 zonas) la cámara arranca en la captura entera y para en cada una: se acerca,
+   la recuadra y la banda de abajo del marco dice qué es ese bloque. NO es una etiqueta sobre la captura (eso se sacó el 2026-12-22): es el subtítulo del marco.
+   Cada placa lleva sus @keyframes (el nombre sale de una huella; adentro solo hay números): con variables de CSS no se reparten N paradas. */
+const PARADA_INI = 0.8, PARADA_MOV = 1.0, PARADA_QUIETA = 2.6;
+function recorridoParadas(ps, ai) {
+  const forma = ps.reduce((a, z) => a + (z.w * ai) / z.h, 0) / ps.length;
+  const ap = Math.max(1, Math.min(AR_MAX, forma)); /* horizontal o cuadrada: la cámara se mueve, la pantalla no necesita ser alta */
+  const dur = PARADA_INI + ps.length * (PARADA_MOV + PARADA_QUIETA), pc = (t) => +((t / dur) * 100).toFixed(2);
+  const tramos = ps.map((_, i) => { const t0 = PARADA_INI + i * (PARADA_MOV + PARADA_QUIETA); return { llega: pc(t0 + PARADA_MOV), sale: pc(t0 + PARADA_MOV + PARADA_QUIETA) }; });
+  return { ap, dur, tramos, ini: pc(PARADA_INI), cams: ps.map((z) => camaraDeZoom(z, ai, ap, true)) };
+}
+const trCam = (c, sc) => 'translate(' + f1(c.tx) + '%,' + f1(c.ty) + '%) scale(' + sc.toFixed(2) + ')';
+/* `lec` = partesLectura(lectura) o null: «Qué ves» va en la banda del marco (sin emojis: en la vertical rompían la lectura, 2026-12-23) y la decisión, abajo. */
+function mockupHtml(d, src, alt, dims, lec) {
+  const z = d.zoom, laptop = d.marco === 'laptop', ps = Array.isArray(d.paradas) && d.paradas.length >= 2 ? d.paradas : null;
+  const ai = dims ? dims.w / dims.h : 1.6;
+  const rec = ps ? recorridoParadas(ps, ai) : null, ap = rec ? rec.ap : formaPantalla(z, ai);
   const img = '<img class="ref" src="' + escHtml(src) + '" alt="' + escHtml(alt || '') + '">';
   /* Sin zoom, la captura no queda quieta: se DESLIZA como un scroll (2026-12-22, la dirección: «que se vea como un scroll»). object-position va de 0 0 a 100% 100%:
-     en una captura alta se mueve en vertical y en una ancha en horizontal, sin calcular nada. La base es el comienzo (arriba / izquierda): una foto fija o
-     prefers-reduced-motion la muestran desde ahí. */
-  let cuerpo = '<img class="ref desliza" data-capa="scroll" src="' + escHtml(src) + '" alt="' + escHtml(alt || '') + '">', cam = null;
-  if (z) {
-    cam = camaraDeZoom(z, ai, ap);
-    const fin = 'translate(' + f1(cam.tx) + '%,' + f1(cam.ty) + '%) scale(' + cam.s.toFixed(2) + ')';
-    const ini = 'translate(' + f1(cam.ini.tx) + '%,' + f1(cam.ini.ty) + '%) scale(' + cam.ini.s.toFixed(2) + ')';
+     en una captura alta se mueve en vertical y en una ancha en horizontal, sin calcular nada. La base es el comienzo (arriba / izquierda). */
+  let cuerpo = '<img class="ref desliza" data-capa="scroll" style="--dur:' + durDesliza(ai, ap).toFixed(1) + 's" src="' + escHtml(src) + '" alt="' + escHtml(alt || '') + '">', estilo = '', subt = '';
+  const vesTxt = lec ? lec.ves.join(' · ') : '';
+  if (rec) {
+    const id = 'r' + crypto.createHash('sha1').update(String(src) + JSON.stringify(ps)).digest('hex').slice(0, 8), n = ps.length, dur = rec.dur.toFixed(1) + 's';
+    const trs = rec.cams.map((c) => trCam(c, c.s)), ini = trCam(rec.cams[0].ini, rec.cams[0].ini.s);
+    const ventana = (i) => { const t = rec.tramos[i], ult = i === n - 1; return '@keyframes ' + id + 'v' + i + '{0%,' + Math.max(0, t.llega - 4).toFixed(2) + '%{opacity:0}' + t.llega + '%,' + (ult ? '100' : Math.max(t.llega, t.sale - 3).toFixed(2)) + '%{opacity:1}' + (ult ? '' : t.sale + '%,100%{opacity:0}') + '}'; };
+    estilo = '<style>@keyframes ' + id + '{0%,' + rec.ini + '%{transform:' + ini + '}' + rec.tramos.map((t, i) => t.llega + '%,' + t.sale + '%{transform:' + trs[i] + '}').join('') + '}' + ps.map((_, i) => ventana(i)).join('') + '</style>';
+    const zonas = ps.map((q, i) => '<i class="zona' + (i === n - 1 ? ' ult' : '') + '" style="left:' + f1(q.x) + '%;top:' + f1(q.y) + '%;width:' + f1(q.w) + '%;height:' + f1(q.h) + '%;border-width:' + (0.5 / rec.cams[i].s).toFixed(2) + 'cqw;animation:' + id + 'v' + i + ' ' + dur + ' linear .5s both"></i>').join('');
+    cuerpo = '<div class="camara" data-capa="zoom" style="--fin:' + trs[n - 1] + ';aspect-ratio:' + ai.toFixed(3) + ';animation:' + id + ' ' + dur + ' cubic-bezier(.65,0,.35,1) .5s both">' + img + zonas + '</div>';
+    /* El texto de cada parada; si la parada no trae, la parte de «Qué ves» del mismo orden. */
+    const textos = ps.map((q, i) => q.texto || (lec && lec.ves[i]) || '');
+    if (textos.some(Boolean)) subt = '<div class="subt" data-capa="lectura"><b class="rot">Qué ves</b><div class="subt-t">' + textos.map((t, i) => '<span class="' + (i === n - 1 ? 'ult' : 'pp') + '" style="animation:' + id + 'v' + i + ' ' + dur + ' linear .5s both">' + escHtml(capital(t)) + '</span>').join('') + '</div></div>';
+  } else if (z) {
+    const cam = camaraDeZoom(z, ai, ap);
+    const fin = trCam(cam, cam.s), ini = trCam(cam.ini, cam.ini.s), fin2 = cam.pan ? trCam(cam.pan, cam.s) : fin;
     const zona = '<i class="zona" style="left:' + f1(z.x) + '%;top:' + f1(z.y) + '%;width:' + f1(z.w) + '%;height:' + f1(z.h) + '%;border-width:' + (0.5 / cam.s).toFixed(2) + 'cqw"></i>';
-    cuerpo = '<div class="camara" data-capa="zoom" style="' + escHtml('--fin:' + fin + ';--ini:' + ini + ';aspect-ratio:' + ai.toFixed(3)) + '">' + img + zona + '</div>';
+    cuerpo = '<div class="camara' + (cam.pan ? ' recorre' : '') + '" data-capa="zoom" style="' + escHtml('--fin:' + fin + ';--fin2:' + fin2 + ';--ini:' + ini + ';--dur:' + durCamara(cam).toFixed(1) + 's;aspect-ratio:' + ai.toFixed(3)) + '">' + img + zona + '</div>';
   }
-  /* Las marcas (punto + etiqueta) ya NO se pintan (2026-12-22, la dirección: «molesta y no aclara lo que se hace zoom»; ninguna cuenta
-     del nicho pone etiquetas sobre una captura, ver contenido/memoria/ANALISIS_COMPETENCIA.md). La explicación va en la lectura, debajo.
-     Un borrador viejo que las traiga se sigue viendo, sin ellas. */
-  return '<div class="marco ' + (laptop ? 'laptop' : 'navegador') + ' mockup a-pop d2" data-capa="imagen" style="--ar:' + ap.toFixed(3) + '">' + (laptop ? '' : barraNavegador) + '<div class="pantalla" style="aspect-ratio:' + ap.toFixed(3) + '">' + cuerpo + '</div>' + (laptop ? '<div class="base" aria-hidden="true"></div>' : '') + '</div>';
+  if (!subt && vesTxt) subt = '<div class="subt" data-capa="lectura"><b class="rot">Qué ves</b><div class="subt-t"><span class="uno">' + palabrasEnOrden(capital(vesTxt), z ? 2 : 1).html + '</span></div></div>';
+  /* Las marcas (punto + etiqueta) ya NO se pintan (2026-12-22, la dirección: «molesta y no aclara lo que se hace zoom»). Un borrador viejo que las traiga se sigue viendo, sin ellas. */
+  return '<div class="marco ' + (laptop ? 'laptop' : 'navegador') + ' mockup a-pop d2" data-capa="imagen" style="--ar:' + ap.toFixed(3) + '">' + estilo + (laptop ? '' : barraNavegador) + '<div class="pantalla" style="aspect-ratio:' + ap.toFixed(3) + '">' + cuerpo + '</div>' + subt + (laptop ? '<div class="base" aria-hidden="true"></div>' : '') + '</div>';
+}
+const capital = (t) => { const x = String(t || '').trim(); return x.charAt(0).toUpperCase() + x.slice(1); };
+/* Las palabras aparecen de a una (2026-12-23, la dirección: «como si lo estuviera leyendo el usuario»): animation-delay creciente y fill both (la foto fija las muestra todas). */
+function palabrasEnOrden(x, t0) {
+  let k = 0;
+  const html = escHtml(x).split(/\s+/).filter(Boolean).map((w) => '<span class="w" style="animation-delay:' + (t0 + 0.11 * k++).toFixed(2) + 's">' + w + '</span>').join(' ');
+  return { html, fin: t0 + 0.11 * k };
+}
+/* LA LECTURA DE UNA CAPTURA: «Qué ves: <síntesis> · Para qué te sirve: <uso directo>». «Qué ves» va en la banda del marco (mockupHtml); acá, la decisión. */
+const RE_LECTURA = /^\s*qu[ée]\s+ves\s*:\s*([\s\S]*?)\s*(?:[·|•]\s*)?para\s+qu[ée]\s+(?:te\s+)?sirve\s*:\s*([\s\S]*)$/i;
+function partesLectura(t) {
+  const m = RE_LECTURA.exec(String(t || ''));
+  if (!m) return null;
+  const ves = m[1].replace(/[·|•\s]+$/, '').split(/\s*;\s*/).map((x) => x.trim().replace(/[.,]+$/, '')).filter(Boolean).slice(0, 4);
+  const sirve = m[2].trim();
+  return ves.length && sirve ? { ves, sirve } : null;
+}
+/* La línea de «Para qué sirve» (o la lectura entera, si no viene con ese formato). */
+function lecturaHtml(t, t0) {
+  const pl = partesLectura(t);
+  if (!pl) return '<div class="lect" data-capa="lectura">' + palabrasEnOrden(t, t0).html + '</div>';
+  return '<p class="sirve-l" data-capa="conclusion"><b class="rot">Para qué sirve</b> ' + palabrasEnOrden(capital(pl.sirve), t0).html + '</p>';
 }
 /* PURO. El cuerpo de una placa según su molde: el titular, el dibujo y la bajada. `m` trae molde y datos ya saneados; sin datos útiles, lo que hay se pinta. */
 function cuerpoMolde(p0, m, src, dims) {
@@ -1979,7 +2046,10 @@ function cuerpoMolde(p0, m, src, dims) {
     /* La bajada va ARRIBA del titular como rótulo de sección (ESTILO_PIEZA §8: «chip de sección»): abajo de la lectura se encimaba con el pie cuando la lectura
        ocupaba tres renglones (2026-12-22-p3, placas 2, 4 y 6). */
     const sec = limpio(p.texto) ? '<div class="sec' + anim('fade', 1) + '" data-capa="contexto">' + escHtml(limpio(p.texto).replace(/[.;:]+$/, '')) + '</div>' : ''; /* un rótulo no lleva punto final */
-    return sec + titulo + mockupHtml(d, src, p.titulo, dims) + (d.lectura ? '<div class="lect' + anim('sube', 4) + '" data-capa="lectura">' + escHtml(d.lectura) + '</div>' : '');
+    /* La captura manda (2026-12-23, la dirección: «queda la imagen muy chica»): «Qué ves» va en la banda del marco y abajo queda UNA línea, la decisión.
+       La decisión aparece cuando la cámara ya llegó a la primera zona. */
+    const lec = partesLectura(d.lectura);
+    return sec + titulo + mockupHtml(d, src, p.titulo, dims, lec) + (d.lectura ? lecturaHtml(d.lectura, d.paradas ? 2.4 : d.zoom ? 2.2 : 1.2) : '');
   }
   if (m.molde === 'tarjetas') return titulo + '<div class="tarjetas">' + d.items.map((it, k) => '<div class="tj' + anim('sube', 2 + k) + '" data-capa="numero"><span class="ic">' + iconoSvg(it.icono) + '</span><div>' + (it.titulo ? '<b>' + escHtml(it.titulo) + '</b>' : '') + (it.texto ? '<p>' + escHtml(it.texto) + '</p>' : '') + '</div></div>').join('') + '</div>' + baj(6);
   if (m.molde === 'contraste') {
@@ -2000,7 +2070,7 @@ const SCRIPT_VISOR = '(function(){var P=[].slice.call(document.querySelectorAll(
   'function R(e){A(e).forEach(function(a){a.cancel();a.play()})}' +
   'P.forEach(function(p){var b=p.querySelector("[data-play]");if(b)b.addEventListener("click",function(){R(p)})});' +
   'var T=document.getElementById("v-todas");if(T)T.addEventListener("click",function(){P.forEach(R)});' +
-  'var L=document.getElementById("v-linea");if(L)L.addEventListener("input",function(){var t=L.value/100*3500;P.forEach(function(p){A(p).forEach(function(a){a.pause();a.currentTime=t})})});' +
+  'var L=document.getElementById("v-linea");if(L)L.addEventListener("input",function(){var t=L.value/100*16000;P.forEach(function(p){A(p).forEach(function(a){a.pause();a.currentTime=t})})});' +
   'var C=document.getElementById("v-conf");if(C)C.addEventListener("click",function(){var on=document.body.classList.toggle("conf");C.setAttribute("aria-pressed",on?"true":"false")});})();';
 /* LAS REGLAS DE PRODUCCIÓN (2026-12-12). Lienzo 1080×1350 (historias 1080×1920); 1cqw = 10,8 px de lienzo.
    · Margen de seguridad de 90 px = 8,33cqw para TODO el contenido (serie, titular, moldes, contador y pie); en historias, además, 250 px libres arriba (23,15cqw) y
@@ -2081,16 +2151,23 @@ function cssPieza(alto, visor) {
     '.marco .cap{display:flex;justify-content:center;background:var(--noche)}.marco .cap .ref{max-height:40cqw}' +
     '.marco.laptop{padding:1.5cqw 1.5cqw 0;border-radius:2cqw 2cqw 0 0}.marco .base{height:2.5cqw;margin:1.5cqw -1.5cqw 0;background:var(--panel2)}' +
     /* El marco del mockup no se achica: al achicarse le cortaba 55 px de abajo a la captura (y a las marcas). Va al 76 % del ancho para que entren el titular, la lectura y la bajada (medido el 2026-12-22 en las 4 placas mockup de 2026-12-09-p1). */
-    '.mockup{flex-shrink:0;width:min(100%,calc(var(--ar,1.6) * 44cqw));align-self:center}.cuerpo:has(>.sec){gap:3cqw}.mockup~.lect{font-size:3.3cqw}' /* el gráfico manda: hasta 44cqw de alto (vertical u horizontal según el recorte) y la lectura más chica */ +
+    '.mockup{flex-shrink:0;width:min(100%,calc(var(--ar,1.6) * 50cqw));align-self:center}.cuerpo:has(>.sec){gap:2.2cqw}.mockup~.lect{font-size:3cqw;line-height:1.25}' +
+    '.mlect{display:flex;flex-direction:column;gap:2cqw;min-width:0}.mlect.v{flex-direction:row;align-items:center;gap:3cqw}.mlect.v .mockup{width:min(54cqw,calc(var(--ar,.8) * 64cqw))}.mlect.v .lect{flex:1;min-width:0}' /* el gráfico manda: hasta 44cqw de alto (vertical u horizontal según el recorte) y la lectura más chica */ +
     '.pantalla{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--noche)}.pantalla .ref{width:100%;height:100%;max-height:none;object-fit:cover}' +
-    '.pantalla .desliza{object-position:0 0;animation:desliza 7s ease-in-out .8s infinite alternate}@keyframes desliza{0%,8%{object-position:0 0}92%,100%{object-position:100% 100%}}' +
-    '.camara{position:absolute;left:0;top:0;width:100%;transform-origin:0 0;transform:var(--fin);animation:camara 3.2s cubic-bezier(.65,0,.35,1) .5s both}.camara .ref{width:100%;height:100%;object-fit:cover}' +
+    '.pantalla .desliza{object-position:0 0;animation:desliza var(--dur,8s) ease-in-out .8s infinite alternate}@keyframes desliza{0%,15%{object-position:0 0}85%,100%{object-position:100% 100%}}' +
+    '.camara{position:absolute;left:0;top:0;width:100%;transform-origin:0 0;transform:var(--fin);animation:camara var(--dur,4s) cubic-bezier(.65,0,.35,1) .5s both}.camara .ref{width:100%;height:100%;object-fit:cover}' +
     '.zona{position:absolute;border:.5cqw solid var(--celeste);border-radius:.6cqw;box-shadow:0 0 0 .3cqw rgba(10,25,48,.55);opacity:0;animation:zonaVa 3.7s ease-in-out .3s both}' +
-    '@keyframes camara{0%,28%{transform:var(--ini,none)}80%,100%{transform:var(--fin)}}@keyframes zonaVa{0%{opacity:0}12%,58%{opacity:1}85%,100%{opacity:0}}.a-tras{animation:fade .5s ease-out 3.6s both}' +
+    '@keyframes camara{0%,12%{transform:var(--ini,none)}45%{transform:var(--fin)}88%,100%{transform:var(--fin2,var(--fin))}}.camara.recorre{animation-name:camaraRec}@keyframes camaraRec{0%,6%{transform:var(--ini,none)}22%,30%{transform:var(--fin)}92%,100%{transform:var(--fin2,var(--fin))}}@keyframes zonaVa{0%{opacity:0}12%,58%{opacity:1}85%,100%{opacity:0}}.a-tras{animation:fade .5s ease-out 3.6s both}' +
     '.punto{position:absolute;width:2.6cqw;height:2.6cqw;margin:-1.3cqw 0 0 -1.3cqw;border-radius:50%;background:var(--oro);border:.4cqw solid var(--noche)}' +
     '.marca-t{position:absolute;font-size:2.8cqw;line-height:1.2;font-weight:700;background:var(--oro);color:var(--noche);padding:.6cqw 1.2cqw;border-radius:1cqw}.marca-t.d{transform:translate(2cqw,-50%)}.marca-t.i{transform:translate(-2cqw,-50%)}' +
     '.sec{align-self:flex-start;max-width:100%;overflow-wrap:anywhere;font-family:var(--f-tit);font-weight:700;font-size:3cqw;letter-spacing:.06em;text-transform:uppercase;color:var(--celeste);border:.3cqw solid var(--celeste);border-radius:99cqw;padding:.6cqw 2.4cqw}' +
     '.lect{border:.6cqw solid var(--oro);background:var(--panel);border-radius:2cqw;padding:2.5cqw 3cqw;font-size:3.7cqw;line-height:1.3}' +
+    '.subt{display:flex;gap:1.6cqw;align-items:center;padding:1.4cqw 2.2cqw;background:var(--panel2);border-top:.3cqw solid var(--linea)}.subt-t{display:grid;flex:1;min-width:0}' +
+    '.subt-t>span{grid-area:1/1;font-size:3cqw;line-height:1.25;color:var(--tinta)}.subt-t>.pp{opacity:0}' /* sin animación queda a la vista la última parada, igual que la cámara */ +
+    '.zona.ult{opacity:1}.sirve-l{margin:0;font-size:3.2cqw;line-height:1.3;font-weight:700;color:var(--tinta)}.sirve-l .rot{display:inline-block;background:var(--celeste);margin-right:1.2cqw;vertical-align:.3cqw}.sirve-l .w,.subt .w{animation:fade .35s ease-out both}' +
+    '.lect .w{animation:fade .35s ease-out both}.lect.por{display:flex;flex-direction:column;gap:1.2cqw;padding:1.6cqw 2.6cqw}.lq{display:flex;flex-direction:column;gap:.5cqw}' +
+    '.rot{align-self:flex-start;white-space:nowrap;font-family:var(--f-tit);font-weight:800;font-size:2.9cqw;letter-spacing:.06em;text-transform:uppercase;background:var(--oro);color:var(--noche);border-radius:99cqw;padding:.3cqw 2cqw}' +
+    '.lq.sirve .rot{background:var(--celeste)}.lq ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.3cqw}.lq li{display:grid;grid-template-columns:4.4cqw minmax(0,1fr);gap:1.2cqw;align-items:baseline}.lq li i{font-style:normal}.lq.sirve{display:block}.lq.sirve .rot{display:inline-block;margin:0 1.2cqw .4cqw 0}.lq.sirve p{display:inline;margin:0;font-weight:700;color:var(--tinta)}.mlect.v .lq.sirve .rot{display:table}' +
     '.tarjetas{display:flex;flex-direction:column;gap:2.4cqw}.tj{display:grid;grid-template-columns:11cqw minmax(0,1fr);gap:3cqw;align-items:center;background:var(--panel);border:.3cqw solid var(--linea);border-radius:2cqw;padding:1.6cqw 3cqw}.tj .ic{display:flex;align-items:center;justify-content:center;width:11cqw;height:11cqw;border-radius:50%;background:var(--panel2);color:var(--celeste)}.tj .ic svg{width:6.5cqw;height:6.5cqw}' +
     '.tj b{display:block;font-family:var(--f-tit);font-weight:800;font-size:4.4cqw;line-height:1.1;text-transform:uppercase;letter-spacing:.04em}.tj p{margin:.6cqw 0 0;font-size:3.2cqw;line-height:1.3;color:var(--tenue)}' +
     '.contraste{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3cqw}.cara{min-width:0;background:var(--panel);border:.3cqw solid var(--linea);border-top:1cqw solid var(--baja);border-radius:2cqw;padding:3cqw}.cara.on{border-top-color:var(--sube)}.cara h3{margin:0 0 1.5cqw;font-family:var(--f-tit);font-weight:800;font-size:4.2cqw;line-height:1.1;text-transform:uppercase}.cara ul{margin:0;padding:0;list-style:none}.cara li{overflow-wrap:break-word;hyphens:auto;margin-top:1.4cqw;font-size:3.2cqw;line-height:1.3;color:var(--tenue)}' +
@@ -2113,6 +2190,8 @@ const MARCO_PLACA = '<i class="esq nw"></i><i class="esq ne"></i><i class="esq s
    Devuelve null si la idea no tiene placas con texto. Todo lo que pinta sale escapado y los números del SVG/CSS son números validados y acotados.
    El ancho de diseño es 1080 px y escala por CSS (container query units): una debajo de otra, sin desborde a 375 px. NUNCA achica la letra: una placa vieja que pasa
    del presupuesto de palabras se recorta al pintar (sin partirse) con el mismo criterio que validarBorrador. */
+const RE_PIE_DEMO = /\bdemo\b|datos de muestra/i;
+const sinDemo = (t) => String(t).replace(/\s*\((?:datos? )?(?:demo|de muestra)\)/gi, '').replace(/\s*·\s*demo\b/gi, '');
 function renderPieza(idea, opts) {
   const d = (idea && idea.datos) || {};
   const placas = (Array.isArray(d.placas) ? d.placas : []).filter((p) => p && typeof p === 'object' && (limpio(p.titulo) || limpio(p.texto) || contenidoMolde(p)));
@@ -2123,9 +2202,14 @@ function renderPieza(idea, opts) {
   const dir = d.direccion && typeof d.direccion === 'object' && !Array.isArray(d.direccion) ? d.direccion : {};
   const visor = o.visor === true && /^[A-Za-z0-9_-]{8,64}$/.test(String(o.nonce || ''));
   const N = placas.length;
-  const secciones = placas.map((p0, k) => {
+  /* Con un pie que ya dice «Demo · datos de muestra», el «(demo)» pegado a cada número sobra (2026-12-23, la dirección): se saca de lo que se pinta.
+     Los datos guardados no cambian (el control los sigue leyendo como estaban). */
+  const pieDemo = RE_PIE_DEMO.test(limpio(dir.pie));
+  const sd = (v) => (typeof v === 'string' ? sinDemo(v) : Array.isArray(v) ? v.map(sd) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, sd(b)])) : v);
+  const secciones = placas.map((p00, k) => {
+    const p0 = pieDemo ? sd(p00) : p00;
     const src = srcImagenDePlaca(p0, idea, refs);
-    const m0 = camposMolde(p0); /* molde válido y datos acotados, aunque el banco traiga cualquier cosa */
+    const m0 = pieDemo ? sd(camposMolde(p0)) : camposMolde(p0); /* molde válido y datos acotados, aunque el banco traiga cualquier cosa */
     const rp = recortarPlaca(Object.assign({}, p0, { datos: m0.datos })).placa;
     const p = Object.assign({}, p0, { titulo: rp.titulo, texto: rp.texto }), m = rp.datos ? Object.assign({}, m0, { datos: rp.datos }) : m0;
     const serie = limpio(m.serie) || limpio(dir.serie) || 'MotorStats AR';
@@ -2334,10 +2418,13 @@ function controlLocal(idea) {
   const AVISO_MENORES = 'Menores/formativas: confirmá que no hay nombres, caras ni datos de jugadores menores';
   /* El pie y la serie de la dirección se pintan en TODAS las placas: se controlan junto con la placa 1 (si no, tono, menores o un número sin fuente entran por ahí). */
   const drC = d.direccion && typeof d.direccion === 'object' ? d.direccion : {}, deLaPieza = [limpio(drC.pie), limpio(drC.serie)].filter(Boolean).map((x) => ({ s: x, dato: false }));
+  /* Una pieza de PLATAFORMA con el pie «Demo · datos de muestra» lleva el sello en todas las placas (el pie se pinta en cada una): sus números son los de la
+     demo y no hace falta el «(demo)» pegado (2026-12-23, la dirección). En una pieza táctica el sello sigue yendo pegado al número. */
+  const pieSella = !!(d.brief && d.brief.tipo === 'plataforma') && RE_PIE_DEMO.test(limpio(drC.pie));
   placas.forEach((p, k) => {
     const n = p.n != null ? p.n : k + 1, cad = cadenasDePlaca(p).concat(k === 0 ? deLaPieza : []), junto = cad.map((c) => c.s).join(' · ');
     /* 1 · números sin fuente (el campo `sello` del molde exime a toda la placa; un «demo» o «estimado» solo exime los números que tiene pegados) */
-    if (!(p.datos && p.datos.sello)) {
+    if (!(p.datos && p.datos.sello) && !pieSella) {
       const sin = [];
       cad.forEach((c) => numerosDe(c.s).forEach((x) => {
         if (!c.dato && x.entero && !x.pct && Number(x.key) <= 10) return; /* pasos, «3 tarjetas»: números sueltos en la prosa */
@@ -3045,6 +3132,6 @@ function montar(a, ruta) {
 
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
-module.exports = { controlLocal, bloqueInstrucciones, decisionesCerebro, bloqueCriterio, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, camaraDeZoom, formaPantalla, dimsImagen, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
+module.exports = { mockupHtml, partesLectura, lecturaHtml, controlLocal, bloqueInstrucciones, decisionesCerebro, bloqueCriterio, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, camaraDeZoom, formaPantalla, dimsImagen, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
   procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio, renderPieza, controlar, promptControl, aplicarCambiosControl,
   bloqueCerebro, bloqueMarco, bloqueDireccion, bloqueAprendizaje, validarDireccion, limpiarDatosMolde, camposMolde, MOLDES, PALETA, aprender, decidirAprendizaje, estadoAprendizaje, leerAprendizaje, servirPlantilla };
