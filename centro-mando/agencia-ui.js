@@ -40,7 +40,7 @@ const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercici
   .ag-brief { border:1px solid var(--cel); border-radius:8px; padding:8px 10px; min-width:0; overflow-wrap:anywhere; } .ag-brief p { margin:4px 0; } .ag-brief button, .ag-entendi button { min-height:40px; padding:4px 12px; }
   .ag-tope { display:block; font-size:12px; margin:0 0 4px; }
   .ag-entendi { margin:4px 0; min-width:0; overflow-wrap:anywhere; } .ag-entendi b { display:inline; text-transform:none; letter-spacing:0; font-size:13px; }
-  #ag-prop .ag-guia { border:1px solid var(--borde); border-radius:8px; padding:6px 10px; min-width:0; } #ag-prop .ag-guia summary { cursor:pointer; font-weight:700; } #ag-prop .ag-guia ol { margin:6px 0 2px; padding-left:20px; display:grid; gap:4px; } #ag-prop .ag-ayuda { display:block; font-weight:400; font-size:12px; color:var(--tenue); overflow-wrap:anywhere; }
+  #ag-prop .ag-guia { border:1px solid var(--borde); border-radius:8px; padding:6px 10px; min-width:0; } #ag-prop .ag-guia summary { cursor:pointer; font-weight:700; } #ag-prop .ag-guia ol { margin:6px 0 2px; padding-left:20px; display:grid; gap:4px; } #ag-prop .ag-ayuda { text-transform:none; letter-spacing:normal; display:grid; gap:4px; justify-items:start; font-weight:400; font-size:12px; color:var(--tenue); overflow-wrap:anywhere; border-left:2px solid var(--borde); padding:4px 8px; margin:2px 0 4px; } #ag-prop .ag-ayuda[hidden] { display:none; } #ag-prop .ag-ej { color:var(--texto, inherit); } #ag-prop .ag-tip { background:none; border:0; padding:0 4px; min-width:28px; min-height:28px; cursor:pointer; font-size:15px; line-height:1; } #ag-prop .ag-tip[aria-expanded="true"] { filter:drop-shadow(0 0 4px #F8AC2F); }
   #ag-prop .ag-brief-f { display:grid; gap:6px; border:1px dashed var(--borde); border-radius:8px; padding:8px 10px; min-width:0; } #ag-prop .ag-cap-q { display:grid; gap:4px; margin:2px 0 6px; min-width:0; } #ag-prop .ag-cap-q input { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
   .ag-ajuste { font-size:12px; color:var(--tenue); margin:2px 0; overflow-wrap:anywhere; } .ag-molde { margin-left:6px; }
   .ag-prev { width:100%; height:420px; max-height:70vh; border:1px solid var(--borde); border-radius:8px; background:#050912; }
@@ -594,24 +594,33 @@ function videoDe(i) {
 /* «Proponer»: una idea propia de la dirección entra al mismo circuito (elegir → puertas → producir → aprobar). */
 /* LA GUÍA DE LA IDEA (2026-12-24, la dirección: «un paso a paso para saber qué completar en cada parte»). Es el resumen de contenido/memoria/GUIA_IDEA.md:
    lo mismo que lee la Agencia antes de armar, así quien propone y quien arma siguen el mismo método. */
+/* Cada paso: el campo, de qué trata, un ejemplo (el de la pieza modelo «Qué ves en 30 segundos») y, si se puede, el id del campo que el ejemplo completa
+   (2026-12-24, la dirección: «un pequeño emoji que al tocarlo te diga la sugerencia y un ejemplo ya autocompletado»). `valor`: lo que toma un select. */
 const GUIA_IDEA = [
-  ['Consigna', 'De qué trata y qué tiene que entender el entrenador. Si es de una liga real, nombrá la liga y la zona: la Agencia saca los números del libro, no de la demo.'],
-  ['Formato', 'Carrusel para explicar paso a paso; reel para mostrar movimiento; historias para algo corto del día.'],
-  ['Mensaje', 'UNA frase: lo que tiene que quedar dicho aunque nadie lea el resto.'],
-  ['Público', 'A quién le hablás: entrenador de primera, asistente, coordinador de formativas.'],
-  ['Tipo', 'Táctica (con datos de una liga), plataforma (qué muestra MotorStats) o formativa (sin nombres ni caras de menores).'],
-  ['Cierre', 'Lo que tiene que hacer al final: «Pedí una demo», «Guardalo para el próximo partido».'],
-  ['Postura', 'Tu mirada de entrenador, no datos: qué opinás y qué no querés que diga.'],
-  ['Capturas', 'Solo el panel, entero, sin la barra de la demo ni el menú lateral. En «qué mirar» contá el recorrido: primero el general, después cada bloque, y para qué sirve cada uno. Si hay varios pasos (abrir la campanita), decí el orden.'],
-  ['Después', 'Armar borrador (unos 0,5 USD y 2 minutos) → Ver la pieza → corregí con el chat o el brief → Aprobar (no publica nada).'],
+  { k: 'Consigna', ayuda: 'De qué trata y qué tiene que entender el entrenador. Si es de una liga real, nombrá la liga y la zona: la Agencia saca los números del libro, no de la demo.', ej: 'Mostrar qué ves en los primeros 30 segundos al entrar a MotorStats: el resumen, los líderes, la tabla y el mapa de ataque y defensa.', campo: 'ag-p-consigna' },
+  { k: 'Formato', ayuda: 'Carrusel para explicar paso a paso; reel para mostrar movimiento; historias para algo corto del día.', ej: 'Carrusel', campo: 'ag-p-formato', valor: 'carrusel' },
+  { k: 'Mensaje', ayuda: 'UNA frase: lo que tiene que quedar dicho aunque nadie lea el resto.', ej: 'La primera pantalla te dice en 30 segundos dónde estás parado en la liga.', campo: 'ag-p-b-mensaje' },
+  { k: 'Público', ayuda: 'A quién le hablás: entrenador de primera, asistente, coordinador de formativas.', ej: 'Entrenador o coordinador de un club amateur, con poco tiempo para analizar', campo: 'ag-p-b-publico' },
+  { k: 'Tipo', ayuda: 'Táctica (con datos de una liga), plataforma (qué muestra MotorStats) o formativa (sin nombres ni caras de menores).', ej: 'Plataforma', campo: 'ag-p-b-tipo', valor: 'plataforma' },
+  { k: 'Cierre', ayuda: 'Lo que tiene que hacer al final. La última placa lo usa.', ej: 'Pedí la demo y mirá tu liga en la portada', campo: 'ag-p-b-cta' },
+  { k: 'Postura', ayuda: 'Tu mirada de entrenador, no datos: qué opinás y qué no querés que diga.', ej: 'Anotar más no es rendir más: quiero que se note esa diferencia. Que no parezca que la plataforma es solo para el scouting.', campo: 'ag-p-postura' },
+  { k: 'Capturas', ayuda: 'Solo el panel, entero, sin la barra de la demo ni el menú lateral. En «qué mirar» contá el recorrido: primero el general, después cada bloque, y para qué sirve cada uno. Si hay varios pasos (abrir la campanita), decí el orden.', ej: 'tabla.png → primero la tabla entera, después el texto que explica cada zona, después cada zona del 1 al 17 y qué son las flechas (▲ verde subió, ▼ roja bajó, – gris igual). Para qué sirve: saber qué zona te jugás.' },
+  { k: 'Después', ayuda: 'Armar borrador (unos 0,5 USD y 2 minutos) → Ver la pieza → corregí con el chat o el brief → Aprobar (no publica nada).' },
 ];
-const guiaIdeaHtml = () => '<details class="ag-guia"><summary>📋 Cómo completar una idea, paso a paso</summary><ol>' + GUIA_IDEA.map(([t, x]) => '<li><b>' + esc(t) + ':</b> ' + esc(x) + '</li>').join('') + '</ol></details>';
-const ayuda = (k) => { const g = GUIA_IDEA.find((x) => x[0] === k); return g ? '<span class="ag-ayuda">' + esc(g[1]) + '</span>' : ''; };
+const guiaIdeaHtml = () => '<details class="ag-guia"><summary>📋 Cómo completar una idea, paso a paso</summary><ol>' + GUIA_IDEA.map((g) => '<li><b>' + esc(g.k) + ':</b> ' + esc(g.ayuda) + (g.ej ? ' <i class="tenue">Ej.: ' + esc(g.ej) + '</i>' : '') + '</li>').join('') + '</ol></details>';
+/* El 💡 de cada campo: abre (sin repintar) la sugerencia y el ejemplo; «Usar el ejemplo» lo escribe en el campo, que se puede seguir editando. */
+const ayuda = (k) => {
+  const n = GUIA_IDEA.findIndex((x) => x.k === k), g = GUIA_IDEA[n];
+  if (!g) return '';
+  return ' <button type="button" class="ag-tip" data-ag="tip" data-k="' + n + '" aria-expanded="false" aria-controls="ag-tip-' + n + '" aria-label="Qué va en ' + esc(k) + ' y un ejemplo">💡</button>' +
+    '<span class="ag-ayuda" id="ag-tip-' + n + '" hidden>' + esc(g.ayuda) + (g.ej ? '<span class="ag-ej"><b>Ejemplo:</b> ' + esc(g.ej) + '</span>' : '') +
+    (g.campo ? '<button type="button" class="ag-chico" data-ag="tip-usar" data-k="' + n + '">Usar el ejemplo</button>' : '') + '</span>';
+};
 function formProponer() {
   if (!AG.proponiendo) return '';
   return '<form id="ag-prop" onsubmit="return false" aria-label="Proponer una idea">' + guiaIdeaHtml() + '<label>Título (opcional)<input id="ag-p-titulo" maxlength="120" autocomplete="off"></label>' +
     '<label>Consigna (de qué querés que trate)' + ayuda('Consigna') + '<textarea id="ag-p-consigna" maxlength="1500" rows="3" required></textarea></label>' +
-    '<label>Formato<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option><option value="historias">Historias</option></select></label>' +
+    '<label>Formato' + ayuda('Formato') + '<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option><option value="historias">Historias</option></select></label>' +
     /* Solo con formato «Historias»: la UI lo muestra al elegirlo (change) y el servidor ignora el tipo con otro formato. */
     '<label id="ag-p-tipo-l" hidden>Tipo de historia<select id="ag-p-tipo"><option value="nutricion">Nutrición</option><option value="venta">Venta</option><option value="conexion">Conexión</option></select></label>' +
     '<label id="ag-p-ej-l" class="ag-check"><input type="checkbox" id="ag-p-ej" checked> Incluir ejercicio sugerido</label>' +
@@ -1087,6 +1096,8 @@ document.addEventListener('click', async (ev) => {
       return cargarAgencia();
     }
     if (a === 'proponer-abrir') { AG.proponiendo = !AG.proponiendo; AG.errProp = ''; return pintarAgencia(AG.proponiendo ? '#ag-p-titulo' : '[data-ag="proponer-abrir"]'); }
+    if (a === 'tip') { const p = $('ag-tip-' + b.dataset.k); if (!p) return; p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); return; }
+    if (a === 'tip-usar') { const g = GUIA_IDEA[Number(b.dataset.k)], el = g && g.campo && $(g.campo); if (!el) return; el.value = g.valor || g.ej; el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); return; }
     if (a === 'proponer-cerrar') { AG.proponiendo = false; AG.errProp = ''; return pintarAgencia('[data-ag="proponer-abrir"]'); }
     if (a === 'proponer-enviar') {
       const v = (k) => ($(k) ? $(k).value : ''), consigna = v('ag-p-consigna').trim();
