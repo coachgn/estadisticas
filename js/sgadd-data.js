@@ -170,6 +170,62 @@ const SGADD_DATA = (function () {
     if (slug) _cache.delete(slug); else _cache.clear();
   }
 
+  /* --------------------------------------------------------------------
+     LA SESIÓN CERRADA DESDE EL SERVIDOR
+
+     Una baja o un cambio de clave revoca los tokens emitidos antes: el
+     servidor contesta 401 `REVOCADO`. TODO pedido con token pasa por acá,
+     así que se sale una sola vez, venga de donde venga. El aviso se deja
+     DESPUÉS de `salir()`, que borra las claves `sgadd.*`.
+     -------------------------------------------------------------------- */
+  const AVISO_SESION = 'sgadd.avisoSesion';
+  let _cerrando = false;
+
+  /* La página se está yendo (por `salir()` o por la recarga): mientras tanto
+     nadie consume el aviso ni abre el ingreso, o se lo lleva la página vieja
+     y la nueva abre muda. */
+  function cerrando() { return _cerrando; }
+
+  /* El que usaría una recarga, con el mismo orden que `sgadd-auth.js`: el
+     persistente (admin) antes que el de la pestaña. */
+  function tokenGuardado() {
+    let t = null;
+    try { t = localStorage.getItem('sgadd.token'); } catch (e) { /* modo privado */ }
+    if (!t) { try { t = sessionStorage.getItem('sgadd.token'); } catch (e) { /* modo privado */ } }
+    return t || null;
+  }
+
+  /* UNA RESPUESTA TARDÍA DE UN TOKEN VIEJO NO CIERRA LA SESIÓN NUEVA. Si ya
+     se volvió a ingresar, `salir()` borraría el token recién emitido. */
+  function sesionRevocada(delPedido) {
+    if (_cerrando) return;
+    /* El de memoria ya es otro: esa sesión vieja no le importa a nadie. */
+    if (delPedido !== auth.token()) return;
+    const guardado = tokenGuardado();
+    if (guardado && guardado !== delPedido) {
+      /* Se reingresó en otra pestaña: se recarga para tomar el nuevo. Una
+         sola vez, porque después de recargar el de memoria es ese. */
+      _cerrando = true;
+      try { window.location.reload(); } catch (e) { /* sin ventana */ }
+      return;
+    }
+    if (typeof SGADD_LOGIN === 'undefined' || !SGADD_LOGIN.salir) return;
+    _cerrando = true;
+    SGADD_LOGIN.salir();
+    try { sessionStorage.setItem(AVISO_SESION, 'Tu sesión se cerró. Volvé a ingresar.'); } catch (e) { /* modo privado */ }
+  }
+
+  async function conToken(traer, url, init) {
+    const r = await traer(url, init);
+    if (!r || r.status !== 401) return r;
+    /* El cuerpo se lee una sola vez y se le devuelve ya leído al llamador. */
+    const cuerpo = await r.json().catch(() => null);
+    if (cuerpo && cuerpo.codigo === 'REVOCADO') {
+      sesionRevocada(String((init && init.headers && init.headers.Authorization) || '').replace(/^Bearer /, ''));
+    }
+    return { ok: false, status: 401, json: async () => cuerpo };
+  }
+
   /**
    * Pide una categoría al backend.
    * @returns {Promise<{hojas, hojasTexto, alcance, errores}>}
@@ -183,7 +239,7 @@ const SGADD_DATA = (function () {
       + '?categoria=' + encodeURIComponent(slug);
 
     const traer = (typeof fetch !== 'undefined') ? fetch : (o.fetch);
-    const tarea = traer(url, {
+    const tarea = conToken(traer, url, {
       /* El token va en el HEADER y no en el query string: en el query
          quedaría en los logs del servidor y del proxy. En la URL solo
          viaja la primera vez, en el link que abre el DT, y de ahí se saca
@@ -296,7 +352,7 @@ const SGADD_DATA = (function () {
     const traer = o.fetch || ((typeof fetch !== 'undefined') ? fetch : null);
     if (!traer) return Promise.resolve(null);
 
-    _catalogo = traer(baseApi + '/api/v1/catalogo', {
+    _catalogo = conToken(traer, baseApi + '/api/v1/catalogo', {
       headers: { Authorization: 'Bearer ' + auth.token() },
     }).then(async (r) => {
       const cuerpo = await r.json().catch(() => null);
@@ -334,7 +390,7 @@ const SGADD_DATA = (function () {
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
 
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + ruta, {
+    const r = await conToken(traer, baseApi + ruta, {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + auth.token(),
@@ -373,7 +429,7 @@ const SGADD_DATA = (function () {
        Master: baja la fuente en el acto en vez de servir el caché. */
     const qs = [zona ? 'zona=' + encodeURIComponent(zona) : '', o.refrescar ? 'refrescar=1' : ''].filter(Boolean);
     const url = baseApi + '/api/v1/fixture/' + encodeURIComponent(torneo) + (qs.length ? '?' + qs.join('&') : '');
-    const r = await traerlo(url, { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(traerlo, url, { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -394,7 +450,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     const traerlo = o.fetch || fetch;
     const url = baseApi + '/api/v1/torneos/' + encodeURIComponent(torneo) + '/llave';
-    const r = await traerlo(url, { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(traerlo, url, { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -414,7 +470,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     const traerlo = o.fetch || fetch;
     const url = baseApi + '/api/v1/torneos/' + encodeURIComponent(torneo) + '/rival?equipo=' + encodeURIComponent(equipo);
-    const r = await traerlo(url, { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(traerlo, url, { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -490,7 +546,7 @@ const SGADD_DATA = (function () {
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
     const traer = o.fetch || fetch;
     const url = baseApi + '/api/v1/clientes' + (club ? '?club=' + encodeURIComponent(club) : '');
-    const r = await traer(url, { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(traer, url, { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondio ' + r.status));
@@ -507,7 +563,7 @@ const SGADD_DATA = (function () {
     if (!baseApi) throw Object.assign(new Error('No hay backend configurado.'), { codigo: 'SIN_API' });
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + '/api/v1/fichas', { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(traer, baseApi + '/api/v1/fichas', { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -528,7 +584,7 @@ const SGADD_DATA = (function () {
     if (!baseApi) throw Object.assign(new Error('No hay backend configurado.'), { codigo: 'SIN_API' });
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + '/api/v1/clientes', {
+    const r = await conToken(traer, baseApi + '/api/v1/clientes', {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + auth.token(),
@@ -584,7 +640,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!estadosCompartibles()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + rutaEstados(club, slug), {
+    const r = await conToken(traer, baseApi + rutaEstados(club, slug), {
       headers: { Authorization: 'Bearer ' + auth.token() },
     });
     const cuerpo = await r.json().catch(() => null);
@@ -613,7 +669,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!conSesion()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + '/api/v1/pbp/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug)
+    const r = await conToken(traer, baseApi + '/api/v1/pbp/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug)
       + (equipo ? '?equipo=' + encodeURIComponent(equipo) : ''), {
       headers: { Authorization: 'Bearer ' + auth.token() },
     });
@@ -635,7 +691,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!estadosCompartibles()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + '/api/v1/ciclos/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug)
+    const r = await conToken(traer, baseApi + '/api/v1/ciclos/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug)
       + (equipo ? '?equipo=' + encodeURIComponent(equipo) : ''), { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
@@ -655,7 +711,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!estadosCompartibles()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + '/api/v1/ciclos/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug) + '/gestion'
+    const r = await conToken(traer, baseApi + '/api/v1/ciclos/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug) + '/gestion'
       + (equipo ? '?equipo=' + encodeURIComponent(equipo) : ''), { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
@@ -674,7 +730,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!estadosCompartibles()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + '/api/v1/ciclos/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug)
+    const r = await conToken(traer, baseApi + '/api/v1/ciclos/' + encodeURIComponent(club) + '/' + encodeURIComponent(slug)
       + '/paquete?equipo=' + encodeURIComponent(equipo), { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
@@ -702,7 +758,7 @@ const SGADD_DATA = (function () {
     if (!baseApi) throw Object.assign(new Error('No hay backend configurado.'), { codigo: 'SIN_API' });
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
     const traer = o.fetch || fetch;
-    const r = await traer(baseApi + ruta, { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(traer, baseApi + ruta, { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -771,7 +827,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!baseApi) throw Object.assign(new Error('No hay backend configurado.'), { codigo: 'SIN_API' });
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
-    const r = await (o.fetch || fetch)(baseApi + '/api/v1/cortesias', { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(o.fetch || fetch, baseApi + '/api/v1/cortesias', { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -788,7 +844,7 @@ const SGADD_DATA = (function () {
     const o = opciones || {};
     if (!baseApi) throw Object.assign(new Error('No hay backend configurado.'), { codigo: 'SIN_API' });
     if (!(auth && auth.token())) throw Object.assign(new Error('Falta el token.'), { codigo: 'SIN_TOKEN' });
-    const r = await (o.fetch || fetch)(baseApi + '/api/v1/encuestas', { headers: { Authorization: 'Bearer ' + auth.token() } });
+    const r = await conToken(o.fetch || fetch, baseApi + '/api/v1/encuestas', { headers: { Authorization: 'Bearer ' + auth.token() } });
     const cuerpo = await r.json().catch(() => null);
     if (!r.ok || !cuerpo || !cuerpo.ok) {
       const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
@@ -805,7 +861,7 @@ const SGADD_DATA = (function () {
   function fijarClave(datos, opciones) { return postSinToken('/api/v1/clave', datos, opciones); }
 
   return {
-    configurar, apiConfigurada, origen, base: () => baseApi,
+    configurar, apiConfigurada, origen, base: () => baseApi, cerrando,
     matrizAFilas, matrizALegacy, tipoDeColumna,
     cargarCategoria, cargarDelBackend, limpiarCache, catalogo, guardarCatalogo, equiposDelLibro,
     fixtureDeTorneo, llaveDeTorneo, rivalDeTorneo, prediccionesDeZona,

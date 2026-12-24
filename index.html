@@ -2,6 +2,17 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
+<!-- CSP. REDUCE el daño de un script inyectado, NO lo impide: el panel usa
+     handlers inline, así que script-src lleva 'unsafe-inline' (lo inyectado
+     puede ejecutarse), e img-src admite cualquier https (la columna FOTO de
+     PADRON J trae hosts arbitrarios), así que por la URL de una imagen, o
+     navegando a otro sitio, los datos todavía pueden salir. Lo que sí corta:
+     scripts de terceros, iframes, plugins y que `fetch`/`sendBeacon` vayan a
+     un host fuera de la lista (un `?api=` ajeno queda bloqueado). Chart.js es
+     el único script externo, fijado a su versión y con integridad. Un
+     recurso externo nuevo hay que sumarlo acá. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/chart.js@4.4.4/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://estadisticas-backend.vercel.app https://docs.google.com http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#0B1121" />
 <link rel="manifest" href="manifest.json" />
@@ -58,7 +69,7 @@
      La salida de verdad es dejar de servir Tailwind por CDN (build o copia
      propia), que es un cambio de arquitectura y no de este archivo. Queda
      anotado en el punto 10 con la medicion. -->
-<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js" integrity="sha384-G436+Z2nlA8+PNoeRvWdxKbvOf8E/y+lYxqht2iBwNHTQDV5CJr3+AGVj8fGZi5t" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
 <style>
     /* =================================================================
@@ -4160,7 +4171,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=414" />
+<link rel="stylesheet" href="sgadd.css?v=415" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4368,74 +4379,78 @@
 <script>window.SGADD_API = "https://estadisticas-backend.vercel.app";</script>
 <!-- La medición después del clic (punto 180): ANTES del club, para leer los UTM
      antes de que cualquier script reescriba la barra. -->
-<script src="js/sgadd-medicion.js?v=414"></script>
-<script src="js/sgadd-club.js?v=414"></script>
+<!-- CARGA A DEMANDA: los <script type="text/plain" data-diferido="…"> de
+     abajo no se bajan al arrancar; los trae `SGADD_DIFERIDOS` al entrar a su
+     sección. Dejarlos acá conserva el orden en que dependen entre sí. -->
+<script src="js/sgadd-diferidos.js?v=415"></script>
+<script src="js/sgadd-medicion.js?v=415"></script>
+<script src="js/sgadd-club.js?v=415"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=414"></script>
-<script src="js/sgadd-core.js?v=414"></script>
-<script src="js/sgadd-auth.js?v=414"></script>
+<script src="js/sgadd-config.js?v=415"></script>
+<script src="js/sgadd-core.js?v=415"></script>
+<script src="js/sgadd-auth.js?v=415"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=414"></script>
-<script src="js/sgadd-tour.js?v=414"></script>
-<script src="js/sgadd-glosario.js?v=414"></script>
-<script src="js/sgadd-glosarioui.js?v=414"></script>
-<script src="js/sgadd-comparativa.js?v=414"></script>
-<script src="js/sgadd-comparativaui.js?v=414"></script>
-<script src="js/sgadd-confirmar.js?v=414"></script>
-<script src="js/sgadd-landing.js?v=414"></script>
-<script src="js/sgadd-login.js?v=414"></script>
-<script src="js/sgadd-cortesia.js?v=414"></script>
-<script src="js/sgadd-encuesta-render.js?v=414"></script>
-<script src="js/sgadd-encuestas-admin.js?v=414"></script>
-<script src="js/sgadd-encuestas-resultados.js?v=414"></script>
-<script src="js/sgadd-encuestas-resultadosui.js?v=414"></script>
-<script src="js/sgadd-data.js?v=414"></script>
-<script src="js/sgadd-clientes.js?v=414"></script>
-<script src="js/sgadd-ui.js?v=414"></script>
-<script src="js/sgadd-muestra.js?v=414"></script>
-<script src="js/sgadd-app.js?v=414"></script>
-<script src="js/sgadd-clasificacion.js?v=414"></script>
+<script src="js/sgadd-demo.js?v=415"></script>
+<script src="js/sgadd-tour.js?v=415"></script>
+<script src="js/sgadd-glosario.js?v=415"></script>
+<script src="js/sgadd-glosarioui.js?v=415"></script>
+<script src="js/sgadd-comparativa.js?v=415"></script>
+<script src="js/sgadd-comparativaui.js?v=415"></script>
+<script src="js/sgadd-confirmar.js?v=415"></script>
+<script src="js/sgadd-landing.js?v=415"></script>
+<script src="js/sgadd-login.js?v=415"></script>
+<script src="js/sgadd-cortesia.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=415"></script>
+<script src="js/sgadd-data.js?v=415"></script>
+<script src="js/sgadd-clientes.js?v=415"></script>
+<script src="js/sgadd-ui.js?v=415"></script>
+<script src="js/sgadd-muestra.js?v=415"></script>
+<script src="js/sgadd-app.js?v=415"></script>
+<script src="js/sgadd-clasificacion.js?v=415"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=414"></script>
-<script src="js/sgadd-inscriptos.js?v=414"></script>
-<script src="js/sgadd-fases.js?v=414"></script>
-<script src="js/sgadd-torneos.js?v=414"></script>
-<script src="js/sgadd-hub.js?v=414"></script>
-<script src="js/sgadd-configui.js?v=414"></script>
-<script src="js/sgadd-estados.js?v=414"></script>
-<script src="js/sgadd-buzon.js?v=414"></script>
-<script src="js/sgadd-charts.js?v=414"></script>
-<script src="js/sgadd-personalidad.js?v=414"></script>
-<script src="js/sgadd-rankings.js?v=414"></script>
-<script src="js/sgadd-partido.js?v=414"></script>
-<script src="js/sgadd-informe.js?v=414"></script>
-<script src="js/sgadd-ficha.js?v=414"></script>
-<script src="js/sgadd-mercado.js?v=414"></script>
-<script src="js/sgadd-fichajes.js?v=414"></script>
-  <script src="js/sgadd-rankingpdf.js?v=414"></script>
-<script src="js/sgadd-equipos.js?v=414"></script>
+<script src="js/sgadd-fixture.js?v=415"></script>
+<script src="js/sgadd-inscriptos.js?v=415"></script>
+<script src="js/sgadd-fases.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=415"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=415"></script>
+<script src="js/sgadd-estados.js?v=415"></script>
+<script src="js/sgadd-buzon.js?v=415"></script>
+<script src="js/sgadd-charts.js?v=415"></script>
+<script src="js/sgadd-personalidad.js?v=415"></script>
+<script src="js/sgadd-rankings.js?v=415"></script>
+<script src="js/sgadd-partido.js?v=415"></script>
+<script src="js/sgadd-informe.js?v=415"></script>
+<script src="js/sgadd-ficha.js?v=415"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=415"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=415"></script>
+  <script src="js/sgadd-rankingpdf.js?v=415"></script>
+<script src="js/sgadd-equipos.js?v=415"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=414"></script>
-<script src="js/sgadd-rachas.js?v=414"></script>
-<script src="js/sgadd-jugadores.js?v=414"></script>
-<script src="js/sgadd-4factores.js?v=414"></script>
-<script src="js/sgadd-predicciones.js?v=414"></script>
-<script src="js/sgadd-forma.js?v=414"></script>
-<script src="js/sgadd-scouting.js?v=414"></script>
-<script src="js/sgadd-cancha.js?v=414"></script>
-<script src="js/sgadd-ciclos.js?v=414"></script>
-<script src="js/sgadd-escalones.js?v=414"></script>
-<script src="js/sgadd-pwa.js?v=414"></script>
-<script src="js/sgadd-cicloinforme.js?v=414"></script>
-<script src="js/sgadd-ciclosui.js?v=414"></script>
-<script src="js/sgadd-ciclosadmin.js?v=414"></script>
-<script src="js/sgadd-unidades.js?v=414"></script>
-<script src="js/sgadd-pbp.js?v=414"></script>
-<script src="js/sgadd-rendimiento.js?v=414"></script>
-<script src="js/sgadd-conclusiones.js?v=414"></script>
-<script src="js/sgadd-diagnostico.js?v=414"></script>
+<script src="js/sgadd-niveles.js?v=415"></script>
+<script src="js/sgadd-rachas.js?v=415"></script>
+<script src="js/sgadd-jugadores.js?v=415"></script>
+<script src="js/sgadd-4factores.js?v=415"></script>
+<script src="js/sgadd-predicciones.js?v=415"></script>
+<script src="js/sgadd-forma.js?v=415"></script>
+<script src="js/sgadd-scouting.js?v=415"></script>
+<script src="js/sgadd-cancha.js?v=415"></script>
+<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=415"></script>
+<script src="js/sgadd-escalones.js?v=415"></script>
+<script src="js/sgadd-pwa.js?v=415"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=415"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=415"></script>
+<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=415"></script>
+<script src="js/sgadd-unidades.js?v=415"></script>
+<script src="js/sgadd-pbp.js?v=415"></script>
+<script src="js/sgadd-rendimiento.js?v=415"></script>
+<script src="js/sgadd-conclusiones.js?v=415"></script>
+<script src="js/sgadd-diagnostico.js?v=415"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */
@@ -6456,6 +6471,40 @@ function drawScoutingCharts() {
 }
 
 /* ============ ROUTER ============ */
+/* LOS MÓDULOS DIFERIDOS (js/sgadd-diferidos.js). Si la sección necesita un
+   grupo que todavía no bajó, muestra el cartel de espera, lo pide y vuelve
+   a pasar por el router SOLO si el usuario sigue en la misma sección.
+   Devuelve `true` cuando ya se hizo cargo de la pantalla. */
+function esperarModulos(section, root) {
+  const boton = (rotulo, accion) =>
+    '<button type="button" class="text-xs text-accent underline mr-4" onclick="' + accion + '">' + rotulo + '</button>';
+  const avisar = (texto, botones) => {
+    root.innerHTML = '<div class="card rounded-xl p-4 sm:p-5 border border-hairline">'
+      + '<p class="text-xs text-muted mb-3">' + texto + '</p>' + botones + '</div>';
+  };
+  if (typeof SGADD_DIFERIDOS === 'undefined') return false;
+  const grupo = SGADD_DIFERIDOS.grupoDe(section);
+  if (!grupo || SGADD_DIFERIDOS.listo(grupo)) return false;
+  root.innerHTML = SGADD_UI.cargando('Cargando la sección…', 'una sola vez por visita');
+  SGADD_DIFERIDOS.cargar(grupo).then(
+    () => { if (currentSection === section) renderSection(section); },
+    (e) => {
+      if (currentSection !== section) return;
+      if (e && e.codigo === 'VERSION_NUEVA') {
+        /* Una pestaña vieja con un módulo nuevo se puede romper: se avisa,
+           y se deja seguir a quien no quiera recargar ahora. */
+        SGADD_DIFERIDOS.avisoMostrado(e.version);
+        avisar('Hay una versión nueva del panel. Conviene recargar antes de abrir esta sección.',
+          boton('Recargar', 'window.location.reload()') + boton('Abrir igual', 'renderSection(currentSection)'));
+        return;
+      }
+      /* Un grupo opcional (Comparativa) abre igual, sin lo que no llegó. */
+      if (SGADD_DIFERIDOS.omitir(grupo)) { renderSection(section); return; }
+      avisar('No se pudo cargar esta sección. Puede ser la conexión.', boton('Reintentar', 'renderSection(currentSection)'));
+    });
+  return true;
+}
+
 /* EL REPINTADO DE UNA SECCIÓN CONSERVA EL FOCO. Lo llaman también cosas
    que no son el usuario —los escudos que llegan tarde (punto 6)— y sin
    esto el campo que se estaba escribiendo se destruye a mitad de una
@@ -6503,7 +6552,7 @@ function renderSeccionCruda(section) {
   /* FICHAJES no depende del club abierto: busca en los torneos de SU
      padrón, con sus propios libros (punto 87). Por eso va ANTES del modo
      landing y del modo llave, que hablan de la categoría del club. */
-  if (section === 'fichajes') { SGADD_FICHAJES.montar(); return; }
+  if (section === 'fichajes') { if (!esperarModulos(section, root)) SGADD_FICHAJES.montar(); return; }
 
   /* MODO LANDING. Sin `?club=` no hay planilla que mostrar, así que cada
      sección explica qué se ve ahí en vez de intentar pintar datos que no
@@ -6524,6 +6573,10 @@ function renderSeccionCruda(section) {
     root.innerHTML = SGADD_APP.barra() + SGADD_FASES.avisoModoLlave();
     return;
   }
+
+  /* Recién acá, con el permiso, la landing y el modo llave ya resueltos: lo
+     que no se va a pintar tampoco se baja. */
+  if (esperarModulos(section, root)) return;
 
   switch (section) {
     case 'principal': root.innerHTML = buildPrincipal(); drawOrtgDrtgChart(); break;
@@ -6568,6 +6621,8 @@ function navigate(section) {
      y un F5 volvía a la grilla. */
   const actual = window.location.hash || '';
   const rutaSgadd = actual.indexOf('#/') === 0 && SGADD.Ruta.parse(actual).seccion === section;
+  /* Volver a entrar desde el menú reintenta lo opcional que no había bajado. */
+  if (typeof SGADD_DIFERIDOS !== 'undefined') SGADD_DIFERIDOS.reintentar();
   renderSection(section);
   closeSidebar();
   const root = document.getElementById('view-root');
@@ -7070,7 +7125,10 @@ async function init() {
   /* FICHAJES pregunta al servidor si ESTE mail tiene el servicio (punto 87).
      Sin await: el item del menú aparece un instante después, como el
      buzón, y no demora el primer pintado. */
-  if (typeof SGADD_FICHAJES !== 'undefined') SGADD_FICHAJES.iniciar();
+  /* FICHAJES no se baja al arrancar: el admin ve el ítem del menú igual
+     (`tieneServicio()` le da siempre true) y al entrar `montar()` llama a
+     `iniciar()`, que pregunta al servidor. Un cliente queda sin servicios. */
+  SGADD_AUTH.fijarServicios([]);
   /* El selector de cliente SÍ se pide en la landing: un admin que entra a
      la URL limpia tiene que poder elegir a quién mirar desde ahí. */
 
@@ -7113,6 +7171,9 @@ async function init() {
     try { if (new URLSearchParams(window.location.search).get('ingreso') === 'codigo') modo = 'fijar'; } catch (e) {}
     SGADD_LOGIN.prellenar(acceso);
     SGADD_LOGIN.abrir(modo);
+  } else if (typeof SGADD_LOGIN !== 'undefined' && SGADD_LOGIN.hayAviso()) {
+    /* La sesión se cerró desde el servidor: se vuelve al ingreso y se dice. */
+    SGADD_LOGIN.abrir('ingresar');
   }
 
   /* La muestra del pase: la barra mientras dure, el ingreso a la

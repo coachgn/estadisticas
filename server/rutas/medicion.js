@@ -14,6 +14,8 @@ const M = require('../lib/medicion.js');
 const AUTHS = require('../lib/auth.js');
 const AUTH = require('../lib/compartido/sgadd-auth.js');
 
+const TANDA = 10;
+
 function error(status, codigo, mensaje) {
   return { status: status, body: { ok: false, codigo: codigo, mensaje: mensaje } };
 }
@@ -41,7 +43,15 @@ async function manejarMedicionLeer(peticion, deps) {
   const dias = M.diasEntre(desde, hasta);
   if (!dias) return error(400, 'RANGO', 'El rango tiene que ser desde ≤ hasta, en AAAA-MM-DD.');
   const porDia = {};
-  try { for (const d of dias) porDia[d] = await M.leerDia(d, deps); }
+  /* Un día por vez eran 30 viajes en serie (hasta 92). Por tandas: en
+     paralelo sin abrirle cien conexiones a Upstash, y en el mismo orden. */
+  try {
+    for (let i = 0; i < dias.length; i += TANDA) {
+      const tanda = dias.slice(i, i + TANDA);
+      const leidos = await Promise.all(tanda.map(d => M.leerDia(d, deps)));
+      tanda.forEach((d, j) => { porDia[d] = leidos[j]; });
+    }
+  }
   catch (e) { return error(503, 'KV', 'No se pudo leer la medición.'); }
   return { status: 200, body: Object.assign({ ok: true, desde: dias[0], hasta: dias[dias.length - 1] }, M.resumen(porDia)) };
 }

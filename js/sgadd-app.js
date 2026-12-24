@@ -367,10 +367,18 @@ const SGADD_APP = (function () {
       if (t) {
         estado.tramoIndice = { torneo: t.torneo, fase: t.fase };
         estado.idx = SGADD.construirIndice(estado.hojas, { fase: t.fase, torneo: t.torneo });
+        anotarOrigen(t.torneo, t.fase);
         return;
       }
     }
     estado.idx = SGADD.construirIndice(estado.hojas, { fase: estado.fase, torneo: estado.torneo });
+    anotarOrigen(estado.torneo, estado.fase);
+  }
+
+  /* CON QUÉ SE ARMÓ `estado.idx`: la llave y el Fixture (`sgadd-fases.js`)
+     lo reusan cuando piden exactamente eso, en vez de construir otro igual. */
+  function anotarOrigen(torneo, fase) {
+    estado.idxOrigen = { idx: estado.idx, hojas: estado.hojas, torneo: torneo, fase: fase };
   }
 
   /* =====================================================================

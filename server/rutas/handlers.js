@@ -22,6 +22,8 @@ const catalogo = require('../lib/catalogo.js');
 const mutar = require('../lib/catalogo-mutar.js');
 const admins = require('../lib/admins.js');
 const clientes = require('../lib/clientes.js');
+const intentos = require('../lib/intentos.js');
+const revocados = require('../lib/revocados.js');
 const AUTHS = require('../lib/auth.js');
 const { verificarToken, tokenDeLaPeticion } = require('../lib/auth.js');
 const reglas = require('../lib/reglas.js');
@@ -41,6 +43,7 @@ const ERRORES = {
   VENCIDO: 'El link de acceso venció. Pedí uno nuevo.',
   FIRMA_INVALIDA: 'El token de acceso no es válido.',
   PAYLOAD_INVALIDO: 'El token de acceso no es válido.',
+  REVOCADO: revocados.MENSAJE,
 };
 
 function error(status, codigo, mensaje, extra) {
@@ -687,6 +690,133 @@ const SESION_ADMIN = '12h';
    revocar. Siete dias es una semana de competencia. */
 const SESION_CLIENTE = '7d';
 
+/* Los topes de intentos de login y clave (comparten contador).
+
+   El que frena de verdad es mail+IP: así un tercero que falla desde otra
+   IP NO deja afuera al dueño. El de IP corta al que prueba muchos mails y
+   el de mail global, más alto, al que reparte los intentos entre IPs. */
+const TOPE_MAIL_IP = { max: admins.INTENTOS_MAX, ventanaSeg: admins.BLOQUEO_MS / 1000 };
+const TOPE_IP = { max: 30, ventanaSeg: admins.BLOQUEO_MS / 1000 };
+const TOPE_MAIL = { max: 50, ventanaSeg: 3600 };
+/* El canje de un código de invitación va aparte: el código es un secreto de
+   256 bits, así que no se adivina, y contarlo contra el mail dejaría sin
+   poder canjearlo justo al que viene bloqueado. Solo se acota la IP. */
+const TOPE_CODIGO_IP = { max: 30, ventanaSeg: admins.BLOQUEO_MS / 1000 };
+
+async function reservarCodigo(peticion, email, deps) {
+  const mail = AUTH.normalizarEmail(email);
+  const ip = peticion && peticion.ip;
+  /* Un canje logrado deja entrar en el acto: se limpian los contadores de
+     login de ese mail, que es por lo que la persona venía a canjear. */
+  const canje = {
+    compartido: true,
+    liberar: async () => {
+      try {
+        if (ip) await intentos.liberar('ingreso-mail-ip', mail + '|' + ip, deps);
+        await intentos.liberar('ingreso-mail', mail, deps);
+      } catch (e) { /* el contador vence solo */ }
+    },
+  };
+  if (!ip) return canje;
+  try {
+    const r = await intentos.reservar('clave-codigo-ip', ip, TOPE_CODIGO_IP, deps);
+    return r.ok ? canje : { compartido: true, esperaSeg: r.esperaSeg };
+  } catch (e) { return canje; }
+}
+
+/** ¿Los dos registros guardan la misma clave? Sal y hash: cambiarla renueva los dos. */
+function mismaClave(a, b) {
+  const x = a && a.clave, y = b && b.clave;
+  return !!(x && y && x.hash === y.hash && x.salt === y.salt);
+}
+
+/**
+ * Relee el padrón DESPUÉS del scrypt y antes de anotar el ingreso: guardar
+ * el que se leyó antes resucitaba a un mail dado de baja en el medio, y
+ * seguir adelante daba sesión con una clave que ya no vale.
+ *
+ * Si la relectura falla por KV se entra igual (la clave ya se verificó),
+ * pero sin padrón fresco no se escribe.
+ *
+ * @returns {Promise<{fresco: object|null, vale: boolean}>}
+ */
+async function releerIngreso(mod, verificado, email, deps) {
+  let fresco;
+  try { fresco = await mod.cargar(deps); }
+  catch (e) { return { fresco: null, vale: true }; }
+  return { fresco: fresco, vale: mismaClave(mod.registro(verificado, email), mod.registro(fresco, email)) };
+}
+
+/**
+ * Lo que se guarda al fijar o cambiar la clave: SOLO el registro de ese
+ * mail, aplicado sobre el padrón recién releído.
+ *
+ * Entre la primera lectura y acá pasan los scrypt. Guardar el padrón viejo
+ * resucitaba a un mail dado de baja en el medio, pisaba las altas
+ * simultáneas y dejaba canjear dos veces un código.
+ *
+ * @returns {{padron: object}|{motivo: string}}
+ */
+function aplicarClave(mod, fresco, viejo, hecho, email, conCodigo) {
+  const e = AUTH.normalizarEmail(email);
+  const antes = mod.registro(viejo, e) || {};
+  const ahora = mod.registro(fresco, e);
+  if (conCodigo) {
+    if (!ahora || !ahora.invitacion) return { motivo: 'No hay una invitación pendiente para ese mail.' };
+    if (ahora.invitacion.hash !== (antes.invitacion || {}).hash) {
+      return { motivo: 'El código de invitación no es válido.' };
+    }
+  } else if (!mismaClave(antes, ahora)) {
+    return { motivo: 'La clave actual no es correcta.' };
+  }
+  const nuevo = Object.assign({}, ahora,
+    { clave: hecho[e].clave, fijadaEl: hecho[e].fijadaEl });
+  delete nuevo.invitacion;
+  if (conCodigo) { delete nuevo.fallos; delete nuevo.bloqueadoHasta; }
+  return { padron: Object.assign({}, fresco, { [e]: nuevo }) };
+}
+
+/**
+ * Reserva un intento ANTES de mirar la clave.
+ *
+ * `compartido: false` es «el contador de KV no está»: quien llama cae al
+ * contador del padrón (`anotarFallo`), así nunca queda sin protección y el
+ * login no se cae por culpa del contador.
+ */
+async function reservarIngreso(peticion, email, deps) {
+  const mail = AUTH.normalizarEmail(email);
+  const ip = peticion && peticion.ip;
+  const porMail = ['ingreso-mail', mail, TOPE_MAIL];
+  const porMailIp = ip ? ['ingreso-mail-ip', mail + '|' + ip, TOPE_MAIL_IP] : null;
+  /* El orden importa: el que ya está frenado en su mail+IP no sigue
+     gastando el cupo global del mail. */
+  const lista = ip ? [porMailIp, ['ingreso-ip', ip, TOPE_IP], porMail] : [porMail];
+  try {
+    for (const [tipo, sujeto, tope] of lista) {
+      const r = await intentos.reservar(tipo, sujeto, tope, deps);
+      if (!r.ok) return { compartido: true, esperaSeg: r.esperaSeg };
+    }
+  } catch (e) {
+    return { compartido: false, liberar: async () => {} };
+  }
+  return {
+    compartido: true,
+    /* Al acertar se devuelven los dos del mail; el de IP no, porque
+       acertar una cuenta propia no habilita a seguir probando ajenas. */
+    liberar: async () => {
+      try {
+        if (porMailIp) await intentos.liberar(porMailIp[0], porMailIp[1], deps);
+        await intentos.liberar(porMail[0], porMail[1], deps);
+      } catch (e) { /* el contador vence solo */ }
+    },
+  };
+}
+
+function bloqueadoPorIntentos(esperaSeg) {
+  return error(429, 'BLOQUEADO', 'Demasiados intentos. Probá de nuevo en '
+    + Math.ceil(esperaSeg / 60) + ' minutos.');
+}
+
 /**
  * POST /api/v1/login · mail + clave → token firmado.
  *
@@ -714,6 +844,9 @@ async function manejarLogin(peticion, deps) {
     return error(503, e.codigo || 'KV',
       'No se puede verificar la clave ahora mismo. Probá de nuevo en un minuto.');
   }
+  const ingreso = await reservarIngreso(peticion, email, deps);
+  if (ingreso.esperaSeg) return bloqueadoPorIntentos(ingreso.esperaSeg);
+
   const v = await admins.verificar(padron, email, clave);
 
   /* SI NO ES ADMINISTRADOR, SE PRUEBA COMO CLIENTE.
@@ -743,8 +876,13 @@ async function manejarLogin(peticion, deps) {
     const c = await clientes.verificar(padronC, email, clave);
     if (c.ok) {
       comoCliente = c;
-      try { await clientes.guardar(clientes.anotarExito(padronC, email), deps); }
-      catch (e) { /* que no se pueda anotar el ingreso no impide entrar */ }
+      const releido = await releerIngreso(clientes, padronC, email, deps);
+      if (!releido.vale) return error(401, 'CREDENCIALES', 'Mail o clave incorrectos.');
+      await ingreso.liberar();
+      if (releido.fresco) {
+        try { await clientes.guardar(clientes.anotarExito(releido.fresco, email), deps); }
+        catch (e) { /* que no se pueda anotar el ingreso no impide entrar */ }
+      }
       return await tokenDeCliente(c, deps);
     }
     if (c.motivo === 'BLOQUEADO') {
@@ -760,8 +898,11 @@ async function manejarLogin(peticion, deps) {
       return error(409, 'FALTA_CLAVE',
         'Todavía no elegiste tu clave. Entrá con el código de invitación que te pasamos.');
     }
-    try { await clientes.guardar(clientes.anotarFallo(padronC, email), deps); }
-    catch (e) { /* sin KV no hay contador, pero el login igual falló */ }
+    /* Con el contador compartido, un fallo NO escribe el padrón. */
+    if (!ingreso.compartido) {
+      try { await clientes.guardar(clientes.anotarFallo(padronC, email), deps); }
+      catch (e) { /* sin KV no hay contador, pero el login igual falló */ }
+    }
   }
 
   if (!v.ok) {
@@ -774,16 +915,23 @@ async function manejarLogin(peticion, deps) {
     /* El fallo se anota ANTES de contestar. Si se anotara después, dos
        intentos en paralelo se pisarían y el contador nunca llegaría al
        tope. */
-    try { await admins.guardar(admins.anotarFallo(padron, email), deps); }
-    catch (e) { /* sin KV no hay contador, pero el login igual falló */ }
+    if (!ingreso.compartido) {
+      try { await admins.guardar(admins.anotarFallo(padron, email), deps); }
+      catch (e) { /* sin KV no hay contador, pero el login igual falló */ }
+    }
     /* MISMO MENSAJE PARA TODO: mail que no existe, clave incorrecta o
        admin que todavía no fijó su clave. Distinguirlos diría cuáles de
        los mails son administradores. */
     return error(401, 'CREDENCIALES', 'Mail o clave incorrectos.');
   }
 
-  try { await admins.guardar(admins.anotarExito(padron, email), deps); }
-  catch (e) { /* que no se pueda anotar el ingreso no impide entrar */ }
+  const releido = await releerIngreso(admins, padron, email, deps);
+  if (!releido.vale) return error(401, 'CREDENCIALES', 'Mail o clave incorrectos.');
+  await ingreso.liberar();
+  if (releido.fresco) {
+    try { await admins.guardar(admins.anotarExito(releido.fresco, email), deps); }
+    catch (e) { /* que no se pueda anotar el ingreso no impide entrar */ }
+  }
 
   const token = AUTHS.firmarToken({ email: v.email, plan: 'ORO' },
     { expiraEn: SESION_ADMIN });
@@ -915,8 +1063,32 @@ async function manejarClientesEscribir(peticion, deps) {
 
   if (!r.ok) return error(400, 'CLIENTES', r.motivo);
 
+  /* LA BAJA PRIMERO CIERRA LAS SESIONES y después se guarda. Si no se
+     puede revocar no se guarda nada: un «dado de baja» con el token vivo
+     le haría creer al admin que cortó el acceso. */
+  if (accion === 'baja') {
+    try { await revocados.revocar(email, deps, { baja: true }); }
+    catch (e) {
+      return error(502, e.codigo || 'KV',
+        'No se pudieron cerrar las sesiones de ese mail, así que no se dio de baja. Probá de nuevo.');
+    }
+  }
+
   try { await clientes.guardar(r.padron, deps); }
   catch (e) { return error(502, e.codigo || 'KV', 'No se pudieron guardar los accesos.'); }
+
+  /* Otra vez DESPUÉS de guardar: un login que ya había leído el padrón pudo
+     emitir un token entre la primera revocación y el guardado. */
+  if (accion === 'baja') {
+    try { await revocados.revocar(email, deps, { baja: true }); }
+    catch (e) { console.error('[sgadd] no se pudo repetir la revocación de la baja:', e && e.codigo); }
+  }
+  /* Reinvitar es el admin destrabando a esa persona: se le limpia el tope
+     global del mail, que un tercero pudo haber llenado. */
+  if (accion === 'reinvitar') {
+    try { await intentos.liberar('ingreso-mail', AUTH.normalizarEmail(email), deps); }
+    catch (e) { /* vence solo en una hora */ }
+  }
 
   /* Se devuelve el estado NUEVO del club, para que la pantalla no tenga
      que volver a pedirlo y no pueda quedar mostrando el anterior — el
@@ -1040,11 +1212,30 @@ async function manejarClave(peticion, deps) {
     }
   }
 
+  /* Mismo contador que el login: probar `claveActual` acá era un oráculo
+     de la clave sin ningún límite. Con `codigo`, solo el tope por IP. */
+  const ingreso = cuerpo.codigo
+    ? await reservarCodigo(peticion, email, deps)
+    : await reservarIngreso(peticion, email, deps);
+  if (ingreso.esperaSeg) return bloqueadoPorIntentos(ingreso.esperaSeg);
+
   const r = cuerpo.codigo
     ? await mod.fijarClave(padronC, email, String(cuerpo.codigo), nueva)
     : await mod.cambiarClave(padronC, email, String(cuerpo.claveActual || ''), nueva);
 
-  if (!r.ok) return error(400, 'CLAVE', r.motivo);
+  if (!r.ok) {
+    /* Sin contador compartido, el fallo de `claveActual` se anota en el
+       padrón, como en el login. */
+    if (!ingreso.compartido && r.motivo === 'La clave actual no es correcta.'
+        && !mod.bloqueado(mod.registro(padronC, email))) {
+      const anotado = mod.anotarFallo(padronC, email);
+      if (anotado !== padronC) {
+        try { await mod.guardar(anotado, deps); }
+        catch (e) { /* sin KV no hay contador, pero el cambio igual falló */ }
+      }
+    }
+    return error(400, 'CLAVE', r.motivo);
+  }
 
   const kvm = deps && deps.kv ? deps.kv : require('../lib/kv.js');
   if (!kvm.configurado()) {
@@ -1052,8 +1243,23 @@ async function manejarClave(peticion, deps) {
        creyendo que ya tiene clave. Es el mismo criterio del catálogo. */
     return error(503, 'SIN_KV', 'El servidor no puede guardar la clave ahora mismo.');
   }
-  try { await mod.guardar(r.padron, deps); }
+  let fresco;
+  try { fresco = await mod.cargar(deps); }
+  catch (e) {
+    return error(503, e.codigo || 'KV',
+      'No se puede guardar la clave ahora mismo. Probá de nuevo en un minuto.');
+  }
+  const final = aplicarClave(mod, fresco, padronC, r.padron, email, !!cuerpo.codigo);
+  if (final.motivo) return error(400, 'CLAVE', final.motivo);
+  try { await mod.guardar(final.padron, deps); }
   catch (e) { return error(502, e.codigo || 'KV', 'No se pudo guardar la clave.'); }
+  await ingreso.liberar();
+
+  /* La clave nueva cierra las sesiones abiertas con la anterior. Si falla,
+     la clave YA quedó guardada: se avisa en el log y no se le miente al
+     usuario con un error. */
+  try { await revocados.revocar(email, deps); }
+  catch (e) { console.error('[sgadd] no se pudieron revocar las sesiones:', e && e.codigo); }
 
   return { status: 200, body: { ok: true, mensaje: 'Clave guardada. Ya podés ingresar.' } };
 }

@@ -21,6 +21,7 @@
 
 require('../lib/env.js').cargar();
 const admins = require('../lib/admins.js');
+const revocados = require('../lib/revocados.js');
 const kv = require('../lib/kv.js');
 const AUTH = require('../lib/compartido/sgadd-auth.js');
 
@@ -47,9 +48,9 @@ Accesos de administrador · SGADD
       guarda hasheado, igual que una clave.
 
   node server/bin/admins.js revocar --email <mail>
-      Le saca la clave y la invitación. Deja de poder entrar hasta que se
-      lo invite de nuevo. Los tokens que ya tenga siguen válidos hasta
-      vencer: un JWT no se puede desandar (vencen a las 12 h).
+      Le saca la clave y la invitación, y le cierra las sesiones abiertas
+      (la API puede tardar hasta un minuto en enterarse). Deja de poder
+      entrar hasta que se lo invite de nuevo.
 
 LA LISTA DE ADMINISTRADORES NO SE EDITA ACÁ: vive en \`ADMINS\`, en el
 código, y se cambia con un commit. Esto administra sus CLAVES, no quién
@@ -125,13 +126,15 @@ crear un administrador nuevo.
     if (!padron[e]) { console.error('\n  Ese mail no tiene nada guardado.\n'); process.exit(1); }
     const p = Object.assign({}, padron);
     delete p[e];
+    /* Primero las sesiones: si KV no las puede revocar, se aborta sin tocar
+       el padrón y el comando se puede repetir. */
+    await revocados.revocar(e, {}, { baja: true });
     await admins.guardar(p);
+    /* Y otra vez por el login que ya había leído el padrón. */
+    try { await revocados.revocar(e, {}, { baja: true }); }
+    catch (err) { console.error('  No se pudo repetir la revocación: ' + (err.codigo || 'KV')); }
     console.log('\n  Listo: ' + e + ' se quedó sin clave ni invitación.');
-    /* Se dice explícito porque es la limitación que más sorprende: revocar
-       no cierra la sesión que ya está abierta. */
-    console.log('  OJO: los tokens que ya tenga siguen válidos hasta vencer (12 h).');
-    console.log('  Para cortar TODO ahora mismo hay que rotar JWT_SECRET, que');
-    console.log('  invalida también los links de los clubes.\n');
+    console.log('  Sus sesiones quedaron cerradas (la API tarda hasta un minuto).\n');
     return;
   }
 

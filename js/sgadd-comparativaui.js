@@ -548,8 +548,15 @@ const SGADD_COMPUI = (function () {
     { id: 'ciclos', label: 'Ciclos · gestión' },
   ];
 
+  /* La gestión de ciclos es un módulo diferido y opcional: si no bajó, la
+     pestaña no se ofrece (ver `sgadd-diferidos.js`). */
+  function tabsDisponibles() {
+    return TABS.filter((t) => t.id !== 'ciclos' || typeof SGADD_CICLOSADMIN !== 'undefined');
+  }
+
   function html(idx) {
     if (!C) return '';
+    if (estado.tab === 'ciclos' && typeof SGADD_CICLOSADMIN === 'undefined') estado.tab = 'equipos';
     if (!idx || !idx.liga) {
       return (typeof SGADD_UI !== 'undefined')
         ? SGADD_UI.cargando('Cargando la categoría…', 'La comparativa necesita los partidos del torneo.')
@@ -563,9 +570,9 @@ const SGADD_COMPUI = (function () {
           cortes. <b>Tendencia</b> mide contra el corte anterior y <b>Nivel</b> contra la
           liga — un equipo puede venir subiendo y seguir último.
         </p>
-        ${(typeof SGADD_UI !== 'undefined') ? SGADD_UI.tabs(TABS, estado.tab, 'SGADD_COMPUI.verTab') : ''}
+        ${(typeof SGADD_UI !== 'undefined') ? SGADD_UI.tabs(tabsDisponibles(), estado.tab, 'SGADD_COMPUI.verTab') : ''}
       </div>
-      ${estado.tab === 'ciclos' ? ((typeof SGADD_CICLOSADMIN !== 'undefined') ? SGADD_CICLOSADMIN.html(idx) : '')
+      ${estado.tab === 'ciclos' && typeof SGADD_CICLOSADMIN !== 'undefined' ? SGADD_CICLOSADMIN.html(idx)
         : estado.tab === 'jugadores' ? vistaJugadores(idx) : vistaEquipos(idx)}
     </div>`;
   }

@@ -148,11 +148,17 @@ async function manejarEncuestas(peticion, deps) {
     links = await E.listarLinks(deps);
     respuestas = await E.listarRespuestas(deps);
   } catch (e) { return error(503, 'KV', 'No se pudieron leer las encuestas.'); }
-  /* Los links de equipo guardan sus respuestas en su propio hash: se leen de a uno
+  /* Los links de equipo guardan sus respuestas en su propio hash: se leen aparte
      (es la ruta de admin; la puerta pública nunca lee esto). */
   const equipos = {};
   try {
-    for (const k of Object.keys(links)) if (E.esEquipo(links[k])) equipos[k] = await E.leerEquipo(k, deps);
+    /* De a tandas de 10 en paralelo: en serie era un viaje por equipo. */
+    const ids = Object.keys(links).filter(k => E.esEquipo(links[k]));
+    for (let i = 0; i < ids.length; i += 10) {
+      const tanda = ids.slice(i, i + 10);
+      const leidos = await Promise.all(tanda.map(k => E.leerEquipo(k, deps)));
+      tanda.forEach((k, j) => { equipos[k] = leidos[j]; });
+    }
   } catch (e) { return error(503, 'KV', 'No se pudieron leer las encuestas.'); }
   const lista = Object.keys(links).map(k => E.paraAdmin(links[k], respuestas[k], undefined, equipos[k]))
     .sort((a, b) => String(b.creado).localeCompare(String(a.creado)));

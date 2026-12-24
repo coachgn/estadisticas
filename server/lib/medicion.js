@@ -72,7 +72,8 @@ async function registrar(eventos, deps, opciones) {
   if (!eventos.length) return 0;
   const clave = PREFIJO + diaAR(opciones && opciones.ahora);
   const al = almacen(deps);
-  for (const e of eventos) await al.comando(['HINCRBY', clave, campo(e.evento, e.utm), '1']);
+  /* Son como mucho MAX_EVENTOS y HINCRBY es atómico: van todos juntos. */
+  await Promise.all(eventos.map(e => al.comando(['HINCRBY', clave, campo(e.evento, e.utm), '1'])));
   return eventos.length;
 }
 
