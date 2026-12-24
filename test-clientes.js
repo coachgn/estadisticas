@@ -34,6 +34,13 @@ const store = {};
 kv.configurado = () => true;
 kv.leer = async (k) => ({ valor: store[k] !== undefined ? JSON.parse(store[k]) : null, error: null });
 kv.escribir = async (k, v) => { store[k] = JSON.stringify(v); };
+/* La baja escribe la revocación de sesiones: solo esos dos comandos. El
+   contador de intentos queda «sin soporte», que es el camino del padrón. */
+kv.comando = async (p) => {
+  if (p[0] === 'HSET') { store[p[1] + ' ' + p[2]] = p[3]; return 1; }
+  if (p[0] === 'HGET') return store[p[1] + ' ' + p[2]] || null;
+  throw new Error('KV falso: comando no soportado ' + p[0]);
+};
 
 const auth = require('./server/lib/auth.js');
 const H = require('./server/rutas/handlers.js');

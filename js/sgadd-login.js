@@ -38,6 +38,7 @@ const SGADD_LOGIN = (function () {
     modo: 'ingresar',        // 'ingresar' | 'fijar'
     email: '',
     yendo: false,
+    aviso: '',
     error: '',
     ok: '',
     disparador: null,
@@ -152,6 +153,8 @@ const SGADD_LOGIN = (function () {
             : 'Sitio web dedicado al análisis estadístico.'}
         </p>
 
+        ${estado.aviso ? `<p class="text-xs zona-texto zona-aviso mb-3" role="status">${esc(estado.aviso)}</p>` : ''}
+
         ${input('email', 'mail', 'email')}
         ${estado.modo === 'fijar'
           ? input('codigo', 'código de invitación', 'text', 'Te llegó en el mail de bienvenida. Sirve una sola vez y vence.')
@@ -253,7 +256,29 @@ const SGADD_LOGIN = (function () {
     if (estado.abierto) pintar();
   }
 
+  /* El aviso que deja `sgadd-data.js` cuando el servidor cerró la sesión. */
+  const CLAVE_AVISO = 'sgadd.avisoSesion';
+  /* Con la sesión cerrándose, esta página ya se está yendo: el aviso es
+     para la que viene. */
+  function saliendo() {
+    return typeof SGADD_DATA !== 'undefined' && !!SGADD_DATA.cerrando && SGADD_DATA.cerrando();
+  }
+  function hayAviso() {
+    if (saliendo()) return false;
+    try { return !!sessionStorage.getItem(CLAVE_AVISO); } catch (e) { return false; }
+  }
+  function tomarAviso() {
+    if (saliendo()) return '';
+    try {
+      const t = sessionStorage.getItem(CLAVE_AVISO) || '';
+      sessionStorage.removeItem(CLAVE_AVISO);
+      return t;
+    } catch (e) { return ''; }
+  }
+
   function abrir(modo) {
+    if (saliendo()) return;
+    estado.aviso = tomarAviso();
     estado.abierto = true;
     estado.modo = modo || 'ingresar';
     estado.error = ''; estado.ok = '';
@@ -263,6 +288,7 @@ const SGADD_LOGIN = (function () {
 
   function cerrar() {
     estado.abierto = false;
+    estado.aviso = '';
     /* La clave se borra del estado al cerrar. No se guarda ni se recuerda:
        lo único que sobrevive a esta pantalla es el token firmado. */
     campos.clave = ''; campos.claveNueva = ''; campos.codigo = '';
@@ -448,7 +474,7 @@ const SGADD_LOGIN = (function () {
   }
   return {
     destino, faltantes, claveCorta, LARGO_MINIMO,
-    abrir, prellenar, cerrar, alternar, enviar, campo, verClave, pintar, salir, estado,
+    abrir, hayAviso, prellenar, cerrar, alternar, enviar, campo, verClave, pintar, salir, estado,
   };
 })();
 

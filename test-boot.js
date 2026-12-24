@@ -784,6 +784,37 @@ check('queda un camino de vuelta, y dice a dónde lleva',
   check("con un libro sano no denuncia ninguna fila", !/15\/05\/2026/.test(htmlSano) && /text-green-400/.test(htmlSano));
 })();
 
+/* ---------- CSP, referrer e integridad del CDN ---------- */
+console.log('\nCSP de index.html');
+{
+  const csp = (/http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html) || [])[1] || '';
+  const dir = {};
+  csp.split(';').forEach(d => { const p = d.trim().split(/\s+/); if (p[0]) dir[p[0]] = p.slice(1); });
+  const primerScript = html.search(/<script[\s>]/);
+  check('la CSP va al principio del head, antes de cualquier script o link',
+    html.indexOf('Content-Security-Policy') > html.indexOf('charset') && html.indexOf('Content-Security-Policy') < primerScript
+    && html.indexOf('Content-Security-Policy') < html.indexOf('<link'));
+  check('nada se permite por defecto fuera del sitio', String(dir['default-src']) === "'self'" && String(dir['object-src']) === "'none'"
+    && String(dir['frame-src']) === "'none'" && String(dir['base-uri']) === "'self'" && String(dir['form-action']) === "'self'");
+  check('el único script externo es Chart.js, con su versión en la ruta',
+    (dir['script-src'] || []).join(' ') === "'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/chart.js@4.4.4/");
+  check('sin eval', (dir['script-src'] || []).indexOf("'unsafe-eval'") === -1);
+  const api = (/window\.SGADD_API = "([^"]+)"/.exec(html) || [])[1];
+  check('la salida de datos es una lista cerrada: el backend, GViz y lo local',
+    (dir['connect-src'] || []).join(' ') === "'self' " + api + ' https://docs.google.com http://localhost:* http://127.0.0.1:*', dir['connect-src']);
+  check('las tipografías de Google siguen habilitadas',
+    (dir['style-src'] || []).indexOf('https://fonts.googleapis.com') !== -1 && String(dir['font-src']) === 'https://fonts.gstatic.com');
+  check('las fotos https de los jugadores siguen habilitadas', (dir['img-src'] || []).indexOf('https:') !== -1);
+  check('referrer acotado', /<meta name="referrer" content="strict-origin-when-cross-origin"/.test(html));
+  /* Un recurso externo nuevo sin sumarlo a la CSP se rompe solo en el navegador. */
+  const externos = (html.match(/<script[^>]*\ssrc="https?:\/\/[^"]+"/g) || []);
+  check('y en la página no hay otro <script> externo', externos.length === 1, externos);
+  check('Chart.js lleva integridad y crossorigin',
+    /chart\.js@4\.4\.4\/dist\/chart\.umd\.js" integrity="sha384-G436\+Z2nlA8\+PNoeRvWdxKbvOf8E\/y\+lYxqht2iBwNHTQDV5CJr3\+AGVj8fGZi5t" crossorigin="anonymous"/.test(html));
+  /* El `.min.js` lo arma jsDelivr al vuelo y su hash puede cambiar: va el archivo que publica npm. */
+  check('y apunta al archivo publicado en npm, no al minificado del CDN', html.indexOf('chart.umd.min.js') === -1);
+}
+
 console.log((fail === 0 ? '✓ TODO OK' : '✗ HAY FALLAS') + '   ' + ok + ' pasaron, ' + fail + ' fallaron');
   process.exit(fail ? 1 : 0);
 })();

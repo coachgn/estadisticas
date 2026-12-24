@@ -52,6 +52,23 @@ jobs:
           for f in index.html encuesta.html sgadd.css CNAME js/sgadd-core.js; do
             test -f "_site/$f" || { echo "FALTA $f en _site"; exit 1; }
           done
+
+      # Se minifica la COPIA, no el fuente (ver minificar-sitio.js). esbuild va
+      # fijado y fuera de _site; necesita su script de instalación (el binario).
+      - name: Minificar lo publicado
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --ignore-scripts=false --prefix "$RUNNER_TEMP/herramientas" esbuild@0.28.2
+          export NODE_PATH="$RUNNER_TEMP/herramientas/node_modules"
+          # Se prueba ANTES de minificar: con EXIGIR_ESBUILD un salteo corta.
+          EXIGIR_ESBUILD=1 node test-minificar.js
+          node minificar-sitio.js _site
+
+      - name: Que no salga nada interno
+        shell: bash
+        run: |
+          set -euo pipefail
           # Y lo interno NO puede colarse por una carpeta de la lista.
           if find _site -name 'test-*' -o -name '*.md' -o -name '.env*' | grep -q .; then
             echo "Hay archivos internos en _site:"; find _site -name 'test-*' -o -name '*.md' -o -name '.env*'; exit 1

@@ -128,6 +128,8 @@ function verificarToken(token) {
     club: p.club || null,
     categoria: p.categoria || null,
     cortesia: p.cortesia || null,
+    /* Cuándo se emitió, en segundos: contra esto se mide la revocación. */
+    iat: Number(p.iat) || 0,
     expiraEn: p.exp ? new Date(p.exp * 1000).toISOString() : null,
   };
 }

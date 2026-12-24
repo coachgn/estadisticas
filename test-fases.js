@@ -382,5 +382,93 @@ seccion('7 · cambiar la fase en la barra repinta Clasificación y Fixture');
   SGADD.CATALOGO.planillas = planillasAntes;
 }
 
+/* =====================================================================
+   8 · ENTRAR AL FIXTURE NO ARMA DOS VECES LO MISMO (rendimiento)
+   ===================================================================== */
+seccion('8 · el índice de la app se reusa y el pintado repetido no reescribe');
+{
+  let armados = 0, tramosLeidos = 0;
+  const CONTADO = Object.assign({}, SGADD, {
+    construirIndice: (h, o) => { armados++; return SGADD.construirIndice(h, o); },
+    combinacionesTorneoFase: (h) => { tramosLeidos++; return SGADD.combinacionesTorneoFase(h); },
+  });
+  let escrituras = 0;
+  const root = { _h: '', firstChild: null,
+    get innerHTML() { return this._h; },
+    set innerHTML(v) { escrituras++; this._h = v; this.firstChild = {}; } };
+  const cola = [];
+  const ctx = {
+    console, Promise, JSON, Math, Date, Map, Set, WeakMap, Array, Object, String, Number, RegExp, Error,
+    SGADD: CONTADO, SGADD_UI: require('./js/sgadd-ui.js'), SGADD_CONFIG: require('./js/sgadd-config.js'),
+    window: { location: { hash: '#fixture' } }, location: { hash: '#fixture' },
+    history: { pushState() {}, replaceState() {} },
+    setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: (f) => cola.push(f),
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    document: { getElementById: (id) => (id === 'view-root' ? root : null), querySelector: () => null,
+      querySelectorAll: () => [], getElementsByTagName: () => [] },
+    LOGOS: { getUrl: () => null, iniciales: (n) => String(n).slice(0, 2) },
+    currentSection: 'fixture',
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  ['sgadd-app.js', 'sgadd-clasificacion.js', 'sgadd-fixture.js', 'sgadd-fases.js'].forEach((f) => {
+    vm.runInContext(fs.readFileSync('./js/' + f, 'utf8'), ctx, { filename: f });
+  });
+  const planillasAntes = SGADD.CATALOGO.planillas;
+  SGADD.CATALOGO.planillas = [{ id: 'apb-a', label: 'Primera · Zona A', slug: 'apb-a', activo: true,
+    torneoId: 'apb-prueba', zonaId: 'a' }];
+  const APP = vm.runInContext('SGADD_APP', ctx);
+  const FXv = vm.runInContext('SGADD_FIXTURE', ctx);
+  const FA = vm.runInContext('SGADD_FASES', ctx);
+  APP.estado.planillaId = 'apb-a';
+  APP.estado.hojas = libro(REGULAR.concat(PLAYOFF));
+  APP.estado.torneo = SGADD.TORNEO_GENERAL;
+  APP.estado.fase = 'REGULAR';
+  APP.reindexar();
+  FXv.estado.torneo = 'apb-prueba'; FXv.estado.doc = DOC;
+  /* El mismo cálculo sin la anotación de la app: la vara de «antes». */
+  const foto = () => {
+    const c = FA.contexto();
+    return JSON.stringify([c, FA.llave(FA.declaradas(), c)]);
+  };
+  const origen = APP.estado.idxOrigen;
+  check('reindexar anota con qué armó el índice', origen && origen.idx === APP.estado.idx && origen.hojas === APP.estado.hojas);
+
+  APP.estado.idxOrigen = null;
+  const hojasA = APP.estado.hojas;
+  armados = 0;
+  const antes = foto();
+  const armadosSin = armados;
+
+  /* Otro objeto `hojas` para que el caché de la pasada anterior no cuente. */
+  APP.estado.hojas = libro(REGULAR.concat(PLAYOFF));
+  APP.reindexar();
+  armados = 0;
+  const despues = foto();
+  check('contexto() y llave() dan exactamente lo mismo reusando el índice', antes === despues);
+  check('y se construye un índice menos', armados === armadosSin - 1, { sin: armadosSin, con: armados });
+  check('indicePara devuelve EL índice de la app cuando es el mismo libro, fase y torneo',
+    FA.indicePara(APP.estado.hojas, 'REGULAR') === APP.estado.idx);
+  check('con otro libro no lo reusa', FA.indicePara(hojasA, 'REGULAR') !== APP.estado.idx);
+  check('ni para otra fase', FA.indicePara(APP.estado.hojas, 'PLAYOFF') !== APP.estado.idx);
+  check('e indiceDeTramo comparte el caché con indicePara',
+    FA.indiceDeTramo(APP.estado.hojas, SGADD.TORNEO_GENERAL, 'PLAYOFF') === FA.indicePara(APP.estado.hojas, 'PLAYOFF'));
+  tramosLeidos = 0;
+  foto(); FA.indicePara(APP.estado.hojas, 'REGULAR');
+  check('los tramos del libro se leen una sola vez por `hojas`', tramosLeidos === 0, tramosLeidos);
+
+  escrituras = 0;
+  FXv.pintar(); FXv.pintar();
+  check('pintar dos veces el mismo HTML escribe una sola', escrituras === 1, escrituras);
+  root.innerHTML = '<p>otra sección</p>'; escrituras = 0;
+  FXv.pintar();
+  check('pero si otro pisó #view-root vuelve a escribir', escrituras === 1, escrituras);
+
+  SGADD.CATALOGO.planillas = planillasAntes;
+  const src = fs.readFileSync('./js/sgadd-fixture.js', 'utf8');
+  check('los repintados de las promesas de montar() van juntos',
+    (src.match(/\.then\(pedirPintado\)/g) || []).length === 3);
+}
+
 console.log('\n' + (mal ? '✗ HAY FALLAS · ' : '✓ TODO OK · ') + ok + ' pasaron, ' + mal + ' fallaron');
 process.exit(mal ? 1 : 0);

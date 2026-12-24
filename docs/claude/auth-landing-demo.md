@@ -883,3 +883,37 @@ En Panel Master → 📝 Encuestas, el botón «Respuestas · resumen y por pers
 - **Foco**: cada repintado devuelve el foco al control que lo tenía (por sus `data-*`); al tocar una barra va al chip «Filtrado por…».
 - **CSV** (`encuestas-<plantilla>-<AAAA-MM-DD>.csv`): BOM UTF-8, separador «;» (el Excel es-AR usa la coma como decimal), CRLF, todo campo entre comillas con las dobles duplicadas; «varias» unidas con «; ». La fecha va en hora de Argentina (dd/mm/aaaa) y, si una pregunta se cuenta aparte, su encabezado lleva « (una)», « (varias)»… o « (versión N)». Un valor que arranca con `= + - @` (o tab / CR) lleva un apóstrofo delante para que Excel no lo ejecute como fórmula; vale también para nombres y links.
 - **Test**: `test-encuestas-resultados.js`. `?v=414` en el `index.html`; `encuesta.html` conserva 413 porque no cambió.
+
+## 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24)
+
+Pasada previa a compartir más la plataforma. Los datos ya estaban cerrados (rutas con 401 sin sesión, ninguna planilla abre sin permiso, sin secretos en el historial); lo que faltaba era cortar accesos y frenar pruebas de clave.
+
+### Seguridad
+- **Revocación** (`server/lib/revocados.js`, hash KV `sgadd:revocados`): dar de baja o cambiar la clave cierra las sesiones abiertas. Se compara el `iat` del token contra el instante guardado; 401 `REVOCADO`. Caché de 60 s por instancia: otra instancia puede tardar hasta un minuto. **Con KV caído deja pasar**, a propósito. NO se exige que el mail esté en el padrón: `bin/generar-link.js` emite links para mails que no están. La baja revoca hasta el segundo SIGUIENTE (el `iat` viene en segundos) y otra vez después de guardar.
+- **Las rutas exceptuadas van con su MÉTODO**: `POST /medicion` es pública y `GET /medicion` es de admin.
+- **Intentos** (`server/lib/intentos.js`): `SET NX EX` + `INCR`, reservado ANTES de verificar. Mail+IP 8 cada 15 min, IP 30 cada 15 min, mail 50 por hora; login y `/clave` comparten contador. Si KV no contesta vuelve el contador del padrón. Con KV sano, un fallo ya no reescribe el padrón, así que `bloqueadoHasta` del Panel Master no muestra estos bloqueos.
+- **El padrón se relee antes de guardar** en login y `/clave`: el scrypt tarda y guardar lo leído antes resucitaba a un mail dado de baja. Queda una ventana mínima (el padrón es un solo valor).
+- **Front**: `conToken()` en `sgadd-data.js` es la única puerta de los pedidos con token; ante `REVOCADO` sale y el ingreso lo explica.
+- **CSP por meta y SRI**: con `'unsafe-inline'` e `img-src https:` la CSP reduce el daño, NO impide la salida de datos. Un recurso externo nuevo hay que sumarlo ahí. Chart.js apunta a `chart.umd.js` y no al `.min.js`: ese lo genera jsDelivr y su hash puede cambiar.
+
+### Rendimiento (medido)
+| Qué | Antes | Después |
+|---|---|---|
+| JS al arrancar, gzip | 1.178.872 B · 62 archivos | 466.338 B · 50 archivos |
+| `index.html`, gzip | 114.944 B | 45.198 B |
+| Fixture, demo local, tiempo síncrono | 1.320-1.511 ms · 5 pintadas | 172 ms · 1 pintada |
+| Medición de 30 días (KV simulado a 20 ms) | 951 ms | 100 ms |
+
+- **Carga a demanda** (`js/sgadd-diferidos.js`): `<script type="text/plain" data-diferido="grupo">`. Un módulo diferido no se puede leer desde el arranque. Antes de bajar un grupo se mira si hay una versión publicada distinta.
+- **Minificación solo al publicar** (`minificar-sitio.js` en `pages.yml`): el repo se sigue editando y sirviendo sin compilar.
+- **Service worker**: lo que lleva `?v=` va caché primero. **Subir el `?v=` dejó de ser opcional**: sin eso quien ya entró queda con lo viejo. `encuesta.html` va siempre con el mismo número que `index.html`.
+
+### Tests
+`test-seguridad.js`, `test-revocado.js`, `test-diferidos.js`, `test-minificar.js` (sin esbuild se saltea en local; en el workflow es obligatorio).
+
+### Imágenes y fuentes
+- `logos/la-plata/apdb.png` 75.841 → 9.728 B y `logos/bahia-blanca/liga.png` 53.696 → 10.609 B (144×144, con transparencia).
+- **Las fuentes no se tocaron**: siguen en Google Fonts y no se midió una alternativa.
+
+### Sin verificar al cierre de la rama
+El workflow de Pages corriendo en GitHub, el service worker en un navegador real, la impresión a PDF con la CSP puesta y la revocación contra el servidor de producción.

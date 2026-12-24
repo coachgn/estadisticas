@@ -1362,10 +1362,32 @@ const SGADD_FIXTURE = (function () {
     return '';
   }
 
+  /* LO ÚLTIMO QUE SE ESCRIBIÓ. Entrando a la sección llegaban cinco
+     pintados seguidos con el MISMO HTML, y cada uno tiraba y rearmaba el
+     DOM entero. Se guarda el primer nodo que quedó: si otra sección pisó
+     `#view-root`, ese nodo ya no está y se vuelve a escribir (sin comparar
+     `innerHTML`, que el navegador reserializa). */
+  let _escrito = null;
+
   function pintar() {
     const n = (typeof document !== 'undefined') ? document.getElementById('view-root') : null;
     if (!n) return;
-    n.innerHTML = html();
+    const nuevo = html();
+    if (_escrito && _escrito.html === nuevo && _escrito.nodo && n.firstChild === _escrito.nodo) return;
+    n.innerHTML = nuevo;
+    _escrito = { html: nuevo, nodo: n.firstChild };
+  }
+
+  /* LOS REPINTADOS DE LAS PROMESAS SE JUNTAN EN UNO: con todo en caché
+     resuelven en el mismo turno y cada `html()` rearma la llave y la tabla.
+     El primer pintado y los gestos del usuario siguen siendo síncronos. */
+  let _pedido = false;
+  function pedirPintado() {
+    if (_pedido) return;
+    _pedido = true;
+    const correr = () => { _pedido = false; if (vigente()) pintar(); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(correr);
+    else Promise.resolve().then(correr);
   }
 
   function irAMes(m) { estado.mes = m; pintar(); }
@@ -1385,15 +1407,15 @@ const SGADD_FIXTURE = (function () {
     estado.vivo = null; estado.vivoEstado = null; estado.vivoPidiendo = null; estado.vivoEstructura = null;
     pintar();
     if (id) {
-      cargarTorneo(id).then(() => { if (vigente()) pintar(); });
+      cargarTorneo(id).then(pedirPintado);
       /* LA FUENTE EN VIVO VA APARTE Y NO BLOQUEA: el calendario declarado
          se pinta apenas baja el archivo, y los horarios de hoy entran
          cuando llegan. Al revés, una fuente lenta dejaría la pantalla en
          blanco por algo que es una mejora. */
-      cargarVivo(id, (planilla && planilla.zonaId) || '').then(() => { if (vigente()) pintar(); });
+      cargarVivo(id, (planilla && planilla.zonaId) || '').then(pedirPintado);
     }
     if (typeof SGADD_APP !== 'undefined') {
-      SGADD_APP.cargar().then(() => { if (vigente()) pintar(); });
+      SGADD_APP.cargar().then(pedirPintado);
     }
   }
 

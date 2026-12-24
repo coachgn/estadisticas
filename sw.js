@@ -6,12 +6,19 @@
 
    Estrategia: RED PRIMERO, caché de respaldo. Con red siempre se sirve lo
    publicado —la trampa de este proyecto es la versión vieja que no se va—,
-   y cada respuesta buena se guarda para cuando no haya red. La clave incluye
-   el `?v=` de cada script, así que una entrega nueva se suma a la anterior;
-   subir VERSION limpia las cachés viejas. */
-const VERSION = 'sgadd-pwa-v3';
+   y cada respuesta buena se guarda para cuando no haya red.
+
+   LA EXCEPCIÓN son los archivos propios con `?v=`: esa URL no cambia de
+   contenido (una entrega nueva sube el número y es otra URL), así que van
+   CACHÉ PRIMERO y la segunda visita no vuelve a la red por ~60 scripts.
+   `index.html`, que es quien dice qué `?v=` toca, sigue red primero. En
+   localhost no: ahí se edita sin subir el número.
+   Al guardar una versión se borran las ANTERIORES del mismo archivo, y subir
+   VERSION limpia las cachés viejas. */
+const VERSION = 'sgadd-pwa-v4';
 const CACHE = VERSION;
 const BASE = new URL('./', self.location).pathname;
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].indexOf(self.location.hostname) !== -1;
 const SHELL = ['./', 'index.html', 'sgadd.css', 'manifest.json', 'icons/app-192.png', 'icons/app-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -31,6 +38,23 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+/* Guarda la respuesta y, si es un archivo con `?v=`, saca las otras
+   versiones de la misma ruta: sin eso cada entrega dejaba la anterior para
+   siempre. */
+async function guardar(cache, req, res, url, versionado) {
+  try {
+    if (!versionado) { await cache.put(req, res); return; }
+    /* Una pestaña vieja sigue pidiendo su `?v=` después de una entrega: ni
+       borra la versión nueva ni deja guardada la suya (con contenido nuevo). */
+    const v = Number(url.searchParams.get('v'));
+    const otras = (await cache.keys()).map((k) => ({ k, u: new URL(k.url) }))
+      .filter((x) => x.u.pathname === url.pathname && x.u.searchParams.has('v'));
+    if (otras.some((x) => Number(x.u.searchParams.get('v')) > v)) return;
+    await cache.put(req, res);
+    await Promise.all(otras.filter((x) => Number(x.u.searchParams.get('v')) < v).map((x) => cache.delete(x.k)));
+  } catch (err) { /* sin cuota: se sigue con la red */ }
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -43,11 +67,25 @@ self.addEventListener('fetch', (e) => {
   // sin red (punto 189). El código no tiene que quedar en una caché.
   if (url.pathname.endsWith('/encuesta.html')) return;
 
+  const versionado = url.searchParams.has('v') && req.mode !== 'navigate' && !/(\.html|\/)$/.test(url.pathname);
+
+  /* El chequeo de versión pide `index.html?cb=<ahora>` con `no-store`: cada
+     uno dejaba un index entero guardado bajo una URL que nadie vuelve a pedir. */
+  const sinGuardar = url.searchParams.has('cb') || req.cache === 'no-store';
+
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    if (versionado && !LOCAL) {
+      const guardado = await cache.match(req);
+      if (guardado) return guardado;
+    }
     try {
       const res = await fetch(req);
-      if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
+      /* Solo respuestas buenas: un 404 guardado caché primero no se iría más. */
+      if (!sinGuardar && res && res.ok && res.type === 'basic') {
+        const g = guardar(cache, req, res.clone(), url, versionado);
+        if (e.waitUntil) e.waitUntil(g);
+      }
       return res;
     } catch (err) {
       const hit = await cache.match(req);

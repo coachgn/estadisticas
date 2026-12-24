@@ -1273,36 +1273,70 @@ const SGADD_FASES = (function () {
      solo los de la Ida—. Se arman a pedido y se guardan por libro: cambiar
      de categoría trae otras hojas y el caché se va con ellas. */
   const _indices = new WeakMap();
+  /* LOS TRAMOS DEL LIBRO, UNA VEZ POR `hojas`. Recorrer todas las filas
+     costaba ~10 ms y una sola entrada al Fixture lo hacía más de diez
+     veces. `hojas` no se muta nunca: al cambiar o refrescar la categoría
+     llega un objeto NUEVO y el caché se va con el viejo. Nadie de acá toca
+     la lista que devuelve (solo filter/find/some/forEach). */
+  const _tramos = new WeakMap();
+  function tramosDe(hojas) {
+    if (!hojas || typeof hojas !== 'object') return CORE.combinacionesTorneoFase(hojas);
+    let t = _tramos.get(hojas);
+    if (!t) { t = CORE.combinacionesTorneoFase(hojas); _tramos.set(hojas, t); }
+    return t;
+  }
+
+  /* EL ÍNDICE QUE LA APP YA ARMÓ. `reindexar()` deja anotado con qué libro,
+     fase y torneo construyó `estado.idx` (`construirIndice` sin ninguna otra
+     opción), así que si acá piden exactamente eso es el mismo índice y
+     armarlo de nuevo eran cientos de ms de bloqueo. La anotación lleva el
+     objeto `idx`: si la app lo reemplazó sin anotar, no calza y se construye. */
+  function indiceDeLaApp(hojas, torneo, fase) {
+    try {
+      const st = SGADD_APP.estado;
+      const o = st.idxOrigen;
+      if (!o || !o.idx || o.idx !== st.idx || o.hojas !== hojas) return null;
+      if (mayus(o.fase || 'REGULAR') !== fase) return null;
+      if (mayus(o.torneo || CORE.TORNEO_GENERAL) !== mayus(torneo || CORE.TORNEO_GENERAL)) return null;
+      return o.idx;
+    } catch (e) { return null; }
+  }
+
+  /* UN SOLO CACHÉ por (torneo, fase) para `indicePara` e `indiceDeTramo`. */
+  function indiceEn(hojas, torneo, fase) {
+    const deApp = indiceDeLaApp(hojas, torneo, fase);
+    if (deApp) return deApp;
+    let porTramo = _indices.get(hojas);
+    if (!porTramo) { porTramo = {}; _indices.set(hojas, porTramo); }
+    const k = mayus(torneo || CORE.TORNEO_GENERAL) + '|' + fase;
+    if (porTramo[k] === undefined) porTramo[k] = CORE.construirIndice(hojas, { fase: fase, torneo: torneo });
+    return porTramo[k];
+  }
+
   /** El tramo que cubre TODA una fase: el TOTAL sintético si la fase tiene
       más de un torneo, si no el único que haya. */
   function tramoDeFase(hojas, faseLibro) {
     const f = mayus(faseLibro);
-    const tramos = CORE.combinacionesTorneoFase(hojas).filter(t => t.fase === f);
+    const tramos = tramosDe(hojas).filter(t => t.fase === f);
     return tramos.find(x => x.sintetico) || tramos[0] || null;
   }
   function indicePara(hojas, faseLibro) {
     if (!hojas || !CORE) return null;
     const f = mayus(faseLibro);
-    let porFase = _indices.get(hojas);
-    if (!porFase) { porFase = {}; _indices.set(hojas, porFase); }
-    if (porFase[f] !== undefined) return porFase[f];
     const t = tramoDeFase(hojas, f);
-    porFase[f] = t ? CORE.construirIndice(hojas, { fase: f, torneo: t.torneo }) : null;
-    return porFase[f];
+    return t ? indiceEn(hojas, t.torneo, f) : null;
   }
 
   /* EL ÍNDICE DE UN TRAMO EXACTO (punto 133): una fase con `torneo` toma
-     solo los partidos de ese torneo. Mismo caché que `indicePara`. */
+     solo los partidos de ese torneo. Mismo caché que `indicePara`. El
+     control de que el tramo exista va FUERA del caché: el TOTAL no vale acá
+     pero sí en `indicePara`, y un null guardado lo envenenaría. */
   function indiceDeTramo(hojas, torneo, faseLibro) {
     if (!hojas || !CORE) return null;
     const k = mayus(torneo) + '|' + mayus(faseLibro);
-    let porFase = _indices.get(hojas);
-    if (!porFase) { porFase = {}; _indices.set(hojas, porFase); }
-    if (porFase[k] !== undefined) return porFase[k];
-    const existe = CORE.combinacionesTorneoFase(hojas)
+    const existe = tramosDe(hojas)
       .some(t => (t.torneo || '') + '|' + t.fase === k && !t.agregado);
-    porFase[k] = existe ? CORE.construirIndice(hojas, { fase: mayus(faseLibro), torneo: mayus(torneo) }) : null;
-    return porFase[k];
+    return existe ? indiceEn(hojas, mayus(torneo), mayus(faseLibro)) : null;
   }
 
   /* EL TORNEO DE VERDAD DE UNA FASE (Apertura, Clausura…): de qué tabla
@@ -1313,7 +1347,7 @@ const SGADD_FASES = (function () {
     if (!f) return null;
     if (f.torneo) return invertido(f.torneo, f.libro[0]) ? mayus(f.libro[0]) : f.torneo;
     if (!hojas || !CORE) return null;
-    const t = CORE.combinacionesTorneoFase(hojas).find(x => !x.agregado
+    const t = tramosDe(hojas).find(x => !x.agregado
       && String(x.torneo || '').indexOf('*') !== 0 && calza(f, x.fase, x.torneo) && invertido(x.torneo, x.fase));
     return t ? mayus(t.fase) : null;
   }
@@ -1510,7 +1544,7 @@ const SGADD_FASES = (function () {
       if (hojas && CORE) {
         const zonasEq = zonasDeEquipos(doc);
         const vistos = new Set();
-        CORE.combinacionesTorneoFase(hojas)
+        tramosDe(hojas)
           .filter(t => !t.agregado && String(t.torneo || '').indexOf('*') !== 0 && calza(f, t.fase, t.torneo))
           .forEach((t) => {
             const k = (t.torneo || '') + '|' + t.fase;
@@ -1561,7 +1595,7 @@ const SGADD_FASES = (function () {
        se queda con la tabla de la zona, como antes. */
     const tablaDeFase = {};
     if (hojas && CORE) {
-      const existentes = new Set(CORE.combinacionesTorneoFase(hojas)
+      const existentes = new Set(tramosDe(hojas)
         .filter(t => !t.agregado && String(t.torneo || '').indexOf('*') !== 0)
         .map(t => (t.torneo || '') + '|' + t.fase));
       fases.forEach((f) => {

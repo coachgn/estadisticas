@@ -12,6 +12,8 @@ const { entorno } = require('./lib/config.js');
 const h = require('./rutas/handlers.js');
 
 const { limitador } = require('./lib/limitador.js');
+const intentos = require('./lib/intentos.js');
+const revocados = require('./lib/revocados.js');
 
 /* El dominio propio del panel (motorstats.ar, vía GitHub Pages). Va fijo en
    el código y no solo en ORIGENES_PERMITIDOS (variable de Vercel, que no se
@@ -29,6 +31,17 @@ function crearApp(opciones) {
      esquivar el rate limit. */
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+
+  /* La API solo devuelve JSON: nada tiene que interpretarla como página,
+     embeberla en un frame ni mandar su URL como `Referer`. Va primero para
+     que también salga en los errores. */
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    res.setHeader('X-Frame-Options', 'DENY');
+    next();
+  });
 
   /* CORS con LISTA DE PERMITIDOS, nunca `*`.
 
@@ -80,7 +93,17 @@ function crearApp(opciones) {
      de cortesía solo llega a las de la lista blanca, y con su pase vigente
      en KV. Ver rutas/cortesias.js. */
   const cortesias = require('./rutas/cortesias.js');
+  /* Antes, las sesiones revocadas (baja o cambio de clave). */
+  app.use(revocados.guard(o.deps));
   app.use(cortesias.guard(o.deps));
+
+  /* Topes por IP de las rutas sin token, contados en KV (el limitador de
+     arriba es por instancia). La encuesta va holgada: un club entero
+     contesta desde el mismo wifi. La medición NO pasa por acá, para no
+     gastar comandos de Upstash por cada visita. */
+  const topeSolicitar = intentos.limitePorIp('pase-solicitar', { max: 10, ventanaSeg: 3600 }, o.deps);
+  const topePase = intentos.limitePorIp('pase', { max: 30, ventanaSeg: 900 }, o.deps);
+  const topeEncuesta = intentos.limitePorIp('encuesta', { max: 120, ventanaSeg: 900 }, o.deps);
 
   const responder = (fn) => async (req, res) => {
     try {
@@ -184,12 +207,12 @@ function crearApp(opciones) {
   app.post('/api/v1/login', responder(h.manejarLogin));
   /* El pase de cortesía se canjea sin token, igual que el login: el link
      trae un código de un uso por contacto y lo cuida el limitador. */
-  app.post('/api/v1/pase/consultar', responder(cortesias.manejarPaseConsultar));
-  app.post('/api/v1/pase/canjear', responder(cortesias.manejarPaseCanjear));
+  app.post('/api/v1/pase/consultar', topePase, responder(cortesias.manejarPaseConsultar));
+  app.post('/api/v1/pase/canjear', topePase, responder(cortesias.manejarPaseCanjear));
   /* Fase 2: la solicitud de la landing (sin token, con el limitador y el
      tope de pendientes) y la telemetría de la muestra (solo con el token
      de un pase: el guard la deja pasar y le pone `req.cortesia`). */
-  app.post('/api/v1/pase/solicitar', responder(cortesias.manejarPaseSolicitar));
+  app.post('/api/v1/pase/solicitar', topeSolicitar, responder(cortesias.manejarPaseSolicitar));
   app.post('/api/v1/pase/actividad', responder(cortesias.manejarPaseActividad));
   /* La medición después del clic (punto 180): el POST es público y solo
      suma contadores sin datos personales; leerla es de ADMIN. */
@@ -206,8 +229,8 @@ function crearApp(opciones) {
      Las otras dos son de ADMIN (el rol se re-deriva adentro). Ninguna de las
      cuatro está en la lista blanca de un pase de cortesía. */
   const encuestas = require('./rutas/encuestas.js');
-  app.post('/api/v1/encuesta/ver', responder(encuestas.manejarEncuestaVer));
-  app.post('/api/v1/encuesta/responder', responder(encuestas.manejarEncuestaResponder));
+  app.post('/api/v1/encuesta/ver', topeEncuesta, responder(encuestas.manejarEncuestaVer));
+  app.post('/api/v1/encuesta/responder', topeEncuesta, responder(encuestas.manejarEncuestaResponder));
   app.get('/api/v1/encuestas', responder(encuestas.manejarEncuestas));
   app.post('/api/v1/encuestas', responder(encuestas.manejarEncuestasEscribir));
 

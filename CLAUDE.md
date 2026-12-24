@@ -254,6 +254,14 @@ node test-segunda-opinion.js # 65 tests · la segunda opinión de Gemini CLI en 
                            #             instalar, sin login o con timeout (nunca frena el bucle), la guarda de secretos y
                            #             sheetIds ANTES de mandar el diff, el tope de 400 KB y la carpeta vacía como cwd
 
+node test-seguridad.js      # 117 tests · el tope de intentos atómico, la revocación de sesiones, las lecturas en paralelo y las cabeceras (punto 192)
+
+node test-revocado.js       #  33 tests · la baja o el cambio de clave cierran las sesiones ya abiertas (punto 192)
+
+node test-diferidos.js      #  49 tests · los módulos que se cargan a demanda y la sección que los espera (punto 192)
+
+node test-minificar.js      # 15 tests · el minificado que corre SOLO al publicar en Pages (punto 192; pide esbuild)
+
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
@@ -349,11 +357,15 @@ js/
   sgadd-encuestas-resultadosui.js ← la sección «Respuestas» del bloque de Encuestas: Resumen, Por persona y exportar (punto 191)
   sgadd-encuesta-puerta.js ← lo único que corre en `encuesta.html`: lee el ?e=, pide y manda. El código queda en la URL, a propósito (punto 189)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
+  sgadd-diferidos.js    ← la carga a demanda de los módulos pesados: qué grupo pide cada sección (punto 192)
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
   sgadd-fases.js        ← fases, cruces y series: la llave de playoffs (punto 75). Motor PURO
                           arriba, pegamento con la app abajo
 encuesta.html           ← la página APARTE que abre el cliente desde WhatsApp: sin módulos de la app, CSP por meta, noindex (punto 189)
 server/lib/encuestas.js + server/rutas/encuestas.js ← las encuestas: plantillas, links con huella, respuesta única (punto 189)
+server/lib/intentos.js    ← contador ATÓMICO de intentos por mail e IP (punto 192)
+server/lib/revocados.js   ← el corte de sesiones por `iat`; tarda hasta 1 minuto y con KV caído deja pasar (punto 192)
+minificar-sitio.js        ← minifica una COPIA del sitio en el workflow de Pages; el repo queda sin minificar (punto 192)
 server/lib/fixture-fuentes.js ← los ADAPTADORES de fixture externo. PURO: entra
                           HTML, salen partidos. Punto 70
 server/rutas/fixture.js   ← baja la fuente, la cachea en KV y sirve la ultima
@@ -391,7 +403,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=414`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=415`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -697,4 +709,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 189 · LAS ENCUESTAS A CLIENTES · un link por persona que solo abre la encuesta (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 190 · EL LINK DE EQUIPO PARA LAS ENCUESTAS · un solo link por club, con cupo, nombre y rol (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 191 · LA VISTA DE RESPUESTAS DE LAS ENCUESTAS · resumen, por persona y CSV (2026-12-14) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |
