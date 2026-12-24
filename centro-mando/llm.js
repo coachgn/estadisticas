@@ -44,7 +44,7 @@ let z = null, SIN_DEPENDENCIAS = null;
 try { z = require('zod').z; require.resolve('@anthropic-ai/sdk'); }
 catch (e) { z = null; SIN_DEPENDENCIAS = 'Faltan las dependencias de la IA: corré «npm install» adentro de centro-mando/.'; }
 
-const MODELO = process.env.CENTRO_MANDO_MODELO || 'claude-opus-5-5';
+const MODELO = process.env.CENTRO_MANDO_MODELO || 'claude-opus-5-6';
 const ESTILOS = ['dato', 'titular', 'pregunta'];
 
 const TONOS = {
