@@ -40,6 +40,7 @@ const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercici
   .ag-brief { border:1px solid var(--cel); border-radius:8px; padding:8px 10px; min-width:0; overflow-wrap:anywhere; } .ag-brief p { margin:4px 0; } .ag-brief button, .ag-entendi button { min-height:40px; padding:4px 12px; }
   .ag-tope { display:block; font-size:12px; margin:0 0 4px; }
   .ag-entendi { margin:4px 0; min-width:0; overflow-wrap:anywhere; } .ag-entendi b { display:inline; text-transform:none; letter-spacing:0; font-size:13px; }
+  #ag-prop .ag-guia { border:1px solid var(--borde); border-radius:8px; padding:6px 10px; min-width:0; } #ag-prop .ag-guia summary { cursor:pointer; font-weight:700; } #ag-prop .ag-guia ol { margin:6px 0 2px; padding-left:20px; display:grid; gap:4px; } #ag-prop .ag-ayuda { display:block; font-weight:400; font-size:12px; color:var(--tenue); overflow-wrap:anywhere; }
   #ag-prop .ag-brief-f { display:grid; gap:6px; border:1px dashed var(--borde); border-radius:8px; padding:8px 10px; min-width:0; } #ag-prop .ag-cap-q { display:grid; gap:4px; margin:2px 0 6px; min-width:0; } #ag-prop .ag-cap-q input { width:100%; box-sizing:border-box; min-width:0; max-width:100%; }
   .ag-ajuste { font-size:12px; color:var(--tenue); margin:2px 0; overflow-wrap:anywhere; } .ag-molde { margin-left:6px; }
   .ag-prev { width:100%; height:420px; max-height:70vh; border:1px solid var(--borde); border-radius:8px; background:#050912; }
@@ -227,6 +228,8 @@ function notasDe(i, corre) {
   const espera = pd.huerf.map((a) => '<div class="ag-espera">Se cortó (se reinició el servidor): volvé a pedirlo a ' + esc(ag[a] || a) + '.</div>').join('') + pd.pend.map((a) => (trabajaAgente(i, a) ? '<div class="ag-espera">⏳ esperando a ' + esc(ag[a] || a) + '…</div>' : '<div class="ag-espera">Sin respuesta todavía de ' + esc(ag[a] || a) + ': mirá «Trabajos de los agentes».</div>')).join('');
   return hilo + espera;
 }
+/* De quién es una idea propuesta (2026-12-24): con el socio entrando por Tailscale, «Tuya» solo si la propuso quien está mirando. */
+const deQuien = (i) => { const q = (AG.est && AG.est.quienMira) || null, a = i.autor || null; return a === q ? 'Tuya' : a ? 'De ' + a : 'De la dirección'; };
 const faltaCompletar = (i) => { const d = i.datos || {}, e = d.ejercicio || {}; return i.origen === 'direccion' && !(d.dolor && d.dato && d.lectura && d.limite && (e.descripcion || !conEjercicio(i))); };
 /* Lo que cargó la dirección en una propuesta: consigna, postura y referencias (texto escapado; solo http(s) es enlace). */
 function propuestaDe(i) {
@@ -515,7 +518,7 @@ function filaIdea(i, modo) {
   /* La línea de estado va SIEMPRE una vez: sobre la fila cerrada, o al principio del detalle si está abierta. */
   return '<div class="ag-fila1">' + (abierta ? '' : lineaEstado(i)) +
     '<div class="ag-lin"><button class="ag-tog" data-ag="tog" data-id="' + esc(i.id) + '" aria-expanded="' + abierta + '" aria-controls="ag-desp-' + esc(i.id) + '" title="' + esc(titulo) + '">' +
-    (i.origen === 'direccion' ? '<span class="chip" title="La propusiste vos">Tuya</span>' : '<span class="ag-rank">#' + esc(i.rank) + '</span>') + '<span class="ag-tit">' + esc(titulo) + '</span>' +
+    (i.origen === 'direccion' ? '<span class="chip" title="Quién la propuso">' + esc(deQuien(i)) + '</span>' : '<span class="ag-rank">#' + esc(i.rank) + '</span>') + '<span class="ag-tit">' + esc(titulo) + '</span>' +
     (d.probabilidad != null && isFinite(p) ? '<span class="ag-prob" style="color:' + colorProb(p) + '" title="Probabilidad estimada de que funcione">' + p + ' %</span><span class="ag-mini" aria-hidden="true"><i style="width:' + Math.max(2, Math.min(100, p)) + '%;background:' + colorProb(p) + '"></i></span>' : '') +
     chipPuertasCorto(i) + (corre ? '<span title="Un agente trabaja en esta idea">⏳</span>' : '') + '</button>' +
     '<span class="ag-prin">' + bt.principal + '</span></div>' +
@@ -589,22 +592,37 @@ function videoDe(i) {
 }
 
 /* «Proponer»: una idea propia de la dirección entra al mismo circuito (elegir → puertas → producir → aprobar). */
+/* LA GUÍA DE LA IDEA (2026-12-24, la dirección: «un paso a paso para saber qué completar en cada parte»). Es el resumen de contenido/memoria/GUIA_IDEA.md:
+   lo mismo que lee la Agencia antes de armar, así quien propone y quien arma siguen el mismo método. */
+const GUIA_IDEA = [
+  ['Consigna', 'De qué trata y qué tiene que entender el entrenador. Si es de una liga real, nombrá la liga y la zona: la Agencia saca los números del libro, no de la demo.'],
+  ['Formato', 'Carrusel para explicar paso a paso; reel para mostrar movimiento; historias para algo corto del día.'],
+  ['Mensaje', 'UNA frase: lo que tiene que quedar dicho aunque nadie lea el resto.'],
+  ['Público', 'A quién le hablás: entrenador de primera, asistente, coordinador de formativas.'],
+  ['Tipo', 'Táctica (con datos de una liga), plataforma (qué muestra MotorStats) o formativa (sin nombres ni caras de menores).'],
+  ['Cierre', 'Lo que tiene que hacer al final: «Pedí una demo», «Guardalo para el próximo partido».'],
+  ['Postura', 'Tu mirada de entrenador, no datos: qué opinás y qué no querés que diga.'],
+  ['Capturas', 'Solo el panel, entero, sin la barra de la demo ni el menú lateral. En «qué mirar» contá el recorrido: primero el general, después cada bloque, y para qué sirve cada uno. Si hay varios pasos (abrir la campanita), decí el orden.'],
+  ['Después', 'Armar borrador (unos 0,5 USD y 2 minutos) → Ver la pieza → corregí con el chat o el brief → Aprobar (no publica nada).'],
+];
+const guiaIdeaHtml = () => '<details class="ag-guia"><summary>📋 Cómo completar una idea, paso a paso</summary><ol>' + GUIA_IDEA.map(([t, x]) => '<li><b>' + esc(t) + ':</b> ' + esc(x) + '</li>').join('') + '</ol></details>';
+const ayuda = (k) => { const g = GUIA_IDEA.find((x) => x[0] === k); return g ? '<span class="ag-ayuda">' + esc(g[1]) + '</span>' : ''; };
 function formProponer() {
   if (!AG.proponiendo) return '';
-  return '<form id="ag-prop" onsubmit="return false" aria-label="Proponer una idea"><label>Título (opcional)<input id="ag-p-titulo" maxlength="120" autocomplete="off"></label>' +
-    '<label>Consigna (de qué querés que trate)<textarea id="ag-p-consigna" maxlength="1500" rows="3" required></textarea></label>' +
+  return '<form id="ag-prop" onsubmit="return false" aria-label="Proponer una idea">' + guiaIdeaHtml() + '<label>Título (opcional)<input id="ag-p-titulo" maxlength="120" autocomplete="off"></label>' +
+    '<label>Consigna (de qué querés que trate)' + ayuda('Consigna') + '<textarea id="ag-p-consigna" maxlength="1500" rows="3" required></textarea></label>' +
     '<label>Formato<select id="ag-p-formato"><option value="carrusel">Carrusel</option><option value="reel">Reel</option><option value="ambos">Ambos</option><option value="historias">Historias</option></select></label>' +
     /* Solo con formato «Historias»: la UI lo muestra al elegirlo (change) y el servidor ignora el tipo con otro formato. */
     '<label id="ag-p-tipo-l" hidden>Tipo de historia<select id="ag-p-tipo"><option value="nutricion">Nutrición</option><option value="venta">Venta</option><option value="conexion">Conexión</option></select></label>' +
     '<label id="ag-p-ej-l" class="ag-check"><input type="checkbox" id="ag-p-ej" checked> Incluir ejercicio sugerido</label>' +
     '<div class="ag-brief-f"><b>Brief (opcional): lo que pide la dirección manda sobre lo que arme el agente</b>' +
-    '<label>Mensaje: qué tiene que quedar dicho<textarea id="ag-p-b-mensaje" maxlength="200" rows="2"></textarea></label>' +
-    '<label>Público<input id="ag-p-b-publico" maxlength="120" autocomplete="off"></label>' +
-    '<label>Tipo<select id="ag-p-b-tipo">' + TIPOS_BRIEF_UI.map((t) => '<option value="' + esc(t[0]) + '">' + esc(t[1]) + '</option>').join('') + '</select></label>' +
-    '<label>Cierre (la última placa lo usa)<input id="ag-p-b-cta" maxlength="120" autocomplete="off"></label></div>' +
-    '<label>Tu postura (opcional)<textarea id="ag-p-postura" maxlength="800" rows="2"></textarea></label>' +
+    '<label>Mensaje: qué tiene que quedar dicho' + ayuda('Mensaje') + '<textarea id="ag-p-b-mensaje" maxlength="200" rows="2"></textarea></label>' +
+    '<label>Público' + ayuda('Público') + '<input id="ag-p-b-publico" maxlength="120" autocomplete="off"></label>' +
+    '<label>Tipo' + ayuda('Tipo') + '<select id="ag-p-b-tipo">' + TIPOS_BRIEF_UI.map((t) => '<option value="' + esc(t[0]) + '">' + esc(t[1]) + '</option>').join('') + '</select></label>' +
+    '<label>Cierre (la última placa lo usa)' + ayuda('Cierre') + '<input id="ag-p-b-cta" maxlength="120" autocomplete="off"></label></div>' +
+    '<label>Tu postura (opcional)' + ayuda('Postura') + '<textarea id="ag-p-postura" maxlength="800" rows="2"></textarea></label>' +
     '<label>Referencias (opcional, una por línea, hasta 10: links o rutas; no se abren desde acá)<textarea id="ag-p-refs" rows="3"></textarea></label>' +
-    '<label>Imágenes, videos o documentos (PDF, CSV, XLSX) de referencia (opcional, hasta 10, 50 MB c/u)<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
+    '<label>Imágenes, videos o documentos (PDF, CSV, XLSX) de referencia (opcional, hasta 10, 50 MB c/u)' + ayuda('Capturas') + '<input type="file" id="ag-p-archivos" multiple accept="' + ACEPTA_REF + '"></label>' +
     (AG.propArchivos.length ? '<ul class="ag-archivos">' + AG.propArchivos.map((f, k) => '<li>' + esc(f.name) + ' <span class="tenue">(' + Math.max(1, Math.round(f.size / 1024)) + ' KB)</span> <button type="button" class="ag-chico" data-ag="prop-quitar" data-k="' + k + '" aria-label="Quitar ' + esc(f.name) + '">✕</button><label class="ag-cap-q">Qué mirar en esta captura<input id="ag-p-cap-' + k + '" maxlength="160" autocomplete="off" value="' + esc((AG.propQue || {})[f.name] || '') + '" data-cap-nombre="' + esc(f.name) + '"></label></li>').join('') + '</ul>' : '') +
     '<label>Links de referencia para guardar (opcional, uno por línea, hasta 10; después se pueden bajar con yt-dlp)<textarea id="ag-p-links" rows="3"></textarea></label>' +
     (AG.errProp ? '<div class="aviso error" role="alert">' + esc(AG.errProp) + '</div>' : '') +
@@ -726,7 +744,7 @@ function plegables(e) {
   const cs = AG.consumo || [];
   return '<details class="ag-pleg ag-card card" id="ag-hablar" data-pleg="hablar"' + abiertoSi('hablar') + '><summary>Hablar con los agentes</summary><p class="tenue" style="margin-top:0">Pedile, recomendá o corregí. El agente responde con criterio de su rol y, si propone un cambio, vos decidís si lo aplicás. No publican nada.</p>' +
     '<div class="grilla"><label>Agente<select id="ag-agente">' + Object.keys(e.agentes).map((k) => '<option value="' + k + '">' + esc(e.agentes[k]) + '</option>').join('') + '</select></label>' +
-    '<label>Sobre qué idea<select id="ag-sobre"><option value="">Ninguna en particular</option>' + todas.map((i) => '<option value="' + esc(i.id) + '">' + (i.origen === 'direccion' ? 'Tuya' : '#' + i.rank) + ' · ' + esc(String((i.datos || {}).titulo || '').slice(0, 70)) + '</option>').join('') + '</select></label></div>' +
+    '<label>Sobre qué idea<select id="ag-sobre"><option value="">Ninguna en particular</option>' + todas.map((i) => '<option value="' + esc(i.id) + '">' + (i.origen === 'direccion' ? esc(deQuien(i)) : '#' + i.rank) + ' · ' + esc(String((i.datos || {}).titulo || '').slice(0, 70)) + '</option>').join('') + '</select></label></div>' +
     '<label style="margin-top:8px">Qué querés<textarea id="ag-texto" maxlength="1500" placeholder="Ej.: Revisá si esta idea no expone a ningún club cliente. / Proponé otro juego reducido. / Recomiendo que la serie arranque con el reloj de posesión."></textarea></label>' +
     '<div class="ag-btns"><button class="pri" data-ag="enviar">Enviar al agente</button><button data-ag="instruccion" title="Se suma a «Mi criterio» como regla vigente: llega a todos los agentes y a la rutina diaria">📌 Dejar como regla vigente</button></div></details>' + panelAprendizaje(e) + panelCriterio(e) + panelBiblioteca() + panelPerfiles() +
     '<details class="ag-pleg ag-card card" data-pleg="consumo"' + abiertoSi('consumo') + '><summary>Consumo de la rutina (plan de Claude)</summary>' + (cs.length ? cs.map((c) => '<div class="ag-fila"><b>' + esc(c.fecha) + '</b> · ' + esc(c.tipo) + ' · ' + esc(c.modelo || '') + ' · ' + Math.round((Number(c.entrada || 0) + Number(c.cacheLeido || 0) + Number(c.cacheEscrito || 0) + Number(c.salida || 0)) / 1000) + ' mil tokens · ' + Math.round(Number(c.segundos || 0) / 60) + ' min</div>').join('') : '<p>Todavía no hay corridas registradas con el ejecutor nuevo.</p>') + '<p style="margin:6px 0 0">Sola corre una vez por día (la semanal, los lunes). Repetirla el mismo día pide confirmación.</p></details>' +

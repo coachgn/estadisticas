@@ -211,7 +211,17 @@ function limpiarBrief(b) {
   for (const k of Object.keys(cap).slice(0, 10)) { const clave = txt(k, 120), v = txt(cap[k], 400); if (clave && v) out.capturas[clave] = v; }
   return out.mensaje || out.publico || out.tipo || out.cta || Object.keys(out.capturas).length ? out : null;
 }
-function proponer(req) {
+/* QUIÉN ESTÁ DEL OTRO LADO (2026-12-24, la dirección: el socio entra a la Agencia desde su casa por Tailscale). «tailscale serve» reenvía desde 127.0.0.1 y
+   agrega el nombre de la persona de la red privada; un pedido directo en esta PC no lo trae (es la dirección). Solo el NOMBRE: el login es un mail y no se guarda.
+   El encabezado se cree solo si el pedido viene del propio equipo (lo pone el proxy de Tailscale, no un navegador de afuera). */
+function autorDe(req) {
+  const ip = String((req && req.socket && req.socket.remoteAddress) || '');
+  if (!/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(ip)) return null;
+  const h = (req.headers || {})['tailscale-user-name'];
+  const n = limpio(Array.isArray(h) ? h[0] : h).replace(/[\u0000-\u001f<>]/g, '').slice(0, 60);
+  return n || null;
+}
+function proponer(req, autor) {
   const r = req || {};
   const consigna = limpio(r.consigna).slice(0, 1500);
   if (!consigna) throw new Error('Escribí la consigna: de qué querés que trate la pieza.');
@@ -231,7 +241,8 @@ function proponer(req) {
   const t = ahora();
   const idea = { id: hoy + '-p' + n, dia: hoy, rank: 0, origen: 'direccion', estado: 'nueva', creada: t,
     datos: { titulo, consigna, formato: r.formato, postura, referencias, dolor: '', dato: '', lectura: '', limite: '', porQue: '', ejercicio: { formato: '', variable: '', descripcion: '' } },
-    notas: [], puertas: {}, historial: [{ cuando: t, que: 'Propuesta de la dirección.' }] };
+    notas: [], puertas: {}, historial: [{ cuando: t, que: autor ? 'Propuesta de ' + autor + '.' : 'Propuesta de la dirección.' }] };
+  if (autor) idea.autor = autor;
   const brief = limpiarBrief(r.brief); if (brief) idea.datos.brief = brief;
   if (r.formato !== 'historias') idea.datos.conEjercicio = normBool(r.conEjercicio); /* default true; en historias no significa nada */
   if (r.formato === 'historias' && tipoHistoria) idea.datos.tipoHistoria = tipoHistoria; /* con otro formato no significa nada: no se guarda */
@@ -656,6 +667,9 @@ function bloqueCerebro() {
   /* 2026-12-22, la dirección: «la agencia se nutre de TODO el proyecto». La plataforma y la demo están en el repo (cwd + --add-dir);
      la ingesta y el motor se suman como carpetas legibles. Solo lectura y sin secretos: ahí hay config de clientes. */
   hermanas.push('LA PLATAFORMA Y LA DEMO (solo lectura, en este repo): demo/ (la demo pública con datos anonimizados: de ahí salen los números «demo» y las capturas), js/ (cada sección de la plataforma: qué muestra y cómo se calcula; el nombre del archivo dice la sección), docs/claude/ (qué hace cada sección y por qué), MANUAL_ETIQUETADO_SGADD.html y contenido/memoria/GLOSARIO_CONTENIDO.md (las métricas).');
+  /* 2026-12-24, la dirección: «la Agencia debe tener acceso a la plataforma, más allá de la demo». Los libros reales se leen con el mismo motor de «A medida». */
+  hermanas.push('LOS NÚMEROS REALES DE LA PLATAFORMA (solo lectura, más allá de la demo): node centro-mando/consultar.js --ligas (qué ligas y zonas hay) · node centro-mando/consultar.js --liga <id> [--zona <id>] --texto "<pregunta como en A medida>" (dice qué entendió) · o --nivel equipos|jugadores|partidos --metricas ORTG,DRTG --top N. Cuando la idea habla de una liga REAL (no de la demo), sacá cada número de ahí, citá la fuente que devuelve en el «dato» y respetá su n (un % sin volumen no viaja solo). Los datos de una liga real NO llevan el pie de demo. Lo que el CLIENTE trabaja en privado (su scouting, sus debilidades) no se publica: lo decide P5. Las fichas y lo que ya se generó por fecha están en contenido/<liga>-<zona>/<fecha>/ (nivel2.json).');
+  hermanas.push('CÓMO COMPLETA UNA IDEA LA DIRECCIÓN (el método, campo por campo): contenido/memoria/GUIA_IDEA.md. Leela antes de armar: lo que pide cada campo es lo que la pieza tiene que cumplir.');
   if (fs.existsSync(dirIngesta())) hermanas.push('DE DÓNDE SALE EL DATO · INGESTA (solo lectura): ' + dirIngesta() + ' → README.md y ESPECIFICACION_DATOS_PBP.md (qué se mide del play-by-play y con qué precisión). Nada de config/, cache/ ni credenciales en una pieza.');
   if (fs.existsSync(dirMotor())) hermanas.push('DE DÓNDE SALE EL DATO · MOTOR DE PLANILLAS (solo lectura): ' + dirMotor() + ' → METRICAS.md (cómo se calcula cada métrica) y MANUAL_DE_USUARIO_MOTORSTATS.md. Nada de cliente/, licencias/ ni respaldos/ en una pieza.');
   return ['EL CEREBRO DE MOTORSTATS (la vara visual y de voz de TODA pieza):\n' + cuerpo + '\n\nAdemás leé contenido/memoria/ANALISIS_COMPETENCIA.md (cómo publica la competencia: anatomía de la placa, gráficos, animación, copy; los referentes estéticos de la dirección están en su §3 bis), contenido/memoria/PATRONES_VISUALES.md (los patrones de lectura) y contenido/memoria/GUIONES_Y_COPY.md (el copy).'].concat(hermanas).join('\n');
@@ -3167,12 +3181,12 @@ function servirReferencia(cuadros) {
 
 function montar(a, ruta) {
   a.get('/agencia-ui.js', (req, res) => res.sendFile(path.join(__dirname, 'agencia-ui.js')));
-  a.get('/api/agencia', ruta(() => estado()));
+  a.get('/api/agencia', ruta((req) => Object.assign(estado(), { quienMira: autorDe(req) })));
   a.post('/api/agencia/accion', ruta((req) => accion(req.body)));
   a.post('/api/agencia/decision', ruta((req) => decidir(req.body)));
   a.post('/api/agencia/instruccion', ruta((req) => instruccionGeneral(req.body)));
   a.post('/api/agencia/criterio', ruta((req) => criterio(req.body)));
-  a.post('/api/agencia/proponer', ruta((req) => proponer(req.body)));
+  a.post('/api/agencia/proponer', ruta((req) => proponer(req.body, autorDe(req))));
   a.post('/api/agencia/puertas', ruta((req) => puertas(req.body)));
   a.post('/api/agencia/borrador', ruta((req) => armarBorrador(req.body)));
   a.post('/api/agencia/control', ruta((req) => controlar(req.body)));
@@ -3220,6 +3234,6 @@ function montar(a, ruta) {
 
 corredor.real = lanzarClaude; corredor.fn = correrClaude;
 
-module.exports = { recorridoParadas, medidasDe, mockupHtml, partesLectura, lecturaHtml, controlLocal, bloqueInstrucciones, decisionesCerebro, bloqueCriterio, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, camaraDeZoom, formaPantalla, dimsImagen, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
+module.exports = { autorDe, recorridoParadas, medidasDe, mockupHtml, partesLectura, lecturaHtml, controlLocal, bloqueInstrucciones, decisionesCerebro, bloqueCriterio, huellaRevision, aplicarControlLocal, limpiarBrief, bloqueBrief, palabrasPlaca, recortarPlaca, aplicarPresupuesto, TOPE_PALABRAS, TOPE_TITULAR, TOPE_CARACTERES, TOPE_CARACTERES_MOLDE, cssPieza, puertaFrenaManda, momentoPuertas, criterio, proponer, instruccionGeneral, textoCriterio, promptProducir, promptPuertas, promptChat, hablarConAgente, aplicarCambios, producir, puertas, corredor, CRITERIO_INICIAL, montar, estado, accion, decidir, ingerir, jsonDe, norm, banco, AGENTES, PUERTAS, auditarCorrida, fusionarPuertas, entornoLimpio, ORDEN_PUERTAS, MODELOS, ESFUERZO, argumentosClaude, mensajeDeError, camaraDeZoom, formaPantalla, dimsImagen, registrarConsumo, consumoReciente, promptBorrador, borradorCompleto, modeloYEsfuerzo, armarBorrador, validarBorrador, huella, limpiarSupuestos, sumarSupuestos, costosPorTipo,
   procesos, esperarProcesos, subirReferencia, agregarLink, editarReferencia, asociarReferencia, borrarReferencia, descargarReferencia, perfiles, estadoReferencias, bloqueReferencias, producirVideo, promptVideo, PRODUCCION_VIDEO, rutaReferenciaServible, firmaOk, urlSegura, tipoDocumento, esLinkSheets, MIME_REF, conEjercicio, renderPieza, controlar, promptControl, aplicarCambiosControl,
   bloqueCerebro, bloqueMarco, bloqueDireccion, bloqueAprendizaje, validarDireccion, limpiarDatosMolde, camposMolde, MOLDES, PALETA, aprender, decidirAprendizaje, estadoAprendizaje, leerAprendizaje, servirPlantilla };
