@@ -108,7 +108,21 @@ try {
   check('los <script> con src y los diferidos quedan intactos',
     (pag.antes.match(/<script[^>]*\ssrc="[^"]*"[^>]*><\/script>/g) || [])
       .every((t) => pag.despues.indexOf(t) !== -1));
-  check('la CSP y el referrer siguen en su lugar', /http-equiv="Content-Security-Policy"/.test(pag.despues) && /name="referrer"/.test(pag.despues));
+  /* La CSP la pone el primer <script> inline: se ejecutan el original y el
+     minificado, y tienen que dejar la misma política. */
+  const csp = (html) => {
+    const cuerpo = (/<script>([\s\S]*?)<\/script>/.exec(html.replace(/<!--[\s\S]*?-->/g, '')) || [])[1] || '';
+    const agregadas = [];
+    vm.runInNewContext(cuerpo, { document: {
+      createElement: () => ({}), head: { appendChild: (n) => agregadas.push(n) },
+    } });
+    const m = agregadas[0] || {};
+    return m.httpEquiv === 'Content-Security-Policy' ? m.content : '';
+  };
+  const antesCsp = csp(pag.antes);
+  check('la CSP que pone el script es la misma después de minificar',
+    /^default-src 'self';/.test(antesCsp) && csp(pag.despues) === antesCsp, csp(pag.despues));
+  check('el referrer sigue en su lugar', /name="referrer"/.test(pag.despues));
 
   /* O todo o nada. */
   fs.copyFileSync('sgadd.css', path.join(tmp, 'sgadd.css'));

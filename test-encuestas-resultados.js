@@ -422,8 +422,8 @@ delete global.document;
 /* ------------------------------------------------------------- CABLEADO */
 seccion('11 · cableado, aislamiento y reglas del repo');
 const idx = leer('index.html');
-const iAdm = idx.indexOf('sgadd-encuestas-admin.js?v=415'), iMot = idx.indexOf('sgadd-encuestas-resultados.js?v=415'), iUi = idx.indexOf('sgadd-encuestas-resultadosui.js?v=415');
-check('index.html carga el motor y la UI después del admin, con ?v=415', iAdm > 0 && iMot > iAdm && iUi > iMot);
+const iAdm = idx.indexOf('sgadd-encuestas-admin.js?v=416'), iMot = idx.indexOf('sgadd-encuestas-resultados.js?v=416'), iUi = idx.indexOf('sgadd-encuestas-resultadosui.js?v=416');
+check('index.html carga el motor y la UI después del admin, con ?v=416', iAdm > 0 && iMot > iAdm && iUi > iMot);
 check('el motor es PURO: sin document, window, fetch ni require', !/\b(document|window|fetch|require)\b/.test(leer('js/sgadd-encuestas-resultados.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
 const srcUi = leer('js/sgadd-encuestas-resultadosui.js').replace(/\/\*[\s\S]*?\*\//g, '');
 check('la UI no arma HTML con datos: ni innerHTML ni insertAdjacentHTML ni document.write', !/innerHTML|insertAdjacentHTML|document\.write/.test(srcUi));
