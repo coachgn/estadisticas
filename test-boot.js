@@ -787,13 +787,30 @@ check('queda un camino de vuelta, y dice a dónde lleva',
 /* ---------- CSP, referrer e integridad del CDN ---------- */
 console.log('\nCSP de index.html');
 {
-  const csp = (/http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html) || [])[1] || '';
+  /* La pone el primer <script> inline: se EJECUTA con un document falso. La
+     etiqueta meta estática apagaba la precarga de Chrome (punto 192). */
+  const inicio = html.search(/<script[\s>]/);
+  const cuerpo = (/^<script>([\s\S]*?)<\/script>/.exec(html.slice(inicio)) || [])[1] || '';
+  const agregadas = [];
+  try {
+    require('vm').runInNewContext(cuerpo, { document: {
+      createElement: (etiqueta) => ({ etiqueta }),
+      head: { appendChild: (n) => agregadas.push(n) },
+    } });
+  } catch (e) { console.log('  el script de la CSP falló: ' + e.message); }
+  const meta = agregadas[0] || {};
+  const csp = meta.content || '';
+  check('no hay CSP como meta estática en index.html (apaga la precarga de scripts)',
+    !/<meta[^>]*Content-Security-Policy/i.test(html));
+  check('el primer <script> del documento agrega la meta con su httpEquiv',
+    agregadas.length === 1 && meta.etiqueta === 'meta' && meta.httpEquiv === 'Content-Security-Policy', agregadas);
+  check('y con la política completa, sin un carácter de más ni de menos',
+    csp === "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/chart.js@4.4.4/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://estadisticas-backend.vercel.app https://docs.google.com http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'", csp);
   const dir = {};
   csp.split(';').forEach(d => { const p = d.trim().split(/\s+/); if (p[0]) dir[p[0]] = p.slice(1); });
-  const primerScript = html.search(/<script[\s>]/);
-  check('la CSP va al principio del head, antes de cualquier script o link',
-    html.indexOf('Content-Security-Policy') > html.indexOf('charset') && html.indexOf('Content-Security-Policy') < primerScript
-    && html.indexOf('Content-Security-Policy') < html.indexOf('<link'));
+  check('la CSP va al principio del head, antes de cualquier otro script o link',
+    inicio > html.indexOf('charset') && inicio < html.indexOf('</head>')
+    && cuerpo.indexOf('Content-Security-Policy') !== -1 && inicio < html.indexOf('<link'));
   check('nada se permite por defecto fuera del sitio', String(dir['default-src']) === "'self'" && String(dir['object-src']) === "'none'"
     && String(dir['frame-src']) === "'none'" && String(dir['base-uri']) === "'self'" && String(dir['form-action']) === "'self'");
   check('el único script externo es Chart.js, con su versión en la ruta',

@@ -29,7 +29,7 @@ node test-desempate-fiba.js # 37 tests · el desempate oficial FIBA: duelo direc
 node test-arrastre-fases.js # 112 tests · el arrastre de puntos, los playoffs que no tocan la regular,
                            #             el acumulado, las fases por torneo/tabla, la final extra y
                            #             el desempate de la CATEGORÍA (Olimpo / Alem) en la app real (punto 133)
-node test-boot.js          # 184 tests · arranque por club, sintaxis de los módulos, carteles de espera
+node test-boot.js          # 223 tests · arranque por club, sintaxis de los módulos, carteles de espera
 node test-jugadores.js     # 291 tests · rol, arquetipos, tiro, evolución, local/visitante, rankings
 node test-4factores.js     #  96 tests · regresión, pesos de liga, perfil de equipo, Simulador 360°
 node test-personalidad.js  #  20 tests · identidad táctica
@@ -260,7 +260,7 @@ node test-revocado.js       #  33 tests · la baja o el cambio de clave cierran 
 
 node test-diferidos.js      #  49 tests · los módulos que se cargan a demanda y la sección que los espera (punto 192)
 
-node test-minificar.js      # 15 tests · el minificado que corre SOLO al publicar en Pages (punto 192; pide esbuild)
+node test-minificar.js      # 16 tests · el minificado que corre SOLO al publicar en Pages (punto 192; pide esbuild)
 
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
@@ -403,7 +403,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=415`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=416`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
