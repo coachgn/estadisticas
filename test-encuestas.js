@@ -224,7 +224,7 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   const { crearApp } = require('./server/app.js');
   const cfg = require('./server/lib/config.js').entorno();
   const app = crearApp({ entorno: Object.assign({}, cfg, { origenes: [], rateMax: 100000 }), deps: deps });
-  const rutas = app._router.stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }));
+  const rutas = (app._router || app.router).stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }));
   const concreta = (p) => p.replace(/:[A-Za-z]+/g, 'x');
   const enc = rutas.filter(r => /encuesta/.test(r.p));
   check('hay exactamente 4 rutas de encuesta registradas', enc.length === 4, enc);
@@ -396,7 +396,7 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   const srv2 = http.createServer(app2);
   await new Promise(r => srv2.listen(0, '127.0.0.1', r));
   const pto2 = srv2.address().port;
-  const todas2 = app2._router.stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }))
+  const todas2 = (app2._router || app2.router).stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }))
     .filter(r => ['POST /api/v1/encuesta/ver', 'POST /api/v1/encuesta/responder'].indexOf(r.m + ' ' + r.p) === -1);
   const rutas2 = todas2;
 
@@ -778,7 +778,7 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   const srv3 = http.createServer(app3);
   await new Promise(r => srv3.listen(0, '127.0.0.1', r));
   const pto3 = srv3.address().port;
-  const rutas3 = app3._router.stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }))
+  const rutas3 = (app3._router || app3.router).stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }))
     .filter(r => ['POST /api/v1/encuesta/ver', 'POST /api/v1/encuesta/responder'].indexOf(r.m + ' ' + r.p) === -1 && PUBLICAS.indexOf(r.m + ' ' + r.p) === -1);
   const malos12 = [];
   for (const r of rutas3) {

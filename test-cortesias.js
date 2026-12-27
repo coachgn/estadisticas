@@ -144,14 +144,14 @@ const pedido = (tok, params, query, body) => ({ headers: tok ? { authorization: 
      lista blanca y nada más. Una ruta nueva entra cerrada. */
   const { crearApp } = require('./server/app.js');
   const app = crearApp({ entorno: Object.assign({}, require('./server/lib/config.js').entorno(), { origenes: [] }), deps: deps });
-  const rutas = app._router.stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }));
+  const rutas = (app._router || app.router).stack.filter(l => l.route).map(l => ({ m: Object.keys(l.route.methods)[0].toUpperCase(), p: l.route.path }));
   const ABIERTAS = ['GET /api/v1/catalogo', 'GET /api/v1/equipos/:clubId', 'GET /api/v1/pbp/:clubId/:categoria',
     'GET /api/v1/fixture/:torneo', 'GET /api/v1/torneos/:torneo/llave', 'POST /api/v1/pase/actividad'];
   const concreta = (p) => p.replace(':clubId', 'lnb').replace(':torneo', 'lnb').replace(':categoria', 'lnb-unica').replace(':zona', 'lnb-unica');
   const abiertas = rutas.filter(r => C.rutaPermitida(r.m, concreta(r.p), { categoria: 'lnb-unica' }, P)).map(r => r.m + ' ' + r.p);
   check('de ' + rutas.length + ' rutas, el pase abre exactamente las seis (cinco lecturas y su telemetría)', JSON.stringify(abiertas.sort()) === JSON.stringify(ABIERTAS.slice().sort()), abiertas);
-  check('el guard está ANTES de las rutas', app._router.stack.findIndex(l => l.name === 'guardCortesia' || (l.handle && l.handle.length === 3 && /cortesia/.test(String(l.handle))))
-    < app._router.stack.findIndex(l => l.route));
+  check('el guard está ANTES de las rutas', (app._router || app.router).stack.findIndex(l => l.name === 'guardCortesia' || (l.handle && l.handle.length === 3 && /cortesia/.test(String(l.handle))))
+    < (app._router || app.router).stack.findIndex(l => l.route));
 
   seccion('5 · Crear, consultar y canjear');
   const crear = (tok, x) => R.manejarCortesiasEscribir(pedido(tok, {}, {}, Object.assign({ accion: 'crear' }, base, x)), deps);
