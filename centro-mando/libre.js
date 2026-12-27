@@ -222,7 +222,8 @@ const POR = { sigla: 'la sigla del libro', concepto: 'el concepto', parecido: 'p
  */
 function interpretarLibre(texto, cat, opc) {
   const o = opc || {};
-  const t = norm(texto);
+  /* Los patrones corren sobre todo el texto: un pegado enorme traba el servidor. */
+  const t = norm(String(texto == null ? '' : texto).slice(0, 600));
   if (t.length < 3) return { ok: false, motivo: 'Escribí qué querés mirar: una métrica, dos para cruzar o una hipótesis.' };
   const ms = menciones(t, vocabulario(cat));
   const conds = condicionesDe(t);

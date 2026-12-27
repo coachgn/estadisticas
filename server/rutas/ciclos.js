@@ -84,6 +84,14 @@ async function manejarCiclos(peticion, deps) {
   if (!almacen.configurado()) return error(503, 'SIN_KV', 'El servidor no tiene dónde leer los ciclos.');
   const q = (peticion && peticion.query) || {};
   const eq = q.equipo ? PBP.campoDeEquipo(q.equipo) : '';
+  /* Un cliente, SOLO SU EQUIPO, igual que /publicados y /foto: un sello es el
+     informe entero de ese equipo. */
+  let propio = null;
+  if (!ctx.esAdmin) {
+    propio = AUTH.equipoDeCategoria(ctx.catalogo[ctx.clubId], ctx.slug).equipo;
+    if (!propio) return error(403, 'SIN_EQUIPO', 'La categoría no tiene un equipo propio declarado.');
+    if (q.equipo && !mismoEquipo(q.equipo, propio)) return error(403, 'OTRO_EQUIPO', 'Los ciclos son del equipo del club.');
+  }
   let hash;
   try { hash = await almacen.leerHash(claveKV(ctx.clubId, ctx.slug)); }
   catch (e) { return error(503, 'KV_ILEGIBLE', 'No se pudieron leer los ciclos sellados.'); }
@@ -93,7 +101,8 @@ async function manejarCiclos(peticion, deps) {
     let g = {};
     try { g = await almacen.leerHash(claveGestion(ctx.clubId, ctx.slug)); } catch (e) { return error(503, 'KV_ILEGIBLE', 'No se pudieron leer los ciclos.'); }
     const pub = new Set(Object.keys(g).filter(k => g[k] && g[k].estado === 'publicado'));
-    sellados = Object.keys(hash).filter(k => (!eq || k.split('|')[0] === eq) && pub.has(k)).sort().map(k => hash[k]);
+    sellados = Object.keys(hash).filter(k => (!eq || k.split('|')[0] === eq) && pub.has(k)
+      && mismoEquipo(k.split('|')[0], propio)).sort().map(k => hash[k]);
   }
   return { status: 200, body: { ok: true, sellados } };
 }

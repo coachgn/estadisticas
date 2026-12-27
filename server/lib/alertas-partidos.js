@@ -62,6 +62,13 @@ const PERFILES = [{
     zonas: { norte: 'https://www.laliganacional.com.ar/laligaargentina/fixture' } },
 }];
 
+/* La descripción de un evento de Calendar se muestra como HTML, y los nombres
+   y las sedes vienen de páginas ajenas. Solo `<` y `>`: sin ellos no hay
+   marca posible, y un «&» de un nombre se sigue leyendo igual. */
+function escaparHtml(t) {
+  return String(t == null ? '' : t).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function hoyAR(ahoraMs) {
   const t = ahoraMs === undefined ? Date.now() : ahoraMs;
   return new Date(t - DESFASAJE_AR_MS).toISOString().slice(0, 10);
@@ -166,10 +173,10 @@ function planificar(partidos, perfil, ahoraMs) {
       fin: diaAlerta + 'T' + sumarMin(perfil.hora, perfil.duracionMin) + ':00-03:00',
       zona: ZONA,
       summary: '🏀 En ' + perfil.anticipoDias + ' días: ' + p.local + ' vs. ' + p.visitante,
-      description: 'Partido de ' + perfil.etiqueta + ' (' + condicion + ') contra ' + rival
+      description: escaparHtml('Partido de ' + perfil.etiqueta + ' (' + condicion + ') contra ' + rival
         + '.\nFecha: ' + p.fecha + horaPartido
         + (p.sede ? '\nSede: ' + p.sede : '')
-        + '\n\nAlerta automática de MotorStats, ' + perfil.anticipoDias + ' días antes.',
+        + '\n\nAlerta automática de MotorStats, ' + perfil.anticipoDias + ' días antes.'),
       recordatorios: [0],
       privadas: { sgadd: 'alerta-partido', perfil: perfil.id, partido: k },
     };
@@ -195,9 +202,9 @@ function planificar(partidos, perfil, ahoraMs) {
       fin: p.fecha + 'T' + (finDia < hIni ? '23:59' : finDia) + ':00-03:00',
       zona: ZONA,
       summary: '🏀 Hoy juega ' + perfil.etiqueta + ': ' + p.local + ' vs. ' + p.visitante,
-      description: 'Partido de ' + perfil.etiqueta + ' (' + condicion + ') contra ' + rival
+      description: escaparHtml('Partido de ' + perfil.etiqueta + ' (' + condicion + ') contra ' + rival
         + '.\nFecha: ' + p.fecha + horaPartido + (p.sede ? '\nSede: ' + p.sede : '')
-        + '\n\nDía de partido, agendado por MotorStats.',
+        + '\n\nDía de partido, agendado por MotorStats.'),
       recordatorios: recDia,
       privadas: { sgadd: 'dia-partido', perfil: perfil.id, partido: k },
       tipo: 'dia',
@@ -257,4 +264,4 @@ async function ejecutar(perfil, partidos, deps) {
 }
 
 module.exports = { PERFILES, planificar, ejecutar, hoyAR, restarDias, instanteAR, idDeEvento, sumarMin,
-  claveDelPartido, esDelEquipo, correrSiTarde, ZONA };
+  claveDelPartido, esDelEquipo, correrSiTarde, escaparHtml, ZONA };

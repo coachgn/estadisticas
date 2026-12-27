@@ -177,7 +177,9 @@ const SGADD_CORTESIA = (function () {
           window.sessionStorage.setItem(INFO, JSON.stringify({ equipo: r.equipo, vence: r.vence,
             torneo: (estado.info && estado.info.torneo) || '', zona: (estado.info && estado.info.zona) || '' }));
         } catch (e) { /* sin storage: la barra queda sin los días */ }
-        SGADD_AUTH.establecerToken(r.token);
+        /* Como un link: queda en ESTA pestaña. El admin que canjea un pase
+           para mirarlo no pierde su sesión guardada. */
+        SGADD_AUTH.establecerToken(r.token, 'url');
         if (typeof CLUB !== 'undefined' && CLUB.consumirPase) CLUB.consumirPase();
         const u = new URL(window.location.href);
         u.searchParams.set('club', r.club);
@@ -302,7 +304,7 @@ const SGADD_CORTESIA = (function () {
   function resumen(l) {
     const x = l || log();
     const secs = Object.keys(x.secciones || {}).sort((a, b) => (x.secciones[b] - x.secciones[a]) || a.localeCompare(b))
-      .map(k => ({ id: k, nombre: NOMBRES[k] || (k.charAt(0).toUpperCase() + k.slice(1)), veces: x.secciones[k] }));
+      .map(k => ({ id: k, nombre: (Object.prototype.hasOwnProperty.call(NOMBRES, k) && NOMBRES[k]) || (k.charAt(0).toUpperCase() + k.slice(1)), veces: x.secciones[k] }));
     const exps = Object.keys(x.exportes || {}).map(k => ({ nombre: k, veces: x.exportes[k] }));
     return { ingresos: x.ingresos || 0, secciones: secs, exportes: exps,
       totalExportes: exps.reduce((t, e) => t + e.veces, 0) };
@@ -351,7 +353,7 @@ const SGADD_CORTESIA = (function () {
   }
   function salir() {
     if (typeof SGADD_LOGIN !== 'undefined' && SGADD_LOGIN.salir) return SGADD_LOGIN.salir();
-    try { SGADD_AUTH.limpiarToken(); SGADD_AUTH.limpiarSesion(); window.localStorage.removeItem('sgadd.token'); } catch (e) {}
+    try { SGADD_AUTH.limpiarToken(); SGADD_AUTH.limpiarSesion(); window.sessionStorage.removeItem('sgadd.token'); } catch (e) {}
     window.location.href = 'index.html';
     return null;
   }
@@ -567,13 +569,31 @@ const SGADD_CORTESIA = (function () {
   const PLANES_CONV = ['BRONCE', 'PLATA', 'ORO'];
   const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+  /* SOLO EL DEL INVITADO SE PRECARGA. El que tipeó quien usó el link no está
+     verificado, y ese mail recibe el acceso pago: va como sugerencia. */
   function emailDe(p) {
-    const inv = String(((p && p.invitado) || {}).email || '').trim().toLowerCase();
-    if (inv) return inv;
-    const c = ((p && p.contactos) || []).slice()
-      .sort((a, b) => String((b && b.ultimoIngreso) || '').localeCompare(String((a && a.ultimoIngreso) || '')))
-      .find(x => x && x.email);
-    return c ? String(c.email).trim().toLowerCase() : '';
+    return String(((p && p.invitado) || {}).email || '').trim().toLowerCase();
+  }
+  /** Los que canjearon dejando un mail, el último primero. */
+  function sugeridosDe(p) {
+    return ((p && p.contactos) || []).filter(x => x && x.email).slice()
+      .sort((a, b) => String(b.ultimoIngreso || '').localeCompare(String(a.ultimoIngreso || '')));
+  }
+  function adminConvSugerido(i) {
+    if (!adm.conv) return;
+    const c = sugeridosDe(adm.pases.find(x => x.id === adm.conv.id))[i];
+    if (!c) return;
+    adm.conv.email = String(c.email).trim().toLowerCase();
+    repintarAdmin();
+  }
+  function sugeridosHtml(p) {
+    const lista = sugeridosDe(p);
+    if (!lista.length) return '';
+    return `<div class="mt-2 text-[11px] text-muted" data-cortesia-conv-sugeridos="1">
+      <p>Mails que dejaron al usar el link, <strong>sin verificar</strong>. Confirmalo antes de usarlo:</p>
+      ${lista.map((c, i) => `<p class="mt-1">${esc(c.nombre || '—')} · +${esc(c.whatsapp || '')} · ${esc(c.email)} (sin verificar)
+        <button type="button" onclick="SGADD_CORTESIA.adminConvSugerido(${i})" class="border border-hairline rounded px-2 py-1 hover:bg-surface2">Usar</button></p>`).join('')}
+    </div>`;
   }
   function idClub(equipo) {
     return legible(equipo).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -652,6 +672,7 @@ const SGADD_CORTESIA = (function () {
         <label class="text-[11px] text-muted">Nombre del club
           <input class="${inp}" value="${esc(cv.nombreClub)}" autocomplete="off" oninput="SGADD_CORTESIA.adminConvCampo('nombreClub', this.value)"></label>
       </div>
+      ${cv.mailDelPase ? '' : sugeridosHtml(p)}
       <p id="cortesiaConvFalta" class="text-[11px] text-muted mt-2">${esc(textoConv(cv))}</p>
       <div class="flex flex-wrap gap-2 mt-2">
         <button id="cortesiaConvOk" type="button" onclick="SGADD_CORTESIA.adminConvConfirmar()" ${falta.length || adm.yendo ? 'disabled' : ''}
@@ -716,7 +737,9 @@ const SGADD_CORTESIA = (function () {
     const d = (sol && sol.datos) || {};
     const pc = palabras(d.club);
     if (!pc.length) return null;
-    const filtro = LIGA_A_TORNEO[d.liga] || null;
+    /* La liga la escribe cualquiera en el formulario público: con «constructor»
+       el objeto devolvía una función y la pantalla del admin quedaba rota. */
+    const filtro = Object.prototype.hasOwnProperty.call(LIGA_A_TORNEO, d.liga) ? LIGA_A_TORNEO[d.liga] : null;
     const cand = [];
     torneosDe(cs).forEach(t => {
       if (filtro && !filtro.test((t.nombre || '') + ' ' + t.id)) return;
@@ -878,7 +901,7 @@ const SGADD_CORTESIA = (function () {
     barra, montarBarra, urlReserva, cargarRivales, rivales, esRivalDeMuestra, serial, diasRestantes, ROLES,
     adminHtml, adminToggle, adminCampo, adminElegir, adminDias, adminCrear, adminAccion, adminCopiar, faltanAdmin,
     adminAprobar, adminDescartar, adminSoltarSolicitud, sugerirEquipo, actividadHtml,
-    adminConvertir, adminConvCampo, adminConvCancelar, adminConvConfirmar, adminConvHtml, faltanConversion, textoConv, emailDe, idClub,
+    adminConvertir, adminConvCampo, adminConvCancelar, adminConvConfirmar, adminConvHtml, adminConvSugerido, faltanConversion, textoConv, emailDe, idClub,
     _adm: adm };
 })();
 

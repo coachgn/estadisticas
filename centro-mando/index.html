@@ -634,15 +634,17 @@ document.addEventListener('click', async (ev) => {
     try {
       const r = await api('/api/bandeja/accion', Object.assign({ uid, accion: t.dataset.accion, gancho: ganchoElegido(uid), contexto: $('contexto').value }, donde()));
       pintarBandeja(r.bandeja);
-      if (t.dataset.accion === 'aprobar') $('b-estado').textContent = 'Aprobada: archivos en contenido/centro-mando/, anotada en el historial y ' + r.enCola + ' en la cola de Canva.';
+      if (t.dataset.accion === 'aprobar') $('b-estado').textContent = 'Aprobada: archivos en contenido/centro-mando/, anotada en el historial y ' + r.enCola + ' en la cola de Canva.' + (r.aviso ? ' ⚠ ' + r.aviso : '');
     } catch (e) { if (estado) estado.textContent = e.message; t.disabled = false; }
   }
   if (t.dataset.aprobar) {
     const uid = t.dataset.aprobar;
     t.disabled = true;
     try {
-      const r = await api('/api/aprobar', { propuesta: PROPS.get(uid).p, gancho: ganchoElegido(uid), contexto: $('contexto').value, liga: $('liga').value + '-' + $('zona').value, meta: uid.charAt(0) === 'l' ? META_L : META_M });
-      $('e-' + uid).textContent = 'Aprobada: archivos en contenido/centro-mando/, anotada en el historial y ' + r.enCola + ' en la cola de Canva.';
+      /* La liga es la de la PIEZA: el selector pudo cambiar después de generarla. */
+      const meta = uid.charAt(0) === 'l' ? META_L : META_M;
+      const r = await api('/api/aprobar', { propuesta: PROPS.get(uid).p, gancho: ganchoElegido(uid), contexto: $('contexto').value, liga: meta.liga + '-' + meta.zonaId, meta });
+      $('e-' + uid).textContent = 'Aprobada: archivos en contenido/centro-mando/, anotada en el historial y ' + r.enCola + ' en la cola de Canva.' + (r.aviso ? ' ⚠ ' + r.aviso : '');
     } catch (e) { $('e-' + uid).textContent = 'No se pudo aprobar: ' + e.message; }
     t.disabled = false;
   }
@@ -717,6 +719,8 @@ function cambioDeZona() {
   if (NIVEL === 'zonas' && ligaSel().zonas.length < 2) NIVEL = 'jugadores';
   /* La idea libre de la zona anterior se va: su propuesta es de otro libro. */
   turnoL++; HAY_L = false; $('l-aceptar').checked = false; $('l-aceptar-caja').hidden = true; $('l-resultado').innerHTML = ''; $('l-lectura').innerHTML = ''; $('l-mandar').disabled = true;
+  /* Las propuestas de «Generar» también son de la otra zona, y lo que esté en camino se descarta. */
+  turnoM++; META_M = null; $('propuestas').innerHTML = ''; $('estado').textContent = '';
   pintarExplorador(); Object.keys(cargado).forEach((k) => { cargado[k] = null; }); cargarTab(true);
 }
 (async function iniciar() {

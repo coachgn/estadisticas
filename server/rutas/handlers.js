@@ -290,14 +290,17 @@ async function manejarEquipos(peticion, deps) {
      `equipoAsignado` no está ahí, así que el recorte por equipo le
      devolvería una cáscara vacía… pero con los encabezados, los partidos y
      la tabla de posiciones de un club que no contrató. */
+  /* SIN SALVEDAD PARA EL TOKEN SIN CLUB: con `ctx.tokenClub && …`, un
+     cliente sin club veía todos. El único que pasa sin club es el admin. */
+  if (!AUTH.sinRestricciones(ctx.sesion) && ctx.tokenClub !== cat.clubId) {
+    return error(403, 'OTRO_CLUB', 'Tu acceso no incluye ese club.');
+  }
+
   /* La suscripción ANTES que el equipo: un club pausado no entrega datos
      ni siquiera de su propio equipo. */
   const bloqueo = guardSuscripcion(cat.suscripcion || {}, ctx);
   if (bloqueo) return bloqueo;
 
-  if (!AUTH.sinRestricciones(ctx.sesion) && ctx.tokenClub && ctx.tokenClub !== cat.clubId) {
-    return error(403, 'OTRO_CLUB', 'Tu acceso no incluye ese club.');
-  }
   /* El equipo de ESTA categoría, si declara uno (`sesionDeCategoria`). */
   const sesion = sesionDeCategoria(ctx, cat);
 
@@ -321,7 +324,7 @@ async function manejarEquipos(peticion, deps) {
   const clubCat = (cascada.catalogo || {})[cat.clubId] || {};
   const deTorneo = clubCat.tipo === 'torneo' || !!(((clubCat.categorias || {})[cat.slug] || {}).torneo);
   const pPadronJ = (deTorneo && cat.sheetId)
-    ? sheets.obtenerDatosPlanilla(cat.sheetId, "'" + PADRON_J.HOJA + "'", deps)
+    ? sheets.obtenerDatosPlanilla(cat.sheetId, "'" + PADRON_J.HOJA + "'", deps, { cache: true })
       .then(r => (r && r.valores) || null).catch(() => null)
     : Promise.resolve(null);
   const pFotos = pPadronJ.then(v => PADRON_J.fotosDelPadron(v));
@@ -479,6 +482,14 @@ async function manejarScouting(peticion, deps) {
   const cat = catalogo.resolver(cascada.catalogo, params.clubId, q.categoria);
   if (!cat) return error(404, 'SIN_CATEGORIA', 'No existe esa categoría.');
 
+  /* EL CLUB DEL TOKEN, ANTES QUE TODO: sin esto, el token de un club abría
+     el libro entero de otro. Va antes de la suscripción para no contarle a
+     un ajeno si ese club está pausado o cuándo vence. */
+  const esAdmin = AUTH.sinRestricciones(ctx.sesion);
+  if (!esAdmin && ctx.tokenClub !== cat.clubId) {
+    return error(403, 'OTRO_CLUB', 'Tu acceso no incluye ese club.');
+  }
+
   /* LA SUSCRIPCIÓN ANTES QUE EL PLAN, y en ese orden: a un club pausado no
      se le contesta "tu plan no incluye esto" —lo mandaría a mejorar un
      plan que igual no le va a abrir nada— sino que está pausado.
@@ -499,6 +510,14 @@ async function manejarScouting(peticion, deps) {
       'El informe pre-partido está en el Plan Pro. Tu plan actual es '
       + AUTH.nombrePlan(sesionEfectiva.plan) + '.',
       { planRequerido: permiso.plan });
+  }
+
+  /* UN CRUCE A MEDIAS NO ALCANZA. `puedeScoutearCruce` lo da por bueno
+     porque en la pantalla es un estado intermedio; acá era pedir la liga
+     entera sin decir contra quién. */
+  const lado = (v) => (typeof v === 'string' && v.trim() ? v : null);
+  if (!esAdmin && !(lado(q.local) && lado(q.visitante))) {
+    return error(400, 'FALTA_CRUCE', 'Elegí los dos equipos del cruce.');
   }
 
   /* LA REGLA DE ORO DEL SCOUTING, del lado del servidor: solo cruces donde
@@ -522,8 +541,11 @@ async function manejarScouting(peticion, deps) {
   etiquetas.reetiquetar(libro, cat.slug);
 
   /* Para armar un informe pre-partido hacen falta los datos del RIVAL: es
-     el objeto del informe. Por eso acá el recorte por equipo no aplica —
-     lo que autoriza es el cruce, ya validado arriba. */
+     el objeto del informe. Lo que autoriza es el cruce, ya validado arriba,
+     y por eso el log partido a partido se corta a los DOS equipos del cruce:
+     con el de la liga entera, un solo cruce abría todos los planteles. */
+  const datos = esAdmin ? libro
+    : reglas.recortarCruce(libro.hojas, libro.hojasTexto, [q.local, q.visitante]);
   return {
     status: 200,
     body: {
@@ -539,11 +561,10 @@ async function manejarScouting(peticion, deps) {
         bloques: AUTH.bloquesVigentes(sesionEfectiva),
       },
       leidoEn: libro.leidoEn,
-      /* El informe pre-partido necesita los datos del RIVAL —es su objeto—
-         así que acá no se recortan FILAS. Las columnas ocultas sí: son
-         ids de Drive que ninguna vista usa. */
-      hojas: reglas.mapear(libro.hojas, reglas.sinColumnasOcultas),
-      hojasTexto: reglas.mapear(libro.hojasTexto, reglas.sinColumnasOcultas),
+      /* Las columnas ocultas no salen: son ids de Drive que ninguna vista
+         usa. */
+      hojas: reglas.mapear(datos.hojas, reglas.sinColumnasOcultas),
+      hojasTexto: reglas.mapear(datos.hojasTexto, reglas.sinColumnasOcultas),
     },
   };
 }

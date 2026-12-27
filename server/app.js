@@ -84,8 +84,20 @@ function crearApp(opciones) {
      sigue siendo chico. */
   const jsonEncuesta = express.json({ limit: '48kb' });
   const RUTA_CERRAR = /^\/api\/v1\/ciclos\/[^/]+\/[^/]+\/cerrar$/;
-  app.use((req, res, next) => (RUTA_CERRAR.test(req.path) ? jsonInforme
-    : (req.path === '/api/v1/encuesta/responder' ? jsonEncuesta : jsonChico))(req, res, next));
+  /* El token se verifica ANTES de leer los 4 MB: sin un admin, el cuerpo ni
+     se parsea y el 401/403 lo contesta la ruta. */
+  const AUTHS = require('./lib/auth.js');
+  const AUTH = require('./lib/compartido/sgadd-auth.js');
+  const esAdmin = (req) => {
+    try {
+      const v = AUTHS.verificarToken(AUTHS.tokenDeLaPeticion(req));
+      return !!(v && v.ok && v.rol === AUTH.ROLES.ADMIN);
+    } catch (e) { return false; }
+  };
+  app.use((req, res, next) => {
+    if (RUTA_CERRAR.test(req.path)) return esAdmin(req) ? jsonInforme(req, res, next) : next();
+    return (req.path === '/api/v1/encuesta/responder' ? jsonEncuesta : jsonChico)(req, res, next);
+  });
   /* La medición llega por sendBeacon como text/plain (punto 180). */
   app.use('/api/v1/medicion', express.text({ type: 'text/plain', limit: '4kb' }));
 

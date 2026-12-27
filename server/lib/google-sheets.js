@@ -49,6 +49,26 @@ let tokenCache = { valor: null, venceEn: 0 };
    compartido — para eso hace falta Redis. */
 const hojasCache = new Map();
 
+/* Las hojas sueltas que se piden con `cache: true` (hoy, `PADRON J`): se
+   leían de Google en CADA pedido. Guarda la PROMESA, así los pedidos
+   simultáneos comparten una sola lectura. */
+const rangosCache = new Map();
+const TTL_FALLO_MS = 30 * 1000;
+/* Como la promesa es compartida, un fetch colgado dejaba esperando para
+   siempre a todos los pedidos de ese libro: la lectura tiene tope, y la
+   entrada pendiente, un vencimiento (algo mayor) como segunda red. */
+const TOPE_LECTURA_MS = 10 * 1000;
+const TTL_PENDIENTE_MS = 15 * 1000;
+
+function conTope(promesa, ms) {
+  let reloj;
+  const tope = new Promise((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(Object.assign(new Error('Google no contestó a tiempo'),
+      { codigo: 'GOOGLE_TIMEOUT' })), ms);
+  });
+  return Promise.race([promesa, tope]).finally(() => clearTimeout(reloj));
+}
+
 /**
  * Cambia la clave privada de la Service Account por un access token.
  *
@@ -107,7 +127,29 @@ async function obtenerAccessToken(deps) {
  * @param {string} rango    notación A1: "PROMEDIOS E" o "Base Datos J!A1:BZ"
  * @returns {Promise<{rango, valores: string[][]}>}
  */
-async function obtenerDatosPlanilla(sheetId, rango, deps) {
+function obtenerDatosPlanilla(sheetId, rango, deps, opciones) {
+  if (!opciones || !opciones.cache) return leerRango(sheetId, rango, deps);
+  const clave = sheetId + '|' + rango;
+  const guardado = rangosCache.get(clave);
+  if (guardado && guardado.venceEn > Date.now()) return guardado.promesa;
+  const ttl = ((deps && deps.entorno) || entorno()).ttlCacheMs;
+  const entrada = { promesa: null, venceEn: Date.now() + TTL_PENDIENTE_MS };
+  const tope = (deps && deps.topeLecturaMs) || TOPE_LECTURA_MS;
+  entrada.promesa = conTope(leerRango(sheetId, rango, deps), tope).then((datos) => {
+    entrada.venceEn = Date.now() + ttl;
+    return datos;
+  }, (e) => {
+    /* La hoja que NO EXISTE es un estado estable (Google contesta 400 a un
+       rango sin pestaña): dura como un dato. Cualquier otro fallo, poco. */
+    const ausente = e && (e.codigo === 'GOOGLE_400' || e.codigo === 'SIN_HOJA');
+    entrada.venceEn = Date.now() + (ausente ? ttl : TTL_FALLO_MS);
+    throw e;
+  });
+  rangosCache.set(clave, entrada);
+  return entrada.promesa;
+}
+
+async function leerRango(sheetId, rango, deps) {
   const d = deps || {};
   if (!sheetId) {
     throw Object.assign(new Error('Falta el sheetId'), { codigo: 'SIN_SHEET' });
@@ -220,6 +262,7 @@ async function obtenerLibro(sheetId, deps) {
 /** Para los tests y para el botón "Actualizar datos". */
 function limpiarCache() {
   hojasCache.clear();
+  rangosCache.clear();
   tokenCache = { valor: null, venceEn: 0 };
 }
 

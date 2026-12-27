@@ -19,6 +19,13 @@ require('../lib/env.js').cargar();
 const { crearApp } = require('../app.js');
 const { HOJAS } = require('../lib/config.js');
 
+/* DE `server/.env` NO QUEDA NADA QUE ESCRIBA AFUERA: con un Google de mentira
+   pero el KV, el correo y el calendario de verdad, probar acá escribía en
+   producción. `JWT_SECRET` se conserva. */
+Object.keys(process.env).forEach((k) => {
+  if (/^(KV_|UPSTASH_|SMTP_|CRON_|GCAL_)|CALENDAR/.test(k)) delete process.env[k];
+});
+
 const arg = (n, d) => {
   const i = process.argv.indexOf('--' + n);
   return i !== -1 ? process.argv[i + 1] : d;
@@ -78,6 +85,10 @@ function comoTexto(m) {
 }
 
 const googleFalso = (url) => {
+  /* Solo se finge Google: cualquier otro host es un error, no una respuesta. */
+  if (!/(^|\.)googleapis\.com$/.test(new URL(String(url)).hostname)) {
+    return Promise.reject(new Error('Servidor de prueba: host no permitido'));
+  }
   if (String(url).indexOf('oauth2.googleapis.com') !== -1) {
     return Promise.resolve({ ok: true, status: 200,
       json: () => Promise.resolve({ access_token: 'de-mentira', expires_in: 3600 }) });
@@ -96,6 +107,6 @@ const googleFalso = (url) => {
 };
 
 const puerto = Number(arg('puerto', process.env.PORT || 3010));
-crearApp({ deps: { fetch: googleFalso } }).listen(puerto, () => {
-  console.log('SGADD API (Google de mentira) en http://localhost:' + puerto);
+crearApp({ deps: { fetch: googleFalso } }).listen(puerto, '127.0.0.1', () => {
+  console.log('SGADD API (Google de mentira) en http://127.0.0.1:' + puerto);
 });

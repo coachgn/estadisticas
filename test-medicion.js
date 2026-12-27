@@ -22,6 +22,18 @@ function kvFalso() {
     async comando(c) {
       const [op, clave, campo, n] = c;
       if (op === 'HINCRBY') { datos[clave] = datos[clave] || {}; datos[clave][campo] = (datos[clave][campo] || 0) + Number(n); return datos[clave][campo]; }
+      /* El script de sumar: tope de campos (con respaldo) y HINCRBY. El
+         vencimiento no se simula. */
+      if (op === 'EVAL') {
+        const k = c[3], [tope, , ...pares] = c.slice(4);
+        const h = (datos[k] = datos[k] || {});
+        for (let i = 0; i < pares.length; i += 2) {
+          let f = pares[i];
+          if (!(f in h) && Object.keys(h).length >= Number(tope)) f = pares[i + 1];
+          h[f] = (h[f] || 0) + 1;
+        }
+        return 1;
+      }
       if (op === 'HGETALL') { const h = datos[clave] || {}; const out = []; Object.keys(h).forEach(k => out.push(k, String(h[k]))); return out; }
       throw new Error('op ' + op);
     },
@@ -44,7 +56,7 @@ t('un evento fuera del vocabulario se descarta', () => {
   assert.strictEqual(ev.length, 2);
   assert.strictEqual(ev[1].utm.source, 'instagram');
 });
-t('a lo sumo 10 eventos por pedido', () => {
+t('a lo sumo 4 eventos por pedido', () => {
   const muchos = Array.from({ length: 30 }, () => ({ evento: 'landing' }));
   assert.strictEqual(M.normalizarPedido({ eventos: muchos }).length, M.MAX_EVENTOS);
 });

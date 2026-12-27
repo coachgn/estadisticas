@@ -573,8 +573,9 @@ function mesa(deps, opciones) {
 }
 async function leerMesa(deps, opciones) {
   const D = depsPorDefecto(deps);
-  const fresco = !!(opciones && opciones.fresco);
   const ahoraMs = D.ahora().getTime();
+  /* Releer todo tarda hasta 95 s: un «fresco» sobre una lectura de hace menos de 30 s no aporta nada. */
+  const fresco = !!(opciones && opciones.fresco) && !(CACHE && ahoraMs - CACHE.en < 30000);
   if (!fresco && !(deps && deps.sinCache) && CACHE && ahoraMs - CACHE.en < TTL_CACHE_MS) {
     /* Lo único que no se congela son las guardas de ingesta: una corrida manual que arranca dentro de los 5 min tiene que bloquear. Un statSync es barato. */
     let cand = null, mCand = null;

@@ -33,6 +33,7 @@ const M = require('./motor.js');
 const E = require('./explorador.js');
 const LIBRE = require('./libre.js');
 const LLM = require('./llm.js');
+const SEG = require('./seguridad.js');
 
 const RAIZ = path.join(__dirname, '..');
 /* Lo que el Centro de Mando LEE del repo (torneos, escudos). Va con otro
@@ -54,7 +55,8 @@ const indices = new Map();
 async function indiceDe(p, refrescar) {
   const k = p.ligaId + '/' + p.zonaId;
   const c = indices.get(k);
-  if (c && !refrescar && Date.now() - c.t < TTL_INDICE) return c;
+  /* Releer el libro tarda segundos y cuota: una lectura de hace menos de 30 s se da por fresca. */
+  if (c && Date.now() - c.t < (refrescar ? 30000 : TTL_INDICE)) return c;
   const idx = await GC.leerIndice(p.zona);
   await recordDeTabla(p, idx);
   const nuevo = { idx, t: Date.now() };
@@ -112,7 +114,7 @@ function placas(p, gancho, contexto) {
 async function generar(b) {
   const x = b || {};
   const auto = x.formato === M.AUTO;
-  const f = M.FORMATOS[x.formato];
+  const f = Object.prototype.hasOwnProperty.call(M.FORMATOS, x.formato) ? M.FORMATOS[x.formato] : null;
   if (!f && !auto) throw new Error('Elegí un formato.');
   const args = { liga: x.liga, zona: x.zona };
   /* El Nivel 1 de APdeB sale con nombres salvo que se pida anónimo; el
@@ -265,7 +267,11 @@ async function accionDeBandeja(b) {
   else if (x.accion === 'aprobar') {
     const item = actual.items.find((i) => i.uid === x.uid);
     if (!item) throw new Error('Esa propuesta ya no está en la bandeja.');
+    const aviso = await verificarAprobacion({ propuesta: item.propuesta, gancho: x.gancho, liga: clave, meta: actual.meta });
+    /* La bandeja se relee: la verificación esperó al libro. */
+    actual = leerBandejas()[clave];
     extra = aprobar({ propuesta: item.propuesta, gancho: x.gancho, contexto: x.contexto, liga: clave, meta: actual.meta });
+    if (aviso) extra.aviso = aviso;
     actual = M.marcar(actual, x.uid, 'aprobada');
   } else throw new Error('Esa acción no existe.');
   return Object.assign({ bandeja: guardarBandeja(clave, actual) }, extra);
@@ -403,6 +409,50 @@ async function libre(b) {
   return out;
 }
 
+/** La liga de «apb-a» (o de la clave de una bandeja): la configuración es la que manda, no lo que diga el pedido. */
+function ligaDe(v) {
+  const s = String(v || '').toLowerCase();
+  const id = Object.keys(GC.LIGAS).filter((k) => s === k || s.startsWith(k + '-')).sort((a, b) => b.length - a.length)[0];
+  return id ? { id, liga: GC.LIGAS[id], zonaId: s.slice(id.length + 1) } : null;
+}
+
+/* La liga de la PIEZA (la de su `meta`), no la que quedó elegida en el selector. Si las dos vienen y no coinciden, se rechaza. */
+function ligaDePieza(x) {
+  const elegida = ligaDe(x.liga), meta = x.meta || {};
+  if (!meta.liga) return elegida;
+  const id = String(meta.liga).toLowerCase(), zonaId = meta.zonaId ? String(meta.zonaId).toLowerCase() : '';
+  if (!Object.prototype.hasOwnProperty.call(GC.LIGAS, id) || (x.liga && (!elegida || elegida.id !== id || (zonaId && elegida.zonaId && elegida.zonaId !== zonaId)))) {
+    throw new Error('La pieza es de ' + id + (zonaId ? '-' + zonaId : '') + ' y el pedido dice ' + x.liga + ': volvé a generarla.');
+  }
+  return { id, liga: GC.LIGAS[id], zonaId: zonaId || (elegida ? elegida.zonaId : '') };
+}
+
+/**
+ * LA PIEZA LLEGA ENTERA DEL NAVEGADOR y va a una cola que publica: en una liga sin nombres se vuelve a verificar acá, contra los
+ * nombres de todas sus zonas con libro. Lanza si nombra a alguien. Si el libro no se puede leer, NO frena: devuelve el aviso.
+ * `contexto` no se mira: lo escribe el dueño a mano, y los nombres descriptivos están permitidos por decisión suya (2026-11-28).
+ */
+async function verificarAprobacion(b, deps) {
+  const x = b || {}, l = ligaDePieza(x);
+  if (!l) throw new Error('No reconozco la liga de la pieza.');
+  if (l.liga.nombres) return null;
+  const nombres = { jugadores: [], equipos: [] };
+  let leidas = 0, sinLeer = null;
+  for (const z of Object.keys(l.liga.zonas)) {
+    let idx;
+    try { idx = deps && deps.indice ? await deps.indice(l.id, z) : (await indiceDe(GC.resolverPedido({ liga: l.id, zona: z }), false)).idx; }
+    catch (e) { if (z === l.zonaId) sinLeer = e.message; continue; }
+    const n = GC.nombresDelLibro(idx);
+    nombres.jugadores = nombres.jugadores.concat(n.jugadores); nombres.equipos = nombres.equipos.concat(n.equipos);
+    leidas++;
+  }
+  const p = x.propuesta || {};
+  GC.verificarAnonimo({ p, g: x.gancho }, nombres);
+  /* `guion` se saltea porque es plantilla fija; el que redactó la IA no lo es. */
+  if (p.redaccion === 'ia') GC.verificarAnonimo({ l: p.guion }, nombres);
+  return sinLeer || !leidas ? 'No pude leer el libro para verificar el anonimato' + (sinLeer ? ' (' + sinLeer + ')' : '') + ': revisá la pieza antes de publicarla.' : null;
+}
+
 /**
  * APROBAR una pieza: escribe sus tres archivos, la deja en la cola de
  * Canva y la anota en el historial de aprendizaje, sin métricas.
@@ -431,7 +481,7 @@ function aprobar(b) {
   if (previo) Object.assign(previo, reg, { id: previo.id }); else registros.push(reg);
   escribirLista(APRENDIZAJE, 'registros', registros);
   const cola = leerLista(COLA, 'pendientes').filter((c) => !(c.pieza === reg.pieza && c.liga === liga && c.fecha === reg.fecha && c.estado === 'pendiente'));
-  cola.push({ id: (previo || reg).id, estado: 'pendiente', fecha: reg.fecha, pieza: reg.pieza, liga, titulo: p.id + ' · ' + p.titulo, html: archivos[2], plantilla: pl.plantilla, conNombres: p.id === 'STORIES' || !!(x.meta && x.meta.anonimo === false) });
+  cola.push({ id: (previo || reg).id, estado: 'pendiente', fecha: reg.fecha, pieza: reg.pieza, liga, titulo: p.id + ' · ' + p.titulo, html: archivos[2], plantilla: pl.plantilla, conNombres: !!(ligaDePieza(x) || { liga: {} }).liga.nombres && (p.id === 'STORIES' || !!(x.meta && x.meta.anonimo === false)) });
   escribirLista(COLA, 'pendientes', cola);
   return { archivos, plantilla: pl.plantilla, registro: previo || reg, enCola: cola.filter((c) => c.estado === 'pendiente').length };
 }
@@ -498,6 +548,12 @@ function registrar(b) {
 
 function app() {
   const a = express();
+  /* ANTES que todo: ni el cuerpo se lee de un pedido que no puede venir. */
+  a.use((req, res, next) => {
+    const motivo = SEG.motivoDeRechazo(req.method, req.path, req.headers, process.env.CENTRO_MANDO_HOSTS);
+    if (motivo) return res.status(403).json({ error: motivo });
+    next();
+  });
   a.use(express.json({ limit: '2mb' }));
   const ruta = (f) => async (req, res) => {
     try { res.json(await f(req)); }
@@ -522,7 +578,7 @@ function app() {
   a.get('/api/conectores', ruta(() => conectores()));
   require('./agencia.js').montar(a, ruta);
   require('./mesa.js').montar(a, ruta);
-  a.post('/api/aprobar', ruta((req) => aprobar(req.body)));
+  a.post('/api/aprobar', ruta(async (req) => { const aviso = await verificarAprobacion(req.body); const r = aprobar(req.body); return aviso ? Object.assign(r, { aviso }) : r; }));
   const aprendizaje = () => { const r = leerAprendizaje(); return { registros: r, ponderaciones: M.ponderaciones(r), cola: leerLista(COLA, 'pendientes').filter((c) => c.estado === 'pendiente') }; };
   a.get('/api/aprendizaje', ruta(aprendizaje));
   a.post('/api/aprendizaje', ruta((req) => { registrar(req.body); return aprendizaje(); }));
@@ -533,4 +589,4 @@ if (require.main === module) {
   app().listen(PUERTO, '127.0.0.1', () => console.log('Centro de Mando Editorial · http://127.0.0.1:' + PUERTO));
 }
 
-module.exports = { app, generar, placas, aprobar, registrar, explorar, anomalias, bandeja, accionDeBandeja, delLaboratorio, libre, conectores, preguntar, redactarItem, indices, PUERTO };
+module.exports = { app, generar, placas, aprobar, registrar, explorar, anomalias, bandeja, accionDeBandeja, delLaboratorio, libre, verificarAprobacion, ligaDe, conectores, preguntar, redactarItem, indices, PUERTO };

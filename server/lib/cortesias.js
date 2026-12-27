@@ -446,15 +446,18 @@ function normalizarSolicitud(pedido) {
 
 /**
  * Suma una solicitud al hash, PURA sobre el mapa de hoy. Con el mismo
- * WhatsApp pendiente, la actualiza y cuenta una vez más; si no, crea una
- * nueva, salvo que ya haya demasiadas pendientes.
+ * WhatsApp pendiente, completa lo que faltaba y cuenta una vez más; si no,
+ * crea una nueva, salvo que ya haya demasiadas pendientes.
+ *
+ * LO YA CARGADO NO SE PISA: el formulario es público y alcanza con saber el
+ * WhatsApp de otro para reescribirle el club o el mail.
  */
 function sumarSolicitud(todas, datos, opciones) {
   const ahora = ahoraDe(opciones).toISOString();
   const lista = Object.keys(todas || {}).map(k => todas[k]).filter(Boolean);
   const misma = lista.find(s => s.estado === 'pendiente' && s.datos && s.datos.whatsapp === datos.whatsapp);
   if (misma) {
-    return { ok: true, solicitud: Object.assign({}, misma, { datos: Object.assign({}, misma.datos, quitarVacios(datos)),
+    return { ok: true, solicitud: Object.assign({}, misma, { datos: Object.assign({}, datos, quitarVacios(misma.datos)),
       veces: (misma.veces || 1) + 1, ultima: ahora }), nueva: false };
   }
   if (lista.filter(s => s.estado === 'pendiente').length >= MAX_PENDIENTES) {
@@ -514,9 +517,13 @@ function sumarActividad(previa, eventos, opciones) {
   const a = Object.assign({ ingresos: 0, secciones: {}, exportes: {}, primera: null, ultima: null }, previa || {});
   a.secciones = Object.assign({}, a.secciones);
   a.exportes = Object.assign({}, a.exportes);
+  /* La clave la manda el navegador: «constructor» existe en cualquier objeto
+     por herencia y sumaría sobre una función. */
   const sumar = (mapa, k) => {
-    if (!(k in mapa) && Object.keys(mapa).length >= MAX_CLAVES) return;
-    mapa[k] = (mapa[k] || 0) + 1;
+    if (k === '__proto__') return;
+    const tiene = Object.prototype.hasOwnProperty.call(mapa, k);
+    if (!tiene && Object.keys(mapa).length >= MAX_CLAVES) return;
+    mapa[k] = (tiene ? mapa[k] : 0) + 1;
   };
   (eventos || []).forEach((e) => {
     if (e.tipo === 'ingreso') a.ingresos += 1;
@@ -583,7 +590,9 @@ function datosDeConversion(pase, pedido) {
   const b = pedido || {};
   const plan = String(b.plan || PLAN).trim().toUpperCase();
   if (PLANES_CONVERSION.indexOf(plan) === -1) return { ok: false, codigo: 'PLAN', mensaje: 'El plan va ' + PLANES_CONVERSION.join(', ') + '.' };
-  const email = normalizarEmail(b.email) || emailDelPase(p);
+  /* El mail que recibe el acceso pago sale del pedido del admin o del alta
+     del pase. NUNCA del que tipeó quien usó el link: no está verificado. */
+  const email = normalizarEmail(b.email) || normalizarEmail((p.invitado || {}).email);
   if (!email) return { ok: false, codigo: 'EMAIL', mensaje: 'Falta el mail del entrenador: la bienvenida con sus credenciales sale a ese mail.' };
   const club = String(b.club || idClubSugerido(p.equipo)).trim().toLowerCase();
   if (!SLUG.test(club)) return { ok: false, codigo: 'CLUB', mensaje: 'El id del club va en minúsculas, sin espacios ni acentos.' };

@@ -992,7 +992,7 @@ const SGADD_AUTH = (function () {
    * pintar la interfaz de un cliente cuya sesión ya no vale es peor que
    * pedirle un link nuevo — se pasaría el rato viendo 401.
    */
-  function establecerToken(jwt) {
+  function establecerToken(jwt, origen) {
     const p = leerPayload(jwt);
     if (!p || !p.email) return null;
     if (typeof p.exp === 'number' && p.exp * 1000 <= Date.now()) {
@@ -1011,8 +1011,11 @@ const SGADD_AUTH = (function () {
 
        Va acá y no en cada llamador: es el único punto por el que pasa un
        token nuevo, que es donde se pone algo para que no se lo olvide el
-       que agregue el tercer camino. */
-    guardarToken(jwt);
+       que agregue el tercer camino.
+
+       `origen`: 'url' lo manda siempre a la pestaña; 'guardado' no lo
+       reescribe, porque reescribirlo lo mudaría de almacén. */
+    if (origen !== 'guardado') guardarToken(jwt, origen);
     return establecerSesion({
       email: p.email,
       equipoAsignado: p.equipoAsignado,
@@ -1088,21 +1091,24 @@ const SGADD_AUTH = (function () {
     if (q && (q.has('access_token') || q.has('token'))) {
       const jwt = q.get('access_token') || q.get('token');
       if (!jwt) { limpiarToken(); limpiarSesion(); borrarGuardada(); return null; }
-      const r = establecerToken(jwt);
+      const r = establecerToken(jwt, 'url');
       sacarTokenDeLaUrl();
       if (r && r.vencido) return null;
-      guardarToken(jwt);
       return sesionActual;
     }
 
-    const guardado = leerTokenGuardado();
-    if (guardado) {
-      const r = establecerToken(guardado);
-      /* Un token guardado que venció se borra en vez de arrastrarse: si
-         no, el DT vuelve al día siguiente y ve una interfaz de cliente
-         que el servidor ya no atiende. */
-      if (!r || r.vencido) { borrarTokenGuardado(); limpiarToken(); }
-      else return sesionActual;
+    /* Un token guardado que venció se borra en vez de arrastrarse: si no, el
+       DT vuelve al día siguiente y ve una interfaz de cliente que el
+       servidor ya no atiende. SE BORRA ESE Y NO LOS DOS, y se prueba el
+       otro almacén: un link vencido en la pestaña no puede llevarse la
+       sesión del admin. Dos vueltas, una por almacén. */
+    for (let i = 0; i < 2; i++) {
+      const guardado = leerTokenGuardado();
+      if (!guardado) break;
+      const r = establecerToken(guardado, 'guardado');
+      if (r && !r.vencido) return sesionActual;
+      olvidarTokenGuardado(guardado);
+      limpiarToken();
     }
 
     if (q && q.has('usuario')) {
@@ -1179,23 +1185,38 @@ const SGADD_AUTH = (function () {
     } catch (e) { return false; }
   }
 
-  function guardarToken(jwt) {
-    const ls = almacenSesion(jwt);
+  /* EL INGRESO CON CLAVE BORRA LOS DOS ANTES DE ESCRIBIR: uno viejo no
+     puede ganarle al que se acaba de sacar.
+
+     EL QUE VIENE EN LA URL VIVE Y MUERE EN SU PESTAÑA, diga lo que diga:
+     acá no se puede verificar la firma, y un link armado con `adm:true`
+     quedaba guardado para siempre en la computadora. No toca el de
+     `localStorage`: el admin que abre un pase para mirarlo no tiene por
+     qué perder su sesión en las otras pestañas. */
+  function guardarToken(jwt, origen) {
+    let ls = null;
+    if (origen === 'url') {
+      try { ls = (typeof sessionStorage !== 'undefined') ? sessionStorage : null; } catch (e) { /* modo privado */ }
+    } else {
+      borrarTokenGuardado();
+      ls = almacenSesion(jwt);
+    }
     try { if (ls) ls.setItem(CLAVE_TOKEN, jwt); } catch (e) { /* sin storage dura lo que la página */ }
   }
   function leerTokenGuardado() {
-    /* Se busca en LOS DOS: no se sabe de antemano si el guardado es de
-       admin, y mirar solo uno dejaría al otro invisible. Gana el
-       persistente, que es el de admin. */
+    /* Se busca en LOS DOS. Gana el de la PESTAÑA: si hay uno ahí es porque
+       se entró por un link o como cliente en ESTA pestaña, y es más nuevo
+       que el del admin guardado en la computadora. */
     try {
-      const l = (typeof localStorage !== 'undefined') ? localStorage.getItem(CLAVE_TOKEN) : null;
-      if (l) return l;
+      const s = (typeof sessionStorage !== 'undefined') ? sessionStorage.getItem(CLAVE_TOKEN) : null;
+      if (s) return s;
     } catch (e) { /* modo privado */ }
-    const ls = (function () {
-      try { return (typeof sessionStorage !== 'undefined') ? sessionStorage : null; }
-      catch (e) { return null; }
-    })();
-    try { return ls ? ls.getItem(CLAVE_TOKEN) : null; } catch (e) { return null; }
+    try { return (typeof localStorage !== 'undefined') ? localStorage.getItem(CLAVE_TOKEN) : null; } catch (e) { return null; }
+  }
+  function olvidarTokenGuardado(jwt) {
+    [() => sessionStorage, () => localStorage].forEach((alm) => {
+      try { if (alm().getItem(CLAVE_TOKEN) === jwt) alm().removeItem(CLAVE_TOKEN); } catch (e) { /* modo privado */ }
+    });
   }
   function borrarTokenGuardado() {
     /* Se borra de LOS DOS almacenes: si solo se limpiara uno, cerrar

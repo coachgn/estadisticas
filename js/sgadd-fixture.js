@@ -975,7 +975,9 @@ const SGADD_FIXTURE = (function () {
   function transmisiones(p) {
     const ts = (p && p.transmision) || [];
     if (!ts.length) return '<span class="text-muted">—</span>';
-    return ts.map(t => (t.url
+    /* El link viene de un sitio ajeno (o de un archivo): fuera de http y https
+       no se enlaza, que un `javascript:` en un `href` se ejecuta al tocarlo. */
+    return ts.map(t => (/^https?:\/\//i.test(String(t.url || '').trim())
       ? '<a href="' + esc(t.url) + '" target="_blank" rel="noopener noreferrer"'
         + ' class="text-accent hover:underline whitespace-nowrap">▶ ' + esc(t.nombre) + '</a>'
       : '<span class="text-muted whitespace-nowrap">' + esc(t.nombre) + '</span>')).join(' · ');

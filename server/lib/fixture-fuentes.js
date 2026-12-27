@@ -155,6 +155,27 @@ const TANTOS = /<span class="font-display[^"]*">\s*(\d+)\s*<\/span>/g;
 /* La transmisión: el `title` del link, con su URL. */
 const TV = /<a href="([^"]+)"[^>]*title="([^"]+)"[^>]*aria-label="Ver por/g;
 
+/* EL TOPE DE LO QUE SE PARSEA. Las expresiones de abajo tienen costo
+   cuadrático con una página rota o armada a propósito; la más pesada medida
+   ronda los 450 KB, y una temporada entera de la Liga queda holgada. */
+const MAX_ENTRADA = 3 * 1024 * 1024;
+
+function acotado(parsear) {
+  return function (html, opciones) {
+    const doc = String(html == null ? '' : html);
+    if (doc.length <= MAX_ENTRADA) return parsear(doc, opciones);
+    const r = parsear(doc.slice(0, MAX_ENTRADA), opciones);
+    r.avisos.push('La página es demasiado grande: se leyó solo el principio.');
+    return r;
+  };
+}
+
+/** Un link de una página ajena termina en un `href`: solo http o https. */
+function urlWeb(u) {
+  const s = String(u == null ? '' : u).trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+}
+
 function todas(re, t) {
   const out = [];
   const r = new RegExp(re.source, re.flags);
@@ -226,7 +247,7 @@ function parsearBasketClub(html, opciones) {
       ptsVisitante: jugado ? tantos[1] : null,
       /* LA TRANSMISIÓN: lo que el sitio publica, con su link. Es el dato que
          el DT usa para ver al rival sin ir a la cancha. */
-      transmision: todas(TV, li).map(x => ({ nombre: texto(x[2]), url: decodificar(x[1]) })),
+      transmision: todas(TV, li).map(x => ({ nombre: texto(x[2]), url: urlWeb(decodificar(x[1])) })),
       zona: o.zona || null,
     });
   });
@@ -554,9 +575,12 @@ function parsearVolcala(html, opciones) {
   const crudos = [];
   const re = /"matches":\[/g;
   let m;
-  while ((m = re.exec(s))) {
+  /* Un arreglo sin cerrar se recorre hasta el final: con unos pocos alcanza
+     para saber que el payload está roto. */
+  let rotos = 0;
+  while (rotos < 5 && (m = re.exec(s))) {
     const txt = arregloDesde(s, m.index + m[0].length - 1);
-    if (!txt) continue;
+    if (!txt) { rotos++; continue; }
     let arr = null;
     try { arr = JSON.parse(txt); } catch (e) { continue; }
     (arr || []).forEach((x) => {
@@ -886,7 +910,7 @@ const ADAPTADORES = {
     nombre: 'Basket Club La Plata',
     /* Una página por zona, y la página trae el torneo entero. */
     porZona: true,
-    parsear: parsearBasketClub,
+    parsear: acotado(parsearBasketClub),
   },
   apdeb: {
     nombre: 'APdeB · Asociación Platense de Básquetbol',
@@ -894,13 +918,13 @@ const ADAPTADORES = {
        aparte, y se unen en una sola lista. */
     porZona: true,
     variasUrls: true,
-    parsear: parsearApdeb,
+    parsear: acotado(parsearApdeb),
   },
   volcala: {
     nombre: 'Volcala',
     porZona: true,
     variasUrls: true,
-    parsear: parsearVolcala,
+    parsear: acotado(parsearVolcala),
   },
   gesdeportiva: {
     nombre: 'Liga Nacional / Liga Argentina (Gesdeportiva)',
@@ -908,13 +932,13 @@ const ADAPTADORES = {
     variasUrls: true,
     /* El servidor no baja la página pegada sino el fragmento del fixture. */
     urlDeLectura: urlGesdeportiva,
-    parsear: parsearGesdeportiva,
+    parsear: acotado(parsearGesdeportiva),
   },
   jornadas: {
     nombre: 'Página de texto con jornadas',
     porZona: true,
     variasUrls: true,
-    parsear: parsearJornadas,
+    parsear: acotado(parsearJornadas),
   },
   /* EL MODO DE PEGAR UN LINK Y LISTO. Cada URL elige su parser por el
      sitio (`adaptadorDeUrl`), así una zona puede juntar volcala con la nota
@@ -1080,6 +1104,6 @@ function cruzarConLibro(partidos, clavesLibro, alias, clave) {
 module.exports = {
   ESTADOS, ADAPTADORES, adaptador, adaptadorDeUrl, configDe,
   parsearBasketClub, parsearApdeb, parsearVolcala, parsearJornadas, parsearGesdeportiva, urlGesdeportiva, inicioTemporada, instanciaDe, renglones, categoriasDe, numeroDe,
-  clasificarEstado, fechaDesdeDDMM, fechaDesdeJornada, hora, texto, decodificar,
+  MAX_ENTRADA, urlWeb, clasificarEstado, fechaDesdeDDMM, fechaDesdeJornada, hora, texto, decodificar,
   equipoDelLibro, cruzarConLibro,
 };

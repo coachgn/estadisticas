@@ -53,6 +53,12 @@ function crearKv() {
     if (cmd === 'HGET') return a in h(k) ? h(k)[a] : null;
     if (cmd === 'HGETALL') { const out = []; Object.keys(h(k)).forEach(x => out.push(x, h(k)[x])); return out; }
     if (cmd === 'HINCRBY') { h(k)[a] = String(Number(h(k)[a] || 0) + Number(b)); return Number(h(k)[a]); }
+    /* El script de la medición: suma cada campo (el par es campo/respaldo). */
+    if (cmd === 'EVAL') {
+      const clave = partes[3], pares = partes.slice(6);
+      for (let i = 0; i < pares.length; i += 2) h(clave)[pares[i]] = String(Number(h(clave)[pares[i]] || 0) + 1);
+      return 1;
+    }
     throw new Error('KV falso: comando ' + cmd);
   };
   f.leer = async (k) => {
@@ -540,7 +546,7 @@ async function pasar(token, path, deps, method) {
   check('y en orden', Object.keys(par.r.body.dias).join() === dias.join() && par.r.body.total.landing === 465);
   const sumar = await medir(() => M.registrar(Array.from({ length: 10 }, () => ({ evento: 'landing', utm: M.limpiarUtm({}) }))));
   console.log('    registrar 10 eventos: antes ~200 ms (en serie) · ahora ' + sumar.ms + ' ms');
-  check('los HINCRBY van juntos y no se pierde ninguno', sumar.max === 10
+  check('los contadores van en un solo comando y no se pierde ninguno', sumar.max === 1
     && Object.values(F.hashes[M.PREFIJO + M.diaAR()])[0] === '10');
 
   nuevoKv(); F.demora = 20;

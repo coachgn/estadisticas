@@ -104,8 +104,10 @@ function fechaCorta(f) {
 function total(grupos) { return grupos.reduce((n, g) => n + g.partidos.length, 0); }
 
 function bloque(grupos, linea) {
-  return limpio(grupos.map(g => g.torneo + ' · zona ' + String(g.zona).toUpperCase() + ' (' + g.partidos.length + ')\n'
-    + g.partidos.map(linea).join('\n')).join('\n\n'));
+  /* Se escapa DESPUÉS de decodificar: al revés, un «&lt;» de la fuente
+     volvería a ser una marca en el evento. */
+  return A.escaparHtml(limpio(grupos.map(g => g.torneo + ' · zona ' + String(g.zona).toUpperCase() + ' (' + g.partidos.length + ')\n'
+    + g.partidos.map(linea).join('\n')).join('\n\n')));
 }
 
 function idDe(flujo, fecha) {

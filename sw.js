@@ -14,8 +14,14 @@
    `index.html`, que es quien dice qué `?v=` toca, sigue red primero. En
    localhost no: ahí se edita sin subir el número.
    Al guardar una versión se borran las ANTERIORES del mismo archivo, y subir
-   VERSION limpia las cachés viejas. */
-const VERSION = 'sgadd-pwa-v4';
+   VERSION limpia las cachés viejas.
+
+   NINGUNA CREDENCIAL QUEDA EN LA CACHÉ. El link de ingreso, el de la
+   bienvenida y el pase llevan el token o el código en la URL, y Cache
+   Storage guardaba esa URL entera: en la computadora del club seguía ahí
+   después de cerrar sesión. Se guarda bajo la URL sin esos parámetros. */
+const VERSION = 'sgadd-pwa-v5';
+const CREDENCIALES = ['access_token', 'token', 'pase', 'code', 'codigo', 'email', 'usuario', 'e'];
 const CACHE = VERSION;
 const BASE = new URL('./', self.location).pathname;
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].indexOf(self.location.hostname) !== -1;
@@ -38,19 +44,40 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+/* La URL bajo la que se guarda: sin credenciales y sin hash. Con `?club=`
+   y el resto intactos, para que el respaldo sin red siga encontrando lo
+   último que se vio. */
+function claveDe(url) {
+  const u = new URL(url.href);
+  CREDENCIALES.forEach((p) => u.searchParams.delete(p));
+  u.hash = '';
+  return u.href;
+}
+
+/* La respuesta guardada también recuerda la URL con la que se pidió
+   (`Response.url`): si traía credenciales se rearma, que nace sin URL. */
+async function paraGuardar(res, url) {
+  if (!CREDENCIALES.some((p) => url.searchParams.has(p))) return res;
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 /* Guarda la respuesta y, si es un archivo con `?v=`, saca las otras
    versiones de la misma ruta: sin eso cada entrega dejaba la anterior para
    siempre. */
-async function guardar(cache, req, res, url, versionado) {
+async function guardar(cache, res, url, versionado) {
   try {
-    if (!versionado) { await cache.put(req, res); return; }
+    /* La clave es un texto y no el `Request`: el pedido arrastra el
+       `referrer`, que puede ser la URL con el token. */
+    const clave = claveDe(url);
+    const copia = await paraGuardar(res, url);
+    if (!versionado) { await cache.put(clave, copia); return; }
     /* Una pestaña vieja sigue pidiendo su `?v=` después de una entrega: ni
        borra la versión nueva ni deja guardada la suya (con contenido nuevo). */
     const v = Number(url.searchParams.get('v'));
     const otras = (await cache.keys()).map((k) => ({ k, u: new URL(k.url) }))
       .filter((x) => x.u.pathname === url.pathname && x.u.searchParams.has('v'));
     if (otras.some((x) => Number(x.u.searchParams.get('v')) > v)) return;
-    await cache.put(req, res);
+    await cache.put(clave, copia);
     await Promise.all(otras.filter((x) => Number(x.u.searchParams.get('v')) < v).map((x) => cache.delete(x.k)));
   } catch (err) { /* sin cuota: se sigue con la red */ }
 }
@@ -83,12 +110,12 @@ self.addEventListener('fetch', (e) => {
       const res = await fetch(req);
       /* Solo respuestas buenas: un 404 guardado caché primero no se iría más. */
       if (!sinGuardar && res && res.ok && res.type === 'basic') {
-        const g = guardar(cache, req, res.clone(), url, versionado);
+        const g = guardar(cache, res.clone(), url, versionado);
         if (e.waitUntil) e.waitUntil(g);
       }
       return res;
     } catch (err) {
-      const hit = await cache.match(req);
+      const hit = (await cache.match(req)) || (await cache.match(claveDe(url)));
       if (hit) return hit;
       // Navegación (cualquier ?club=, ?pwa=1 o hash): la app entera es index.html.
       if (req.mode === 'navigate') {

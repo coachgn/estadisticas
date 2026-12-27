@@ -62,6 +62,9 @@ const fs = require('fs');
 const path = require('path');
 
 const M = require('./motor.js');
+const { sinSecretos } = require('./seguridad.js');
+/* El hijo no hereda los secretos de los `.env`. Las credenciales de Claude se conservan: son las que el motor usa a propósito. */
+const entornoHijo = () => sinSecretos(process.env, ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']);
 
 const BINARIO = process.env.CENTRO_MANDO_CLAUDE || 'claude';
 const ESPERA_CLI_MS = 120000;
@@ -73,7 +76,7 @@ let _cli = null;
 /** ¿Está Claude Code en esta máquina? Se averigua una vez. */
 function cliDisponible() {
   if (_cli === null) {
-    try { const r = spawnSync(BINARIO, ['--version'], { encoding: 'utf8', timeout: 15000, windowsHide: true }); _cli = r.status === 0 && /Claude Code/i.test(r.stdout || ''); }
+    try { const r = spawnSync(BINARIO, ['--version'], { encoding: 'utf8', timeout: 15000, windowsHide: true, env: entornoHijo() }); _cli = r.status === 0 && /Claude Code/i.test(r.stdout || ''); }
     catch (e) { _cli = false; }
   }
   return _cli;
@@ -114,7 +117,7 @@ function ejecutarClaude(args, entrada) {
     let salida = '', error = '', listo = false;
     const fin = (x) => { if (!listo) { listo = true; clearTimeout(reloj); resolver(x); } };
     let h;
-    try { h = spawn(BINARIO, args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { h = spawn(BINARIO, args, { cwd, windowsHide: true, env: entornoHijo(), stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return resolver({ codigo: -1, salida: '', error: e.message }); }
     const reloj = setTimeout(() => { try { h.kill(); } catch (e) { /* ya murió */ } fin({ codigo: -1, salida, error: 'Claude Code no contestó en ' + (ESPERA_CLI_MS / 1000) + ' segundos.' }); }, ESPERA_CLI_MS);
     h.stdout.on('data', (d) => { salida += d; });
@@ -337,7 +340,7 @@ function sistemaConsulta(catalogo) {
 }
 
 async function interpretar(pregunta, catalogo, deps) {
-  const q = String(pregunta || '').trim();
+  const q = String(pregunta || '').trim().slice(0, 800);
   if (q.length < 8) throw new Error('Escribí la pregunta completa.');
   const r = await pedir(deps, 'consulta', sistemaConsulta(catalogo), q, 'low');
   return { consulta: r.salida, uso: r.uso, modelo: r.modelo, motor: r.motor };

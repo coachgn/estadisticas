@@ -33,11 +33,11 @@ const SERVER = path.join(__dirname, '..');
 function preguntarOculto(pregunta) {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    rl._writeToOutput = function (s) {
-      if (s.indexOf(pregunta) !== -1 || s === '\r\n' || s === '\n') rl.output.write(s);
-      else rl.output.write('*'.repeat(s.length));
-    };
-    rl.question(pregunta, (r) => { rl.close(); process.stdout.write('\n'); resolve(r); });
+    /* LA PREGUNTA VA APARTE y readline no escribe nada: al borrar redibuja la
+       línea entera, y cualquier filtro por contenido dejaba pasar la clave. */
+    rl._writeToOutput = function () {};
+    process.stdout.write(pregunta);
+    rl.question('', (r) => { rl.close(); process.stdout.write('\n'); resolve(r); });
   });
 }
 

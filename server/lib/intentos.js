@@ -21,14 +21,39 @@
 'use strict';
 
 const crypto = require('crypto');
+const net = require('net');
 const kv = require('./kv.js');
 
 const PREFIJO = 'sgadd:intentos:';
 
-/* La clave de KV nunca lleva el mail ni la IP en claro. */
+/* EN IPv6 SE CUENTA LA RED /64, no la dirección: a una sola conexión le
+   asignan un /64 entero, así que rotando direcciones el tope no llegaba
+   nunca. IPv4 y lo que no sea una IP quedan como están. La IPv4
+   mapeada (`::ffff:x.x.x.x`, o la misma en hexadecimal) es una IPv4: cuenta
+   como tal, escrita de la primera forma. */
+function redDe(v) {
+  const s = String(v);
+  if (!net.isIPv6(s) || /^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(s)) return s;
+  let ip = s.split('%')[0];
+  /* Una IPv4 al final son dos grupos. */
+  ip = ip.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (m, a, b, c, d) =>
+    (a * 256 + +b).toString(16) + ':' + (c * 256 + +d).toString(16));
+  const partes = ip.split('::');
+  const izq = partes[0] ? partes[0].split(':') : [];
+  const der = partes[1] ? partes[1].split(':') : [];
+  const ceros = partes.length > 1 ? new Array(Math.max(0, 8 - izq.length - der.length)).fill('0') : [];
+  const g = izq.concat(ceros, der).map(x => parseInt(x, 16));
+  if (g.slice(0, 5).every(x => x === 0) && g[5] === 0xffff) {
+    return '::ffff:' + [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join('.');
+  }
+  return g.slice(0, 4).map(x => x.toString(16)).join(':') + '::/64';
+}
+
+/* La clave de KV nunca lleva el mail ni la IP en claro. El sujeto puede ser
+   compuesto (`mail|ip`). */
 function claveDe(tipo, sujeto) {
   return PREFIJO + tipo + ':'
-    + crypto.createHash('sha256').update(String(sujeto)).digest('hex').slice(0, 32);
+    + crypto.createHash('sha256').update(String(sujeto).split('|').map(redDe).join('|')).digest('hex').slice(0, 32);
 }
 
 function ejecutar(partes, deps) {
@@ -90,4 +115,4 @@ function limitePorIp(tipo, tope, deps) {
   };
 }
 
-module.exports = { reservar, liberar, limitePorIp, claveDe, PREFIJO };
+module.exports = { reservar, liberar, limitePorIp, claveDe, redDe, PREFIJO };

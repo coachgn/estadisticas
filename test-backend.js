@@ -229,7 +229,7 @@ titulo('EL sheetId NO SALE · el objetivo entero del backend');
   /* EL CLAIM DE ADMIN SE RE-DERIVA: un token firmado para un mail que NO
      está en la lista no puede pedir permisos de admin, aunque el token
      sea nuestro y válido. */
-  const impostor = auth.firmarToken({ email: 'no-soy-admin@gmail.com' }, { expiraEn: '1h' });
+  const impostor = auth.firmarToken({ email: 'no-soy-admin@gmail.com', club: 'deportivo' }, { expiraEn: '1h' });
   check('un token válido de un mail cualquiera NO es admin',
     auth.verificarToken(impostor).rol === AUTH.ROLES.CLIENTE);
 
@@ -482,7 +482,7 @@ titulo('EL sheetId NO SALE · el objetivo entero del backend');
   check('y tiene vencimiento', !!link.expiraEn && new Date(link.expiraEn) > new Date());
   /* Un plan mal escrito cae a BÁSICO, nunca a PRO — la misma regla del
      frontend, y acá vale plata. */
-  const malPlan = auth.generarLinkCliente({ base: 'https://x.com/', email: 'a@b.com', plan: 'PROO' });
+  const malPlan = auth.generarLinkCliente({ base: 'https://x.com/', email: 'a@b.com', club: 'deportivo', plan: 'PROO' });
   check('un plan mal escrito cae a Bronce, no a Plata', malPlan.sesion.plan === 'BRONCE');
 
   let e1 = null;

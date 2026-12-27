@@ -12,7 +12,7 @@
 
      cola-canva.json (pendiente)
        → PDF en memoria desde el HTML aprobado (pdf.js)
-       → placas-tmp/<pieza>.html y .pdf · commit SOLO de esa carpeta · push a main
+       → placas-tmp/<pieza>.pdf · commit SOLO de esa carpeta · push a main
        → GitHub Pages los sirve en una URL pública            (estado «publicada»)
        → Canva los importa por URL: POST /rest/v1/url-imports  (estado «importada»)
        → placas-tmp/ se vacía · commit · push
@@ -20,7 +20,7 @@
    POR QUÉ PDF Y NO EL HTML: la importación por URL de Canva acepta PDF,
    PPTX, DOCX y formatos de Adobe/Office, y NO HTML (documentación «Design
    imports», 2026-10-16). Lo único que convertía HTML en un diseño era el
-   conector de Canva de Claude. El HTML igual se publica al lado.
+   conector de Canva de Claude. El HTML no se publica: no lo lee nadie.
 
    LO QUE HACE FALTA, UNA VEZ (ver OPERACION_ECOSISTEMA.md, punto 0 bis):
      1. una integración en https://www.canva.com/developers (Connect API),
@@ -170,6 +170,11 @@ async function importarUrl(cfg, url, titulo, d) {
 // ---------------------------------------------------------------------
 // El circuito entero
 // ---------------------------------------------------------------------
+/* El HTML sale de la cola, un archivo que escriben otros: se publica solo si, resueltos los enlaces, está en la carpeta de las piezas. */
+function dentroDe(carpeta, archivo) {
+  try { return fs.realpathSync(archivo).startsWith(fs.realpathSync(carpeta) + path.sep); } catch (_) { return false; }
+}
+
 function gitReal(args) { return execFileSync('git', args, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
 
 /* Commit SOLO de placas-tmp/ y push. Nunca arrastra otros cambios de la
@@ -179,9 +184,18 @@ function publicarCarpeta(git, mensaje) {
   if (git(['rev-parse', '--abbrev-ref', 'HEAD']) !== 'main') throw new Error('La copia no está en main: no se publica.');
   git(['fetch', 'origin', 'main']);
   if (Number(git(['rev-list', '--count', 'HEAD..origin/main'])) > 0) throw new Error('main local está atrás de origin: hacé git pull antes.');
+  /* El push sube TODA la rama. Lo único que puede haber sin subir es un commit propio cuyo push falló (solo placas-tmp/). */
+  const sinSubir = Number(git(['rev-list', '--count', 'origin/main..HEAD'])) > 0;
+  if (sinSubir) {
+    const tocados = git(['log', '-m', '--format=', '--name-only', 'origin/main..HEAD']).split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!tocados.length || tocados.some((f) => !f.startsWith(CARPETA_PUBLICA + '/'))) {
+      throw new Error('main tiene commits sin subir que no son de ' + CARPETA_PUBLICA + '/: no se publica, porque el push los subiría también. Miralos con `git log origin/main..HEAD` y subilos (git push) o movelos a otra rama antes de volver a importar.');
+    }
+  }
   git(['add', '-A', '--', CARPETA_PUBLICA]);
-  if (!git(['diff', '--cached', '--name-only', '--', CARPETA_PUBLICA])) return false;
-  git(['commit', '-m', mensaje, '--', CARPETA_PUBLICA]);
+  const hay = !!git(['diff', '--cached', '--name-only', '--', CARPETA_PUBLICA]);
+  if (hay) git(['commit', '-m', mensaje, '--', CARPETA_PUBLICA]);
+  if (!hay && !sinSubir) return false;
   git(['push', 'origin', 'main']);
   return true;
 }
@@ -203,8 +217,11 @@ async function importar(o, d) {
   const pend = items.filter((x) => x.estado === 'pendiente' && x.html);
   const publ = () => items.filter((x) => x.estado === 'publicada');
   const res = { publicadas: 0, importadas: 0, errores: 0, esperando: 0 };
+  /* Lo ya importado (o caído) que sigue publicado: si la limpieza anterior falló, se reintenta acá. */
+  const porRetirar = () => items.filter((x) => x.publicado && (x.estado === 'importada' || x.estado === 'error') && !x.publicado.retirado);
+  const dirPiezas = dd.dirPiezas || path.join(DATOS, 'centro-mando');
 
-  if (!pend.length && !publ().length) { log('Nada en la cola para Canva.'); return res; }
+  if (!pend.length && !publ().length && !porRetirar().length) { log('Nada en la cola para Canva.'); return res; }
   if (o.ensayo) {
     pend.forEach((x) => log('publicaría  ' + x.pieza + ' · ' + x.html));
     publ().forEach((x) => log('importaría  ' + x.pieza + ' · ' + x.publicado.url));
@@ -212,7 +229,7 @@ async function importar(o, d) {
   }
   /* El permiso se mira ANTES de publicar: sin él, publicar dejaría placas
      a la vista sin nadie que las importe. */
-  await acceso(cfg, dd);
+  if (pend.length || publ().length) await acceso(cfg, dd);
 
   // 1 · publicar lo pendiente
   if (pend.length) {
@@ -226,11 +243,11 @@ async function importar(o, d) {
     const listos = [];
     for (const x of pend) {
       const html = path.isAbsolute(x.html) ? x.html : path.join(REPO, x.html);
-      if (!fs.existsSync(html)) { x.estado = 'error'; x.error = 'No está el HTML aprobado (' + x.html + ').'; res.errores++; log('✖ ' + x.pieza + ' · ' + x.error); continue; }
+      const falla = !fs.existsSync(html) ? 'No está el HTML aprobado (' + x.html + ').' : !dentroDe(dirPiezas, html) ? 'El HTML no está en contenido/centro-mando (' + x.html + '): no se publica.' : null;
+      if (falla) { x.estado = 'error'; x.error = falla; res.errores++; log('✖ ' + x.pieza + ' · ' + x.error); continue; }
       const r = await hacerPdf(html);
       const base = baseDe(x.html);
       fs.writeFileSync(path.join(carpeta, base + '.pdf'), r.pdf);
-      fs.copyFileSync(html, path.join(carpeta, base + '.html'));
       listos.push({ x, base });
       if (r.fuentesListas === false) log('⚠ ' + x.pieza + ' · las tipografías no cargaron a tiempo (¿sin red?)');
     }
@@ -273,7 +290,7 @@ async function importar(o, d) {
   }
 
   // 3 · limpiar lo que ya no tiene que estar publicado
-  const sacar = items.filter((x) => x.publicado && (x.estado === 'importada' || x.estado === 'error') && !x.publicado.retirado);
+  const sacar = porRetirar();
   if (sacar.length) {
     for (const x of sacar) {
       const base = baseDe(x.html);
@@ -281,9 +298,10 @@ async function importar(o, d) {
         const f = path.join(raiz, CARPETA_PUBLICA, base + ext);
         try { fs.unlinkSync(f); } catch (_) { /* ya no estaba */ }
       }
-      x.publicado.retirado = new Date().toISOString();
     }
     publicarCarpeta(git, 'chore: quitar las placas temporales, ya importadas a Canva');
+    /* Recién con el push hecho: antes, un push fallido las dejaba publicadas para siempre. */
+    for (const x of sacar) x.publicado.retirado = new Date().toISOString();
     guardar(cola);
   }
   return res;

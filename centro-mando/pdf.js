@@ -45,11 +45,11 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* Un cliente CDP mínimo, sobre el WebSocket nativo. El perfil va a una
    carpeta temporal del sistema y se borra al cerrar. */
-async function abrirChrome() {
+/* `conScripts`: ninguna pieza de motor.js trae <script>; quien necesite ejecutarlos lo pide. */
+async function abrirChrome(opciones) {
   const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'motorstats-pdf-'));
   const proc = spawn(chrome(), ['--headless=new', '--remote-debugging-port=' + PUERTO,
-    '--user-data-dir=' + perfil, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-    '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore' });
+    '--user-data-dir=' + perfil, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
   let destino = null;
   for (let i = 0; i < 50 && !destino; i++) {
     await esperar(200);
@@ -71,17 +71,23 @@ async function abrirChrome() {
       if (d.error) mal(new Error(d.error.message)); else ok(d.result);
     } else if (d.method) eventos.push(d);
   };
+  /* Sin tope, un Chrome que no contesta deja la corrida colgada para siempre. */
   const enviar = (method, params) => new Promise((ok, mal) => {
-    const id = ++n; pend.set(id, { ok, mal });
+    const id = ++n;
+    const t = setTimeout(() => { pend.delete(id); mal(new Error('Chrome no contestó «' + method + '» en 30 s.')); }, 30000);
+    pend.set(id, { ok: (v) => { clearTimeout(t); ok(v); }, mal: (e) => { clearTimeout(t); mal(e); }, t });
     ws.send(JSON.stringify({ id, method, params: params || {} }));
   });
   const cerrar = () => {
+    pend.forEach((p) => clearTimeout(p.t));
     try { ws.close(); } catch (_) { /* ya estaba cerrado */ }
     proc.kill();
     try { fs.rmSync(perfil, { recursive: true, force: true }); } catch (_) { /* Chrome tarda en soltarlo */ }
   };
   await enviar('Page.enable');
   await enviar('Runtime.enable');
+  /* El HTML de la pieza no corre código propio; lo que evalúa este módulo (Runtime.evaluate) sigue andando. */
+  if (!(opciones && opciones.conScripts)) await enviar('Emulation.setScriptExecutionDisabled', { value: true });
   return { enviar, eventos, cerrar };
 }
 
@@ -97,9 +103,14 @@ async function pdfDe(c, archivo) {
   await c.enviar('Page.navigate', { url: pathToFileURL(path.resolve(archivo)).href });
   for (let i = 0; i < 100 && !c.eventos.some((e) => e.method === 'Page.loadEventFired'); i++) await esperar(100);
   /* Las tipografías vienen de Google Fonts: se espera a que el documento
-     las tenga, con techo. Sin red, Chrome usa la de respaldo. */
-  const fuentes = await evaluar(c, `Promise.race([document.fonts.ready.then(() => document.fonts.size),
-    new Promise(r => setTimeout(() => r(-1), 8000))])`);
+     las tenga, con techo. Sin red, Chrome usa la de respaldo.
+     EL TECHO ES DE NODE: con los scripts apagados, los setTimeout de la página no corren. */
+  let reloj;
+  const fuentes = await Promise.race([evaluar(c, 'document.fonts.ready.then(() => document.fonts.size)').catch(() => -1),
+    new Promise((r) => { reloj = setTimeout(() => r(-1), 8000); })]);
+  clearTimeout(reloj);
+  /* Lo que sigue bajando se corta: imprimir lo esperaría. */
+  if (fuentes === -1) await c.enviar('Page.stopLoading');
   const cajas = await evaluar(c, `[...document.querySelectorAll('section[data-document-role="page"]')]
     .map(s => { const r = s.getBoundingClientRect(); return { w: r.width, h: r.height }; })`);
   if (!cajas.length) throw new Error('El HTML no tiene ninguna placa (section[data-document-role="page"]).');

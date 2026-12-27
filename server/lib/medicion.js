@@ -11,6 +11,9 @@
    se incrementa (HINCRBY). Lo que se dedupe (una landing por visita) lo
    hace el navegador con sessionStorage.
 
+   El POST es público, así que el hash está acotado: un tope de campos por
+   día (lo que sobra va a «otros») y vencimiento de 400 días.
+
    El vocabulario de eventos es CERRADO y los UTM se limpian a [a-z0-9_-],
    hasta 40 caracteres: lo que viaja en la URL lo escribe cualquiera, y un
    campo libre en KV sería una forma de llenarlo de basura.
@@ -22,7 +25,11 @@ const kv = require('./kv.js');
 const EVENTOS = ['landing', 'demo_abierta', 'tour_fin', 'pedido_demo'];
 const CAMPOS_UTM = ['source', 'medium', 'campaign', 'content'];
 const SIN_UTM = '(directo)';
-const MAX_EVENTOS = 10;
+/* Son los cuatro del vocabulario; el navegador manda de a uno. */
+const MAX_EVENTOS = 4;
+const MAX_CAMPOS_DIA = 500;
+const TTL_DIA_SEG = 400 * 24 * 3600;
+const OTROS = 'otros';
 const MAX_DIAS = 92;
 const PREFIJO = 'sgadd:medicion:';
 
@@ -67,13 +74,30 @@ function normalizarPedido(body) {
   return eventos;
 }
 
+/* UN SOLO COMANDO por pedido, y atómico: el tope se mira y el contador se
+   suma en el mismo script. ARGV: tope, vencimiento y pares campo/respaldo.
+   El respaldo conserva el evento para que el embudo no pierda totales. */
+const LUA_SUMAR = [
+  "for i = 3, #ARGV, 2 do",
+  "  local c = ARGV[i]",
+  "  if redis.call('HEXISTS', KEYS[1], c) == 0 and redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[1]) then c = ARGV[i + 1] end",
+  "  redis.call('HINCRBY', KEYS[1], c, 1)",
+  "end",
+  "if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end",
+  "return 1",
+].join('\n');
+
 /** Suma cada evento a su contador del día. */
 async function registrar(eventos, deps, opciones) {
   if (!eventos.length) return 0;
   const clave = PREFIJO + diaAR(opciones && opciones.ahora);
   const al = almacen(deps);
-  /* Son como mucho MAX_EVENTOS y HINCRBY es atómico: van todos juntos. */
-  await Promise.all(eventos.map(e => al.comando(['HINCRBY', clave, campo(e.evento, e.utm), '1'])));
+  const argv = [String(MAX_CAMPOS_DIA), String(TTL_DIA_SEG)];
+  eventos.forEach((e) => {
+    argv.push(campo(e.evento, e.utm),
+      campo(e.evento, { source: OTROS, medium: OTROS, campaign: OTROS, content: OTROS }));
+  });
+  await al.comando(['EVAL', LUA_SUMAR, '1', clave].concat(argv));
   return eventos.length;
 }
 
@@ -142,5 +166,5 @@ function resumen(porDia) {
   };
 }
 
-module.exports = { EVENTOS, CAMPOS_UTM, SIN_UTM, MAX_EVENTOS, MAX_DIAS, PREFIJO,
+module.exports = { EVENTOS, CAMPOS_UTM, SIN_UTM, MAX_EVENTOS, MAX_DIAS, MAX_CAMPOS_DIA, TTL_DIA_SEG, PREFIJO,
   limpiar, limpiarUtm, diaAR, campo, normalizarPedido, registrar, diasEntre, leerDia, resumen };

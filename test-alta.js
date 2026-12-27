@@ -144,7 +144,7 @@ const auth = require('./server/lib/auth.js');
 const sheets = require('./server/lib/google-sheets.js');
 const LIB = require('./server/rutas/libro.js');
 const tokAdmin = auth.firmarToken({ email: 'freytesgn@gmail.com' }, { expiraEn: '1h' });
-const tokCliente = auth.firmarToken({ email: 'dt@club.com', equipoAsignado: 'SUD AMERICA LP' }, { expiraEn: '1h' });
+const tokCliente = auth.firmarToken({ email: 'dt@club.com', club: 'deportivo', equipoAsignado: 'SUD AMERICA LP' }, { expiraEn: '1h' });
 const pedir = (tok, body) => ({ headers: tok ? { authorization: 'Bearer ' + tok } : {}, body: body || {} });
 const CUENTA = 'sgadd@proyecto.iam.gserviceaccount.com';
 const DEPS = { entorno: { googleEmail: CUENTA } };
