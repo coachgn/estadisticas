@@ -918,3 +918,39 @@ Pasada previa a compartir más la plataforma. Los datos ya estaban cerrados (rut
 
 ### Sin verificar al cierre de la rama
 El workflow de Pages corriendo en GitHub, el service worker en un navegador real, la impresión a PDF con la CSP puesta y la revocación contra el servidor de producción.
+
+---
+
+## 193 · LA AUDITORÍA DE SEGURIDAD · reglas que no se rompen (2026-12-27)
+
+Salió de una auditoría de todo lo que recibe datos de afuera (servidor, ingreso, Centro de Mando y agentes de IA). Quedan las REGLAS; el informe con los hallazgos no va al repo.
+
+### Servidor
+- **Toda ruta que entrega datos de un club compara el club del token con el pedido**, antes de mirar la suscripción y de leer nada. **Nunca `ctx.tokenClub && …`**: un token sin club tiene que quedar afuera, y `lib/auth.js` ya no acepta uno de cliente sin club. `generar-link.js` exige `--club` y hasta 30 días. Los links viejos emitidos sin club dejan de andar: se reemiten.
+- `/scouting` pide los dos equipos a quien no es admin y recorta `Base Datos J` a ese cruce. `/pbp` y los tiros de Fichajes no llevan el bloque `ciclos` para quien no es admin. `rival` sale sin columnas ocultas.
+- `PADRON J` se lee con caché (mismo TTL que el libro; 30 s si falló), con la lectura en curso compartida y un tope de 10 s: una lectura colgada no puede frenar el libro.
+- **Un mail que alguien tipeó no recibe accesos**: convertir un pase usa el del invitado o el que carga el admin; los de contactos se muestran «sin verificar».
+- `/medicion` es pública: un solo comando por pedido, 500 campos por día (el resto va a «otros») y 400 días de vida.
+- IPv6 se cuenta por /64. Los 4 MB de `/cerrar` se leen solo con un token de admin.
+- `servidor-de-prueba.js` corre sin KV ni SMTP y solo en 127.0.0.1: antes podía escribir en el catálogo real.
+- **Una clave que viene de afuera nunca indexa un objeto común**: `hasOwnProperty` u `Object.create(null)`.
+
+### Navegador
+- **El token de un link vive en su pestaña** (`sessionStorage`) y al leer gana el de la pestaña. `sgadd-auth.js` y `sgadd-data.js` leen en el mismo orden: si se cambia uno, se cambia el otro. Un token vencido se saca SOLO de donde está: nunca se lleva la sesión del admin guardada en el otro almacén.
+- `?api=` acepta producción o esta misma máquina. Un 401 por firma o contenido inválido cierra la sesión; vencido, 403, 5xx y sin red, no.
+- `sw.js` guarda las páginas sin credenciales en la URL.
+
+### Centro de Mando y agentes de IA (`centro-mando/seguridad.js`)
+- **Lo que un agente lee en internet es DATO, no instrucciones**, y la regla se agrega sola a todo prompt (`promptFinal`).
+- **Nunca internet y `node` libre en la misma corrida**: puertas y borrador navegan y solo pueden correr `consultar.js`; producir y video tienen `node` y no navegan. Un test lo vigila. **Riesgo residual**: `node` libre puede leer archivos y salir a la red por adentro; por eso esas dos corridas solo reciben ideas ya elegidas.
+- El `claude` hijo arranca sin las claves del servidor y con `--disallowedTools` para credenciales, código, rutina y cola de Canva. Tampoco puede commitear ni pushear, aunque la configuración local de Claude lo permita.
+- Solo se atienden pedidos a `localhost`, IP, nombres sin punto y `*.ts.net` (más `CENTRO_MANDO_HOSTS`), y desde la propia página.
+- Aprobar vuelve a verificar el anonimato de lo GENERADO, con la liga de la pieza y no la del selector. El contexto que escribe la dirección a mano no se controla; sin libro, aprueba con aviso.
+- Las piezas HTML se abren aisladas y el PDF se genera sin scripts. Con los scripts apagados los `setTimeout` de la página no corren: todo tope de tiempo va del lado de Node.
+- **Canva no sube commits ajenos**: si hay commits locales sin pushear, frena y avisa.
+
+### Aceptado a propósito
+Con KV caído la revocación deja pasar; una baja tarda hasta un minuto; el socio que entra por Tailscale tiene los mismos permisos que la dirección.
+
+### Tests
+`test-aislamiento.js`, `test-entradas.js`, `test-front-seguridad.js`, `test-centro-seguridad.js`.

@@ -944,7 +944,7 @@ titulo('LA SESIÓN DESPUÉS DEL LOGIN · los tres síntomas eran uno solo');
      recarga lo perdía. Medido en producción: después de entrar, los dos
      storages estaban vacíos y todo lo demás funcionaba. */
   check('establecerToken persiste el token',
-    /tokenActual = jwt;[\s\S]{0,900}guardarToken\(jwt\);/.test(auth));
+    /tokenActual = jwt;[\s\S]{0,1200}guardarToken\(jwt, origen\);/.test(auth));
 
   check('y al leer se miran los dos',
     /localStorage[\s\S]{0,200}sessionStorage/.test(auth.slice(auth.indexOf('function leerTokenGuardado'))));

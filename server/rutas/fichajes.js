@@ -35,6 +35,7 @@
 
 const kv = require('../lib/kv.js');
 const catalogo = require('../lib/catalogo.js');
+const mutar = require('../lib/catalogo-mutar.js');
 const sheets = require('../lib/google-sheets.js');
 const etiquetas = require('../lib/etiquetas.js');
 const reglas = require('../lib/reglas.js');
@@ -56,6 +57,20 @@ function error(status, codigo, mensaje) {
 }
 
 function almacenDe(deps) { return (deps && deps.kv) || kv; }
+
+/* La misma vara que equipos y pbp: un club pausado, dado de baja o vencido
+   no entrega datos. Acá no se pide una categoría (el mercado es de un
+   torneo), así que alcanza con que UNA del club del token siga activa. */
+function clubConAcceso(cat, clubId) {
+  const club = cat[clubId];
+  if (!club) return false;
+  const slugs = Object.keys(club.categorias || {});
+  if (!slugs.length) return AUTH.tieneAcceso(mutar.estadoEfectivo(club));
+  return slugs.some((slug) => {
+    const r = catalogo.resolver(cat, clubId, slug);
+    return !!r && AUTH.tieneAcceso(mutar.estadoEfectivo(r.suscripcion));
+  });
+}
 
 /**
  * Quién pide y qué torneos ve. Devuelve `{ error }` o
@@ -84,6 +99,9 @@ async function sesionDeFichajes(peticion, deps) {
   const habilitados = MERCADO.torneosHabilitados(cat, esAdmin, registro);
   if (!habilitados.length) {
     return { error: error(403, 'NO_HABILITADO', 'Fichajes no está habilitado para tu mail.') };
+  }
+  if (!esAdmin && !clubConAcceso(cat, v.club)) {
+    return { error: error(403, 'SUSCRIPCION', 'El acceso de tu club no está activo.') };
   }
   return { v: v, esAdmin: esAdmin, cat: cat, habilitados: habilitados };
 }
@@ -158,7 +176,7 @@ async function manejarZona(peticion, deps) {
      como estaban: el padrón es un extra, nunca un motivo para un 503. */
   let padron = { leido: false, filas: 0, conDatos: 0, completadas: 0 };
   try {
-    const r = await sheets.obtenerDatosPlanilla(k.sheetId, "'" + PADRON_J.HOJA + "'", deps);
+    const r = await sheets.obtenerDatosPlanilla(k.sheetId, "'" + PADRON_J.HOJA + "'", deps, { cache: true });
     const del = PADRON_J.fichasDelPadron(r && r.valores);
     const f = PADRON_J.fusionar(fichas, del.fichas);
     fichas = f.fichas;
@@ -215,7 +233,9 @@ async function manejarTirosZona(peticion, deps) {
   }
   const valor = leido && leido[campo];
   if (!valor) return error(404, 'SIN_DATOS', 'Todavía no hay análisis de play-by-play para ' + String(q.equipo) + '.');
-  return { status: 200, body: { ok: true, paquete: valor } };
+  /* El mismo paquete que /api/v1/pbp, así que el mismo recorte: los ciclos
+     sin publicar no salen por esta puerta tampoco. */
+  return { status: 200, body: { ok: true, paquete: ctx.esAdmin ? valor : PBP.sinCiclos(valor) } };
 }
 
 function limpiarFichas(mapa) {

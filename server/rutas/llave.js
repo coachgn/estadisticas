@@ -42,6 +42,7 @@ const catalogo = require('../lib/catalogo.js');
 const CONFIG = require('../lib/compartido/sgadd-config.js');
 const mutar = require('../lib/catalogo-mutar.js');
 const sheets = require('../lib/google-sheets.js');
+const reglas = require('../lib/reglas.js');
 const etiquetas = require('../lib/etiquetas.js');
 const { verificarToken, tokenDeLaPeticion } = require('../lib/auth.js');
 const AUTH = require('../lib/compartido/sgadd-auth.js');
@@ -343,7 +344,6 @@ async function manejarRival(peticion, deps) {
   let propios = null;
   if (zonas) {
     const H = require('./handlers.js');
-    const reglas = require('../lib/reglas.js');
     const club = cat[v.club] || {};
     propios = new Set();
     let conPlan = false;
@@ -390,7 +390,9 @@ async function manejarRival(peticion, deps) {
   try {
     const libro = await sheets.obtenerLibro(k.sheetId, deps);
     etiquetas.reetiquetar(libro, slug);
-    const ir = indiceRegular(t.formato || {}, aFilas(libro.hojas));
+    /* Sin las columnas ocultas, como en /equipos: el equipo exportado lleva
+       las filas del libro y con ellas salían los ids de Drive. */
+    const ir = indiceRegular(t.formato || {}, aFilas(reglas.mapear(libro.hojas, reglas.sinColumnasOcultas)));
     const equipo = ir && ir.idx.exportarEquipo(rival);
     if (!equipo) return error(404, 'SIN_RIVAL', 'Ese equipo no tiene datos de fase regular.');
     /* El nombre de su liga, para rotular su mediana en el informe (punto 80). */

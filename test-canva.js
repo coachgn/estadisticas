@@ -80,7 +80,7 @@ function gitFalso() {
     const g = gitFalso();
     const cola = { pendientes: [{ id: 'P1', pieza: 'CR-01', titulo: 'Cruce', estado: 'pendiente', html: e.html }] };
     let pdfs = 0;
-    const r = await C.importar({}, { config: e.config, fetch: f.fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir,
+    const r = await C.importar({}, { config: e.config, fetch: f.fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir, dirPiezas: e.dir,
       esperar: esperarNada, log: () => {}, pdfDe: async () => { pdfs++; return { pdf: Buffer.from('%PDF'), placas: 1 }; } });
     const x = cola.pendientes[0];
     check('la pieza queda importada, con el link de edición de Canva', x.estado === 'importada' && x.canva === 'https://canva.com/edit/DZ1' && x.canvaId === 'DZ1');
@@ -103,7 +103,7 @@ function gitFalso() {
     const f = falso({ pages: false });
     const g = gitFalso();
     const cola = { pendientes: [{ pieza: 'CR-01', estado: 'pendiente', html: e.html }] };
-    const r = await C.importar({}, { config: e.config, fetch: f.fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir,
+    const r = await C.importar({}, { config: e.config, fetch: f.fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir, dirPiezas: e.dir,
       esperar: esperarNada, log: () => {}, pdfDe: async () => ({ pdf: Buffer.from('%PDF') }) });
     check('sin Pages, la pieza queda publicada y esperando', cola.pendientes[0].estado === 'publicada' && r.esperando === 1);
     check('y el PDF sigue publicado (no se quita lo que falta importar)', fs.existsSync(path.join(e.dir, 'placas-tmp', '2026-10-16_apb-b_CR-01.pdf')));
@@ -115,7 +115,7 @@ function gitFalso() {
     const e = entorno({ refresh_token: 'r', access_token: 'a', expira: Date.now() + 3600e3 });
     const f = falso({ import: { job: { id: 'J1', status: 'failed', error: { code: codigo, message: 'no' } } } });
     const cola = { pendientes: [{ pieza: 'CR-01', estado: 'publicada', html: e.html, publicado: { url: 'https://ej/x.pdf' } }] };
-    await C.importar({}, { config: e.config, fetch: f.fetch, git: gitFalso().git, cola, guardarCola: () => {}, raiz: e.dir,
+    await C.importar({}, { config: e.config, fetch: f.fetch, git: gitFalso().git, cola, guardarCola: () => {}, raiz: e.dir, dirPiezas: e.dir,
       esperar: esperarNada, log: () => {} });
     check(codigo + ' deja la pieza en «' + esperado + '»', cola.pendientes[0].estado === esperado);
   }
@@ -126,14 +126,14 @@ function gitFalso() {
     const g = gitFalso();
     const cola = { pendientes: [{ pieza: 'CR-01', estado: 'pendiente', html: e.html }] };
     let err = null;
-    try { await C.importar({}, { config: e.config, fetch: falso({}).fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir, log: () => {} }); } catch (x) { err = x; }
+    try { await C.importar({}, { config: e.config, fetch: falso({}).fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir, dirPiezas: e.dir, log: () => {} }); } catch (x) { err = x; }
     check('sin permiso no se publica nada', err && !g.ops.some((a) => a[0] === 'push') && cola.pendientes[0].estado === 'pendiente');
   }
   {
     const e = entorno({ refresh_token: 'r', access_token: 'a', expira: Date.now() + 3600e3 });
     const g = gitFalso();
     const cola = { pendientes: [{ pieza: 'CR-01', estado: 'pendiente', html: e.html }] };
-    await C.importar({ ensayo: true }, { config: e.config, fetch: falso({}).fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir, log: () => {} });
+    await C.importar({ ensayo: true }, { config: e.config, fetch: falso({}).fetch, git: g.git, cola, guardarCola: () => {}, raiz: e.dir, dirPiezas: e.dir, log: () => {} });
     check('el ensayo no toca git ni la cola', g.ops.length === 0 && cola.pendientes[0].estado === 'pendiente');
   }
   {

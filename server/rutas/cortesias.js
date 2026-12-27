@@ -302,21 +302,33 @@ async function manejarPaseCanjear(peticion, deps) {
   }
   const c = C.normalizarContacto(b.contacto);
   if (!c.ok) return error(400, 'CONTACTO', 'Faltan: ' + c.faltan.join(', ') + '.', { faltan: c.faltan });
-  const reg = C.registrarCanje(pase, c.contacto);
+  /* SE RELEE JUSTO ANTES DE ESCRIBIR: se guarda el pase entero, y con la copia
+     del principio un revocado o regenerado en el medio volvía a la vida. */
+  let fresco;
+  try { fresco = await C.leer(pase.id, deps); }
+  catch (e) { return error(503, 'KV', 'No se pudo verificar el link. Probá en un rato.'); }
+  if (!fresco || fresco.estado === 'revocado' || fresco.huella !== pase.huella) {
+    return error(404, 'SIN_PASE', 'Este link no es válido o ya no está disponible.', { whatsapp: WHATSAPP_MS });
+  }
+  if (!C.vigente(fresco)) {
+    return error(403, 'CORTESIA_' + C.estadoEfectivo(fresco).toUpperCase(),
+      'La muestra terminó el ' + C.fechaCorta(fresco.vence) + '. Escribinos y la seguimos.', { whatsapp: WHATSAPP_MS });
+  }
+  const reg = C.registrarCanje(fresco, c.contacto);
   if (!reg.ok) return error(403, reg.codigo, reg.mensaje, { whatsapp: WHATSAPP_MS });
   try { await C.guardar(reg.pase, deps); }
   catch (e) { return error(503, 'KV', 'No se pudo registrar el ingreso. Probá en un rato.'); }
 
   const token = AUTHS.firmarToken({
-    email: C.emailDelToken(pase.id),
-    club: pase.torneo,
-    categoria: pase.zona,
-    equipoAsignado: pase.equipo,
+    email: C.emailDelToken(fresco.id),
+    club: fresco.torneo,
+    categoria: fresco.zona,
+    equipoAsignado: fresco.equipo,
     plan: C.PLAN,
-    cortesia: pase.id,
-  }, { expiraEn: C.segundosDeToken(pase) + 's' });
-  return { status: 200, body: { ok: true, token: token, club: pase.torneo, categoria: pase.zona,
-    equipo: pase.equipo, vence: pase.vence, diasRestantes: C.diasRestantes(pase) } };
+    cortesia: fresco.id,
+  }, { expiraEn: C.segundosDeToken(fresco) + 's' });
+  return { status: 200, body: { ok: true, token: token, club: fresco.torneo, categoria: fresco.zona,
+    equipo: fresco.equipo, vence: fresco.vence, diasRestantes: C.diasRestantes(fresco) } };
 }
 
 /* ------------------------------------------------------------ fase 2 */
@@ -334,8 +346,9 @@ async function manejarPaseSolicitar(peticion, deps) {
   if (!r.ok) return error(429, r.codigo, r.mensaje, { whatsapp: WHATSAPP_MS });
   try { await C.guardarSolicitud(r.solicitud, deps); }
   catch (e) { return error(503, 'KV', 'No se pudo registrar la solicitud.'); }
-  /* No se devuelve el id: no es de quien la manda. */
-  return { status: 200, body: { ok: true, nueva: r.nueva } };
+  /* No se devuelve el id ni si ya existía: la ruta es pública y con eso se
+     podría averiguar qué WhatsApp ya pidió una demo. */
+  return { status: 200, body: { ok: true } };
 }
 
 /** La telemetría de la muestra. Solo con el token de un pase que pasó por

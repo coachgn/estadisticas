@@ -120,6 +120,10 @@ function verificarToken(token) {
   /* Un pase de cortesía con el rol de administrador no puede existir: su
      mail es sintético. Si apareciera, se rechaza en vez de abrir todo. */
   if (p.cortesia && AUTH.rol(sesion) !== AUTH.ROLES.CLIENTE) return { ok: false, motivo: 'PAYLOAD_INVALIDO' };
+  /* UN CLIENTE SIN CLUB NO ES NADIE: varias rutas comparan el club del token
+     con el pedido, y sin club esa comparación se saltaba. Solo el admin
+     puede no tenerlo (incluye al ex admin: su sesión muere con la baja). */
+  if (!p.club && AUTH.rol(sesion) !== AUTH.ROLES.ADMIN) return { ok: false, motivo: 'PAYLOAD_INVALIDO' };
 
   return {
     ok: true,
@@ -148,6 +152,10 @@ function generarLinkCliente(o) {
   const op = o || {};
   if (!op.base) {
     throw Object.assign(new Error('Falta la URL base del panel'), { codigo: 'SIN_BASE' });
+  }
+  if (!op.club && !AUTH.esAdmin(AUTH.normalizarEmail(op.email))) {
+    throw Object.assign(new Error('Falta el club: un link de cliente sin club no abre nada'),
+      { codigo: 'SIN_CLUB' });
   }
   const token = firmarToken({
     email: op.email,

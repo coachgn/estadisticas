@@ -17,6 +17,15 @@
 require('../lib/env.js').cargar();
 const { generarLinkCliente } = require('../lib/auth.js');
 const catalogo = require('../lib/catalogo.js');
+const AUTH = require('../lib/compartido/sgadd-auth.js');
+
+/* El link de un cliente circula por WhatsApp: más de un mes es una llave
+   olvidada. El admin no tiene tope acá (y entra con su clave). */
+const DIAS_MAX_CLIENTE = 30;
+function dias(v) {
+  const m = /^(\d+)\s*([smhd])$/.exec(String(v).trim());
+  return m ? Number(m[1]) * ({ s: 1, m: 60, h: 3600, d: 86400 })[m[2]] / 86400 : null;
+}
 
 function args(argv) {
   const o = {};
@@ -48,10 +57,10 @@ Uso:
 
 Opciones:
   --email    <mail>     obligatorio
-  --club     <slug>     ${Object.keys(CAT).join(' | ')}
+  --club     <slug>     obligatorio para un cliente: ${Object.keys(CAT).join(' | ')}
   --equipo   <EQUIPO>   el equipo asignado, como lo escribe la planilla
   --plan     BRONCE|PLATA|ORO  por defecto BASICO
-  --expira   <7d|30d|12h> por defecto 7d
+  --expira   <7d|30d|12h> por defecto 7d; hasta ${DIAS_MAX_CLIENTE}d para clientes
   --base     <url>      por defecto https://motorstats.ar/
 
 OJO con el nombre del equipo: se compara con claveEquipo(), así que la
@@ -67,6 +76,17 @@ se queda sin ver ningún equipo (punto 19 de CLAUDE.md).
   if (club && !CAT[club]) {
     console.error('Ese club no está en el catálogo (' + cascada.origen + '): ' + club);
     console.error('Disponibles: ' + Object.keys(CAT).join(', '));
+    process.exit(1);
+  }
+
+  const esAdmin = AUTH.esAdmin(AUTH.normalizarEmail(o.email));
+  if (!esAdmin && !club) {
+    console.error('Falta --club: un link de cliente sin club no abre nada.');
+    console.error('Disponibles: ' + Object.keys(CAT).join(', '));
+    process.exit(1);
+  }
+  if (!esAdmin && dias(o.expira || '7d') > DIAS_MAX_CLIENTE) {
+    console.error('El vencimiento máximo de un link de cliente es de ' + DIAS_MAX_CLIENTE + ' días.');
     process.exit(1);
   }
 
@@ -90,7 +110,7 @@ se queda sin ver ningún equipo (punto 19 de CLAUDE.md).
 
     console.log('');
     console.log('  mail      ' + r.sesion.email);
-    console.log('  rol       ' + (require('../lib/compartido/sgadd-auth.js').rol(r.sesion)));
+    console.log('  rol       ' + AUTH.rol(r.sesion));
     console.log('  plan      ' + r.sesion.plan);
     console.log('  equipo    ' + (r.sesion.equipoAsignado || '(ninguno)'));
     console.log('  vence     ' + r.expiraEn);

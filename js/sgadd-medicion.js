@@ -66,10 +66,22 @@
     } catch (e) { return false; }
   }
 
+  /* `?api=` lo arma cualquiera: solo valen la API de producción y la propia
+     máquina. Misma regla que `sgadd-data.js`, repetida porque este módulo
+     no depende de ninguno. */
+  function apiAceptada(url) {
+    try {
+      const u = new URL(String(url));
+      if (u.username || u.password || (u.protocol !== 'https:' && u.protocol !== 'http:')) return false;
+      return u.origin === 'https://estadisticas-backend.vercel.app'
+        || ['localhost', '127.0.0.1', '[::1]'].indexOf(u.hostname) !== -1;
+    } catch (e) { return false; }
+  }
+
   function base() {
     try {
-      const q = new URLSearchParams(raiz.location.search);
-      return String(q.get('api') || raiz.SGADD_API || '').replace(/\/+$/, '');
+      const a = new URLSearchParams(raiz.location.search).get('api');
+      return String((a && apiAceptada(a) ? a : raiz.SGADD_API) || '').replace(/\/+$/, '');
     } catch (e) { return String(raiz.SGADD_API || '').replace(/\/+$/, ''); }
   }
 

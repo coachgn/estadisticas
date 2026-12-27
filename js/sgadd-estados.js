@@ -73,7 +73,9 @@ const SGADD_ESTADOS = (function () {
     },
   ];
 
-  const POR_ID = {};
+  /* SIN PROTOTIPO: el id llega de afuera (KV, localStorage) y en un objeto
+     común «constructor» o «toString» pasarían por un estado válido. */
+  const POR_ID = Object.create(null);
   ESTADOS.forEach(e => { POR_ID[e.id] = e; });
 
   const DEFECTO = 'ACTIVO';

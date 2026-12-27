@@ -85,7 +85,7 @@ const pasos = {
   },
   auditar() {
     /* Sale con 1 si hay errores: eso es un resultado, no una falla del paso. */
-    const r = correr('AUDITAR · el ecosistema', RAIZ, ['server/bin/ecosistema.js', 'auditar', '--json'], { aceptar: [1], silencio: true });
+    const r = correr('AUDITAR · el ecosistema', RAIZ, ['server/bin/ecosistema.js', 'auditar', '--json', '--ids'], { aceptar: [1], silencio: true });
     if (ENSAYO) return true;
     let h = [];
     try { h = JSON.parse(r.salida.slice(r.salida.indexOf('['))); } catch (_) { log('  ✖ el informe no es JSON'); return false; }

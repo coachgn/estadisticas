@@ -268,10 +268,10 @@ const pedido = (tok, params, query, body) => ({ headers: tok ? { authorization: 
   seccion('7 bis · Fase 2: la solicitud, la aprobación y la telemetría');
   check('la solicitud exige el club y el WhatsApp', C.normalizarSolicitud({ nombre: 'Ana' }).faltan.join(',') === 'club,whatsapp');
   const sol1 = await R.manejarPaseSolicitar(pedido(null, {}, {}, { nombre: 'Ana Pérez', club: 'Club Boca', whatsapp: '221 555 0001', liga: 'LNB', motivo: 'demo' }), deps);
-  check('una solicitud de la landing entra sin token', sol1.status === 200 && sol1.body.nueva === true, sol1.body);
+  check('una solicitud de la landing entra sin token', sol1.status === 200 && !('nueva' in sol1.body), sol1.body);
   check('y no devuelve su id a quien la manda', !('id' in sol1.body) && !('solicitud' in sol1.body));
   const sol2 = await R.manejarPaseSolicitar(pedido(null, {}, {}, { club: 'Club Boca', whatsapp: '+54 9 221 555-0001', ciudad: 'La Plata' }), deps);
-  check('el mismo WhatsApp no crea otra: suma una vez más', sol2.status === 200 && sol2.body.nueva === false);
+  check('el mismo WhatsApp no crea otra: suma una vez más', sol2.status === 200 && !('nueva' in sol2.body));
   check('sin WhatsApp no entra', (await R.manejarPaseSolicitar(pedido(null, {}, {}, { club: 'X' }), deps)).status === 400);
   const topeSol = C.sumarSolicitud(Object.fromEntries(Array.from({ length: C.MAX_PENDIENTES }, (_, i) => ['s' + i, { estado: 'pendiente', datos: { whatsapp: String(i) } }])), { whatsapp: '5492215550999' });
   check('con el tope de pendientes, una nueva se rechaza', !topeSol.ok && topeSol.codigo === 'TOPE');

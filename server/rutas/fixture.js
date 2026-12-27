@@ -53,8 +53,14 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const TTL_POR_DEFECTO = 10 * 60 * 1000;
 /* Una página de torneo pesa ~450 KB. El techo evita que una fuente que
    empieza a devolver un stream infinito cuelgue la función. */
-const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 12000;
+/* Cuánto se recuerda un intento fallido antes de volver a golpear la fuente.
+   En memoria de la instancia, que es la que recibe la ráfaga: en KV sería un
+   comando más por cada pedido. */
+const ESPERA_FALLO_MS = 60 * 1000;
+const fallos = new Map();
+function limpiarFallos() { fallos.clear(); }
 
 function claveKV(torneo) { return PREFIJO + torneo; }
 
@@ -80,6 +86,35 @@ function idsPorZona(entrada) {
 
 function error(status, codigo, mensaje) {
   return { status: status, body: { ok: false, codigo: codigo, mensaje: mensaje } };
+}
+
+function muyGrande() {
+  return Object.assign(new Error('La respuesta es más grande de lo esperado.'), { codigo: 'MUY_GRANDE' });
+}
+
+/** El cuerpo, cortando apenas pasa el tope: no se junta todo para medirlo después. */
+async function leerConTope(r) {
+  const declarado = Number(r.headers && r.headers.get && r.headers.get('content-length'));
+  if (declarado > MAX_BYTES) throw muyGrande();
+  if (!r.body || typeof r.body.getReader !== 'function') {
+    const t = await r.text();
+    if (Buffer.byteLength(t) > MAX_BYTES) throw muyGrande();
+    return t;
+  }
+  const lector = r.body.getReader();
+  const trozos = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BYTES) {
+      try { await lector.cancel(); } catch (e) { /* ya cortada */ }
+      throw muyGrande();
+    }
+    trozos.push(Buffer.from(value));
+  }
+  return new TextDecoder().decode(Buffer.concat(trozos));
 }
 
 /**
@@ -113,11 +148,7 @@ async function bajar(url, deps) {
       corte,
     ]);
     if (!r.ok) throw Object.assign(new Error('La fuente respondió ' + r.status + '.'), { codigo: 'HTTP_' + r.status });
-    const texto = await r.text();
-    if (texto.length > MAX_BYTES) {
-      throw Object.assign(new Error('La respuesta es más grande de lo esperado.'), { codigo: 'MUY_GRANDE' });
-    }
-    return texto;
+    return await leerConTope(r);
   } finally {
     if (reloj) clearTimeout(reloj);
   }
@@ -306,7 +337,12 @@ async function manejarFixture(peticion, deps) {
 
   let nuevo = null;
   let motivo = null;
-  try {
+  /* La clave lleva la config: un link corregido en el Panel Master se prueba
+     en el acto. El refresco forzado del admin tampoco espera. */
+  const claveFallo = torneo + '|' + config.adaptador + '|' + JSON.stringify(config.zonas);
+  const previo = fallos.get(claveFallo);
+  if (!forzar && previo && Date.now() - previo.cuando < ESPERA_FALLO_MS) motivo = previo.motivo;
+  else try {
     const r = await refrescar(config, deps, hoy);
     if (Object.keys(r.zonas).length) {
       /* SE FUSIONA con lo guardado: una zona que falló hoy conserva su
@@ -321,6 +357,11 @@ async function manejarFixture(peticion, deps) {
     }
   } catch (e) {
     motivo = e.message || 'No se pudo leer la fuente.';
+  }
+
+  if (nuevo) fallos.delete(claveFallo);
+  else if (!previo || forzar || Date.now() - previo.cuando >= ESPERA_FALLO_MS) {
+    fallos.set(claveFallo, { cuando: Date.now(), motivo: motivo });
   }
 
   if (nuevo) return respuesta(torneo, config, nuevo, { stale: false, aviso: avisoKv || motivo }, query);
@@ -355,5 +396,5 @@ function respuesta(torneo, config, datos, estado, query) {
   };
 }
 
-module.exports = { manejarFixture, bajar, refrescar, claveKV, idsPorZona, TTL_POR_DEFECTO,
+module.exports = { MAX_BYTES, ESPERA_FALLO_MS, limpiarFallos, manejarFixture, bajar, refrescar, claveKV, idsPorZona, TTL_POR_DEFECTO,
   sinEstructuralesCubiertos, VENTANA_ESTRUCTURAL_DIAS };

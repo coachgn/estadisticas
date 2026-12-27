@@ -104,14 +104,18 @@ crear un administrador nuevo.
       console.error('  Los administradores son: ' + AUTH.ADMINS.join(', ') + '\n');
       process.exit(1);
     }
-    await admins.guardar(r.padron);
+    /* Releído justo antes de guardar, y la invitación aplicada sobre ESE
+       padrón: con la copia del arranque se pisaba lo que cambió en el medio
+       (una clave fijada, un ingreso anotado). */
+    const ahora = admins.invitar(await admins.cargar(), o.email, Number(o.dias) || 7);
+    await admins.guardar(ahora.padron);
     console.log('');
     console.log('  Invitación para ' + AUTH.normalizarEmail(o.email));
-    console.log('  Vence: ' + new Date(r.venceEn).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+    console.log('  Vence: ' + new Date(ahora.venceEn).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
     console.log('');
     console.log('  CÓDIGO (se muestra UNA sola vez):');
     console.log('');
-    console.log('      ' + r.codigo);
+    console.log('      ' + ahora.codigo);
     console.log('');
     console.log('  Mandáselo por un canal privado. Con ese código elige SU clave');
     console.log('  en la pantalla de ingreso; el código muere al usarse y vos');
@@ -124,11 +128,12 @@ crear un administrador nuevo.
     if (!o.email) { console.error('\n  Falta --email\n'); process.exit(1); }
     const e = AUTH.normalizarEmail(o.email);
     if (!padron[e]) { console.error('\n  Ese mail no tiene nada guardado.\n'); process.exit(1); }
-    const p = Object.assign({}, padron);
-    delete p[e];
     /* Primero las sesiones: si KV no las puede revocar, se aborta sin tocar
        el padrón y el comando se puede repetir. */
     await revocados.revocar(e, {}, { baja: true });
+    /* Releído recién ahora, y se saca SOLO ese mail. */
+    const p = Object.assign({}, await admins.cargar());
+    delete p[e];
     await admins.guardar(p);
     /* Y otra vez por el login que ya había leído el padrón. */
     try { await revocados.revocar(e, {}, { baja: true }); }

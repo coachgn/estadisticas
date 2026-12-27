@@ -54,6 +54,8 @@ const pedidoCompletar = (i) => PEDIDO_COMPLETAR_BASE.replace('{EJ}', conEjercici
   .ag-pt.ok { color:var(--ver); border-color:var(--ver); } .ag-pt.frena { color:var(--roj); border-color:var(--roj); font-weight:700; } .ag-pt.sin { color:var(--tenue); }
   .ag-nota { border-left:3px solid var(--cel); padding:6px 10px; margin:6px 0; background:rgba(116,172,223,.07); border-radius:0 6px 6px 0; font-size:14px; }
   .ag-nota small { color:var(--tenue); display:block; }
+  .ag-cambios { background:var(--card); border:1px solid var(--borde); border-radius:6px; padding:6px 10px; margin:6px 0; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .ag-cambios small { display:inline; margin-right:6px; }
   .ag-nota.ag-dir { border-left:0; border-right:3px solid var(--nar); background:rgba(245,166,35,.07); border-radius:6px 0 0 6px; margin-left:18px; text-align:right; }
   .ag-nota.ag-error { border-left-color:var(--roj); background:rgba(220,60,60,.08); }
   .ag-espera { color:var(--tenue); font-size:13px; margin:4px 0; }
@@ -216,12 +218,18 @@ function pedidosDe(i) {
 }
 const pedidosSinRespuesta = (i) => pedidosDe(i).pend;
 const trabajaAgente = (i, a) => AG.est.trabajos.some((t) => t.estado === 'corriendo' && t.idea === i.id && t.agente === a);
+/* Lo que se va a escribir, a la vista ANTES de apretar: el texto lo propuso un modelo. Mismos campos que aplica el servidor. */
+function cambiosDe(c, conEj) {
+  const filas = ['titulo', 'dolor', 'dato', 'lectura', 'limite'].filter((k) => typeof c[k] === 'string' && c[k].trim()).map((k) => [k, c[k]]);
+  if (conEj && c.ejercicio && typeof c.ejercicio === 'object') for (const [k, v] of Object.entries(c.ejercicio)) if (v) filas.push(['ejercicio · ' + k, v]);
+  return '<div class="ag-cambios">' + filas.map(([k, v]) => '<div><small>' + esc(k) + '</small> ' + esc(String(v)) + '</div>').join('') + '</div>';
+}
 function notasDe(i, corre) {
   const ns = i.notas || [], ag = (AG.est && AG.est.agentes) || {};
   const quien = (n) => (n.quien === 'dirección' ? 'Vos' + (n.para ? ' → ' + (ag[n.para] || n.para) : '') : n.quien === 'borrador' ? 'Borrador' : (ag[n.quien] || n.quien));
   const hilo = ns.map((n, k) => '<div class="ag-nota' + (n.quien === 'dirección' ? ' ag-dir' : '') + (n.error ? ' ag-error' : '') + '"><small>' + esc(quien(n)) + ' · ' + fechaCorta(n.cuando) + '</small>' + esc(n.texto) +
     (n.necesitaDecision ? '<div class="aviso">❓ ' + esc(n.necesitaDecision) + '</div>' : '') +
-    (n.cambios && !n.aplicado && i.estado !== 'aprobada' && i.estado !== 'descartada' ? '<div class="ag-btns"><button class="chico" data-ag="aplicar" data-id="' + esc(i.id) + '" data-k="' + k + '">Aplicar el cambio propuesto</button></div>' : '') +
+    (n.cambios && !n.aplicado && i.estado !== 'aprobada' && i.estado !== 'descartada' ? cambiosDe(n.cambios, conEjercicio(i)) + '<div class="ag-btns"><button class="chico" data-ag="aplicar" data-id="' + esc(i.id) + '" data-k="' + k + '">Aplicar el cambio propuesto</button></div>' : '') +
     (n.aplicado ? '<small>Cambio aplicado</small>' : '') + '</div>').join('');
   /* La espera sale de CADA pedido sin respuesta de su agente (una nota del agente posterior, incluida la de error, la cierra); «esperando» solo si ese agente tiene un trabajo corriendo. */
   const pd = pedidosDe(i);

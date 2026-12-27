@@ -262,6 +262,14 @@ node test-diferidos.js      #  49 tests · los módulos que se cargan a demanda 
 
 node test-minificar.js      # 16 tests · el minificado que corre SOLO al publicar en Pages (punto 192; pide esbuild)
 
+node test-aislamiento.js    #  40 tests · un club no lee el libro de otro, el token sin club, el cruce de Scouting y las cachés (punto 193)
+
+node test-entradas.js       #  38 tests · lo que entra de afuera: pases, solicitudes, medición, fixture externo y Calendar (punto 193)
+
+node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la caché del service worker y las actions fijadas (punto 193)
+
+node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
+
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
@@ -365,6 +373,7 @@ encuesta.html           ← la página APARTE que abre el cliente desde WhatsApp
 server/lib/encuestas.js + server/rutas/encuestas.js ← las encuestas: plantillas, links con huella, respuesta única (punto 189)
 server/lib/intentos.js    ← contador ATÓMICO de intentos por mail e IP (punto 192)
 server/lib/revocados.js   ← el corte de sesiones por `iat`; tarda hasta 1 minuto y con KV caído deja pasar (punto 192)
+centro-mando/seguridad.js ← las guardas del Centro de Mando y de los agentes: hosts, claves y archivos vedados (punto 193)
 minificar-sitio.js        ← minifica una COPIA del sitio en el workflow de Pages; el repo queda sin minificar (punto 192)
 server/lib/fixture-fuentes.js ← los ADAPTADORES de fixture externo. PURO: entra
                           HTML, salen partidos. Punto 70
@@ -403,7 +412,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=416`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=417`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -710,4 +719,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 190 · EL LINK DE EQUIPO PARA LAS ENCUESTAS · un solo link por club, con cupo, nombre y rol (2026-12-13) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 191 · LA VISTA DE RESPUESTAS DE LAS ENCUESTAS · resumen, por persona y CSV (2026-12-14) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 193 · LA AUDITORÍA DE SEGURIDAD · reglas que no se rompen (2026-12-27) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

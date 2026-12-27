@@ -91,7 +91,7 @@ function piezasPara(formato, eje) {
 
 /** Por qué un formato no se puede pedir para esa zona, o null. */
 function motivoSinFormato(formato, liga, zona) {
-  const f = FORMATOS[formato];
+  const f = Object.prototype.hasOwnProperty.call(FORMATOS, formato) ? FORMATOS[formato] : null;
   if (!f) return 'Ese formato no existe.';
   if (f.soloConNombres && !liga.nombres) return 'Las Stories «Top 3 de la fecha» solo se publican de APdeB: van con nombre.';
   if (f.pidePbp && !zona.pbp) return 'Sin datos de PBP para esta liga.';
@@ -100,7 +100,7 @@ function motivoSinFormato(formato, liga, zona) {
 
 const primeraOracion = (t) => { const m = String(t || '').match(/^.*?[.!?](\s|$)/); return (m ? m[0] : String(t || '')).trim(); };
 const pregunta = (lineas) => {
-  for (let i = lineas.length - 1; i >= 0; i--) { const m = String(lineas[i] || '').match(/¿[^?]+\?/); if (m) return '¿' + m[0].charAt(1).toUpperCase() + m[0].slice(2); }
+  for (let i = lineas.length - 1; i >= 0; i--) { const m = String(lineas[i] || '').slice(0, 5000).match(/¿[^?¿]{1,400}\?/); if (m) return '¿' + m[0].charAt(1).toUpperCase() + m[0].slice(2); }
   return null;
 };
 
@@ -208,8 +208,8 @@ function normalizarRegistro(b) {
   const x = b || {};
   const pieza = String(x.pieza || '').trim().toUpperCase();
   if (!pieza) return { ok: false, error: 'Falta la pieza.' };
-  if (!FORMATOS[x.formato]) return { ok: false, error: 'El formato tiene que ser uno de: ' + Object.keys(FORMATOS).join(', ') + '.' };
-  if (x.estilo && !ESTILOS[x.estilo]) return { ok: false, error: 'El estilo de gancho no existe.' };
+  if (!Object.prototype.hasOwnProperty.call(FORMATOS, x.formato)) return { ok: false, error: 'El formato tiene que ser uno de: ' + Object.keys(FORMATOS).join(', ') + '.' };
+  if (x.estilo && !Object.prototype.hasOwnProperty.call(ESTILOS, x.estilo)) return { ok: false, error: 'El estilo de gancho no existe.' };
   const alcance = entero(x.alcance);
   if (!alcance) return { ok: false, error: 'El alcance tiene que ser un número mayor que cero: sin él no hay tasa que comparar.' };
   const reg = { pieza, formato: x.formato, estilo: x.estilo || null, gancho: String(x.gancho || '').slice(0, 300), liga: String(x.liga || '').slice(0, 40), alcance };
@@ -238,7 +238,8 @@ function ponderaciones(registros) {
   const medidos = (registros || []).map((r) => ({ r, p: puntaje(r) })).filter((x) => x.p != null);
   const media = medidos.length ? medidos.reduce((a, x) => a + x.p, 0) / medidos.length : 0;
   const grupo = (campo) => {
-    const g = {};
+    /* La clave sale de lo cargado a mano: sin prototipo, «constructor» es una clave más. */
+    const g = Object.create(null);
     medidos.forEach((x) => { const k = x.r[campo]; if (!k) return; (g[k] = g[k] || []).push(x.p); });
     const out = {};
     Object.keys(g).forEach((k) => {
@@ -575,7 +576,7 @@ function placasHtml(p, gancho, contexto) {
     paginas.splice(Math.min(2, paginas.length - 1), 0, marco('<div class="barra">LOS NÚMEROS</div><table class="' + (visibles.length > 8 ? 'densa' : '') + '"><thead><tr><th>#</th><th></th>' + cols.map((c) => '<th>' + esc(c.label) + '</th>').join('') + '</tr></thead><tbody>' +
       visibles.map((f, i) => linea(i) + '<tr><td>' + esc(f.puesto || '') + '</td><td>' + esc(f.jugador || f.equipo || f.zona || '') + (f.jugador && f.equipo ? '<small> · ' + esc(f.equipo) + '</small>' : '') + '</td>' +
         cols.map((c) => '<td class="n">' + esc((f.texto || {})[c.id]) + marca(f, c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' +
-      '<p class="nota">' + (cz ? 'N = ' + cz.n + ' · ▲▼ contra la mediana de ' + esc(cz.labelB) + ' (' + esc(cz.medianaB) + ')' : '') + (visibles.length < total ? (cz ? ' · ' : '') + 'se muestran ' + visibles.length + ' de ' + total : '') + '</p>'));
+      '<p class="nota">' + (cz ? 'N = ' + esc(cz.n) + ' · ▲▼ contra la mediana de ' + esc(cz.labelB) + ' (' + esc(cz.medianaB) + ')' : '') + (visibles.length < total ? (cz ? ' · ' : '') + 'se muestran ' + visibles.length + ' de ' + esc(total) : '') + '</p>'));
   }
   if (contexto) paginas.push(marco('<div class="barra">CONTEXTO</div><p class="baj me">' + esc(contexto) + '</p>', true));
   const k = vertical ? 1.2 : 1;
@@ -641,9 +642,9 @@ function autochequeo(p) {
   const pr3 = '¿El copy aborda el por qué, el dolor y el beneficio sin repetir el texto genérico?';
   if (p.redaccion !== 'ia' || !p.copy) out.push({ id: 'copy', pregunta: pr3, ok: null, detalle: 'Todavía es el copy de plantilla: tocá «Redactar con IA».' });
   else {
-    const cuerpo = String(p.copy).split(HASHTAGS)[0];
+    const cuerpo = String(p.copy).slice(0, 5000).split(HASHTAGS)[0];
     const parrafos = cuerpo.split(/\n\s*\n/).filter((x) => x.trim().length > 140 && !x.trim().split('\n').every((l) => /\?\s*$/.test(l.trim()))).length;
-    const preguntas = (cuerpo.match(/¿[^?]{12,}\?/g) || []).length;
+    const preguntas = (cuerpo.match(/¿[^?¿]{12,400}\?/g) || []).length;
     const c = p.capas || {}, faltan = [['porQue', 'el por qué'], ['dolor', 'el dolor'], ['beneficio', 'el beneficio']].filter((x) => !c[x[0]]).map((x) => x[1]);
     const repite = !!p.dato && cuerpo.indexOf(p.dato) !== -1;
     const rotulos = /(^|\n)\s*(el dolor|el beneficio|la otra mirada|el por qu[eé])[^\n]{0,30}:/i.test(cuerpo);

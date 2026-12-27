@@ -61,7 +61,34 @@ const SGADD_DATA = (function () {
      vacía. Vacía = no hay backend y el panel cae al modo que pueda. */
   let baseApi = '';
 
-  function configurar(url) { baseApi = String(url || '').replace(/\/+$/, ''); }
+  /* `?api=` LO ARMA CUALQUIERA, y a esa base se le manda el token en cada
+     pedido (y el mail con la clave en el ingreso): un link ajeno se llevaba
+     las dos cosas. Desde la URL solo valen la API de producción y la propia
+     máquina (para probar). Lo que configura el código no pasa por el
+     filtro. La CSP del panel lo refuerza, pero no es la única puerta. */
+  const API_PRODUCCION = 'https://estadisticas-backend.vercel.app';
+  const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+  function apiAceptada(url) {
+    try {
+      const u = new URL(String(url));
+      if (u.username || u.password) return false;
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+      return u.origin === API_PRODUCCION || LOOPBACK.indexOf(u.hostname) !== -1;
+    } catch (e) { return false; }
+  }
+
+  /* El `?api=` de la barra, o null. Sin ventana (Node) no hay. */
+  function apiDeLaUrl() {
+    try { return new URLSearchParams(window.location.search).get('api'); }
+    catch (e) { return null; }
+  }
+
+  function configurar(url) {
+    let u = url;
+    if (u && u === apiDeLaUrl() && !apiAceptada(u)) u = window.SGADD_API || '';
+    baseApi = String(u || '').replace(/\/+$/, '');
+  }
 
   function apiConfigurada() { return !!baseApi; }
 
@@ -196,13 +223,21 @@ const SGADD_DATA = (function () {
      y la nueva abre muda. */
   function cerrando() { return _cerrando; }
 
-  /* El que usaría una recarga, con el mismo orden que `sgadd-auth.js`: el
-     persistente (admin) antes que el de la pestaña. */
-  function tokenGuardado() {
+  /* El primer token guardado que NO sea `viejo`, con el mismo orden que
+     `sgadd-auth.js`: el de la pestaña y después el persistente (admin). */
+  function otroGuardado(viejo) {
     let t = null;
-    try { t = localStorage.getItem('sgadd.token'); } catch (e) { /* modo privado */ }
-    if (!t) { try { t = sessionStorage.getItem('sgadd.token'); } catch (e) { /* modo privado */ } }
-    return t || null;
+    [() => sessionStorage, () => localStorage].forEach((alm) => {
+      try { const x = alm().getItem('sgadd.token'); if (!t && x && x !== viejo) t = x; } catch (e) { /* modo privado */ }
+    });
+    return t;
+  }
+
+  /* Saca ESE token de donde esté y deja vivo cualquier otro. */
+  function olvidarGuardado(viejo) {
+    [() => sessionStorage, () => localStorage].forEach((alm) => {
+      try { if (alm().getItem('sgadd.token') === viejo) alm().removeItem('sgadd.token'); } catch (e) { /* modo privado */ }
+    });
   }
 
   /* UNA RESPUESTA TARDÍA DE UN TOKEN VIEJO NO CIERRA LA SESIÓN NUEVA. Si ya
@@ -211,10 +246,11 @@ const SGADD_DATA = (function () {
     if (_cerrando) return;
     /* El de memoria ya es otro: esa sesión vieja no le importa a nadie. */
     if (delPedido !== auth.token()) return;
-    const guardado = tokenGuardado();
-    if (guardado && guardado !== delPedido) {
+    if (otroGuardado(delPedido)) {
       /* Se reingresó en otra pestaña: se recarga para tomar el nuevo. Una
-         sola vez, porque después de recargar el de memoria es ese. */
+         sola vez, porque después de recargar el de memoria es ese. El
+         viejo se saca antes: si no, la recarga lo volvería a elegir. */
+      olvidarGuardado(delPedido);
       _cerrando = true;
       try { window.location.reload(); } catch (e) { /* sin ventana */ }
       return;
@@ -225,13 +261,37 @@ const SGADD_DATA = (function () {
     try { sessionStorage.setItem(AVISO_SESION, 'Tu sesión se cerró. Volvé a ingresar.'); } catch (e) { /* modo privado */ }
   }
 
+  /* UN TOKEN QUE EL SERVIDOR NO RECONOCE NO SIRVE MÁS (firma o contenido
+     inválidos: `lib/auth.js` y `lib/jwt.js`). Guardado, volvía en cada carga
+     y el panel pintaba una sesión que no existe. `VENCIDO` no entra: lo
+     limpia `sgadd-auth.js` al arrancar. Un 403, un 5xx o la red caída
+     tampoco: no dicen nada del token. */
+  const TOKEN_INVALIDO = ['FIRMA_INVALIDA', 'PAYLOAD_INVALIDO'];
+
+  /* Con un pase por canjear NO se pasa por `salir()`: borra las claves
+     `sgadd.*` y se va a la raíz, así que la muestra se perdía por un token
+     viejo que quedó en la pestaña. Se descarta ese token y nada más. */
+  function descartarTokenViejo(delPedido) {
+    let pase = null;
+    try { pase = sessionStorage.getItem('sgadd.pase'); } catch (e) { /* modo privado */ }
+    if (!pase) return false;
+    if (delPedido !== auth.token()) return true;
+    olvidarGuardado(delPedido);
+    auth.limpiarToken();
+    auth.limpiarSesion();
+    return true;
+  }
+
   async function conToken(traer, url, init) {
     const r = await traer(url, init);
     if (!r || r.status !== 401) return r;
     /* El cuerpo se lee una sola vez y se le devuelve ya leído al llamador. */
     const cuerpo = await r.json().catch(() => null);
-    if (cuerpo && cuerpo.codigo === 'REVOCADO') {
-      sesionRevocada(String((init && init.headers && init.headers.Authorization) || '').replace(/^Bearer /, ''));
+    const codigo = cuerpo && cuerpo.codigo;
+    const invalido = TOKEN_INVALIDO.indexOf(codigo) !== -1;
+    if (codigo === 'REVOCADO' || invalido) {
+      const delPedido = String((init && init.headers && init.headers.Authorization) || '').replace(/^Bearer /, '');
+      if (!invalido || !descartarTokenViejo(delPedido)) sesionRevocada(delPedido);
     }
     return { ok: false, status: 401, json: async () => cuerpo };
   }

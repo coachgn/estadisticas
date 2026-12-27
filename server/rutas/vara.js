@@ -35,6 +35,17 @@ const MUESTRA = require('../lib/compartido/sgadd-muestra.js');
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const cache = new Map();
+/* La clave lleva texto que manda el cliente (tramo y muestra): sin tope,
+   cada combinación nueva queda en memoria para siempre. */
+const TOPE_CACHE = 200;
+
+function guardarEnCache(k, valor, ahora) {
+  cache.forEach((v, clave) => { if (v.venceEn <= ahora) cache.delete(clave); });
+  cache.delete(k);
+  /* El Map recuerda el orden de alta: la primera clave es la más vieja. */
+  while (cache.size >= TOPE_CACHE) cache.delete(cache.keys().next().value);
+  cache.set(k, valor);
+}
 
 function error(status, codigo, mensaje) {
   return { status: status, body: { ok: false, codigo: codigo, mensaje: mensaje } };
@@ -125,8 +136,8 @@ async function manejarVara(peticion, deps) {
     return error(500, 'VARA', 'No se pudo calcular la vara del período.');
   }
   if (r.error) return r.error;
-  cache.set(k, { body: r.body, venceEn: ahora + entorno().ttlCacheMs });
+  guardarEnCache(k, { body: r.body, venceEn: ahora + entorno().ttlCacheMs }, ahora);
   return { status: 200, body: r.body };
 }
 
-module.exports = { manejarVara, calcular };
+module.exports = { manejarVara, calcular, guardarEnCache, TOPE_CACHE, _cache: cache };

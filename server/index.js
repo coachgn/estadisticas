@@ -10,7 +10,9 @@ const { crearApp } = require('./app.js');
 const { entorno } = require('./lib/config.js');
 
 const env = entorno();
-crearApp().listen(env.puerto, () => {
+/* SOLO 127.0.0.1: el arranque local usa las credenciales reales y no tiene
+   por qué quedar a la vista de la red. */
+crearApp().listen(env.puerto, '127.0.0.1', () => {
   console.log('SGADD API en http://localhost:' + env.puerto);
   console.log('  origenes CORS: ' + (env.origenes.join(', ') || '(ninguno configurado)'));
   console.log('  probar:        curl http://localhost:' + env.puerto + '/api/v1/salud');

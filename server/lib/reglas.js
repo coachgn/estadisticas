@@ -262,6 +262,30 @@ function recortarLibro(libro, sesion) {
 
   return { hojas: salida, hojasTexto: salidaTexto, recortadas, completas };
 }
+/**
+ * El libro del informe pre-partido: las hojas partido a partido de jugador,
+ * solo con las filas de los DOS equipos del cruce. Los índices se deciden
+ * una vez, sobre los valores, y se aplican también al texto (ver
+ * `indicesPermitidos`).
+ */
+function recortarCruce(hojas, texto, equipos) {
+  const claves = (equipos || []).map(clave).filter(Boolean);
+  const salida = Object.assign({}, hojas);
+  const salidaTexto = Object.assign({}, texto);
+  HOJAS_RECORTADAS.forEach(h => {
+    const arr = salida[h];
+    if (!arr || !arr.length) return;
+    const iEquipo = (arr[0] || []).findIndex(c => String(c || '').trim().toUpperCase() === 'EQUIPO');
+    const idx = [0];
+    for (let i = 1; iEquipo !== -1 && i < arr.length; i++) {
+      if (claves.indexOf(clave(arr[i][iEquipo])) !== -1) idx.push(i);
+    }
+    salida[h] = tomar(arr, idx);
+    if (salidaTexto[h]) salidaTexto[h] = tomar(salidaTexto[h], idx);
+  });
+  return { hojas: salida, hojasTexto: salidaTexto };
+}
+
 /** Aplica una transformación a cada hoja de un objeto {nombre: matriz}. */
 function mapear(hojas, fn) {
   const out = {};
@@ -335,5 +359,5 @@ module.exports = {
   BLOQUES, puedeBloque, filasDeEquipo, filasDeJugador, partidosDeEquipo,
   indicesPermitidos, tomar, COLUMNAS_OCULTAS, sinColumnasOcultas, mapear,
   padronLiga, PADRON_CAMPOS, HOJAS_RECORTADAS,
-  tablaCompleta, recortarLibro, puedeAnalizarEquipo, clave,
+  tablaCompleta, recortarLibro, recortarCruce, puedeAnalizarEquipo, clave,
 };

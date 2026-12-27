@@ -5,6 +5,7 @@
      node server/bin/ecosistema.js auditar --json     lo mismo, para otro script
      node server/bin/ecosistema.js auditar --sin-scripts   sin la API de Apps Script
      node server/bin/ecosistema.js auditar --licencias     suma LICENCIAS del motor
+     node server/bin/ecosistema.js auditar --ids           ids completos en los comandos sugeridos
 
    Cruza las fuentes que tienen que coincidir para que un libro ande de
    punta a punta, y que hoy nadie compara entre sí:
@@ -32,7 +33,8 @@
      ECOSISTEMA_INGESTA              carpeta de la ingesta (../motorstats-ingestion)
 
    Ninguna salida imprime un id entero: el repo es público y la salida se
-   pega en chats y en issues. Van los primeros y últimos 4 caracteres.
+   pega en chats y en issues. Van los primeros y últimos 4 caracteres. Para
+   copiar y correr un comando sugerido hay que pedirlos con `--ids`.
 
    Guía de uso: OPERACION_ECOSISTEMA.md.
    ===================================================================== */
@@ -63,6 +65,9 @@ const LICENCIAS_ID = process.env.ECOSISTEMA_LICENCIAS || '1_m1NHkAhY42OF-iSl95m3
 const DIAS_AVISO_VENCE = 7;
 
 const corto = (id) => !id ? '—' : String(id).slice(0, 4) + '…' + String(id).slice(-4);
+let conIds = false;
+/** Cómo va un id dentro de un comando sugerido: tapado salvo `--ids`. */
+const idDeComando = (id) => (conIds ? String(id) : corto(id));
 const hoyISO = () => {
   const d = new Date(Date.now() - 3 * 3600 * 1000);   // día de Argentina, como el cron de mails
   return d.toISOString().slice(0, 10);
@@ -306,6 +311,7 @@ function auditarEscudos(cat) {
 // El cruce
 // ---------------------------------------------------------------------
 async function auditar(o) {
+  conIds = !!(o && o.ids);
   const hoy = hoyISO();
   const { cat, libros } = await libroDelCatalogo();
   const lic = o.licencias ? await licencias() : null;
@@ -331,7 +337,7 @@ async function auditar(o) {
         if (s.msToken !== derivar(s.parentId)) {
           anotar('ERROR', 'motor', s.titulo + ' · ' + corto(s.parentId),
             'El MS_TOKEN del script no es el de su libro (casi siempre: el libro es una copia). El menú contesta «Token inválido».',
-            'cd ' + MOTOR + ' && node herramientas/publicarCliente.js ' + sid + ' ' + s.parentId);
+            'cd ' + MOTOR + ' && node herramientas/publicarCliente.js ' + idDeComando(sid) + ' ' + idDeComando(s.parentId));
         }
       }
     }
@@ -358,7 +364,7 @@ async function auditar(o) {
     // 1 · Catálogo: un libro que tiene script pero la web no conoce
     if (!usos.length && scripts.length) {
       anotar('AVISO', 'catálogo', sujeto, 'El libro tiene motor pero no está en el catálogo: la web no lo muestra.',
-        'torneo: node server/bin/catalogo.js torneo --archivo torneos/<id>.json --libro "<zona>=' + id + '"  ·  cliente: Panel Master → Alta');
+        'torneo: node server/bin/catalogo.js torneo --archivo torneos/<id>.json --libro "<zona>=' + idDeComando(id) + '"  ·  cliente: Panel Master → Alta');
     }
 
     // 3 · Licencia del motor
@@ -372,7 +378,7 @@ async function auditar(o) {
         anotar(deCliente ? 'ERROR' : 'AVISO', 'licencias', sujeto,
           deCliente ? 'Libro de un cliente sin fila en LICENCIAS: su menú contesta «suscripción inactiva» a todo el que no sea administrador.'
             : 'Sin fila en LICENCIAS: el menú solo le contesta a un administrador (alcanza para un torneo que opera MotorStats).',
-          'node server/bin/ecosistema.js plan-alta --sheet ' + id + '   (dice la fila exacta a cargar)');
+          'node server/bin/ecosistema.js plan-alta --sheet ' + idDeComando(id) + '   (dice la fila exacta a cargar)');
       } else {
         const activa = l.estado === 'ACTIVA';
         if (!activa) anotar(deCliente ? 'ERROR' : 'AVISO', 'licencias', sujeto, 'LICENCIAS fila ' + l.fila + ': ESTADO = ' + (l.estado || 'vacío') + '.', 'poner ESTADO = ACTIVA en la fila ' + l.fila);
@@ -431,7 +437,7 @@ async function planAlta(sheetId, o) {
   console.log('\n  Libro ' + corto(sheetId) + (mios.length ? ' · ' + mios.length + ' pendientes\n' : ' · nada pendiente\n'));
   mios.forEach(h => console.log('  [' + h.nivel + '] ' + h.area + ': ' + h.texto + (h.arreglo ? '\n          → ' + h.arreglo : '')));
   if (o && o.licencias) {
-    console.log('\n  Fila de LICENCIAS, si falta:  CLIENTE=<nombre> · SPREADSHEET_ID=' + sheetId
+    console.log('\n  Fila de LICENCIAS, si falta:  CLIENTE=<nombre> · SPREADSHEET_ID=' + idDeComando(sheetId)
       + ' · ESTADO=ACTIVA · FECHA_VENCIMIENTO=<dd/mm/aaaa> · PLAN=<plan>');
   }
   console.log('');
@@ -460,7 +466,7 @@ function args(argv) {
   return o;
 }
 
-module.exports = { iso, claveLogo, corto };
+module.exports = { iso, claveLogo, corto, auditar, planAlta };
 
 if (require.main === module) {
   const cmd = process.argv[2];
@@ -472,7 +478,7 @@ if (require.main === module) {
       return planAlta(o.sheet, o);
     }
     if (cmd !== 'auditar') {
-      console.error('uso: node server/bin/ecosistema.js auditar [--json] [--sin-scripts] | plan-alta --sheet <id> | registrar --script <id> --etiqueta "<texto>"');
+      console.error('uso: node server/bin/ecosistema.js auditar [--json] [--sin-scripts] [--ids] | plan-alta --sheet <id> | registrar --script <id> --etiqueta "<texto>"');
       process.exit(2);
     }
     const h = await auditar(o);
@@ -489,6 +495,7 @@ if (require.main === module) {
       }
       const e = h.filter(x => x.nivel === 'ERROR').length;
       console.log('\n  ' + e + ' errores · ' + (h.length - e) + ' avisos\n');
+      if (!o.ids && h.length) console.log('  Los ids van tapados; con --ids salen completos en los comandos.\n');
     }
     process.exit(h.some(x => x.nivel === 'ERROR') ? 1 : 0);
   })().catch(e => { console.error('ERROR: ' + e.message); process.exit(1); });

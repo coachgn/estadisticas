@@ -118,6 +118,23 @@ function claveDeDatos(cat, clubId, slug) {
   return zona ? { propia: propia, torneo: claveKV(k.torneo, zona.slug) } : propia;
 }
 
+/**
+ * EL PAQUETE DE UN CLIENTE, SIN LOS CICLOS. El bloque `ciclos` son los
+ * insumos de ciclos todavía sin publicar, y además son del plan ORO: el
+ * cuerpo técnico los ve por /api/v1/ciclos/…/publicados y /foto. Copia
+ * superficial: lo leído de KV no se toca.
+ */
+function sinCiclos(paq) {
+  if (!paq || typeof paq !== 'object') return paq;
+  const out = Object.assign({}, paq);
+  delete out.ciclos;
+  if (out.liga && typeof out.liga === 'object') {
+    out.liga = Object.assign({}, out.liga);
+    delete out.liga.ciclos;
+  }
+  return out;
+}
+
 async function manejarPbp(peticion, deps) {
   const ctx = await resolver(peticion, deps);
   if (ctx.error) return ctx.error;
@@ -150,9 +167,9 @@ async function manejarPbp(peticion, deps) {
   return {
     status: 200,
     body: equipo
-      ? { ok: true, paquete: valor, capaHabilitada: ctx.habilitada }
+      ? { ok: true, paquete: ctx.esAdmin ? valor : sinCiclos(valor), capaHabilitada: ctx.habilitada }
       : { ok: true, indice: valor, capaHabilitada: ctx.habilitada },
   };
 }
 
-module.exports = { manejarPbp, claveKV, claveDeDatos, campoDeEquipo, CAMPO_INDICE, PREFIJO, CAPA };
+module.exports = { manejarPbp, sinCiclos, claveKV, claveDeDatos, campoDeEquipo, CAMPO_INDICE, PREFIJO, CAPA };

@@ -1,0 +1,29 @@
+# Actualizaciones de dependencias: mensuales, agrupadas y con tope, para que
+# no sea ruido. Las actions van fijadas por SHA; Dependabot mueve el SHA y
+# el comentario del tag juntos.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      server:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /centro-mando
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      centro-mando:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
