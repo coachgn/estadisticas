@@ -1464,7 +1464,127 @@ function paquete(equipo) {
       return P.bachesDe(x) === null && P.bachesHtml(paq, x, null) === '' && sinId(P.momentumPartido(paq, x, null)) === m0; }), rotos.map(r => P.bachesDe({ baches: r }) === null));
     check('lista vacía: el aviso, sin carril', (() => { const m = P.momentumPartido(paq, Object.assign({}, sinCampo, { baches: campo([]) }), null); return /data-sin-baches/.test(m) && !/mo-carril/.test(m); })());
     const css = fs.readFileSync('index.html', 'utf8');
-    check('el CSS tiene el carril, y en papel la tarjeta no se parte y va con tinta oscura', /\.momentum-svg \.mo-carril-b/.test(css) && /\.pbp-detalle\.bache-card \{ break-inside: avoid/.test(css) && /\.bache-paso \{[^}]*break-inside: avoid/.test(css) && /\.bache-paso-t \{ min-width: 0; overflow-wrap: anywhere/.test(css) && /modo-partido-print \.momentum-svg text\.mo-carril-t \{ fill: #111827/.test(css));
+    check('el CSS tiene el carril, y en papel no se parten las filas y va con tinta oscura', /\.momentum-svg \.mo-carril-b/.test(css) && /\.bache-accion \{[^}]*break-inside: avoid/.test(css) && /\.bache-paso \{[^}]*break-inside: avoid/.test(css) && /\.bache-paso-t \{ min-width: 0; overflow-wrap: anywhere/.test(css) && /modo-partido-print \.momentum-svg text\.mo-carril-t \{ fill: #111827/.test(css));
+  }
+
+  /* ===== La consecuencia directa de cada acción (punto 194, paquete con `cons`) */
+  {
+    console.log('\n── Baches y ráfagas: la consecuencia de cada acción');
+    const nombres = {}; const ids = [];
+    for (let i = 0; i < 12; i++) { ids.push(String(100 + i)); nombres[String(100 + i)] = [(i < 6 ? 'PROPIO' : 'RIVAL') + i + ', X', String(i + 4)]; }
+    const pp = { rival: 'RIVAL', ids, nombres, tiros: { favor: [], contra: [] }, linea: [[0, 0, 0]], final: [1, 1], periodos: [[1, 0]] };
+    const paq = { equipo: 'PROPIO', jugadores: {}, liga: {} };
+    const cons = (p, sig, o) => Object.assign({ p, sig, r: -1, tap: 0, s: p.length ? 4 : null }, o);
+    const item = (o) => Object.assign({ lado: 'propio', t0: 200, t1: 452, pts: 10, fuerte: true, largo: 1, tm: [], corte: null, tiros: null,
+      fin: [['PP', 0, 0, cons([0], 'PTS', { r: 7, vivo: 1 })], ['PP', 1, -1, cons([], 'SIN', { vivo: 0 })], ['T3', 1, 2, cons([1], 'PTS', { r: 8, tap: 1, r2: 9, s: 1 })],
+        ['T2', 2, 1, cons([], 'RO')], ['TT', 3, -1, cons([], null, { r: 9, tap: 1, r2: 10 })], ['TT', -1, -1, cons([], 'SIN', { tap: 1, r2: 10 })], ['TL', 2, -1, cons([], null)]],
+      puntos: [[6, 3, 'ROBO', 7, 4], [8, 3, 'RD', -1, 6], [9, 2, 'TL', -1, null, 'MUERTA'], [6, 2, null, -1, null]],
+      suelto: [[3, 'CANASTA', 0, 0, '3P'], [2, 'TECNICA', 3]] }, o);
+    const rafaga = item({ lado: 'rival', t0: 500, t1: 560, pts: 9, fuerte: false, largo: 0,
+      fin: [['PP', 7, 1, cons([0], 'PTS', { r: 1, vivo: 1, s: 5 })], ['TT', 8, -1, cons([1], 'PTS', { r: 2, tap: 1, r2: 3 })], ['T2', 9, 0, cons([], 'FIN')]],
+      puntos: [[3, 3, 'ROBO', 4, 5], [0, 2, 'RD', -1, 6], [5, 4, null, -1, null]], suelto: [[2, 'CANASTA', 3, 9, '2P']] });
+    const corta = item({ largo: 0, t0: 700, t1: 760, pts: 8, fuerte: false, fin: [], puntos: [[9, 8, null, -1, null]], suelto: [[0, 'ARRANQUE', 0]] });
+    const campo = (lista) => ({ v: 1, cons: 1, corte: { seg: 180, pts: 8, ptsFuerte: 10 },
+      partido: { favor: { pp: 9, t3: 9, t2: 9, tt: 2, tl: 1 }, contra: { pp: 9, t3: 9, t2: 9, tt: 1, tl: 0 } }, lista });
+    const x = Object.assign({}, pp, { baches: campo([item(), corta, rafaga]) });
+    const h = P.bachesHtml(paq, x, null);
+    const plano = (t) => t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const acciones = (t) => (t.match(/<li class="bache-accion[^>]*>[\s\S]*?<\/li>/g) || []).map(plano);
+    check('paquete nuevo aceptado; el resumen lista cada parcial, sin sumarlos', !!P.bachesDe(x)
+      && /Ráfagas nuestras: 1 \(9-0\) · Baches: 1 \(0-10\) · Ráfagas del rival: 1 \(0-8\)/.test(plano(h)), plano(h).slice(0, 300));
+    const dosBaches = P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([item(), item({ t0: 900, t1: 1100 }), rafaga, rafaga]) }), null);
+    check('dos parciales se escriben con «y»', /Ráfagas nuestras: 2 \(9-0 y 9-0\) · Baches: 2 \(0-10 y 0-10\) · Ráfagas del rival: 0/.test(plano(dosBaches)));
+    const clave = (t) => (t.match(/<p class="text-xs text-white" data-bache-clave="1">[\s\S]*?<\/p>/g) || []).map(plano);
+    check('lo accionable: de dos empatados se nombran los dos, con el total de cada lado', JSON.stringify(clave(dosBaches)) === JSON.stringify([
+      'De nuestros errores, los que más nos costaron: pérdidas y triples errados, 6 puntos cada uno de los 20 del rival en los 2 baches.',
+      'De lo que hicimos bien, lo que más nos dio: robos, 6 de los 18 puntos en las 2 ráfagas.']), clave(dosBaches));
+    const sinEmpate = item({ fin: [['PP', 0, 0, cons([0, 1], 'PTS', { vivo: 0 })], ['T3', 1, 2, cons([2], 'PTS')]], suelto: [[3, 'SIN', 0]] });
+    const hs = P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([sinEmpate, item({ fin: sinEmpate.fin, suelto: sinEmpate.suelto })]) }), null);
+    check('con un solo tipo arriba se dice, con los dos baches', JSON.stringify(clave(hs)) === JSON.stringify(
+      ['De nuestros errores, los que más nos costaron: pérdidas, 12 de los 20 puntos del rival en los 2 baches.']), clave(hs));
+    const tres = item({ puntos: [[6, 3, 'ROBO', 7, 4], [8, 3, 'RD', -1, 6], [9, 3, 'RD', -1, 6], [6, 1, null, -1, null]],
+      fin: [['PP', 0, 0, cons([0], 'PTS', { vivo: 0 })], ['T3', 1, 2, cons([1], 'PTS')], ['T2', 2, 2, cons([2], 'PTS')]], suelto: [[3, 'SIN', 0]] });
+    check('tres empatados: no se dice nada', clave(P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([tres]) }), null)).length === 0);
+    const dosVias = item({ lado: 'rival', largo: 0, pts: 6, puntos: [[0, 3, 'ROBO', -1, 5], [1, 3, 'RD', -1, 6]],
+      fin: [['PP', 7, 1, cons([0], 'PTS', { r: 1, vivo: 1 })], ['T2', 8, 1, cons([1], 'PTS', { r: 2 })]], suelto: [] });
+    check('dos vías empatadas en una sola ráfaga', JSON.stringify(clave(P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([dosVias]) }), null))) === JSON.stringify(
+      ['De lo que hicimos bien, lo que más nos dio: robos y rebotes defensivos, 3 puntos cada uno de los 6, en la ráfaga.']));
+    const motivo = (lado, v) => acciones(P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([item({ lado, fin: [], suelto: [0, 1, 2, 3].map(i => [i].concat(v)) })]) }), null))[0].split(' → ')[0];
+    check('motivo con rebote ofensivo del rival en el medio', motivo('propio', ['CANASTA', 0, 0, '3P', 1]) === 'Después de nuestro triple (#4 Propio0), con rebote ofensivo de ellos'
+      && motivo('rival', ['CANASTA', 0, 9, '2P', 1]) === 'Después de un doble de ellos (#13 Rival9), con rebote ofensivo nuestro'
+      && motivo('propio', ['CANASTA', 0, 0, '3P', 0]) === 'Después de nuestro triple (#4 Propio0)');
+    check('motivo «errar el último libre»', motivo('propio', ['LIBRE', 0, 1]) === 'Después de errar el último libre (#5 Propio1)'
+      && motivo('rival', ['LIBRE', 0, 9]) === 'Después de errar ellos el último libre (#13 Rival9)');
+    check('sin puntos no se muestra', !/Lo que más/.test(P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([corta]) }), null)));
+    check('dos grupos: primero lo que nos hizo despegar, con los nombres nuevos y los números en orden',
+      h.indexOf('Lo que nos hizo despegar · ráfagas nuestras') < h.indexOf('Lo que nos frenó · baches y ráfagas del rival')
+      && JSON.stringify((h.match(/<summary[\s\S]*?<\/summary>/g) || []).map(plano).filter(t => /parcial/.test(t)).map(t => t.split(' · ')[0])) === JSON.stringify(['1 Ráfaga nuestra', '2 Bache fuerte', '3 Ráfaga del rival']));
+    check('abierta la primera de cada grupo', (h.match(/data-bache-lado="[a-z]+" open/g) || []).length === 2 && /data-bache="1" data-bache-lado="rival" open/.test(h) && /data-bache="2" data-bache-lado="propio" open/.test(h));
+    const solo = P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([item()]) }), null);
+    const a = acciones(solo);
+    check('las filas van en el orden en que pasó, con el motivo de cada suelto', a.length === 14
+      && a[0] === 'Después de nuestro triple (#4 Propio0) → doble de #10 Rival6' && a[4] === 'Libre de técnica → 2 libres de #13 Rival9', a);
+    check('cada acción dice qué le siguió: robo, pelota muerta, tapa y rebote, rebote ofensivo y sin dato',
+      a[1] === '#4 Propio0 · pérdida, robo de #11 Rival7 → triple de #10 Rival6, con pase de #11 Rival7, a los 4 s'
+      && a[2] === '#5 Propio1 · pérdida, pelota muerta → sin puntos'
+      && a[3] === '#5 Propio1 · triple errado, tapa de #13 Rival9, rebote de #12 Rival8 → triple de #12 Rival8, al segundo'
+      && a[5] === '#6 Propio2 · doble errado, rebote ofensivo nuestro → seguimos atacando'
+      && a[8] === '#6 Propio2 · libres errados → sin dato', a);
+    check('el tiro tapado: quién tapó, quién rebotó y sin jugador dice «sin dato»', a[6] === '#7 Propio3 · tiro tapado por #14 Rival10, rebote de #13 Rival9 → sin dato'
+      && a[7] === 'Sin dato del jugador · tiro tapado por #14 Rival10 → sin puntos' && /2 tiros tapados → 0 puntos del rival/.test(solo)
+      && /<span class="font-mono">2<\/span> tiros tapados entre <span class="font-mono">7<\/span> finales sin puntos; en todo el partido, <span class="font-mono">2<\/span> de <span class="font-mono">30<\/span>/.test(solo), a.slice(6, 8));
+    check('total por tipo y la suma cierra con los sueltos', /2 pérdidas → 3 puntos del rival/.test(solo) && /1 triple errado → 3 puntos del rival/.test(solo)
+      && /Suma: 10 de 10 puntos\./.test(plano(solo)));
+    check('de dónde salieron: origen real, los libres con su posesión y nada de «Resto»', /Tras robo 3/.test(plano(solo)) && /Tras rebote defensivo 3/.test(plano(solo))
+      && /En libres 2 \(desde pelota muerta: 2\)/.test(plano(solo)) && !/Resto/.test(solo) && /Generó más:/.test(solo));
+    check('por jugador: finales y lo que siguió, sin culpa, con la nota', /#5 Propio1 : 2 finales · 3 puntos del rival después/.test(plano(solo)) && /también dependen de cómo defendimos/.test(solo));
+    const r = P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([rafaga]) }), null), ar = acciones(r);
+    check('ráfaga nuestra: cómo la construimos, con el tapón y el espejo del suelto', /1 robo → 3 puntos/.test(r) && /1 rebote defensivo → 2 puntos/.test(r)
+      && ar[0] === 'Robo de #5 Propio1 → triple de #7 Propio3, con pase de #8 Propio4, a los 5 s' && ar[1] === 'Tapón de #7 Propio3 a #12 Rival8 y rebote de #6 Propio2 → doble de #4 Propio0, a los 4 s'
+      && ar[2] === 'Doble errado de #13 Rival9 → terminó el cuarto o el partido' && ar[3] === 'Después de un doble de ellos (#13 Rival9) → doble de #9 Propio5' && /Suma: 9 de 9 puntos\./.test(plano(r)), ar);
+    check('quiénes la hicieron: el tapón suma', /Quiénes la hicieron/.test(r) && /#5 Propio1 : 1 robo que terminó en puntos/.test(plano(r))
+      && /#7 Propio3 : 3 puntos · 1 tapón que terminó en puntos/.test(plano(r)) && /#6 Propio2 : 1 rebote que terminó en puntos/.test(plano(r)), plano(r).match(/Quiénes.{0,300}/));
+    check('los otros motivos: otro cuarto, arranque, otra anotación seguida y sin acción atribuible', (() => {
+      const textos = ['CUARTO', 'ARRANQUE', 'SEGUIDA', 'SIN'].map(m => acciones(P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([item({ fin: [], suelto: [[0, m, 0], [1, m, 0], [2, m, 0], [3, m, 0]] })]) }), null))[0].split(' → ')[0]);
+      return textos.join('|') === 'Arranque del cuarto|Arranque del partido|Otra anotación seguida de ellos|Sin una acción atribuible' && !/Sin acción nuestra antes/.test(solo + r);
+    })());
+    check('sin ráfaga nuestra lo dice en una línea; sin frenos, también', /No hubo parciales de 8-0 nuestros\./.test(solo) && /No hubo parciales de 0-8 del rival\./.test(r));
+    const vacio = P.bachesHtml(paq, Object.assign({}, pp, { baches: campo([]) }), null);
+    check('paquete nuevo sin ningún parcial: el resumen en cero', /Ráfagas nuestras: 0 · Baches: 0 · Ráfagas del rival: 0/.test(plano(vacio)) && /No hubo parciales de 8-0 nuestros\./.test(vacio) && !/tramos de 3 minutos/.test(vacio), plano(vacio));
+    check('las canchas y «contra el partido» van plegados, en la misma fila, y se abren al imprimir', /<details class="pbp-detalle pbp-sub bache-mas/.test(solo) && /class="bache-mas-grid[\s\S]*Contra el partido/.test(solo)
+      && /details\.bache-card details:not\(\[open\]\)/.test(srcPbp) && /\.bache-accion \{[^}]*overflow-wrap: anywhere/.test(fs.readFileSync('index.html', 'utf8')));
+    const css2 = fs.readFileSync('index.html', 'utf8');
+    check('en papel se parte por sub-bloque, no por tarjeta, en dos columnas y sin bajar de 9px', !/\.pbp-detalle\.bache-card \{ break-inside: avoid/.test(css2)
+      && /\.bache-card \.bache-sub[^{]*\{ break-inside: avoid/.test(css2) && /\.bache-card > summary[^{]*\{ break-after: avoid/.test(css2)
+      && /\.bache-cuerpo \{ display: grid/.test(css2) && /font-size: 9px !important; line-height: 1\.25/.test(css2));
+    /* La letra de papel: la regla de baches le tiene que ganar a las del informe de partido. */
+    const peso = (sel) => {
+      const ids = (sel.match(/#[a-zA-Z][\w-]*/g) || []).length;
+      const sinIds = sel.replace(/\\./g, '_').replace(/#[\w-]+/g, ' ');
+      const clases = (sinIds.match(/\.[\w-]+|\[[^\]]*\]/g) || []).length;
+      const tags = (sinIds.replace(/\[[^\]]*\]|\.[\w-]+/g, ' ').match(/(^|\s)[a-z][a-z0-9]*/g) || []).length;
+      return ids * 10000 + clases * 100 + tags;
+    };
+    const reglas = (css2.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+\{[^{}]*\}/g) || []).map((r2) => r2.split('{'));
+    const rival = reglas.filter(([s2, c2]) => /#detallePartido \.text-\\\[1[01]px/.test(s2) && /font-size/.test(c2))
+      .reduce((m, [s2]) => Math.max(m, ...s2.split(',').map((x) => peso(x.trim()))), 0);
+    const mia = reglas.find(([s2, c2]) => /\[data-baches\]/.test(s2) && /font-size: 9px !important/.test(c2));
+    const sels = mia ? mia[0].split(',').map((x) => x.trim()) : [];
+    check('la regla de 9px gana por especificidad a las de .text-[10px]/.text-[11px] del partido', rival > 10000 && sels.length > 0
+      && sels.every((x) => peso(x) > rival) && sels.some((x) => /\[class\*="text-\["\]/.test(x)), [rival, sels.map(peso)]);
+    const viejo = item(); delete viejo.largo; viejo.pts = 8; viejo.fuerte = false; viejo.fin = [['PP', 0, 0]]; delete viejo.suelto; viejo.puntos = [[6, 3, 'ROBO', 7], [8, 3, 'OTRO', -1], [9, 2, 'TL', -1]];
+    const paqViejo = campo([viejo]); delete paqViejo.cons;
+    const hv = P.bachesHtml(paq, Object.assign({}, pp, { baches: paqViejo }), null);
+    check('paquete viejo (sin cons): la pantalla de antes', /Cómo terminamos/.test(hv) && /Resto/.test(hv) && !/Qué hicimos y qué nos costó|data-bache-grupo|data-bache-resumen/.test(hv), hv.slice(0, 200));
+    const rotos = [item({ suelto: [] }), item({ suelto: [[2, 'CANASTA', 0, 0, '3P'], [3, 'CANASTA', 0, 0, '3P'], [0, 'SIN', 0]] }), item({ suelto: [[3, 'OTRA', 0], [2, 'SIN', 0]] }),
+      item({ suelto: [[3, 'CANASTA', 0, 0, '4P'], [2, 'SIN', 0]] }), item({ suelto: [3, 2] }), item({ largo: undefined }),
+      item({ puntos: [[6, 3, 'OTRO', 7, 4], [8, 3, 'RD', -1, 6], [9, 2, 'TL', -1, null, 'MUERTA'], [6, 2, null, -1, null]] }),
+      item({ fin: [['PP', 0, 0]] }), item({ suelto: [[3, 'LIBRE', 0], [2, 'SIN', 0]] }), item({ suelto: [[3, 'CANASTA', 0, 0, '3P', 2], [2, 'SIN', 0]] })];
+    check('consecuencia rota o a medias: no se muestra nada', rotos.every(t => P.bachesDe(Object.assign({}, pp, { baches: campo([t, corta]) })) === null),
+      rotos.map(t => P.bachesDe(Object.assign({}, pp, { baches: campo([t, corta]) })) === null));
+    const malo = Object.assign({}, nombres, { 107: ['<img src=x onerror=1>, Z', '9'] });
+    const hm = P.bachesHtml({ equipo: '<b>P</b>', jugadores: {}, liga: {} }, Object.assign({}, x, { nombres: malo, rival: '<i>R</i>' }), null);
+    check('escapado, sin undefined ni NaN ni porcentajes', !/<img src=x|<b>P<\/b>|<i>R<\/i>/i.test(hm) && !/undefined|NaN|%/.test(h));
   }
 
   /* ===== El mapa del jugador por ventana (2026-11-27): Temporada · Últimos N,

@@ -1923,8 +1923,16 @@ const SGADD_PBP = (function () {
      acá solo se dibuja. Se DESCRIBE: cuentas, nunca porcentajes ni causas.
      Sin el campo, o con el campo roto, no aparece nada. */
   const ORIGEN_BACHE = { ROBO: 'Tras robo', RO: 'Tras rebote ofensivo', RD: 'Tras rebote defensivo', TL: 'En libres', OTRO: 'Resto' };
+  /* Paquete con `largo` y consecuencia directa: el origen es el del reloj y null es «sin dato». */
+  const ORIGEN_REAL = { ROBO: 'Tras robo', RD: 'Tras rebote defensivo', RO: '2.ª oportunidad', SAQUE: 'Tras sacar del fondo',
+    MUERTA: 'Desde pelota muerta', FALTA: 'Después de una falta', PERIODO: 'En el arranque del cuarto', TL: 'En libres' };
+  const SIG_BACHE = ['PTS', 'RO', 'SIN', 'FIN'];
+  const MOTIVOS_SUELTO = ['CANASTA', 'LIBRE', 'TECNICA', 'CUARTO', 'ARRANQUE', 'SEGUIDA', 'SIN'];
+  /** `cons: 1` = trae el parcial corto y la consecuencia de cada acción; sin eso, la pantalla de antes. */
+  const bachesNuevo = (b) => b.cons === 1;
   const FIN_BACHE = [['PP', 'pp', 'pérdida', 'pérdidas'], ['T3', 't3', 'triple errado', 'triples errados'],
-    ['T2', 't2', 'doble errado', 'dobles errados'], ['TL', 'tl', 'viaje de libres errado', 'viajes de libres errados']];
+    ['T2', 't2', 'doble errado', 'dobles errados'], ['TT', 'tt', 'tiro tapado', 'tiros tapados'],
+    ['TL', 'tl', 'viaje de libres errado', 'viajes de libres errados']];
 
   /** El campo `baches` del partido, validado entero; roto o ausente → null. PURA. */
   function bachesDe(pp) {
@@ -1936,13 +1944,31 @@ const SGADD_PBP = (function () {
     const lista = (v) => Array.isArray(v);
     const C = b.corte, P = b.partido;
     if (!C || ![C.seg, C.pts, C.ptsFuerte].every(num_)) return null;
-    const cuentas = (c) => !!c && ['pp', 't3', 't2', 'tl'].every((k) => nat(c[k]));
+    const conCons = bachesNuevo(b);
+    const cuentas = (c) => !!c && ['pp', 't3', 't2', 'tl'].concat(conCons ? ['tt'] : []).every((k) => nat(c[k]));
     if (!P || !cuentas(P.favor) || !cuentas(P.contra) || !lista(b.lista)) return null;
+    const origenSano = (o) => o === null || Object.prototype.hasOwnProperty.call(ORIGEN_REAL, o);
+    const puntoSano = (q) => lista(q) && ent(q[0]) && nat(q[1]) && ent(q[3]) && (conCons
+      ? origenSano(q[2]) && (q[4] === undefined || q[4] === null || (num_(q[4]) && q[4] >= 0)) && (q[5] === undefined || origenSano(q[5]))
+      : Object.prototype.hasOwnProperty.call(ORIGEN_BACHE, q[2]));
+    const consSana = (c) => !!c && lista(c.p) && (c.sig === null || SIG_BACHE.indexOf(c.sig) !== -1) && ent(c.r) && (c.tap === 0 || c.tap === 1)
+      && (c.tap === 0 || ent(c.r2)) && (c.s === null || (num_(c.s) && c.s >= 0));
+    /* Cada punto, una sola vez: en la consecuencia de un final o en `suelto`. */
+    const repartidos = (x) => {
+      if (!lista(x.suelto) || !x.fin.every((f) => consSana(f[3]))) return false;
+      const sueltoSano = (v) => lista(v) && nat(v[0]) && MOTIVOS_SUELTO.indexOf(v[1]) !== -1 && nat(v[2]) && v[2] <= x.fin.length
+        && (v[1] !== 'CANASTA' || (ent(v[3]) && ['1P', '2P', '3P'].indexOf(v[4]) !== -1 && (v[5] === undefined || v[5] === 0 || v[5] === 1)))
+        && (v[1] !== 'LIBRE' || ent(v[3]));
+      if (!x.suelto.every(sueltoSano)) return false;
+      const todos = x.fin.reduce((a, f) => a.concat(f[3].p), []).concat(x.suelto.map((v) => v[0]));
+      return todos.length === x.puntos.length && new Set(todos).size === todos.length && todos.every((i) => nat(i) && i < x.puntos.length);
+    };
     const sano = (x) => !!x && (x.lado === 'propio' || x.lado === 'rival') && num_(x.t0) && num_(x.t1) && x.t0 >= 0 && x.t1 >= x.t0
       && num_(x.pts) && x.pts > 0 && typeof x.fuerte === 'boolean'
       && lista(x.fin) && x.fin.every((f) => lista(f) && FIN_BACHE.some((t) => t[0] === f[0]) && ent(f[1]) && ent(f[2]) && f[2] <= 2)
-      && lista(x.puntos) && x.puntos.every((q) => lista(q) && ent(q[0]) && nat(q[1]) && Object.prototype.hasOwnProperty.call(ORIGEN_BACHE, q[2]) && ent(q[3]))
+      && lista(x.puntos) && x.puntos.every(puntoSano)
       && x.puntos.reduce((s, q) => s + q[1], 0) === x.pts
+      && (!conCons || ((x.largo === 0 || x.largo === 1) && repartidos(x)))
       && (x.tiros === null || (!!x.tiros && lista(x.tiros.favor) && lista(x.tiros.contra) && x.tiros.favor.every(nat) && x.tiros.contra.every(nat)))
       && lista(x.tm) && x.tm.every(minutoSano) && (x.corte === null || corteSano(x.corte));
     const seg_ = (v) => v === null || (num_(v) && v >= 0);
@@ -1953,19 +1979,26 @@ const SGADD_PBP = (function () {
     return b.lista.every(sano) ? b : null;
   }
 
-  /** El orden de las tarjetas y sus números: baches antes que ráfagas; fuertes antes, después por puntos. */
+  /** El orden de las tarjetas y sus números. Con `cons`: primero las ráfagas nuestras y
+      después lo que nos frenó (los baches antes); sin él, baches antes que ráfagas. */
   function bachesOrdenados(b) {
-    const orden = (a, c) => (c.fuerte - a.fuerte) || (c.pts - a.pts) || (a.t0 - c.t0);
-    return b.lista.filter((x) => x.lado === 'propio').sort(orden).concat(b.lista.filter((x) => x.lado === 'rival').sort(orden));
+    const nuevo = bachesNuevo(b);
+    const orden = (a, c) => (nuevo ? c.largo - a.largo : 0) || (c.fuerte - a.fuerte) || (c.pts - a.pts) || (a.t0 - c.t0);
+    const de = (lado) => b.lista.filter((x) => x.lado === lado).sort(orden);
+    return nuevo ? de('rival').concat(de('propio')) : de('propio').concat(de('rival'));
   }
   /* Cómo se destrabó: las palabras de cada origen del reloj y de cada zona. */
   const ORIGEN_CORTE = { RD: 'tras rebote defensivo', RO: 'tras rebote ofensivo propio', ROBO: 'tras un robo', SAQUE: 'tras saque de fondo',
     MUERTA: 'desde pelota muerta', FALTA: 'después de una falta recibida', PERIODO: 'en el arranque del cuarto', TL: 'en la línea de libres' };
   const ZONA_DOBLE = { aro: 'en el aro', corta: 'de media corta', mediaLateral: 'de media lateral', mediaFrontal: 'de media frontal' };
   const ZONA_TRIPLE = { tripleEsquina: 'de esquina', tripleLateral: 'lateral', tripleFrontal: 'frontal' };
-  const SALIDA_MINUTO = { PP: 'Pérdida de', T3: 'Triple errado de', T2: 'Doble errado de', TL: 'Libres errados de' };
+  const SALIDA_MINUTO = { PP: 'Pérdida de', T3: 'Triple errado de', T2: 'Doble errado de', TT: 'Tiro tapado de', TL: 'Libres errados de' };
 
-  const nombreTramo = (x) => (x.lado === 'propio' ? 'Bache' : 'Ráfaga') + (x.fuerte ? ' fuerte' : '');
+  const nombreTramo = (x) => {
+    if (x.largo === undefined) return (x.lado === 'propio' ? 'Bache' : 'Ráfaga') + (x.fuerte ? ' fuerte' : '');
+    const base = x.lado === 'rival' ? 'Ráfaga nuestra' : (x.largo ? 'Bache' : 'Ráfaga del rival');
+    return base + (x.fuerte ? ' fuerte' : '');
+  };
 
   /** La tira numerada bajo el gráfico del momentum. Sin tramos devuelve ''. */
   function carrilBaches(pp, x, W, M) {
@@ -1978,7 +2011,7 @@ const SGADD_PBP = (function () {
       return `<rect class="mo-carril ${t.lado === 'propio' ? 'mo-carril-b' : 'mo-carril-r'}" x="${a.toFixed(1)}" y="103" width="${Math.max(4, z - a).toFixed(1)}" height="7" rx="1"><title>${i + 1}. ${nombreTramo(t)} · ${mmss(t.t1 - t.t0)}</title></rect>
         <text class="mo-carril-t" x="${((a + z) / 2).toFixed(1)}" y="108.4" text-anchor="middle">${i + 1}</text>`;
     }).join('');
-    return `<g class="mo-carril-g" aria-label="${esc('Tramos sin anotar. ' + rotulo)}">${marcas}</g>`;
+    return `<g class="mo-carril-g" aria-label="${esc((bachesNuevo(b) ? 'Ráfagas y baches. ' : 'Tramos sin anotar. ') + rotulo)}">${marcas}</g>`;
   }
 
   /** «2.º cuarto 6:40» de un instante; el final de un tramo que cae en el corte pertenece al cuarto que termina. */
@@ -2099,7 +2132,7 @@ const SGADD_PBP = (function () {
 
     const contraPartido = (t) => {
       const entero = b.partido[t.lado === 'propio' ? 'favor' : 'contra'];
-      const total = entero.pp + entero.t3 + entero.t2 + entero.tl;
+      const total = entero.pp + entero.t3 + entero.t2 + (entero.tt || 0) + entero.tl;
       const n = t.fin.length;
       const filas = FIN_BACHE.map(([tipo, k, uno, varios]) => {
         const c = t.fin.filter((f) => f[0] === tipo).length;
@@ -2107,6 +2140,248 @@ const SGADD_PBP = (function () {
       }).join('');
       return filas ? `<div class="mt-2"><p class="text-[10px] uppercase tracking-wider text-muted">Contra el partido${t.lado === 'rival' ? ' del rival' : ''}</p><ul>${filas}</ul></div>` : '';
     };
+
+    /* ---- La consecuencia directa de cada acción (paquete con `largo`) ---- */
+    const nPts = (n) => n + (n === 1 ? ' punto' : ' puntos');
+    const sumaDe = (t, indices) => indices.reduce((a, x) => a + t.puntos[x][1], 0);
+    /* «doble de X, con pase de Y y 1 libre de X». */
+    const loAnotado = (t, indices) => {
+      const partes = [], libres = new Map();
+      indices.forEach((x) => {
+        const q = t.puntos[x];
+        if (q[2] === 'TL') { libres.set(q[0], (libres.get(q[0]) || 0) + q[1]); return; }
+        partes.push((q[1] === 3 ? 'triple' : 'doble') + ' de ' + quien(q[0]) + (q[3] >= 0 ? ', con pase de ' + quien(q[3]) : ''));
+      });
+      libres.forEach((n, k) => partes.push(n + (n === 1 ? ' libre de ' : ' libres de ') + quien(k)));
+      return partes.join(' y ');
+    };
+    const ERRADO = { T3: 'triple errado', T2: 'doble errado', TL: 'libres errados' };
+    const mayuscula = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    const loQueSiguio = (t, c, sinPuntos) => {
+      if (c.p.length) return loAnotado(t, c.p) + (c.s > 1 ? ', a los ' + c.s + ' s' : (c.s === 1 ? ', al segundo' : ''));
+      return c.sig === 'SIN' ? sinPuntos : (c.sig === 'RO' ? (t.lado === 'propio' ? 'seguimos atacando' : 'siguieron atacando')
+        : (c.sig === 'FIN' ? 'terminó el cuarto o el partido' : 'sin dato'));
+    };
+    /* La tapa puede venir sin el jugador que tiró. */
+    const tirador = (k) => (k >= 0 ? quien(k) : 'Sin dato del jugador');
+    /* Bache o ráfaga del rival: qué hicimos nosotros y qué nos costó. */
+    const accionNuestra = (t, f) => {
+      const c = f[3];
+      let que;
+      if (f[0] === 'PP') que = 'pérdida, ' + (c.vivo ? (c.r >= 0 ? 'robo de ' + quien(c.r) : 'con robo del rival') : 'pelota muerta');
+      else {
+        const tapa = f[0] === 'TT' ? 'tiro tapado' + (c.tap && c.r2 >= 0 ? ' por ' + quien(c.r2) : '') : ERRADO[f[0]];
+        que = [tapa, c.tap && f[0] !== 'TT' ? 'tapa de ' + quien(c.r2) : null,
+          c.r >= 0 ? 'rebote de ' + quien(c.r) : (c.sig === 'RO' ? 'rebote ofensivo nuestro' : null)].filter(Boolean).join(', ');
+      }
+      return tirador(f[1]) + ' · ' + que + ' → ' + loQueSiguio(t, c, 'sin puntos');
+    };
+    /* Ráfaga nuestra, el espejo: qué hicimos sobre cada ataque suyo y qué dio. */
+    const accionSuya = (t, f) => {
+      const c = f[3];
+      let que;
+      if (f[0] === 'PP') que = c.vivo ? (c.r >= 0 ? 'Robo de ' + quien(c.r) : 'Robo nuestro') : 'Pérdida de ' + quien(f[1]) + ' (pelota muerta)';
+      else if (f[0] === 'TT') {
+        que = 'Tapón' + (c.tap && c.r2 >= 0 ? ' de ' + quien(c.r2) : '') + (f[1] >= 0 ? ' a ' + quien(f[1]) : '')
+          + (c.r >= 0 ? ' y rebote de ' + quien(c.r) : (c.sig === 'RO' ? ', rebote ofensivo de ellos' : ''));
+      } else {
+        const suyo = ERRADO[f[0]] + ' de ' + quien(f[1]);
+        if (c.r >= 0) que = (c.tap ? 'Tapa de ' + quien(c.r2) + ' y rebote' : 'Rebote') + ' de ' + quien(c.r) + ' tras ' + suyo;
+        else que = (c.tap ? 'Tapa de ' + quien(c.r2) + ' · ' : '') + mayuscula(suyo) + (c.sig === 'RO' ? ', rebote ofensivo de ellos' : '');
+      }
+      return que + ' → ' + loQueSiguio(t, c, 'no convertimos');
+    };
+    const renglon = (x, extra) => `<li class="bache-accion text-[11px] text-ink"${extra || ''}>${x}</li>`;
+    /* Lo que no es consecuencia de ningún error, con su porqué. */
+    const porQue = (t, v) => {
+      const rival = t.lado === 'rival';
+      const [, motivo, , k, tipo, conRebote] = v;
+      const conQuien = k >= 0 ? ' (' + quien(k) + ')' : '';
+      if (motivo === 'CANASTA') {
+        const que = { '1P': 'libre', '2P': 'doble', '3P': 'triple' }[tipo];
+        return (rival ? 'Después de un ' + que + ' de ellos' : 'Después de nuestro ' + que) + conQuien
+          + (conRebote ? ', con rebote ofensivo ' + (rival ? 'nuestro' : 'de ellos') : '');
+      }
+      if (motivo === 'LIBRE') return (rival ? 'Después de errar ellos el último libre' : 'Después de errar el último libre') + conQuien;
+      if (motivo === 'SEGUIDA') return rival ? 'Otra anotación seguida nuestra' : 'Otra anotación seguida de ellos';
+      return { TECNICA: 'Libre de técnica', CUARTO: 'Arranque del cuarto', ARRANQUE: 'Arranque del partido', SIN: 'Sin una acción atribuible' }[motivo];
+    };
+    /* Las filas en el orden en que pasaron: cada suelto, antes del final que le sigue. */
+    const enOrden = (t, accion) => {
+      const filas = [];
+      for (let n = 0; n <= t.fin.length; n++) {
+        const juntos = new Map();
+        t.suelto.filter((v) => v[2] === n).forEach((v) => {
+          const clave = v.slice(1).join('|');
+          if (!juntos.has(clave)) juntos.set(clave, { v, p: [] });
+          juntos.get(clave).p.push(v[0]);
+        });
+        juntos.forEach(({ v, p }) => filas.push(renglon(porQue(t, v) + ' → ' + loAnotado(t, p), ' data-suelto="' + v[1] + '"')));
+        if (n < t.fin.length) filas.push(renglon(accion(t, t.fin[n])));
+      }
+      return `<ul class="bache-acciones mt-1">${filas.join('')}</ul>`;
+    };
+    const laSuma = (t) => {
+      const suma = t.fin.reduce((a, f) => a + sumaDe(t, f[3].p), 0) + sumaDe(t, t.suelto.map((v) => v[0]));
+      return `<p class="text-[11px] dato-sec mt-1" data-suma="1">Suma: <span class="font-mono">${suma}</span> de <span class="font-mono">${t.pts}</span> puntos.</p>`;
+    };
+    const subtitulo = (x) => `<p class="bache-titulo text-[10px] uppercase tracking-wider text-muted mt-2">${x}</p>`;
+    const total = (de, uno, varios, pts, sufijo) => `<li class="text-xs text-white"><b>${de} ${de === 1 ? uno : varios} → ${nPts(pts)}${sufijo}</b></li>`;
+
+    const VIAS = [
+      ['robo', 'robo', 'robos', (f) => f[0] === 'PP' && f[3].vivo],
+      ['rebote', 'rebote defensivo', 'rebotes defensivos', (f) => f[0] !== 'PP' && f[3].r >= 0],
+      ['muerta', 'pérdida suya sin robo', 'pérdidas suyas sin robo', (f) => f[0] === 'PP' && !f[3].vivo],
+      ['ro', 'rebote ofensivo de ellos', 'rebotes ofensivos de ellos', (f) => f[0] !== 'PP' && f[3].r < 0 && f[3].sig === 'RO'],
+      ['otro', 'error suyo sin rebote cargado', 'errores suyos sin rebote cargado', (f) => f[0] !== 'PP' && f[3].r < 0 && f[3].sig !== 'RO'],
+    ];
+    const queNosCosto = (t) => {
+      const totales = FIN_BACHE.map(([tipo, , uno, varios]) => {
+        const de = t.fin.filter((f) => f[0] === tipo);
+        return de.length ? total(de.length, uno, varios, de.reduce((a, f) => a + sumaDe(t, f[3].p), 0), ' del rival') : '';
+      }).join('');
+      return `<div data-bache-costo="1">${subtitulo('Qué hicimos y qué nos costó')}<ul>${totales}</ul>${enOrden(t, accionNuestra)}${laSuma(t)}</div>`;
+    };
+    const comoLaConstruimos = (t) => {
+      const totales = VIAS.map(([, uno, varios, sirve]) => {
+        const de = t.fin.filter(sirve);
+        return de.length ? total(de.length, uno, varios, de.reduce((a, f) => a + sumaDe(t, f[3].p), 0), '') : '';
+      }).join('');
+      return `<div data-bache-construccion="1">${subtitulo('Cómo la construimos')}<ul>${totales}</ul>${enOrden(t, accionSuya)}${laSuma(t)}</div>`;
+    };
+
+    const deDonde = (t, nuestros, conGenero) => {
+      const suma = (de) => de.reduce((a, q) => a + q[1], 0);
+      const chips = Object.keys(ORIGEN_REAL).concat([null]).map((o) => {
+        const de = t.puntos.filter((q) => q[2] === o);
+        if (!de.length) return '';
+        /* Los libres dicen además de qué posesión salieron, si se sabe. */
+        const via = o === 'TL' ? Object.keys(ORIGEN_REAL).map((v) => {
+          const n = suma(de.filter((q) => q[5] === v));
+          return n ? ORIGEN_REAL[v].toLowerCase() + ': ' + n : '';
+        }).filter(Boolean).join(' · ') : '';
+        return `<span class="bache-chip${o === null ? ' bache-seg-sin' : ''}">${o === null ? 'Sin dato' : ORIGEN_REAL[o]} <b class="font-mono">${suma(de)}</b>${via ? ' <span class="dato-sec">(' + via + ')</span>' : ''}</span>`;
+      }).join('');
+      let genero = '';
+      if (conGenero) {
+        const prf = new Map();
+        const de = (k) => { if (!prf.has(k)) prf.set(k, { k: k, pts: 0, ast: 0 }); return prf.get(k); };
+        t.puntos.forEach((q) => { if (q[0] >= 0) de(q[0]).pts += q[1]; if (q[3] >= 0) de(q[3]).ast += q[1]; });
+        const top = Array.from(prf.values()).sort((a, c) => (c.pts + c.ast) - (a.pts + a.ast) || c.pts - a.pts)[0];
+        if (top) genero = `<p class="text-xs text-ink mt-1">Generó más: <b>${quien(top.k)}</b> · <span class="font-mono">${top.pts} pts${top.ast ? ' + ' + top.ast + (top.ast === 1 ? ' asistido' : ' asistidos') : ''}</span></p>`;
+      }
+      return `<div class="bache-sub" data-bache-origen="1">${subtitulo(nuestros ? 'De dónde salieron nuestros puntos' : 'De dónde salieron sus puntos')}<div class="bache-chips mt-1">${chips}</div>${genero}</div>`;
+    };
+
+    const porJugador = (t) => {
+      if (t.fin.length < 2) return '';
+      const m = new Map();
+      t.fin.forEach((f) => {
+        const x = m.get(f[1]) || { k: f[1], n: 0, pts: 0 };
+        x.n++; x.pts += sumaDe(t, f[3].p); m.set(f[1], x);
+      });
+      const filas = Array.from(m.values()).sort((a, c) => (c.n - a.n) || (c.pts - a.pts))
+        .map((x) => renglon(`<b>${quien(x.k)}</b>: ${x.n} ${x.n === 1 ? 'final' : 'finales'} · ${nPts(x.pts)} del rival después`)).join('');
+      return `<div class="bache-sub" data-bache-jugador="1">${subtitulo('Por jugador')}<ul class="bache-acciones mt-1">${filas}</ul>
+        <p class="text-[11px] dato-sec leading-snug">Los puntos son los de la posesión siguiente del rival: también dependen de cómo defendimos.</p></div>`;
+    };
+
+    const quienesLaHicieron = (t) => {
+      const m = new Map();
+      const de = (k) => { if (!m.has(k)) m.set(k, { k: k, pts: 0, ast: 0, robos: 0, rebotes: 0, tapas: 0 }); return m.get(k); };
+      t.puntos.forEach((q) => { if (q[0] >= 0) de(q[0]).pts += q[1]; if (q[3] >= 0) de(q[3]).ast += q[1]; });
+      t.fin.forEach((f) => {
+        const c = f[3];
+        if (!c.p.length) return;
+        if (c.r >= 0) de(c.r)[f[0] === 'PP' ? 'robos' : 'rebotes']++;
+        if (c.tap && c.r2 >= 0) de(c.r2).tapas++;
+      });
+      const uno = (n, a, b) => (n ? n + ' ' + (n === 1 ? a : b) : '');
+      const filas = Array.from(m.values()).sort((a, c) => (c.pts + c.ast) - (a.pts + a.ast) || (c.robos + c.rebotes + c.tapas) - (a.robos + a.rebotes + a.tapas))
+        .map((x) => {
+          const acciones = [uno(x.robos, 'robo', 'robos'), uno(x.rebotes, 'rebote', 'rebotes'), uno(x.tapas, 'tapón', 'tapones')].filter(Boolean);
+          const total = x.robos + x.rebotes + x.tapas;
+          const partes = [x.pts ? nPts(x.pts) : '', uno(x.ast, 'asistido', 'asistidos'),
+            total ? acciones.join(', ') + (total === 1 ? ' que terminó en puntos' : ' que terminaron en puntos') : ''].filter(Boolean);
+          return renglon(`<b>${quien(x.k)}</b>: ${partes.join(' · ')}`);
+        }).join('');
+      return filas ? `<div class="bache-sub" data-bache-quienes="1">${subtitulo('Quiénes la hicieron')}<ul class="bache-acciones mt-1">${filas}</ul></div>` : '';
+    };
+
+    const resumenTramo = (t, i, abierta, cuerpo) => {
+      const rival = t.lado === 'rival';
+      const ini = instante(t.t0, false), fin = instante(t.t1, true);
+      return `<details class="pbp-detalle pbp-sub bache-card mt-2" data-bache="${i + 1}" data-bache-lado="${t.lado}"${abierta ? ' open' : ''}>
+        <summary class="cursor-pointer select-none text-xs text-white">
+          <span class="bache-num ${rival ? 'bache-num-r' : 'bache-num-b'}">${i + 1}</span>
+          <span class="min-w-0"><b>${nombreTramo(t)}</b> · parcial <b class="font-mono ${rival ? 'mm-pos' : 'mm-neg'}">${rival ? t.pts + '-0' : '0-' + t.pts}</b> · ${mmss(t.t1 - t.t0)} sin anotar${rival ? ' el rival' : ''} · <span class="dato-sec">${ini.rot} ${ini.reloj} → ${fin.rot === ini.rot ? '' : fin.rot + ' '}${fin.reloj}</span></span>
+        </summary>${cuerpo}
+      </details>`;
+    };
+
+    const tarjetaNueva = (t, i, abierta) => {
+      const rival = t.lado === 'rival';
+      const seco = rival ? 'contra' : 'favor', anota = rival ? 'favor' : 'contra';
+      const cancha = (clave, rotulo) => {
+        const svg = canchaTramo(pp, t.tiros && t.tiros[clave], clave, rotulo);
+        return svg ? `<div class="min-w-0"><p class="text-[10px] uppercase tracking-wider text-muted">${rotulo}</p>${svg}</div>` : '';
+      };
+      const canchas = cancha(seco, 'Tiros errados de ' + esc(rival ? pp.rival : paq.equipo)) + cancha(anota, 'Tiros de ' + esc(rival ? paq.equipo : pp.rival) + ' en el tramo');
+      const contra = contraPartido(t);
+      const titulo = canchas ? (contra ? 'Dónde se tiró y cuánto pesa en todo el partido' : 'Dónde se tiró en el tramo') : 'Cuánto pesa en todo el partido';
+      const mas = canchas || contra ? `<details class="pbp-detalle pbp-sub bache-mas mt-2"><summary class="cursor-pointer select-none text-xs text-white">${titulo}</summary>
+          <div class="bache-mas-grid grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">${canchas}${contra ? `<div class="min-w-0">${contra}</div>` : ''}</div></details>` : '';
+      /* La acción por acción a un lado y el resumen al otro: en papel van en dos columnas. */
+      const principal = rival ? comoLaConstruimos(t) : queNosCosto(t);
+      const resumen = rival ? quienesLaHicieron(t) + deDonde(t, true, false) : deDonde(t, false, true) + porJugador(t);
+      const bloque = (x) => (x ? `<div class="bache-sub">${x}</div>` : '');
+      return resumenTramo(t, i, abierta, `<div class="bache-cuerpo"><div class="min-w-0">${principal}</div>
+        <div class="min-w-0">${resumen}${bloque(relojBarra(t))}${bloque(enCancha(t))}${bloque(comoSeDestrabo(t))}</div></div>${mas}`);
+    };
+
+    const pantallaNueva = () => {
+      const c = b.corte;
+      const nuestras = lista.filter((t) => t.lado === 'rival');
+      const baches = lista.filter((t) => t.lado === 'propio' && t.largo);
+      const cortas = lista.filter((t) => t.lado === 'propio' && !t.largo);
+      const unidos = (x) => (x.length > 1 ? x.slice(0, -1).join(', ') + ' y ' + x[x.length - 1] : x.join(''));
+      const parcial = (de, propio) => de.length + (de.length ? ' (' + unidos(de.map((t) => (propio ? t.pts + '-0' : '0-' + t.pts))) + ')' : '');
+      /* Lo accionable, por regla fija: lo que más puntos suma entre los
+         tramos de un lado. De a dos empatados se nombran los dos; tres o más
+         empatados, o sin puntos, no se dice nada. */
+      const frenos = baches.concat(cortas);
+      const elMayor = (tramos, opciones) => {
+        const v = opciones.map(([nombre, sirve]) => ({ nombre, pts: tramos.reduce((a, t) => a + t.fin.filter(sirve).reduce((s, f) => s + sumaDe(t, f[3].p), 0), 0) }))
+          .sort((x, y) => y.pts - x.pts);
+        const arriba = v.length && v[0].pts > 0 ? v.filter((x) => x.pts === v[0].pts) : [];
+        return arriba.length === 1 || arriba.length === 2 ? { nombre: unidos(arriba.map((x) => x.nombre)), pts: arriba[0].pts, dos: arriba.length === 2 } : null;
+      };
+      const cuanto = (x, tramos, rival) => {
+        const total = tramos.reduce((a, t) => a + t.pts, 0);
+        return x.dos ? `${nPts(x.pts)} cada uno de los ${total}${rival}` : `${x.pts} de los ${total} ${total === 1 ? 'punto' : 'puntos'}${rival}`;
+      };
+      const en = (n, uno, varios) => (n === 1 ? 'en ' + uno : 'en ' + varios.replace('#', n));
+      const costo = elMayor(frenos, FIN_BACHE.map(([tipo, , , varios]) => [varios, (f) => f[0] === tipo]));
+      const dio = elMayor(nuestras, VIAS.map(([, , varios, sirve]) => [varios, sirve]));
+      const donde = !cortas.length ? en(baches.length, 'el bache', 'los # baches')
+        : (!baches.length ? en(cortas.length, 'la ráfaga del rival', 'las # ráfagas del rival') : en(frenos.length, '', 'los # parciales del rival'));
+      const accionable = [costo ? `De nuestros errores, los que más nos costaron: ${costo.nombre}, ${cuanto(costo, frenos, ' del rival')} ${donde}.` : '',
+        dio ? `De lo que hicimos bien, lo que más nos dio: ${dio.nombre}, ${cuanto(dio, nuestras, '')}${dio.dos ? ',' : ''} ${en(nuestras.length, 'la ráfaga', 'las # ráfagas')}.` : ''].filter(Boolean)
+        .map((x) => `<p class="text-xs text-white" data-bache-clave="1">${x}</p>`).join('');
+      const grupo = (clave, titulo, lados, vacio) => `<div class="mt-3" data-bache-grupo="${clave}">
+        <h6 class="text-xs font-bold text-white">${titulo}</h6>
+        ${lados.length ? lados.map((t, n) => tarjetaNueva(t, lista.indexOf(t), n === 0)).join('') : `<p class="text-[11px] text-ink mt-1">${vacio}</p>`}</div>`;
+      return `<div class="mt-3" data-baches="1">
+      <h5 class="text-[11px] uppercase tracking-wider text-muted">Baches y ráfagas</h5>
+      <p class="text-xs text-ink mt-1" data-bache-resumen="1">Ráfagas nuestras: <b class="font-mono">${parcial(nuestras, true)}</b> · Baches: <b class="font-mono">${parcial(baches)}</b> · Ráfagas del rival: <b class="font-mono">${parcial(cortas)}</b></p>
+      ${accionable}
+      ${grupo('nuestras', 'Lo que nos hizo despegar · ráfagas nuestras', nuestras, `No hubo parciales de ${c.pts}-0 nuestros.`)}
+      ${grupo('frenos', 'Lo que nos frenó · baches y ráfagas del rival', frenos, `No hubo parciales de 0-${c.pts} del rival.`)}
+      <p class="text-[11px] dato-sec mt-2 leading-snug">Ráfaga: ${c.pts} puntos o más sin respuesta, dure lo que dure; fuerte, ${c.ptsFuerte} o más. Bache: el parcial del rival que además dura ${minutos} minutos o más. Es lo que pasó en este partido, no un rasgo del equipo.</p>
+      <p class="text-[11px] dato-sec leading-snug">Consecuencia directa: lo que hizo el otro equipo en la primera posesión que siguió a cada pérdida, tiro errado o tapado, o viaje a la línea sin puntos.</p>
+    </div>`;
+    };
+    if (bachesNuevo(b)) return pantallaNueva();
 
     const primerBache = lista.findIndex((t) => t.lado === 'propio');
     const tarjeta = (t, i) => {
@@ -4216,7 +4491,7 @@ const SGADD_PBP = (function () {
   if (typeof window !== 'undefined' && window.addEventListener && typeof document !== 'undefined') {
     let cerradas = [];
     window.addEventListener('beforeprint', () => {
-      cerradas = Array.prototype.slice.call(document.querySelectorAll('.pbp-bloque details:not([open]), details.bache-card:not([open])'));
+      cerradas = Array.prototype.slice.call(document.querySelectorAll('.pbp-bloque details:not([open]), details.bache-card:not([open]), details.bache-card details:not([open])'));
       cerradas.forEach(d => d.setAttribute('open', ''));
     });
     window.addEventListener('afterprint', () => { cerradas.forEach(d => d.removeAttribute('open')); cerradas = []; });
