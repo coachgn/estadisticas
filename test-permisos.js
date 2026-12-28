@@ -1519,7 +1519,7 @@ titulo('LAS CARDS DE PLANES · lo que promete la landing es lo que el gate conce
     bronce.falta.some(x => x.titulo === 'Scouting'),
     bronce.falta.map(x => x.titulo).join(','));
   check('Plata lo suma, y es SU diferencia sobre Bronce',
-    plata.suma.filter(x => !x.servicio).map(x => x.titulo).join(',') === 'Scouting',
+    plata.suma.filter(x => !x.servicio && !x.bloque).map(x => x.titulo).join(',') === 'Scouting',
     plata.suma.map(x => x.titulo).join(','));
   check('y Oro ya no tiene nada bloqueado', oro.falta.length === 0,
     oro.falta.map(x => x.titulo).join(','));

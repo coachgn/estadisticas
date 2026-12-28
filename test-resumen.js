@@ -1,0 +1,640 @@
+/* =====================================================================
+   test-resumen.js · la pestaña Resumen del equipo (punto 195)
+
+     node test-resumen.js
+
+   El motor con casos exactos, y la vista armada con los módulos REALES en
+   un contexto de Node sobre el snapshot de la demo: un solo selector, los
+   mismos números que General y Plantel, DRTG invertido, el escenario de
+   bajas, los permisos por plan, los estados vacíos y el sello del PDF.
+   ===================================================================== */
+'use strict';
+const fs = require('fs');
+const vm = require('vm');
+const R = require('./js/sgadd-resumen.js');
+
+let ok = 0, mal = 0;
+function check(n, c, d) {
+  if (c) { ok++; console.log('  ✓ ' + n); }
+  else { mal++; console.log('  ✗ ' + n + (d !== undefined ? '  → ' + JSON.stringify(d) : '')); }
+}
+const titulo = (t) => console.log('\n' + t);
+const cerca = (a, b, tol) => typeof a === 'number' && Math.abs(a - b) <= (tol || 1e-9);
+const limpio = (h) => !/NaN|undefined|\[object|Infinity/.test(h);
+
+titulo('1 · La distribución y «lo normal»');
+{
+  const d = R.distribucion([0.5, 0.5, 0.5, 0.5]);
+  check('cuatro monedas: 1-4-6-4-1 sobre 16', d.dist.map(x => Math.round(x * 16)).join() === '1,4,6,4,1' && cerca(d.esperadas, 2));
+  const r = R.rango(d);
+  check('lo más probable 2-2, lo normal entre 1 y 3', r.moda === 2 && r.desde === 1 && r.hasta === 3 && r.masa >= 0.75, r);
+  check('el récord se escribe ganados-perdidos', R.record(r.moda, r.n) === '2-2');
+  check('dos partidos: se arma igual', R.distribucion([1, 0]).dist.join() === '0,1,0');
+  check('sin probabilidades válidas no hay distribución', R.distribucion([]) === null && R.distribucion([0.5, NaN]) === null && R.rango(null) === null);
+}
+
+titulo('2 · Descanso, gira y concentración');
+{
+  const mios = [
+    { fecha: '2026-03-01', jugado: true, esLocal: true },
+    { fecha: '2026-03-08', jugado: true, esLocal: false },
+    { fecha: '2026-03-15', jugado: true, esLocal: false },
+    { fecha: '2026-03-24', jugado: false, esLocal: false },
+  ];
+  const c = R.contextoCalendario(mios, '2026-03-20');
+  check('5 días desde el último y 4 hasta el próximo', c.diasDesde === 5 && c.diasHasta === 4, c);
+  check('3.ª visita seguida', c.visitasSeguidas === 3);
+  check('si el próximo es de local, no hay gira', R.contextoCalendario([{ fecha: '2026-03-30', jugado: false, esLocal: true }], '2026-03-20').visitasSeguidas === 0);
+  const v = R.contextoCalendario([], '2026-03-20');
+  check('sin partidos: null, nunca 0 falso', v.diasDesde === null && v.diasHasta === null && v.proximo === null);
+  const j = (min) => ({ MIN: min, PJ: 2 });
+  check('concentración: los 5 de más minutos sobre el total', cerca(R.concentracion([30, 30, 30, 30, 30, 25, 25].map(j)).pct, 75));
+  check('con menos de 5 jugadores no hay dato', R.concentracion([j(30), j(20)]) === null);
+}
+
+titulo('3 · El vaivén partido a partido');
+{
+  const serie = (l) => l.map(v => ({ n: v, d: 1 }));
+  const v = R.vaiven(serie([10, 12, 8, 14, 6, 10, 12, 8]));
+  check('media y desvío de la serie', cerca(v.valor, 10) && cerca(v.s, Math.sqrt(48 / 7), 1e-9) && v.n === 8, v);
+  const banda = 1.5 * v.s * Math.sqrt(1 / 4 - 1 / 8);
+  check('hay cambio solo si supera 1,5·s·√(1/4 − 1/n)', R.cambio(10 + banda * 0.99, 10, false, v, 4).estado === 'estable'
+    && R.cambio(10 + banda * 1.01, 10, false, v, 4).estado === 'mejora');
+  check('invertida: bajar es mejorar', R.cambio(5, 10, true, v, 4).estado === 'mejora');
+  check('con menos de 8 partidos no hay respuesta', R.cambio(30, 10, false, R.vaiven(serie([1, 2, 3, 4, 5, 6, 7])), 4) === null);
+  check('sin vaivén o sin dato, sin cambio', R.cambio(30, 10, false, null, 4) === null && R.cambio(null, 10, false, v, 4) === null);
+  check('contra la liga: la distancia tiene que superar s/√n', R.lejosDeLaLiga(10, 10 + v.s / Math.sqrt(8) * 1.1, v)
+    && !R.lejosDeLaLiga(10, 10 + v.s / Math.sqrt(8) * 0.9, v));
+  const items = [{ clave: 'RD%' }, { clave: 'T1%' }, { clave: 'RO Opp%' }];
+  check('RD% y RO% del rival son el mismo dato: queda uno', R.sinRepetidos(items, new Set()).map(x => x.clave).join() === 'RD%,T1%');
+}
+
+titulo('4 · El escenario y el adaptador del simulador');
+{
+  const base = [{ nombre: 'PEREZ, ANA' }];
+  const ov = new Map([['GOMEZ, LU', { nombre: 'GOMEZ, LU', juega: false }], ['PEREZ, ANA', { nombre: 'PEREZ, ANA', juega: true }]]);
+  check('los interruptores van encima del buzón', R.bajasEfectivas(base, ov).map(b => b.nombre).join() === 'GOMEZ, LU');
+  const c = R.cambiosDeEscenario(base, ov);
+  check('sin X · con Y', c.activo && c.sin.join() === 'GOMEZ, LU' && c.con.join() === 'PEREZ, ANA');
+  check('volver al estado de la base no es un escenario', !R.cambiosDeEscenario(base, new Map([['PEREZ, ANA', { nombre: 'PEREZ, ANA', juega: false }]])).activo);
+  const idx = { get: (k) => k === 'FUERA' ? null : { clave: k } };
+  const s = R.simular({ idx: idx, clave: 'A', partidos: [{ rivalClave: 'FUERA', esLocal: true }], bajas: [] });
+  check('rival sin muestra: no se proyecta y no hay distribución', !s.completo && s.faltan === 1 && s.distribucion === null && s.margenMedio === null);
+  const h = R.historia([{ fecha: '2026-03-01', gano: true, a: 80, b: 70, rival: 'X' }, { fecha: '2026-03-15', gano: true, a: 90, b: 70, rival: 'Y' }],
+    [{ fecha: '2026-03-08', gano: false, puntosPropios: 60, puntosRival: 61, rival: 'Z' }]);
+  check('lo cargado a mano entra en su fecha', h.map(p => p.rival).join() === 'X,Z,Y' && h[1].manual && !h[1].gano && h[1].a === 60);
+}
+
+/* ===================================================================== */
+/* La vista, con los módulos reales en un contexto. */
+const ctx = vm.createContext({ console: console, setTimeout: () => 0, clearTimeout: () => {}, window: { location: { hash: '' } } });
+['sgadd-core', 'sgadd-config', 'sgadd-escalones', 'sgadd-auth', 'sgadd-ui', 'sgadd-muestra', 'sgadd-clasificacion', 'sgadd-estados', 'sgadd-fixture', 'sgadd-conclusiones',
+  'sgadd-4factores', 'sgadd-forma', 'sgadd-unidades', 'sgadd-scouting', 'sgadd-demo', 'sgadd-resumen', 'sgadd-resumenui', 'sgadd-equipos']
+  .forEach((n) => vm.runInContext(fs.readFileSync('./js/' + n + '.js', 'utf8'), ctx, { filename: n }));
+const en = (codigo) => vm.runInContext(codigo, ctx);
+/* En la app son del `index.html`. */
+ctx.escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>]/g, '');
+ctx.escapeAttr = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, '');
+ctx.CRUDO = fs.readFileSync('./demo/datos-demo.json', 'utf8');
+
+en(`
+  var H = (function (r) { return r.hojas || r; })(SGADD_DEMO.rehidratar(JSON.parse(CRUDO)));
+  var T = SGADD.tramoPorDefecto(SGADD.combinacionesTorneoFase(H));
+  var IDX = SGADD.construirIndice(H, { fase: T.fase, torneo: T.torneo });
+  var EQ = IDX.lista().slice().sort(function (a, b) { return b.partidos.length - a.partidos.length; })[0];
+  var SGADD_APP = { estado: { hojas: H, idx: IDX, planillaId: 'x', torneo: T.torneo, fase: T.fase, tramoIndice: T },
+    planillaActual: function () { return { id: 'x', label: 'Muestra' }; }, enLlave: function () { return false; },
+    enPostemporada: function () { return false; }, idxTemporada: function () { return null; } };
+  var BUZON = {};
+  var SGADD_BUZON = { estadoDe: function (n) { return BUZON[n] || null; } };
+  var LOGOS = { getUrl: function () { return null; }, iniciales: function () { return ''; } };
+`);
+const sesion = (plan) => en(plan
+  ? 'SGADD_AUTH.establecerSesion({ email: "dt@club.invalid", plan: "' + plan + '", equipoAsignado: EQ.clave })'
+  : 'SGADD_AUTH.establecerSesion(null)');
+/* El calendario se le da armado: cuatro rivales de la liga en los próximos días. */
+en(`
+  var RIVALES = IDX.lista().filter(function (e) { return e.clave !== EQ.clave && e.partidos.length >= 3; }).slice(0, 4);
+  var MIOS = RIVALES.map(function (r, i) {
+    return { fecha: '2099-01-0' + (i + 1), jugado: false, esLocal: i === 0, rival: r.nombre, rivalClave: r.clave };
+  });
+  SGADD_FIXTURE.agendaDeEquipo = function () { return { hoy: '2098-12-30', mios: MIOS }; };
+`);
+const vista = () => en('SGADD_RESUMENUI.html(IDX, EQ)');
+
+titulo('5 · La pestaña de entrada');
+{
+  check('Resumen es la primera pestaña', en('EQUIPOS_TABS[0].id') === 'resumen' && en('EQUIPOS_TABS[1].id') === 'general');
+  en('SGADD.CATALOGO.patronEquipoPropio = new RegExp("^" + EQ.clave.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + "$")');
+  check('el equipo propio sin pestaña en la ruta abre Resumen', en('EQUIPOS.tab = null; equiposResolverTab(EQ)') === 'resumen');
+  check('cualquier otro abre General', en('EQUIPOS.tab = null; equiposResolverTab(RIVALES[0])') === 'general');
+  check('una pestaña explícita no cambia', en('EQUIPOS.tab = "general"; equiposResolverTab(EQ)') === 'general');
+  en('window.location.hash = "#/x/REGULAR/equipos/abc/general"; SGADD_APP.aplicarTorneoRuta = function () {}; equiposLeerRuta()');
+  check('los links viejos a /general siguen igual', en('EQUIPOS.tab') === 'general');
+  en('window.location.hash = "#/x/REGULAR/equipos/abc"; equiposLeerRuta()');
+  check('sin pestaña queda por resolver', en('EQUIPOS.tab') === null);
+}
+
+titulo('6 · El tablero: un selector, números iguales y sin párrafos');
+{
+  sesion(null);
+  const h = vista();
+  check('arma los bloques', ['forma', 'proximos', 'descanso', 'sostener', 'tiro', 'plantel', 'cruce'].every(w => h.indexOf('data-rsm="' + w + '"') !== -1));
+  check('sin lo que se eliminó', !/data-rsm="(conclusion|metricas|bajas|momento)"|<table|<details|rsm-insignia/.test(h));
+  check('sin NaN, undefined ni [object', limpio(h), (h.match(/.{40}(NaN|undefined|\[object|Infinity).{40}/) || [])[0]);
+  check('fase regular: dos períodos, sin «Año completo»', (h.match(/SGADD_RESUMENUI\.ventana\(/g) || []).length === 2 && !/<select/.test(h) && !/rsmVent_anio/.test(h));
+  check('terminología del Glosario', ['ORTG', 'DRTG', 'NET RTNG', 'eFG%', 'TS%', 'PPP', 'USG%'].every(t => h.indexOf(t) !== -1)
+    && !/por 100 posesiones/i.test(h));
+  check('el plantel usa el formato de la tabla de Plantel', en(`(function () {
+    var j = SGADD_4F.plantelDe(IDX, EQ.clave)[0];
+    var f = IDX.liga.jugadoresPorEquipo.get(EQ.clave).filter(function (x) { return x['NOMBRES'] === j.nombre; })[0];
+    return ['MIN','PTS','USG%','TS%','+/-'].every(function (c) { return SGADD_RESUMENUI.cuerpo().indexOf('data-l="' + c + '">' + plantelTexto(f, c, 'promedio') + '</dd>') !== -1; }); })()`));
+  check('el +/- promedio lleva un decimal y nunca «+0,0» ni «−0,0»', en("plantelTexto({ '+/-': 4 }, '+/-', 'promedio')") === '+4,0'
+    && en("plantelTexto({ '+/-': 0.04 }, '+/-', 'promedio')") === '0,0' && en("plantelTexto({ '+/-': -0.04 }, '+/-', 'promedio')") === '0,0');
+  check('dos barras de reparto: equipo y liga, con las cuatro partes', (h.match(/class="rsm-reparto"/g) || []).length === 2 && /Pérdidas <b>/.test(h));
+  check('tiro con su diferencia contra la liga', (h.match(/class="rsm-badge"/g) || []).length === 3 && /vs liga|= liga/.test(h));
+  check('los últimos 4 son los de la muestra «sus últimos 4»', en(`(function () {
+    var rec = SGADD_MUESTRA.recortarPorCondicion(H, T, { tipo: 'ultimos', n: 4 });
+    var v = SGADD.construirIndice(rec.hojas, { fase: T.fase, torneo: SGADD.TORNEO_TOTAL, conservar: rec.conservar });
+    var m = SGADD_RESUMENUI.estado.modelo;
+    return !!m.idx4 && m.idx4.leer(EQ.clave, 'RTNG DEF').valor === v.leer(EQ.clave, 'RTNG DEF').valor && m.idx4.get(EQ.clave).partidos.length === 4; })()`));
+  check('DRTG va invertido y la flecha sigue el rendimiento', en(`SGADD_RESUMENUI.estado.modelo.ratings.every(function (m) { return !m.cambio || m.cambio.estado === 'estable' || (m.cambio.estado === 'mejora') === (m.invertida ? m.cambio.delta < 0 : m.cambio.delta > 0); })`));
+  check('lo más probable con el rango', /class="rsm-num">\d-\d<\/span><span class="rsm-nota">lo normal: \d/.test(h));
+  check('el descanso aclara que no es carga física', /Minutos de partido, no carga física/.test(h));
+  check('las bajas dicen que son de carga manual', /Carga manual del buzón/.test(h));
+  en('SGADD_RESUMENUI.ventana("u4")');
+  const h4 = vista();
+  check('con Últimos 4 cambian Plantel y Tiro', /Plantel · Últimos 4/.test(h4) && /Tiro · Últimos 4/.test(h4) && limpio(h4));
+  en('SGADD_RESUMENUI.ventana("temporada")');
+}
+
+titulo('7 · El escenario: feedback siempre, antes y después y restablecer');
+{
+  sesion('ORO');
+  let h = vista();
+  check('con ORO: porcentaje e interruptores accesibles', /data-barra-victoria/.test(h) && /role="switch" aria-label="Juega [^"]+"[^>]*aria-checked="true"/.test(h) && !/rsm-escenario/.test(h) && limpio(h));
+  en(`var FIG = SGADD_4F.plantelDe(IDX, EQ.clave).slice().sort(function (a, b) { return b.min * b.ppp - a.min * a.ppp; })[0];
+    var ANTES = SGADD_RESUMENUI.estado.modelo.sim.margenMedio;
+    SGADD_RESUMENUI.juega(FIG.nombre, false)`);
+  h = vista();
+  check('antes, badge, margen y Restablecer en la misma línea', /<p class="rsm-cambio"><span>antes \d+ %<\/span>[\s\S]{0,200}margen [+−]?[\d,]+ → [+−]?[\d,]+<\/span><button [^>]*id="rsmReset"[^>]*>Restablecer<\/button><\/p>/.test(h));
+  const barra = (h.match(/<div class="barra-victoria-n">([\s\S]*?)<\/div>/) || [])[1] || '';
+  const nums = (barra.replace(/<[^>]*title="[^"]*"/g, '<').match(/\d+(,\d+)? %/g) || []);
+  check('un solo juego de números enteros que suman 100', nums.length === 2 && nums.every(n => n.indexOf(',') === -1) && parseInt(nums[0], 10) + parseInt(nums[1], 10) === 100
+    && (h.match(/data-barra-victoria/g) || []).length === 1, nums);
+  check('la card dice «No juega»', /rsm-fuera[\s\S]{0,900}>No juega</.test(h));
+  check('y las de quienes absorben, sus minutos', /\+\d+ min/.test(h) && en('SGADD_RESUMENUI.estado.modelo.absorben.size') > 0);
+  check('los minutos salen de `reemplazo` del motor', en(`(function () { var M = SGADD_RESUMENUI.estado.modelo;
+    var i = SGADD_4F.impactoBajas(M.idxSim, EQ.clave, M.bajasEf);
+    var m = SGADD_RESUMEN.minutosEnteros(i.reparto);
+    return m.length === M.absorben.size && m.every(function (x) { return M.absorben.get(SGADD_RESUMEN.normNombre(x.nombre)) === x.min; }); })()`));
+  check('el reparto entero cierra con su total y trae a todos los que absorben, no solo tres', en(`(function () { var M = SGADD_RESUMENUI.estado.modelo;
+    var i = SGADD_4F.impactoBajas(M.idxSim, EQ.clave, M.bajasEf);
+    var total = i.reparto.reduce(function (a, x) { return a + x.minExtra; }, 0);
+    var suma = SGADD_RESUMEN.minutosEnteros(i.reparto).reduce(function (a, x) { return a + x.min; }, 0);
+    return i.reparto.length >= i.reemplazo.length && total > 0 && Math.abs(suma - total) <= 0.5; })()`));
+  check('la base no se toca y la baja no mejora el margen', en('SGADD_RESUMENUI.estado.modelo.sim.margenMedio === ANTES && SGADD_RESUMENUI.estado.modelo.simEsc.margenMedio <= ANTES + 0.5'));
+  check('no escribe en el buzón', en('Object.keys(BUZON).length') === 0);
+  check('el PDF lleva el sello con los nombres', /ESCENARIO SIMULADO · sin /.test(en('SGADD_RESUMENUI.selloPdf(SGADD_RESUMENUI.estado.modelo)')));
+  en('SGADD_RESUMENUI.restablecer()');
+  vista();
+  check('restablecer: sin escenario y sin sello', en('SGADD_RESUMENUI.selloPdf(SGADD_RESUMENUI.estado.modelo)') === '' && !/rsm-escenario/.test(vista()));
+  en('SGADD_RESUMENUI.juega(FIG.nombre, false); SGADD_APP.estado.fase = "OTRA"');
+  check('cambiar de tramo borra el escenario', !/rsm-escenario/.test(vista()));
+  en('SGADD_APP.estado.fase = T.fase');
+  en('BUZON[FIG.nombre] = { id: "SUSPENSO", emoji: "x", label: "Suspenso" }');
+  h = vista();
+  check('la base sale del buzón: «No juega», sin escenario', /No juega/.test(h) && !/rsm-escenario/.test(h) && en('SGADD_RESUMENUI.estado.modelo.bajasBase.length') === 1);
+  en('delete BUZON[FIG.nombre]');
+}
+
+titulo('8 · Comparar de 2 a 4');
+{
+  vista();
+  en(`var J = SGADD_4F.plantelDe(IDX, EQ.clave).map(function (j) { return IDX.liga.jugadoresPorEquipo.get(EQ.clave).filter(function (x) { return x['NOMBRES'] === j.nombre; })[0]; });
+      J.slice(0, 5).forEach(function (j) { SGADD_RESUMENUI.comparar(j.__clave, true); })`);
+  const h = vista();
+  check('tope de 4, fijados arriba y el resto atenuado', (h.match(/class="rsm-jcard rsm-fijada/g) || []).length === 4 && /rsm-atenuada/.test(h));
+  en('J.slice(0, 5).forEach(function (j) { SGADD_RESUMENUI.comparar(j.__clave, false); })');
+}
+
+titulo('9 · Permisos por plan');
+{
+  const A = require('./js/sgadd-auth.js');
+  check('declarados como bloques de Equipos', A.BLOQUES['equipos.resumen-escenario'].plan === 'ORO' && A.BLOQUES['equipos.resumen-cruce'].plan === 'PLATA'
+    && A.BLOQUES['equipos.resumen-cruce'].seccion === 'equipos');
+  sesion('BRONCE');
+  let h = vista();
+  check('Bronce: récord probable, sin %, interruptor ni cruces', /lo normal/.test(h) && !/data-barra-victoria|role="switch"|rsm-cruces|rsm-pill/.test(h) && /Plan Plata/.test(h));
+  sesion('PLATA');
+  h = vista();
+  check('Plata: cruces del partido, sin escenario', /rsm-cruces/.test(h) && !/data-barra-victoria|role="switch"|rsm-pill/.test(h));
+  sesion('ORO');
+  h = vista();
+  check('Oro: todo', /data-barra-victoria/.test(h) && /role="switch"/.test(h) && /rsm-cruces/.test(h));
+}
+
+titulo('10 · Estados vacíos');
+{
+  en('var MIOS0 = MIOS; MIOS = []');
+  let h = vista();
+  check('sin próximo partido: se dice', /Sin próximos partidos publicados/.test(h) && /Sin próximo partido publicado/.test(h) && limpio(h));
+  en('MIOS = [Object.assign({}, MIOS0[0], { rival: "DE OTRA ZONA", rivalClave: "DE OTRA ZONA" }), MIOS0[1]]');
+  h = vista();
+  check('rival sin muestra: no se proyecta y se dice cuántos faltan', /el cruce no se proyecta/.test(h) && /falta 1 partido sin proyección/.test(h) && limpio(h));
+  en('MIOS = MIOS0');
+  check('equipo sin partidos', /todavía no tiene partidos/.test(en('SGADD_RESUMENUI.html(IDX, { clave: "NADIE", nombre: "Nadie", partidos: [] })')));
+  en('SGADD_APP.enLlave = function () { return true; }');
+  check('modo llave', /llave entre zonas/.test(vista()));
+  en('SGADD_APP.enLlave = function () { return false; }; var B = SGADD_BUZON; SGADD_BUZON = undefined');
+  h = vista();
+  check('sin buzón: se dice', /Buzón de estados no disponible/.test(h) && limpio(h));
+  en('SGADD_BUZON = B');
+  en(`var CORTO = IDX.lista().filter(function (e) { return e.clave !== EQ.clave; })[0];
+    var EC = Object.assign({}, CORTO, { partidos: CORTO.partidos.slice(0, 5) })`);
+  h = en('SGADD_RESUMENUI.html(IDX, EC)');
+  check('con menos de 8 partidos «Últimos 4» queda deshabilitado con motivo', /id="rsmVent_u4"[^>]*disabled/.test(h) && /Con menos de 8 partidos/.test(h) && limpio(h));
+}
+
+titulo('11 · Sostener y corregir: KPI sin repetir la cabecera');
+{
+  sesion('PLATA');
+  const h = vista();
+  const P = () => en('SGADD_RESUMENUI.estado.modelo.puntos');
+  const claves = () => P().sostener.concat(P().corregir).map(x => x.clave);
+  check('hasta 3 y 3', P().sostener.length <= 3 && P().corregir.length <= 3 && claves().length > 0);
+  check('ninguna de las cuatro de la cabecera', claves().every(k => ['NET RTNG', 'RTNG OFF', 'RTNG DEF', 'eFG%'].indexOf(k) === -1), claves());
+  check('nunca los dos lados del mismo dato', !(claves().indexOf('RD%') !== -1 && claves().indexOf('RO Opp%') !== -1));
+  check('solo lo que se separa de la liga más que s/√n, o alerta del motor', en(`(function () { var M = SGADD_RESUMENUI.estado.modelo;
+    var al = SGADD_CONCLUSIONES.equipo(IDX, EQ, { sinTope: true }).alertas.map(function (x) { return x.clave; });
+    var ok = function (x) { return SGADD_RESUMEN.lejosDeLaLiga(x.num, x.ligaNum, M.ruido(x.clave)); };
+    return M.puntos.sostener.every(ok) && M.puntos.corregir.every(function (x) { return al.indexOf(x.clave) !== -1 || ok(x); }); })()`));
+  check('a corregir es lo que está peor que la liga', en(`SGADD_RESUMENUI.estado.modelo.puntos.corregir.every(function (x) { var r = IDX.leer(EQ.clave, x.clave); return r.invertida ? r.valor > r.tipo : r.valor < r.tipo; })`));
+  check('cada KPI: puesto, micro-barra contra la liga y su pestaña', (h.match(/data-kpi="/g) || []).length === claves().length
+    && P().sostener.concat(P().corregir).every(x => x.valor && x.puesto) && /vbar-meta/.test(h) && /equiposVerTab\('(ofensiva|defensiva)'\)/.test(h) && limpio(h));
+}
+
+titulo('12 · Escenario sin costo: se dice antes de tocar, y el feedback igual');
+{
+  sesion('ORO');
+  en('SGADD_RESUMENUI.restablecer()'); let h = vista();
+  en(`var SIN = SGADD_4F.plantelDe(IDX, EQ.clave).filter(function (j) { var i = SGADD_4F.impactoBajas(IDX, EQ.clave, [{ nombre: j.nombre }]); return i.ok && i.jugadores[0].sinCosto; })[0];
+      var CON = SGADD_4F.plantelDe(IDX, EQ.clave).filter(function (j) { var i = SGADD_4F.impactoBajas(IDX, EQ.clave, [{ nombre: j.nombre }]); return i.ok && i.net < -0.5; })[0];`);
+  check('la demo tiene de los dos casos', en('!!SIN && !!CON'));
+  check('la píldora está ANTES de tocar, con sus partidos', /class="rsm-pill[^>]*>Sin costo<span class="rsm-largo"> medible<\/span><span class="rsm-largo"> · \d+ PJ<\/span></.test(h) && en('SGADD_RESUMENUI.estado.modelo.neutros.has(SGADD_RESUMEN.normNombre(SIN.nombre))')
+    && !en('SGADD_RESUMENUI.estado.modelo.neutros.has(SGADD_RESUMEN.normNombre(CON.nombre))'));
+  en('SGADD_RESUMENUI.juega(SIN.nombre, false)');
+  h = vista();
+  check('con impacto cero igual hay feedback: «No juega», sin cambio y el motivo', /No juega/.test(h) && />sin cambio</.test(h) && /no le mide un costo a su ausencia: no se ajusta/.test(h) && !/Δ/.test(h));
+  en('SGADD_RESUMENUI.restablecer(); SGADD_RESUMENUI.juega(CON.nombre, false)'); h = vista();
+  check('el Δ de margen es exactamente el de las bajas del modelo', en(`(function () { var M = SGADD_RESUMENUI.estado.modelo;
+    var d = M.proximos.map(function (p) { var bajas = [{ nombre: CON.nombre }];
+      var r = SGADD_4F.simularEnfrentamiento(M.idxSim, p.esLocal ? EQ.clave : p.rivalClave, p.esLocal ? p.rivalClave : EQ.clave, p.esLocal ? { bajasLocal: bajas } : { bajasVisitante: bajas });
+      return (p.esLocal ? 1 : -1) * r.bajas.delta; });
+    return Math.abs((M.simEsc.margenMedio - M.sim.margenMedio) - d.reduce(function (a, b) { return a + b; }, 0) / d.length) < 1e-9; })()`));
+  check('sin play-by-play no se pide On/Off', en('SGADD_RESUMENUI.estado.onOffPedidos.size') === 0);
+  en(`var PEDIDOS = 0; var SGADD_PBP = { activa: function () { return true; } };
+      var PEDIR0 = simuladorPedirOnOff; simuladorPedirOnOff = function (n) { PEDIDOS++; return null; };
+      SGADD_RESUMENUI.restablecer(); vista0 = SGADD_RESUMENUI.html(IDX, EQ); SGADD_RESUMENUI.juega(CON.nombre, false)`);
+  check('con la capa activa, el On/Off se pide al montar y una sola vez', en('PEDIDOS') === 1);
+  en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[CON.nombre.toUpperCase(), { dif: 12, minOn: 500, minOff: 500 }]])'); vista();
+  check('y se le cuelga a la baja apagada acá', en('SGADD_RESUMENUI.estado.modelo.bajasEf[0].onOff.dif') === 12);
+  en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[SIN.nombre.toUpperCase(), { dif: -3, minOn: 500, minOff: 500 }]]); SGADD_RESUMENUI.restablecer()');
+  check('con On/Off no mejor que sin él, la píldora lo nombra y los PJ se achican', />On\/Off neutro<span class="rsm-largo"> · \d+ PJ<\/span></.test(vista()));
+  en(`var PAQ = { jugadores: { 1: { n: CON.nombre } }, quintetos: [{ ids: ['1', '2', '3', '4', '5'], min: 111, pf: 200, pc: 190, ortg: 100, drtg: 95 }] };
+      SGADD_RESUMENUI.estado.paqs.set(simuladorClaveOnOff(EQ.nombre), PAQ); SGADD_RESUMENUI.juega(CON.nombre, false)`);
+  check('si se apaga a uno del quinteto más usado, se dice', /Se rompe el quinteto más usado \(111 min juntos\)/.test(vista()));
+  en('SGADD_PBP = undefined; delete SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)]; simuladorPedirOnOff = PEDIR0; SGADD_RESUMENUI.restablecer()');
+  check('sin la capa, ni On/Off ni quinteto', !/On\/Off neutro|Se rompe el quinteto/.test(vista()));
+}
+
+titulo('13 · Pase de cortesía');
+{
+  sesion('ORO');
+  en('var SGADD_CORTESIA = { activa: function () { return true; } }');
+  const h = vista();
+  check('queda calendario, sede e historial', /data-rsm="proximos"/.test(h) && /rsm-rivchip/.test(h) && /en la temporada|Sin cruces previos/.test(h));
+  check('sin proyección, récord probable, cruces, escenario ni Scouting', !/lo normal|data-barra-victoria|role="switch"|rsm-cruces|rsm-pill|Ir a Scouting|Plan Oro|Plan Plata/.test(h)
+    && en('SGADD_RESUMENUI.estado.modelo.sim') === null);
+  en('SGADD_CORTESIA = undefined');
+}
+
+titulo('14 · Eliminación: año completo, reemplazo y rótulo');
+{
+  sesion('ORO');
+  en(`var R14 = SGADD_4F.reemplazoLiga(IDX); var OTRO = Object.assign({}, R14, { ppp: R14.ppp + 0.3 });
+      var B = [{ nombre: CON.nombre }];`);
+  check('sin mandarlo, el modelo no cambia; mandándolo, usa ese', en(`(function () {
+    var a = SGADD_4F.simularEnfrentamiento(IDX, EQ.clave, RIVALES[0].clave, { bajasLocal: B });
+    var b = SGADD_4F.simularEnfrentamiento(IDX, EQ.clave, RIVALES[0].clave, { bajasLocal: B, reemplazo: undefined });
+    var c = SGADD_4F.simularEnfrentamiento(IDX, EQ.clave, RIVALES[0].clave, { bajasLocal: B, reemplazo: OTRO });
+    return a.bajas.delta === b.bajas.delta && a.bajas.delta !== c.bajas.delta; })()`));
+  en(`SGADD_APP.enPostemporada = function () { return true; }; SGADD_APP.idxTemporada = function () { return { idx: IDX }; };
+      SGADD_APP.estado.tramoIndice = { torneo: T.torneo, fase: T.fase, label: 'CUARTOS' };
+      SGADD_APP.idxRegular = function () { return IDX; }; SGADD_RESUMENUI.restablecer()`);
+  let h = vista();
+  check('aparece el tercer período', /id="rsmVent_anio"/.test(h) && />Año completo</.test(h) && />Cuartos</.test(h));
+  check('también el administrador toma el reemplazo de la regular', en('!!SGADD_RESUMENUI.estado.modelo.reemplazo'));
+  en('SGADD_RESUMENUI.ventana("anio")');
+  check('y responde Plantel y Tiro', /Plantel · Año completo/.test(vista()) && /Tiro · Año completo/.test(vista()));
+  en(`SGADD_RESUMENUI.ventana("temporada"); SGADD_APP.estado.alcance = { hojasRecortadas: ['Base Datos J'] }; SGADD_APP.idxRegular = function () { return null; }`);
+  h = vista();
+  check('recortado y sin índice regular: sin interruptores y diciéndolo', !/role="switch"/.test(h) && /no se simulan bajas/.test(h) && limpio(h));
+  en(`SGADD_APP.enPostemporada = function () { return false; }; SGADD_APP.idxTemporada = function () { return null; }; SGADD_APP.estado.tramoIndice = T;
+      SGADD_APP.estado.alcance = null`);
+  check('al volver a la regular, sin tercer período', !/rsmVent_anio/.test(vista()));
+}
+
+titulo('15 · Manuales, suspendidos y textos');
+{
+  sesion('PLATA');
+  en(`var clasifFilaDe = function () { return { pg: 1, pp: 1, detalleManual: [{ fecha: '2099-12-01', gano: false, puntosPropios: 50, puntosRival: 90, rival: MIOS[0].rival }] }; };
+      var clasifRachaDe = function () { return { tipo: 'PERDIDO', n: 2 }; };`);
+  let h = vista();
+  check('márgenes e historial con lo cargado a mano', />−40</.test(h) && /P 50-90/.test(h) && /▼ 2 perdidos/.test(h));
+  en('clasifFilaDe = undefined; clasifRachaDe = undefined');
+  en(`var MIOS0 = MIOS; MIOS = [Object.assign({}, MIOS0[0], { estado: "SUSPENDIDO" }), MIOS0[1]]`);
+  h = vista();
+  check('un suspendido de hoy en adelante queda afuera y se avisa', en('SGADD_RESUMENUI.estado.modelo.proximos.length') === 1 && /1 partido suspendido/.test(h));
+  en(`MIOS = [Object.assign({}, MIOS0[0], { estado: "SUSPENDIDO", fecha: '2098-01-01' }), MIOS0[1]]`);
+  vista();
+  check('uno suspendido ya pasado no se avisa', en('SGADD_RESUMENUI.estado.modelo.sacados') === 0);
+  en(`MIOS = MIOS0; var MALO = Object.assign({}, MIOS0[0], { fecha: '2029-01-01', localClave: 'X' });
+      SGADD_FIXTURE.agendaDeEquipo = function () { return { hoy: '2098-12-30', mios: [MALO, MIOS0[1]], atipicos: [MALO] }; };`);
+  vista();
+  check('un año atípico tampoco cuenta y se avisa', en('SGADD_RESUMENUI.estado.modelo.proximos.length') === 1 && en('SGADD_RESUMENUI.estado.modelo.sacados') === 1);
+  en(`SGADD_FIXTURE.agendaDeEquipo = function () { return { hoy: '2098-12-30', mios: MIOS }; };`);
+  en('window.location.hash = ""; var equiposEscribirRuta2 = equiposEscribirRuta; equiposEscribirRuta = function () {}; var P0 = equiposPintar; equiposPintar = function () {}; EQUIPOS.partido = "viejo"; equiposIrA(EQ.clave)');
+  check('cambiar de equipo suelta el partido abierto', en('EQUIPOS.partido') === null);
+}
+
+titulo('18 · El vaivén contra la demo: pocos falsos cambios');
+{
+  /* Sorteando 4 partidos al azar no hay nada que haya cambiado: lo que se
+     marque es un falso. La semilla es fija para que el test dé siempre igual. */
+  let semilla = 12345;
+  const azar = () => { semilla = (semilla * 1103515245 + 12345) % 2147483648; return semilla / 2147483648; };
+  const cuatro = (l) => { const c = l.slice(); for (let i = 0; i < 4; i++) { const k = i + Math.floor(azar() * (c.length - i)); const t = c[i]; c[i] = c[k]; c[k] = t; } return c.slice(0, 4); };
+  const IDX = en('IDX');
+  const metricas = ['RTNG OFF', 'RTNG DEF', 'NET RTNG', 'eFG%', 'PePP%', 'RO%', 'RD%', 'RTL%', 'T1%', 'AST-PP', 'eFG Opp%', 'PP Opp%', 'RO Opp%', 'RTL Opp%'];
+  const equipos = IDX.lista().filter(e => e.partidos.length >= 8);
+  const tasas = {};
+  const desvios = [];
+  metricas.forEach((k) => {
+    let falsos = 0, total = 0;
+    equipos.forEach((e) => {
+      const serie = R.serieEquipo(IDX, e, k);
+      const v = R.vaiven(serie);
+      if (!v || v.n < 8) return;
+      const r = IDX.leer(e.clave, k);
+      if (r && typeof r.valor === 'number' && k !== 'AST-PP') desvios.push({ k: k, d: Math.abs(v.valor - r.valor) / Math.max(1e-9, Math.abs(r.valor || 1)) });
+      for (let i = 0; i < 150; i++) {
+        const u = R.vaiven(cuatro(serie));
+        const c = u && R.cambio(u.valor, v.valor, false, v, 4);
+        if (!c) continue;
+        total++; if (c.estado !== 'estable') falsos++;
+      }
+    });
+    tasas[k] = total ? falsos / total : null;
+  });
+  check('hay equipos y partidos para medir', equipos.length >= 4 && Object.values(tasas).every(t => t !== null), tasas);
+  check('la serie reconstruye el número del índice (ORTG, DRTG y eFG%)', desvios.filter(x => ['RTNG OFF', 'RTNG DEF', 'eFG%'].indexOf(x.k) !== -1).every(x => x.d < 0.03),
+    desvios.filter(x => x.d >= 0.03).slice(0, 4));
+  check('≤ 15 % de falsos cambios por métrica, a dos lados', Object.values(tasas).every(t => t <= 0.15), tasas);
+  let alza = 0, n = 0;
+  IDX.liga.jugadorPartidos.forEach((filas) => {
+    if (filas.length < 8) return;
+    for (let i = 0; i < 60; i++) { n++; if (R.enAlzaDe(filas, cuatro(filas))) alza++; }
+  });
+  check('≤ 15 % de falsos «En alza» por jugador', n > 500 && alza / n <= 0.15, { n: n, tasa: alza / n });
+  const fila = (min, pts, tci, t1i) => ({ MIN: min, PTS: pts, TCI: tci, T1I: t1i, 'TS%': pts / (2 * (tci + 0.44 * t1i)), 'USG%': 0.2 });
+  const base = [20, 21, 19, 20, 21, 19, 20, 20].map(m => fila(m, 10, 8, 2));
+  check('subir los minutos fuera del vaivén es «En alza»', (R.enAlzaDe(base.concat([30, 31, 30, 31].map(m => fila(m, 10, 8, 2))), [30, 31, 30, 31].map(m => fila(m, 10, 8, 2))) || []).some(x => x.k === 'MIN'));
+  const cae = [30, 31, 30, 31].map(m => fila(m, 2, 8, 2));
+  check('si otra de las tres cae fuera del vaivén, no', R.enAlzaDe(base.concat(cae), cae) === null);
+  const pocos = [20, 20, 20, 20].map(m => fila(m, 4, 1, 0));
+  check('el TS% con menos de 20 tiros en la ventana no cuenta', !(R.enAlzaDe(base.concat(pocos), pocos) || []).some(x => x.k === 'TS%'));
+}
+
+titulo('19 · El On/Off es de cada categoría');
+{
+  sesion('ORO');
+  en(`var SGADD_PBP = { activa: function () { return true; }, pedir: function () { PEDIDAS++; return new Promise(function (ok) { SOLTAR = ok; }); },
+        onOffDe: function () { return { dif: 7, minOn: 100, minOff: 100 }; } };
+      var PEDIDAS = 0, SOLTAR = null; SIMULADOR.onOff = {}; SGADD_APP.estado.planillaId = 'p1'; simuladorPintar = function () {};
+      var P1 = simuladorPedirOnOff(EQ.nombre); var P2 = simuladorPedirOnOff(EQ.nombre);`);
+  check('si ya estaba pidiendo, devuelve el mismo pedido', en('P1 === P2 && PEDIDAS === 1 && !!P1.then'));
+  en("SGADD_APP.estado.planillaId = 'p2'");
+  check('otra planilla pide lo suyo', en('simuladorPedirOnOff(EQ.nombre) !== P1 && PEDIDAS === 2'));
+  en('SIMULADOR.onOff = {}; SIMULADOR.onOffEnCurso = {}; SGADD_APP.estado.planillaId = "p1"; simuladorPedirOnOff(EQ.nombre); SGADD_APP.estado.planillaId = "p2"');
+  en('var J0 = IDX.liga.jugadoresPorEquipo.get(EQ.clave)[0]; SOLTAR({ jugadores: { 1: { n: J0.NOMBRES } } })');
+}
+
+titulo('16 · El fixture que falla se vuelve a pedir');
+(async () => {
+  await new Promise(o => setTimeout(o, 5));
+  check('la respuesta queda en la planilla desde la que se pidió', en('SIMULADOR.onOff["p1|" + EQ.nombre] instanceof Map && !SIMULADOR.onOff["p2|" + EQ.nombre]'));
+  en('BUZON[J0.NOMBRES] = { id: "BAJA", emoji: "x", label: "Baja" }');
+  check('y no se cruza a la otra categoría', en('simuladorBajasDe(IDX, EQ.clave)[0].onOff') === null);
+  en('SGADD_APP.estado.planillaId = "p1"');
+  check('en la suya, sí', en('simuladorBajasDe(IDX, EQ.clave)[0].onOff.dif') === 7);
+  en('delete BUZON[J0.NOMBRES]; SIMULADOR.onOff = {}; SGADD_PBP = undefined; SGADD_APP.estado.planillaId = "x"');
+  en(`var N = 0, CAE = true; var SGADD_DATA = { fixtureDeTorneo: function (t, z) { N++; return CAE ? Promise.reject(new Error('x')) : Promise.resolve({ zonas: { a: { partidos: [{ t: t }] } } }); } };`);
+  await en("SGADD_FIXTURE.cargarVivo('t1', 'a')");
+  en('CAE = false');
+  const v = await en("SGADD_FIXTURE.cargarVivo('t1', 'a')");
+  check('después de un fallo pregunta de nuevo', en('N') === 2 && v && v.length === 1);
+  const viejo = en("SGADD_FIXTURE.cargarVivo('t2', 'a')");
+  const nuevo = en("SGADD_FIXTURE.cargarVivo('t3', 'a')");
+  await viejo; await nuevo;
+  check('una respuesta de otra categoría no pisa la abierta', en('SGADD_FIXTURE.estado.vivo[0].t') === 't3');
+  en('SGADD_RESUMENUI.olvidarFixture()');
+  check('«Actualizar» olvida el pedido', en('SGADD_FIXTURE.estado.vivoPidiendo') === null
+    && /SGADD_RESUMENUI\.olvidarFixture\(\)/.test(fs.readFileSync('./index.html', 'utf8')));
+  await pulido();
+  cableado();
+})();
+
+/* El pulido: carga del calendario, apellidos, minutos, «=», comparar y puntos. */
+async function pulido() {
+titulo('20 · El calendario mientras carga, falla y vuelve');
+{
+  sesion('ORO');
+  en(`var PLAN0 = SGADD_APP.planillaActual, MIOSX = MIOS, SOLTAR_DOC, SOLTAR_VIVO, PIDE = 0;
+    var CT0 = SGADD_FIXTURE.cargarTorneo, CV0 = SGADD_FIXTURE.cargarVivo;
+    SGADD_APP.planillaActual = function () { return { id: 'y', label: 'Muestra', torneoId: 't9', zonaId: 'z' }; };
+    SGADD_FIXTURE.cargarTorneo = function () { PIDE++; return new Promise(function (ok) { SOLTAR_DOC = ok; }); };
+    SGADD_FIXTURE.cargarVivo = function () { return new Promise(function (ok, no) { SOLTAR_VIVO = [ok, no]; }); };
+    SGADD_FIXTURE.estado.vivoPidiendo = null; SGADD_FIXTURE.estado.vivoFallo = false; SGADD_FIXTURE.estado.vivoEstado = null;
+    SGADD_RESUMENUI.olvidarFixture(); MIOS = [];`);
+  let h = vista();
+  const cargando = (x) => (x.match(/Cargando el calendario…/g) || []).length;
+  check('en los tres bloques dice que está cargando, sin «Sin próximos»', cargando(h) === 3 && !/Sin próximo/.test(h) && limpio(h), cargando(h));
+  check('y reserva el alto', /rsm-espera/.test(h) && /rsm-panel rsm-espera/.test(h));
+  en('SOLTAR_DOC({})'); await new Promise(o => setTimeout(o, 5));
+  check('con el archivo leído y la fuente en vivo en vuelo, sigue cargando', cargando(vista()) === 3 && !/Sin próximo/.test(vista()));
+  en('SOLTAR_VIVO[1](new Error("x"))'); await new Promise(o => setTimeout(o, 5));
+  h = vista();
+  check('si la fuente falla: se dice y hay botón Reintentar', (h.match(/No se pudo leer el calendario · <button[^>]*reintentar\(\)[^>]*>Reintentar<\/button>/g) || []).length === 3 && !/Sin próximo/.test(h));
+  en('SGADD_RESUMENUI.reintentar()'); h = vista();
+  check('Reintentar vuelve a pedir', en('PIDE') === 2 && cargando(h) === 3);
+  en('SOLTAR_DOC({}); SOLTAR_VIVO[0](null)'); await new Promise(o => setTimeout(o, 5));
+  h = vista();
+  check('«Sin próximos» solo con todo leído', /Sin próximos partidos publicados/.test(h) && cargando(h) === 0 && !/No se pudo leer/.test(h));
+  en('SGADD_APP.planillaActual = PLAN0; SGADD_FIXTURE.cargarTorneo = CT0; SGADD_FIXTURE.cargarVivo = CV0; MIOS = MIOSX; SGADD_RESUMENUI.olvidarFixture()');
+}
+
+titulo('21 · Apellidos y minutos enteros');
+{
+  check('el primer apellido entero', R.primerApellido('TAMBUCCI YABEN, LUCIANO') === 'TAMBUCCI' && R.primerApellido('DI MUCCIO, ANA') === 'DI MUCCIO'
+    && R.primerApellido('DE LA CRUZ PEREZ, JUAN') === 'DE LA CRUZ');
+  const m = R.apellidos(['LOPEZ GARCIA, ANA', 'LOPEZ RUIZ, LU', 'CAICEDO MORA, J']);
+  check('el segundo solo si hay dos iguales', m.get('LOPEZ GARCIA, ANA') === 'LOPEZ GARCIA' && m.get('LOPEZ RUIZ, LU') === 'LOPEZ RUIZ' && m.get('CAICEDO MORA, J') === 'CAICEDO');
+  const d = R.apellidos(['SOSA, ANA', 'SOSA, LU']);
+  check('mismo apellido completo: la inicial', d.get('SOSA, ANA') === 'SOSA A.' && d.get('SOSA, LU') === 'SOSA L.');
+  const l = R.minutosEnteros([{ nombre: 'A', minExtra: 10.4 }, { nombre: 'B', minExtra: 10.4 }, { nombre: 'C', minExtra: 8.8 }, { nombre: 'D', minExtra: 0.4 }]);
+  check('restos mayores: el total repartido cierra y quien no llega a 1 no se lista', l.reduce((a, x) => a + x.min, 0) === 30 && l.every(x => x.min >= 1), l);
+  check('sin reparto, nada', R.minutosEnteros([]).length === 0 && R.minutosEnteros(undefined).length === 0);
+}
+
+titulo('22 · «=», comparar, plantel y diferencias en puntos');
+{
+  sesion('ORO');
+  en('SGADD_RESUMENUI.restablecer()');
+  let h = vista();
+  const iguales = h.match(/<span class="rsm-igual" title="[^"]*"/g) || [];
+  check('sin chip «= igual»: un «=» con su motivo en el emergente', !/= igual/.test(h) && iguales.length > 0 && iguales.every(x => /Últimos 4: .+, sin cambio fuera del ruido/.test(x)), iguales.slice(0, 2));
+  check('comparar es un botón ⇄ con title y aria-pressed', /<button type="button" class="rsm-comp" id="rsmC_[^"]+" aria-pressed="false" title="Comparar a [^"]+"[^>]*>⇄<\/button>/.test(h) && !/type="checkbox" class="rsm-comp"/.test(h));
+  check('el nombre corto es el apellido y el completo va en title', (h.match(/<p class="rsm-jnom" title="([^"]+)">([^<]+)<\/p>/g) || []).length > 0
+    && en(`(function () { var p = IDX.liga.jugadoresPorEquipo.get(EQ.clave)[0]; var a = SGADD_RESUMEN.apellidos(IDX.liga.jugadoresPorEquipo.get(EQ.clave).map(function (x) { return x['NOMBRES']; }));
+      return SGADD_RESUMENUI.cuerpo().indexOf(a.get(p['NOMBRES']) + '</p>') !== -1; })()`));
+  check('la sede va en una línea con title', /class="rsm-nota rsm-linea1" title="[^"]+ · (Local|Visitante)/.test(h));
+  check('las diferencias contra la liga, en puntos', /[▲▼] [+−]\d+,\d pts vs liga/.test(h) && !/[▲▼] [+−]\d+,\d ?% vs liga/.test(h));
+  en(`var J0C = IDX.liga.jugadoresPorEquipo.get(EQ.clave)[0]; SGADD_RESUMENUI.comparar(J0C.__clave, true)`);
+  h = vista();
+  check('con uno marcado el encabezado pide otro', /class="rsm-elegi">Elegí otro para comparar</.test(h) && /aria-pressed="true" title="Quitar de la comparación/.test(h));
+  en('SGADD_RESUMENUI.comparar(J0C.__clave, false)');
+  check('y desaparece al quitarlo', !/Elegí otro para comparar/.test(vista()));
+}
+
+titulo('23 · Dos bajas en el panel, y la distribución de un solo partido');
+{
+  sesion('ORO');
+  en('SGADD_RESUMENUI.restablecer()');
+  const prob = (nombres) => en('(function (l) { SGADD_RESUMENUI.restablecer(); l.forEach(function (n) { SGADD_RESUMENUI.juega(n, false); }); SGADD_RESUMENUI.html(IDX, EQ); var M = SGADD_RESUMENUI.estado.modelo; return (M.simEsc || M.sim).filas.map(function (f) { return f.p; }); })(' + JSON.stringify(nombres) + ')');
+  const pl = en('SGADD_4F.plantelDe(IDX, EQ.clave).map(function (j) { return j.nombre; })');
+  const solo = pl.map(n => prob([n]));
+  let pares = 0, mejoran = 0;
+  for (let a = 0; a < pl.length; a++) for (let b = a + 1; b < pl.length; b += 2) {
+    const d = prob([pl[a], pl[b]]); pares++;
+    /* La probabilidad sale de 10.000 simulaciones: se tolera su ruido. */
+    if (d.some((v, i) => v > Math.min(solo[a][i], solo[b][i]) + 0.015)) mejoran++;
+  }
+  check('con dos switches apagados ningún partido mejora (más allá del ruido del Monte Carlo): ' + pares, pares > 10 && mejoran === 0, mejoran);
+  en('SGADD_RESUMENUI.restablecer(); var MIOS0 = MIOS; MIOS = [MIOS0[0]]');
+  for (const plan of ['BRONCE', 'PLATA']) {
+    sesion(plan);
+    const h = vista();
+    const prox = (h.match(/data-rsm="proximos"[\s\S]*?<\/section>/) || [''])[0];
+    check(plan + ' con un solo próximo: sin distribución (es la probabilidad), ni en aria-label ni en title', prox && !/rsm-dist|victoria|\d+ ?%[^<]*"/.test(prox) && !/rsm-num/.test(prox), prox.slice(0, 120));
+  }
+  sesion('ORO');
+  const h = vista();
+  check('ORO con un solo próximo la muestra, en singular', /rsm-dist/.test(h) && /title="1 victoria: /.test(h) && !/1 victorias/.test(h));
+  en('MIOS = MIOS0');
+}
+
+titulo('24 · Lo que dicen los «?»');
+{
+  sesion('ORO');
+  const h = vista();
+  check('el margen es el del modelo', /puede diferir algo del marcador del Simulador o del Scouting/.test(h));
+  check('+N min: todos los que suman 1 o más y el total cierra', /todos los que suman 1 o más, y el total cierra/.test(h));
+  check('En alza puede ser una racha', /Puede ser una racha: miralo en su ficha/.test(h));
+  en('SGADD_APP.enPostemporada = function () { return true; }; SGADD_APP.idxTemporada = function () { return { idx: IDX }; }');
+  check('en eliminación, temporada completa como Scouting', /temporada completa, igual que Scouting/.test(vista()));
+  en('SGADD_APP.enPostemporada = function () { return false; }; SGADD_APP.idxTemporada = function () { return null; }');
+}
+
+titulo('25 · Foco, anuncios y On/Off de los rivales');
+{
+  sesion('ORO');
+  en('SGADD_RESUMENUI.restablecer()');
+  en(`var FOCOS = [], NODO = { innerHTML: '', querySelectorAll: function () { return []; }, contains: function (x) { return !!x.dentro; } };
+    var VIVO = { textContent: '' };
+    var BODY = { id: '', dentro: false };
+    var document = { activeElement: BODY, getElementById: function (id) {
+      if (id === 'resumenRoot') return NODO; if (id === 'rsmVivo') return VIVO;
+      return /^rsmJ_|^rsmReset|^rsmVent/.test(id) ? { focus: function () { FOCOS.push(id); } } : null; } };`);
+  const h = vista();
+  check('la región aria-live es fija, fuera de lo que se repinta, y lo de adentro no anuncia', /<\/div><div id="rsmVivo" class="rsm-oculto" aria-live="polite"><\/div>$/.test(h) && !/role="status"/.test(h));
+  en('document.activeElement = { id: "busqueda", dentro: false }; SGADD_RESUMENUI.repintar()');
+  check('un repintado asíncrono no toca el foco de afuera', en('FOCOS.length') === 0);
+  en('document.activeElement = { id: "rsmVent_u4", dentro: true }; SGADD_RESUMENUI.repintar()');
+  check('si estaba adentro, vuelve a su control', en('FOCOS.join()') === 'rsmVent_u4');
+  en('FOCOS = []; document.activeElement = BODY; SGADD_RESUMENUI.juega(FIG.nombre, false)');
+  check('el escenario se anuncia cambiando el texto', /^Escenario simulado: sin /.test(en('VIVO.textContent')), en('VIVO.textContent'));
+  en('FOCOS = []; document.activeElement = BODY; SGADD_RESUMENUI.restablecer()');
+  check('Restablecer lleva el foco al último interruptor', en('FOCOS.length') === 1 && /^rsmJ_/.test(en('FOCOS[0]')));
+  check('y se anuncia', en('VIVO.textContent') === 'Escenario restablecido');
+  check('el botón de la barra del teléfono tiene id', /id="rsmResetMovil"/.test(fs.readFileSync('./js/sgadd-resumenui.js', 'utf8')));
+  en('document = undefined');
+
+  en(`var RIV = IDX.liga.jugadoresPorEquipo.get(RIVALES[0].clave)[0]; BUZON[RIV.NOMBRES] = { id: 'SUSPENSO', emoji: 'x', label: 'Suspenso' };
+    var PIDE = [], PBP0 = typeof SGADD_PBP === 'undefined' ? undefined : SGADD_PBP, PEDIR1 = simuladorPedirOnOff;
+    var SGADD_PBP = { activa: function () { return true; } };
+    simuladorPedirOnOff = function (n) { PIDE.push(n); return null; };
+    SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture();`);
+  vista(); vista();
+  check('pide el propio y el rival que tiene bajas, no los demás', en('PIDE.indexOf(EQ.nombre) !== -1 && PIDE.indexOf(RIVALES[0].nombre) !== -1 && PIDE.indexOf(RIVALES[1].nombre) === -1'), en('PIDE'));
+  check('cada uno una sola vez aunque se reintente al fallar', en('new Set(PIDE).size === 2'));
+  en('PIDE = []; var SGADD_CORTESIA = { activa: function () { return true; } }; SGADD_RESUMENUI.olvidarFixture()');
+  vista();
+  check('con pase de cortesía no pide nada', en('PIDE.length') === 0);
+  en('SGADD_CORTESIA = undefined; SGADD_PBP = undefined; simuladorPedirOnOff = PEDIR1; delete BUZON[RIV.NOMBRES]; SGADD_RESUMENUI.olvidarFixture()');
+}
+
+titulo('26 · Un error de red del play-by-play no queda fijo');
+{
+  en(`var SGADD_PBP = { activa: function () { return true; }, pedir: function () { return Promise.reject(new Error('red')); }, onOffDe: function () { return null; } };
+    SIMULADOR.onOff = {}; SIMULADOR.onOffEnCurso = {}; var P9 = simuladorPedirOnOff('UNO');`);
+  await en('P9');
+  check('la clave se borra y se puede volver a pedir', en('SIMULADOR.onOff[simuladorClaveOnOff("UNO")] === undefined && !!simuladorPedirOnOff("UNO")'));
+  en('SGADD_RESUMENUI.olvidarFixture(); SGADD_PBP.pedir = function () { return Promise.reject(new Error("red")); }; SIMULADOR.onOff = {}');
+  vista();
+  await new Promise(o => setTimeout(o, 5));
+  check('el Resumen lo marca fallido y al volver a entrar lo pide otra vez', en('SGADD_RESUMENUI.estado.onOffFallidos.size') > 0);
+  en('var N9 = 0; SGADD_PBP.pedir = function () { N9++; return Promise.reject(new Error("red")); }');
+  vista();
+  check('reintento', en('N9') > 0);
+  en('SGADD_PBP = undefined; SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture()');
+}
+}
+
+function cableado() {
+titulo('17 · Cableado');
+{
+  const html = fs.readFileSync('./index.html', 'utf8');
+  const i = (n) => html.indexOf('js/sgadd-' + n + '.js?v=');
+  check('se cargan motor y vista, en ese orden', i('resumen') > i('scouting') && i('resumenui') > i('resumen') && i('resumen') > 0);
+  check('el PDF tiene su clase de body y su contenedor', /body\.modo-resumen-print > \*:not\(#resumenSalida\)/.test(html));
+  const ui = fs.readFileSync('./js/sgadd-resumenui.js', 'utf8');
+  check('y usa el mecanismo de papel del sitio', /inyectarPieDeHoja\('resumenSalida'/.test(ui) && /tituloPdf\(/.test(ui) && /window\.print\(\)/.test(ui));
+  check('no suma nada al informe a elección', !/data-subcard/.test(ui));
+  check('las tarjetas-botón llegan al papel como texto y sin controles', /querySelectorAll\('button'\)[\s\S]{0,200}replaceWith/.test(ui) && /\.rsm-noprint, \.card-ayuda/.test(ui));
+  check('grilla por el ancho del contenedor, panel fijo y barra del teléfono', /container: rsm \/ inline-size/.test(html) && /\.rsm-panel \{[^}]*position: sticky/.test(html)
+    && /\.rsm-movil \{ position: sticky/.test(html) && /prefers-reduced-motion: reduce\) \{ \.rsm-panel/.test(html));
+  check('y el botón de la cabecera del equipo baja en el teléfono', /\.equipo-cab > button \{ width: 100%/.test(html) && /class="equipo-cab /.test(fs.readFileSync('./js/sgadd-equipos.js', 'utf8')));
+  const movil = html.slice(html.indexOf('@media screen and (max-width: 480px)'));
+  check('en el teléfono, una card por fila con los cinco números en una línea', movil.length > 0 && /\.rsm-jgrid > \.rsm-jcard \{ flex: 0 0 100%;/.test(movil)
+    && /grid-template-areas: "cab pie" "marcas pie" "nums nums"/.test(movil) && /\.rsm-largo \{ display: none/.test(movil) && /\.rsm-avatar \{ width: 32px; height: 32px/.test(movil));
+  check('las cards que quedan ocupan el ancho', /\.rsm-sinmin \{ flex: 1 1 8rem/.test(html) && /\.rsm-kpis \{ display: flex; flex-wrap: wrap/.test(html) && /\.rsm-kpi \{ flex: 1 1 calc\(50%/.test(html));
+  check('alto reservado mientras carga y rival que se parte por palabra', /\.rsm-espera \{ min-height: 162px/.test(html) && /\.rsm-panel\.rsm-espera \{ min-height: 420px/.test(html)
+    && /\.rsm-rivchip \{ display: flex; flex-wrap: wrap/.test(html));
+  check('sin restos de la vista vieja', !/rsm-grid|rsm-metricas|rsm-insignia|rsm-viene|rsm-punto\b/.test(html + ui));
+}
+console.log('\n' + '═'.repeat(70));
+if (!mal) console.log('✓ TODO OK   ' + ok + ' pasaron, 0 fallaron');
+else { console.log('✗ HAY FALLAS   ' + ok + ' pasaron, ' + mal + ' fallaron'); process.exit(1); }
+}
+

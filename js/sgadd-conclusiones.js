@@ -98,7 +98,10 @@ const SGADD_CONCLUSIONES = (function () {
 
   /** Las conclusiones del box score de un equipo. `idx.leer` ya trae el
       percentil con la dirección de cada métrica (más alto = mejor). */
-  function equipo(idx, e) {
+  function equipo(idx, e, opciones) {
+    /* `sinTope`: la lista entera, para quien tiene que descartar algunas y
+       seguir con las siguientes (la pestaña Resumen, punto 195). */
+    const tope = (opciones && opciones.sinTope) ? Infinity : MAX_ITEMS;
     const out = { fortalezas: [], ajustes: [], alertas: [], muestra: true };
     if (!idx || !e || typeof idx.leer !== 'function') return out;
     const filas = Object.keys(EQ).map((k) => {
@@ -114,13 +117,13 @@ const SGADD_CONCLUSIONES = (function () {
       delta: deltaDe(f.r), vsReg: lecturaVsReg(f.r, fuerte),
     });
     filas.filter(f => f.r.percentil >= VERDE && f.d.bien).sort((a, b) => b.r.percentil - a.r.percentil)
-      .slice(0, MAX_ITEMS).forEach(f => out.fortalezas.push(item(f, f.d.bien, true)));
+      .slice(0, tope).forEach(f => out.fortalezas.push(item(f, f.d.bien, true)));
     /* Ajustes: rango medio, solo lo entrenable, primero lo que más margen
        tiene (el percentil más bajo dentro del rango). */
     filas.filter(f => f.r.percentil >= ROJO && f.r.percentil < VERDE && f.d.entrenable && f.d.ajuste)
-      .sort((a, b) => a.r.percentil - b.r.percentil).slice(0, 3).forEach(f => out.ajustes.push(item(f, f.d.ajuste, false)));
+      .sort((a, b) => a.r.percentil - b.r.percentil).slice(0, tope === Infinity ? Infinity : 3).forEach(f => out.ajustes.push(item(f, f.d.ajuste, false)));
     filas.filter(f => f.r.percentil < ROJO && f.d.mal).sort((a, b) => a.r.percentil - b.r.percentil)
-      .slice(0, MAX_ITEMS).forEach(f => out.alertas.push(item(f, f.d.mal, false)));
+      .slice(0, tope).forEach(f => out.alertas.push(item(f, f.d.mal, false)));
     [out.fortalezas, out.ajustes, out.alertas].forEach(l => l.forEach(it => { it.dim = dimDe(it.clave, 'equipo'); }));
     out.dimensiones = dimensiones(idx, e, null);
     out.filosofia = DetectarFilosofiaDT(idx, e);

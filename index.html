@@ -2110,6 +2110,252 @@
      se ancle a la hoja— asi que sin la excepcion desaparece del PDF. */
   body.modo-impresion > *:not(#informeSalida):not(.pie-motorstats) { display: none !important; }
 
+  /* =================================================================
+     RESUMEN DEL EQUIPO (punto 195) · js/sgadd-resumenui.js
+     12 columnas en escritorio, apilado en el celular.
+     ================================================================= */
+  /* EL TABLERO DE RESUMEN (punto 195). El ancho útil cambia con el menú, así
+     que la grilla mira el ancho del CONTENEDOR (@container), no el de la
+     ventana: a 768 de ventana quedan unos 400 px de contenido. */
+  .rsm { container: rsm / inline-size; }
+  .rsm-fila1, .rsm-fila2, .rsm-fila3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-bottom: .6rem; }
+  .rsm-fila3 { display: flex; flex-direction: column; }
+  .rsm-card { border: 1px solid #282828; border-radius: .75rem; padding: .6rem; min-width: 0; }
+  .rsm-cab { display: flex; align-items: center; gap: .4rem; margin-bottom: .2rem; min-height: 22px; }
+  .rsm-cab .card-ayuda { margin-left: auto; }
+  .rsm-chips-cab { margin: 0; min-width: 0; }
+  .rsm-titulo { font-family: "Barlow Condensed", sans-serif; text-transform: uppercase; letter-spacing: .05em; font-size: 12px; color: var(--acento-texto, #f7941e); }
+  .rsm-card h5 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: .3rem 0 .2rem; color: var(--acento-texto, #f7941e); }
+  .rsm-nota, .rsm-vacio { font-size: 11px; color: #a8b0bd; line-height: 1.35; margin-top: .25rem; }
+  .rsm-vacio { font-style: italic; }
+  .rsm-num { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .rsm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .25rem 0; }
+  .rsm-txt-pos { color: #4ade80; } .rsm-txt-neg { color: #f87171; }
+  .rsm-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+  .rsm-vents { display: inline-flex; border: 1px solid #282828; border-radius: .4rem; overflow: hidden; }
+  .rsm-vent, .rsm-boton { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: .5rem .8rem; min-height: 44px; cursor: pointer; }
+  .rsm-vent[aria-pressed="true"] { background: var(--acento-texto, #f7941e); color: #0B1121; }
+  .rsm-vent:disabled { opacity: .4; cursor: not-allowed; }
+  .rsm-boton { border: 1px solid #282828; border-radius: .4rem; }
+  .rsm-card > .rsm-boton { margin-top: .6rem; }
+  .rsm-vent:focus-visible, .rsm-boton:focus-visible, .rsm input:focus-visible, .rsm-kpi:focus-visible, .rsm-pill:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  .rsm-forma-fila { display: flex; gap: .6rem; align-items: center; }
+  .rsm-net { flex: none; text-align: right; }
+  .rsm-net p { margin-top: 0; }
+  .rsm-net .delta-chip { margin-left: 0; }
+  .rsm-margenes { flex: 1; min-width: 0; display: flex; gap: 2px; }
+  .rsm-margen { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; opacity: .5; }
+  .rsm-reciente { opacity: 1; background: rgba(255,255,255,.05); }
+  .rsm-arriba, .rsm-abajo { display: flex; flex-direction: column; align-items: center; height: 31px; }
+  .rsm-arriba { justify-content: flex-end; border-bottom: 1px solid #6b7280; }
+  .rsm-barra-fill { display: block; width: 70%; max-width: 14px; border-radius: 2px; }
+  .rsm-pos { background: #4ade80; } .rsm-neg { background: #f87171; }
+  .rsm-margen-n { font: 11px ui-monospace, monospace; line-height: 1.2; }
+  .rsm-dato { font-size: 11px; color: #a8b0bd; } .rsm-dato b { color: #f5f4f2; font-size: 13px; }
+  .rsm-rec { display: flex; align-items: flex-end; justify-content: space-between; gap: .6rem; }
+  .rsm-dist { display: flex; align-items: flex-end; gap: 3px; }
+  .rsm-casilla { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 20px; height: 38px; border-radius: 3px; }
+  .rsm-casilla i { display: block; width: 12px; border-radius: 2px; background: #6b7280; }
+  .rsm-casilla b { font: 11px ui-monospace, monospace; }
+  .rsm-en-rango { background: rgba(247,148,30,.16); } .rsm-en-rango i { background: var(--acento, #f7941e); }
+  .rsm-rivales { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; margin-top: .25rem; }
+  .rsm-rivchip { display: flex; flex-wrap: wrap; align-content: center; align-items: center; column-gap: .3rem; min-width: 0; font-size: 11px; border: 1px solid #282828; border-radius: .4rem; padding: .1rem .3rem; }
+  .rsm-rivmeta { display: inline-flex; gap: .3rem; margin-left: auto; white-space: nowrap; }
+  .rsm-primero { border-color: var(--acento, #f7941e); }
+  .rsm-rival { flex: 1 0 auto; max-width: calc(100% - 22px); line-height: 1.2; }
+  .rsm-lv { font-weight: 700; }
+  .rsm-escudo { display: inline-block; width: 18px; height: 18px; object-fit: contain; flex: none; }
+  .rsm-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; text-align: center; }
+  .rsm-tres b { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.7rem; line-height: 1.1; }
+  .rsm-tres span { display: block; font-size: 11px; color: #a8b0bd; line-height: 1.25; }
+  .rsm-kpis { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .rsm-kpi { flex: 1 1 calc(50% - .4rem); min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; text-align: left; cursor: pointer; color: inherit; font: inherit; padding: .3rem .45rem; }
+  .rsm-kpi .rend-ficha-s { font-size: 11px; }
+
+  .rsm-kpi-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; }
+  .rsm-kpi-fila .bento-chip, .rsm-kpi-fila .delta-chip { padding: 0 .3rem; }
+  .rsm-kpi-fila .delta-chip { margin-left: 0; }
+  .rsm-kpi .vbar { display: block; flex: 1; min-width: 0; height: 6px; }
+  .rsm-kpi-liga { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: 100%; margin-top: .1rem; }
+  .rsm-reparto { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: .4rem; margin-bottom: .3rem; font-size: 11px; }
+  .rsm-reparto > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rsm-reparto .barra-victoria-b { height: .9rem; }
+  .rsm-leyenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem .6rem; font-size: 11px; margin-bottom: .4rem; }
+  .rsm-leyenda i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: .3rem; }
+  .rsm-leyenda small { color: #a8b0bd; margin-left: .35rem; font-size: 11px; }
+  .rsm-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .rsm-badge { border: 1px solid #282828; border-radius: .5rem; padding: .3rem .4rem; min-width: 0; }
+  .rsm-badge span:first-child { display: block; font-size: 11px; color: #a8b0bd; }
+  .rsm-badge b { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+  .rsm-badge .bento-chip { white-space: normal; border-radius: .3rem; }
+  .rsm-jgrid { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .rsm-jgrid > .rsm-jcard { flex: 0 0 calc((100% - .4rem) / 2); }
+  .rsm-jcard { display: flex; flex-direction: column; min-width: 0; border: 1px solid #282828; border-radius: .6rem; padding: .35rem .25rem; }
+  .rsm-jcard .rsm-chips { margin: .15rem 0 0; }
+  .rsm-fijada { border-color: var(--acento, #f7941e); background: rgba(247,148,30,.1); }
+  .rsm-atenuada { opacity: .45; }
+  .rsm-fuera { border-style: dashed; } .rsm-fuera .uni-avatar, .rsm-fuera .rsm-nums { opacity: .4; }
+  .rsm-jcab { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+  .rsm-jcard .rsm-avatar { width: 36px; height: 36px; flex: none; }
+  .rsm-jid { min-width: 0; flex: 1; }
+  .rsm-marcas .bento-chip, .rsm-marcas .rsm-pill { white-space: nowrap; }
+  .rsm-jnom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; }
+  .rsm-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .2rem; text-align: center; }
+  .rsm-nums dt { font-family: "Barlow Condensed", sans-serif; font-size: 11px; color: #a8b0bd; line-height: 1.2; }
+  .rsm-nums dd { font-family: "Barlow Condensed", sans-serif; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rsm-jpie { display: flex; justify-content: space-between; align-items: center; gap: .3rem; margin-top: auto; }
+  .rsm-comp, .rsm-juega { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 44px; min-width: 44px; cursor: pointer; font-size: 11px; color: #a8b0bd; }
+  .rsm-comp { border: 1px solid #374151; border-radius: .4rem; background: transparent; font-size: 14px; line-height: 1; }
+  .rsm-comp[aria-pressed="true"] { background: var(--acento-texto, #f7941e); border-color: var(--acento-texto, #f7941e); color: #0B1121; }
+  .rsm-comp:disabled { opacity: .35; cursor: not-allowed; }
+  .rsm-comp:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  .rsm-elegi { font-size: 11px; color: var(--acento-texto, #f7941e); }
+  .rsm-igual { font-weight: 700; color: #a8b0bd; cursor: help; }
+  .rsm-linea1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rsm-espera { min-height: 162px; }
+  .rsm-panel.rsm-espera { min-height: 420px; }
+  .rsm-juega input { appearance: none; -webkit-appearance: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: #4b5563; cursor: pointer; flex: none; }
+  .rsm-juega input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .rsm-juega input:checked { background: #15803d; }
+  .rsm-juega input:checked::after { left: 16px; }
+  .rsm-pill { font-size: 11px; line-height: 1.2; text-align: left; color: #fcd34d; border: 1px dashed #a16207; border-radius: .4rem; padding: 0 .35rem; min-height: 22px; background: transparent; cursor: help; }
+  .rsm-sinmin { flex: 1 1 8rem; margin: 0; align-self: center; }
+  .rsm-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .rsm-rivalg { display: flex; align-items: center; gap: .45rem; font-weight: 800; font-size: 1.05rem; }
+  .rsm-rivalg .rsm-escudo { width: 30px; height: 30px; }
+  .rsm-panel .barra-victoria { margin-top: .5rem; }
+  .rsm-panel .barra-victoria-b { height: 1rem; }
+  .rsm-panel .barra-victoria-n b { white-space: nowrap; }
+  .rsm-panel .barra-victoria-b span { transition: width .2s ease; }
+  .rsm-escenario { border-left: 3px solid var(--acento-texto, #f7941e); padding-left: .5rem; margin-top: .4rem; }
+  .rsm-cambio { font-size: 12px; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+  .rsm-cambio .delta-chip { margin-left: 0; }
+  .rsm-escenario .rsm-cambio { font-size: 11px; gap: .25rem; }
+  .rsm-cambio .rsm-boton { margin-left: auto; padding: .15rem .35rem; font-size: 11px; text-transform: none; letter-spacing: 0; }
+  .rsm-cruces li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .5rem; font-size: 12px; margin-bottom: .35rem; }
+  .rsm-cruces .dbar { grid-column: 1 / -1; }
+  .rsm-bajas { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: 11px; margin-bottom: .25rem; }
+  .rsm-movil { position: sticky; bottom: .5rem; z-index: 30; display: flex; align-items: center; gap: .35rem; margin: .4rem 4.5rem 0 0;
+    background: #111827; border: 1px solid var(--acento-texto, #f7941e); border-radius: .6rem; padding: .3rem .6rem; font-size: 12px; min-height: 44px; }
+  .rsm-movil .delta-chip { margin-left: 0; }
+  .rsm-movil .rsm-rival { flex: 1 1 0; min-width: 4rem; max-width: none; font-size: 11px; }
+  .rsm-movil .rsm-boton { min-height: 44px; min-width: 44px; padding: 0; font-size: 18px; flex: none; }
+  .rsm-vacia { display: none; }
+  @media (prefers-reduced-motion: reduce) { .rsm-panel .barra-victoria-b span { transition: none; } }
+  @container rsm (min-width: 560px) {
+    .rsm-fila1 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rsm-fila1 .rsm-forma { grid-column: 1 / -1; }
+    .rsm-jgrid > .rsm-jcard { flex-basis: calc((100% - .8rem) / 3); }
+    .rsm-kpi { flex-basis: calc(33.333% - .4rem); }
+  }
+  @container rsm (min-width: 680px) {
+    .rsm-fila1 { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); }
+    .rsm-fila1 .rsm-forma { grid-column: auto; }
+    .rsm-fila2 { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    .rsm-fila3 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+    .rsm-panel { grid-column: 2; grid-row: 1; position: sticky; top: 5rem; max-height: calc(100vh - 5.5rem); overflow-y: auto; }
+    .rsm-movil { display: none; }
+    .rsm-vent, .rsm-boton { min-height: 36px; }
+    .rsm-comp, .rsm-juega { min-height: 24px; min-width: 24px; justify-content: flex-end; }
+    .rsm-comp { justify-content: center; min-width: 34px; }
+    /* Con lugar, el interruptor y el tilde van al costado del nombre: la card
+       queda en dos renglones. */
+    .rsm-jcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cab pie" "marcas marcas" "nums nums"; column-gap: .2rem; align-content: start; }
+    .rsm-jcab { grid-area: cab; }
+    .rsm-jpie { grid-area: pie; flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: 0; margin: 0; }
+    .rsm-nums, .rsm-jcard > .rsm-nota { grid-area: nums; }
+    .rsm-nums { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .rsm-col { grid-column: 1; grid-row: 1; min-width: 0; }
+    .rsm-marcas { grid-area: marcas; }
+    .rsm-jpie label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .rsm-jpie label { position: relative; }
+    .rsm-tres { grid-template-columns: minmax(0, 1fr); gap: .25rem; text-align: left; }
+    .rsm-tres li { display: flex; align-items: baseline; gap: .4rem; }
+    .rsm-tres b { font-size: 1.35rem; min-width: 3.2rem; }
+  }
+  /* EL TELÉFONO: un jugador por renglón y bloques apretados. */
+  @media screen and (max-width: 480px) {
+    .rsm-card { padding: .35rem .45rem; }
+    .rsm-fila1, .rsm-fila2, .rsm-fila3 { gap: .4rem; margin-bottom: .4rem; }
+    .rsm-cab { margin-bottom: .1rem; }
+    .rsm-barra { margin-bottom: .4rem; }
+    .rsm-arriba, .rsm-abajo { height: 26px; }
+    .rsm-tres b { font-size: 1.3rem; }
+    .rsm-kpis { gap: .3rem; }
+    .rsm-kpi { flex-basis: calc(50% - .3rem); padding: .15rem .35rem; }
+    .rsm-kpi .rend-ficha-l { font-size: 10px; }
+    .rsm-reparto { margin-bottom: .15rem; }
+    .rsm-leyenda { margin-bottom: .2rem; }
+    .rsm-badge { padding: .15rem .3rem; }
+    .rsm-panel h5 { margin: .15rem 0 .1rem; }
+    .rsm-panel .barra-victoria { margin-top: .2rem; }
+    .rsm-panel .barra-victoria-b { height: .6rem; }
+    .rsm-cruces li { grid-template-columns: minmax(0, 1fr) 4.5rem 3.4rem; align-items: center; margin-bottom: .1rem; }
+    .rsm-cruces .dbar { grid-column: 2; grid-row: 1; }
+    .rsm-cruces b { grid-column: 3; grid-row: 1; text-align: right; }
+    .rsm-bajas { margin-bottom: .1rem; }
+    .rsm-jgrid { gap: .25rem; }
+    .rsm-jgrid > .rsm-jcard { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cab pie" "marcas pie" "nums nums"; column-gap: .3rem; padding: .2rem .3rem; }
+    .rsm-jcab { grid-area: cab; align-self: end; }
+    .rsm-jcard .rsm-avatar { width: 32px; height: 32px; }
+    .rsm-jpie { grid-area: pie; gap: .2rem; margin: 0; justify-content: flex-end; }
+    .rsm-jpie .rsm-juega > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .rsm-jcard .rsm-marcas { grid-area: marcas; margin: 0; padding-left: 38px; gap: .2rem; align-self: start; }
+    .rsm-jcard:not(:has(.rsm-marcas)) .rsm-jcab { grid-row: 1 / 3; align-self: center; }
+    .rsm-marcas .bento-chip, .rsm-marcas .rsm-pill { font-size: 10px; min-height: 16px; padding: 0 .3rem; line-height: 1.25; }
+    .rsm-largo { display: none; }
+    .rsm-jcard > .rsm-nums, .rsm-jcard > .rsm-nota { grid-area: nums; }
+    .rsm-nums { grid-template-columns: repeat(5, auto); justify-content: space-between; margin-top: 0; }
+    .rsm-nums > div { display: flex; justify-content: center; align-items: baseline; gap: .2rem; flex-wrap: wrap; line-height: 1.15; }
+    .rsm-nums dt { font-size: 10px; line-height: 1.15; }
+  }
+  /* 320: los chips usan todo el ancho bajo el nombre y los rivales van de a uno. */
+  @media screen and (max-width: 360px) {
+    .rsm-jcard .rsm-marcas { padding-left: 0; }
+    .rsm-nums > div { gap: .1rem; }
+    .rsm-nums dt { font-size: 9px; }
+    .rsm-nums dd { font-size: 12px; }
+    .rsm-rivales { grid-template-columns: minmax(0, 1fr); }
+    /* El texto queda para el lector de pantalla; a la vista, la flecha. */
+    .rsm-escenario .rsm-cambio { font-size: 10px; gap: .15rem; flex-wrap: nowrap; }
+    .rsm-cambio .rsm-boton { font-size: 0; min-width: 44px; padding: 0; }
+    .rsm-cambio .rsm-boton::before { content: '↺'; font-size: 18px; }
+  }
+  @media screen and (max-width: 639px) {
+    /* La cabecera del equipo: el botón del PDF baja de renglón. */
+    .equipo-cab { flex-wrap: wrap; }
+    .equipo-cab > button { width: 100%; min-height: 44px; }
+  }
+
+  /* EL PDF DE UNA HOJA (punto 195): mismo mecanismo que la ficha —contenedor
+     propio, clase de body y pie institucional—, A4 vertical y tinta oscura.
+     La grilla se fuerza: en el papel las media queries dan el ancho de A4. */
+  #resumenSalida { display: none; }
+  body.modo-resumen-print #resumenSalida { display: block; width: 190mm; }
+  body.modo-resumen-print #resumenSalida, body.modo-resumen-print #resumenSalida * { color: #111 !important; }
+  #resumenSalida .rsm-hoja h1 { font-size: 13pt; font-weight: 800; text-transform: uppercase; }
+  #resumenSalida .rsm-hoja header p { font-size: 8pt; margin-bottom: 1.5mm; }
+  #resumenSalida .rsm-sello { border: 2px solid #b91c1c; padding: 1mm 2mm; font-weight: 800; color: #b91c1c !important; }
+  #resumenSalida .rsm, #resumenSalida .rsm * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #resumenSalida .rsm-card, #resumenSalida .rsm-jcard, #resumenSalida .rsm-badge, #resumenSalida .rsm-rivchip { border-color: #bbb; break-inside: avoid; }
+  #resumenSalida .rsm-card { border-radius: 1.5mm; padding: 1.5mm 2mm; }
+  #resumenSalida .rsm-fila1, #resumenSalida .rsm-fila2, #resumenSalida .rsm-fila3 { gap: 1.5mm; margin-bottom: 1.5mm; }
+  #resumenSalida .rsm-panel { position: static; max-height: none; overflow: visible; }
+  #resumenSalida .rsm-fijada, #resumenSalida .rsm-reciente, #resumenSalida .rsm-en-rango { background: #eee; }
+  #resumenSalida .rsm-atenuada { opacity: 1; }
+  #resumenSalida .rsm-pill { min-height: 0; }
+  #resumenSalida .rsm-comp, #resumenSalida .rsm-juega { min-height: 0; min-width: 0; }
+  #resumenSalida .rsm-jpie { display: none; }
+  /* Nada por debajo de 8 px reales: las fichas traen letra de informe. */
+  #resumenSalida .rsm .rend-ficha-l, #resumenSalida .rsm .rend-ficha-s { font-size: 11px; }
+  #resumenSalida .rsm .rend-ficha-v { font-size: 14px; }
+  #resumenSalida .rsm .delta-chip, #resumenSalida .rsm .bento-chip { font-size: 11px; padding: 0 1.2mm; }
+  #resumenSalida .rsm .barra-victoria-t, #resumenSalida .rsm .barra-victoria-n { font-size: 11px; }
+  #resumenSalida .rsm .rsm-pill { font-size: 11px; }
+
+  #resumenSalida .rsm-barra-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.modo-resumen-print > *:not(#resumenSalida):not(.pie-motorstats) { display: none !important; }
+
   /* La ficha individual del jugador: mismo mecanismo, contenedor propio.
      Se queda con la @page VERTICAL por defecto —una ficha personal se
      imprime, se dobla y se lleva a la charla— mientras los dos informes
@@ -4231,7 +4477,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=418" />
+<link rel="stylesheet" href="sgadd.css?v=419" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4442,75 +4688,78 @@
 <!-- CARGA A DEMANDA: los <script type="text/plain" data-diferido="…"> de
      abajo no se bajan al arrancar; los trae `SGADD_DIFERIDOS` al entrar a su
      sección. Dejarlos acá conserva el orden en que dependen entre sí. -->
-<script src="js/sgadd-diferidos.js?v=418"></script>
-<script src="js/sgadd-medicion.js?v=418"></script>
-<script src="js/sgadd-club.js?v=418"></script>
+<script src="js/sgadd-diferidos.js?v=419"></script>
+<script src="js/sgadd-medicion.js?v=419"></script>
+<script src="js/sgadd-club.js?v=419"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=418"></script>
-<script src="js/sgadd-core.js?v=418"></script>
-<script src="js/sgadd-auth.js?v=418"></script>
+<script src="js/sgadd-config.js?v=419"></script>
+<script src="js/sgadd-core.js?v=419"></script>
+<script src="js/sgadd-auth.js?v=419"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=418"></script>
-<script src="js/sgadd-tour.js?v=418"></script>
-<script src="js/sgadd-glosario.js?v=418"></script>
-<script src="js/sgadd-glosarioui.js?v=418"></script>
-<script src="js/sgadd-comparativa.js?v=418"></script>
-<script src="js/sgadd-comparativaui.js?v=418"></script>
-<script src="js/sgadd-confirmar.js?v=418"></script>
-<script src="js/sgadd-landing.js?v=418"></script>
-<script src="js/sgadd-login.js?v=418"></script>
-<script src="js/sgadd-cortesia.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=418"></script>
-<script src="js/sgadd-data.js?v=418"></script>
-<script src="js/sgadd-clientes.js?v=418"></script>
-<script src="js/sgadd-ui.js?v=418"></script>
-<script src="js/sgadd-muestra.js?v=418"></script>
-<script src="js/sgadd-app.js?v=418"></script>
-<script src="js/sgadd-clasificacion.js?v=418"></script>
+<script src="js/sgadd-demo.js?v=419"></script>
+<script src="js/sgadd-tour.js?v=419"></script>
+<script src="js/sgadd-glosario.js?v=419"></script>
+<script src="js/sgadd-glosarioui.js?v=419"></script>
+<script src="js/sgadd-comparativa.js?v=419"></script>
+<script src="js/sgadd-comparativaui.js?v=419"></script>
+<script src="js/sgadd-confirmar.js?v=419"></script>
+<script src="js/sgadd-landing.js?v=419"></script>
+<script src="js/sgadd-login.js?v=419"></script>
+<script src="js/sgadd-cortesia.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=419"></script>
+<script src="js/sgadd-data.js?v=419"></script>
+<script src="js/sgadd-clientes.js?v=419"></script>
+<script src="js/sgadd-ui.js?v=419"></script>
+<script src="js/sgadd-muestra.js?v=419"></script>
+<script src="js/sgadd-app.js?v=419"></script>
+<script src="js/sgadd-clasificacion.js?v=419"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=418"></script>
-<script src="js/sgadd-inscriptos.js?v=418"></script>
-<script src="js/sgadd-fases.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=418"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=418"></script>
-<script src="js/sgadd-estados.js?v=418"></script>
-<script src="js/sgadd-buzon.js?v=418"></script>
-<script src="js/sgadd-charts.js?v=418"></script>
-<script src="js/sgadd-personalidad.js?v=418"></script>
-<script src="js/sgadd-rankings.js?v=418"></script>
-<script src="js/sgadd-partido.js?v=418"></script>
-<script src="js/sgadd-informe.js?v=418"></script>
-<script src="js/sgadd-ficha.js?v=418"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=418"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=418"></script>
-  <script src="js/sgadd-rankingpdf.js?v=418"></script>
-<script src="js/sgadd-equipos.js?v=418"></script>
+<script src="js/sgadd-fixture.js?v=419"></script>
+<script src="js/sgadd-inscriptos.js?v=419"></script>
+<script src="js/sgadd-fases.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=419"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=419"></script>
+<script src="js/sgadd-estados.js?v=419"></script>
+<script src="js/sgadd-buzon.js?v=419"></script>
+<script src="js/sgadd-charts.js?v=419"></script>
+<script src="js/sgadd-personalidad.js?v=419"></script>
+<script src="js/sgadd-rankings.js?v=419"></script>
+<script src="js/sgadd-partido.js?v=419"></script>
+<script src="js/sgadd-informe.js?v=419"></script>
+<script src="js/sgadd-ficha.js?v=419"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=419"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=419"></script>
+  <script src="js/sgadd-rankingpdf.js?v=419"></script>
+<script src="js/sgadd-equipos.js?v=419"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=418"></script>
-<script src="js/sgadd-rachas.js?v=418"></script>
-<script src="js/sgadd-jugadores.js?v=418"></script>
-<script src="js/sgadd-4factores.js?v=418"></script>
-<script src="js/sgadd-predicciones.js?v=418"></script>
-<script src="js/sgadd-forma.js?v=418"></script>
-<script src="js/sgadd-scouting.js?v=418"></script>
-<script src="js/sgadd-cancha.js?v=418"></script>
-<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=418"></script>
-<script src="js/sgadd-escalones.js?v=418"></script>
-<script src="js/sgadd-pwa.js?v=418"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=418"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=418"></script>
-<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=418"></script>
-<script src="js/sgadd-unidades.js?v=418"></script>
-<script src="js/sgadd-pbp.js?v=418"></script>
-<script src="js/sgadd-rendimiento.js?v=418"></script>
-<script src="js/sgadd-conclusiones.js?v=418"></script>
-<script src="js/sgadd-diagnostico.js?v=418"></script>
+<script src="js/sgadd-niveles.js?v=419"></script>
+<script src="js/sgadd-rachas.js?v=419"></script>
+<script src="js/sgadd-jugadores.js?v=419"></script>
+<script src="js/sgadd-4factores.js?v=419"></script>
+<script src="js/sgadd-predicciones.js?v=419"></script>
+<script src="js/sgadd-forma.js?v=419"></script>
+<script src="js/sgadd-scouting.js?v=419"></script>
+<!-- El Resumen del equipo (punto 195): motor puro y después su vista. -->
+<script src="js/sgadd-resumen.js?v=419"></script>
+<script src="js/sgadd-resumenui.js?v=419"></script>
+<script src="js/sgadd-cancha.js?v=419"></script>
+<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=419"></script>
+<script src="js/sgadd-escalones.js?v=419"></script>
+<script src="js/sgadd-pwa.js?v=419"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=419"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=419"></script>
+<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=419"></script>
+<script src="js/sgadd-unidades.js?v=419"></script>
+<script src="js/sgadd-pbp.js?v=419"></script>
+<script src="js/sgadd-rendimiento.js?v=419"></script>
+<script src="js/sgadd-conclusiones.js?v=419"></script>
+<script src="js/sgadd-diagnostico.js?v=419"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */
@@ -6921,6 +7170,7 @@ async function refreshData() {
   renderStatusBanner(errors);
   updateLastUpdatedLabel();
   if (label) label.textContent = 'Actualizar datos';
+  if (typeof SGADD_RESUMENUI !== 'undefined') SGADD_RESUMENUI.olvidarFixture();
   renderSection(currentSection);
 
 

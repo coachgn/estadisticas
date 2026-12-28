@@ -472,6 +472,11 @@ const SGADD_AUTH = (function () {
        ORO. El informe sigue entero para Plata: lo que se acota es este
        bloque, no la pantalla. */
     'scouting.fichas': { seccion: 'scouting', plan: PLANES.ORO },
+    /* EL RESUMEN DEL EQUIPO (punto 195). El escenario —porcentaje por
+       partido, interruptores del plantel y su diferencia— sale del
+       Simulador; los factores del cruce van desde Plata, como Scouting. */
+    'equipos.resumen-escenario': { seccion: 'equipos', plan: PLANES.ORO },
+    'equipos.resumen-cruce': { seccion: 'equipos', plan: PLANES.PLATA },
   };
 
   /* =====================================================================

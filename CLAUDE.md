@@ -184,7 +184,7 @@ node test-carga-manual.js  #  24 tests · la doble alerta de carga de los torneo
 node test-predicciones.js  #  48 tests · lo simulado contra lo que pasó: congelar antes del partido, HSETNX,
                            #             el resultado real, el resumen de calibración y la card (punto 171)
 
-node test-bajas.js         #  45 tests · las bajas del buzón en el Simulador: valor sobre reemplazo, la rotación,
+node test-bajas.js         #  54 tests · las bajas del buzón en el Simulador: valor sobre reemplazo, la rotación,
                            #             la escala por partidos jugados, el On/Off y el badge (punto 172)
 
 node test-ecosistema.js    #  23 tests · el auditor del ecosistema: fechas, claves de escudo,
@@ -269,6 +269,10 @@ node test-entradas.js       #  38 tests · lo que entra de afuera: pases, solici
 node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la caché del service worker y las actions fijadas (punto 193)
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
+
+node test-resumen.js       # 162 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+                           #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
+                           #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
 node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
@@ -364,6 +368,8 @@ js/
   sgadd-encuestas-resultados.js ← MOTOR PURO de las respuestas: filas, agregados, filtros y CSV (punto 191)
   sgadd-encuestas-resultadosui.js ← la sección «Respuestas» del bloque de Encuestas: Resumen, Por persona y exportar (punto 191)
   sgadd-encuesta-puerta.js ← lo único que corre en `encuesta.html`: lee el ?e=, pide y manda. El código queda en la URL, a propósito (punto 189)
+  sgadd-resumen.js      ← el motor PURO del Resumen del equipo: distribución, descanso, cambios y escenario (punto 195)
+  sgadd-resumenui.js    ← la pestaña «Resumen» de la ficha de Equipos y su PDF de una hoja (punto 195)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-diferidos.js    ← la carga a demanda de los módulos pesados: qué grupo pide cada sección (punto 192)
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
@@ -412,7 +418,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=418`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=419`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -720,5 +726,6 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 191 · LA VISTA DE RESPUESTAS DE LAS ENCUESTAS · resumen, por persona y CSV (2026-12-14) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 193 · LA AUDITORÍA DE SEGURIDAD · reglas que no se rompen (2026-12-27) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 195 · EL RESUMEN DEL EQUIPO · cómo llega y qué se le viene (2026-12-27) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
 | 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

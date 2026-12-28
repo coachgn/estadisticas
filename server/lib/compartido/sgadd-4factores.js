@@ -1104,7 +1104,11 @@ const SGADD_4F = (function () {
       const dOrtg = 100 * dPts * jugPorPos;
       const dCortes = base.df - defensa(resto);   // posesiones rivales que se dejan de cortar
       const dDrtg = BAJAS.PESO_DEFENSA * 100 * dCortes * R.pppLiga / posPartido;
-      return { ortg: dOrtg, drtg: dDrtg, pppReemplazo: pppRepl, reemplazo: resto.filter(j => {
+      /* `reparto`: a dónde van TODOS los minutos (`reemplazo` son los 3 que más
+         suman, para la lista del Simulador). */
+      const reparto = resto.map(j => ({ nombre: j.nombre, minExtra: j.min - plantel.find(p => p.nombre === j.nombre).min }))
+        .filter(x => x.minExtra > 1e-9).sort((a, b) => b.minExtra - a.minExtra);
+      return { ortg: dOrtg, drtg: dDrtg, pppReemplazo: pppRepl, reparto: reparto, reemplazo: resto.filter(j => {
         const antes = plantel.find(p => p.nombre === j.nombre);
         return antes && j.min - antes.min > 0.5;
       }).map(j => ({ nombre: j.nombre, minExtra: j.min - plantel.find(p => p.nombre === j.nombre).min })).sort((a, b) => b.minExtra - a.minExtra).slice(0, 3) };
@@ -1145,24 +1149,43 @@ const SGADD_4F = (function () {
       if (ortg - drtg > 0) { sinCosto = true; ortg = 0; drtg = 0; dO = 0; dD = 0; }
       ausentes.push(j);
       out.jugadores.push({ sinCosto: sinCosto, nombre: j.nombre, motivo: b.motivo || null, min: j.min, usg: j.usg, ppp: j.ppp, pj: j.pj, pjEquipo: pjEq,
-        escala: escala, ortg: ortg, drtg: drtg, net: ortg - drtg, fuente: fuente.join(' + '), pesoOnOff: peso, reemplazo: ev.reemplazo,
+        escala: escala, ortg: ortg, drtg: drtg, net: ortg - drtg, fuente: fuente.join(' + '), pesoOnOff: peso, reemplazo: ev.reemplazo, reparto: ev.reparto,
         _dO: dO, _dD: dD });
     });
     if (!out.jugadores.length) { out.motivo = 'ninguna baja con minutos en esta fase'; return out; }
 
     /* Juntos no se suman: los reemplazos se pisan. El box se evalúa con
-       todos afuera a la vez (con la escala media de lo que faltaron) y el
-       ajuste del On/Off de cada uno se suma encima. */
-    const junto = ausentes.length > 1 ? evaluar(ausentes) : null;
-    if (junto) {
-      const escMedia = mediaDe(out.jugadores.map(x => x.escala));
-      out.ortg = junto.ortg * escMedia + out.jugadores.reduce((s, x) => s + x._dO, 0);
-      out.drtg = junto.drtg * escMedia + out.jugadores.reduce((s, x) => s + x._dD, 0);
-      out.reemplazo = junto.reemplazo;
-    } else {
-      out.ortg = out.jugadores[0].ortg; out.drtg = out.jugadores[0].drtg;
-      out.reemplazo = out.jugadores[0].reemplazo;
-    }
+       todos los que TIENEN costo afuera a la vez (con la escala media de lo
+       que faltaron) y el ajuste del On/Off de cada uno se suma encima. Los
+       «sin costo» aportan 0: metidos en la evaluación conjunta, sumar una
+       baja neutra subía la probabilidad. */
+    const conCosto = out.jugadores.map((x, i) => i).filter(i => !out.jugadores[i].sinCosto);
+    const memo = new Map();
+    /* Monotonía: agregar una baja nunca mejora al equipo respecto de ningún
+       subconjunto. Alcanza con comparar contra quitar de a una, porque cada
+       subconjunto ya cumple lo mismo con los suyos. */
+    const valorDe = (set) => {
+      if (set.length === 1) { const x = out.jugadores[set[0]]; return { ortg: x.ortg, drtg: x.drtg }; }
+      const k = set.join();
+      if (memo.has(k)) return memo.get(k);
+      const ev = evaluar(set.map(i => ausentes[i]));
+      const escMedia = mediaDe(set.map(i => out.jugadores[i].escala));
+      let v = ev ? { ortg: ev.ortg * escMedia + set.reduce((s, i) => s + out.jugadores[i]._dO, 0),
+        drtg: ev.drtg * escMedia + set.reduce((s, i) => s + out.jugadores[i]._dD, 0) } : null;
+      set.forEach((i) => {
+        const sub = valorDe(set.filter(j => j !== i));
+        if (!v || v.ortg - v.drtg > sub.ortg - sub.drtg) v = { ortg: sub.ortg, drtg: sub.drtg };
+      });
+      memo.set(k, v);
+      return v;
+    };
+    const total = conCosto.length ? valorDe(conCosto) : { ortg: 0, drtg: 0 };
+    out.ortg = total.ortg; out.drtg = total.drtg;
+    if (ausentes.length > 1 && !conCosto.length) out.sinCosto = true;
+    /* Los minutos, en cambio, son de TODOS los ausentes, con o sin costo. */
+    const min = (ausentes.length > 1 && evaluar(ausentes)) || out.jugadores[0];
+    out.reemplazo = min.reemplazo;
+    out.reparto = min.reparto;
     if (out.ortg - out.drtg > 0) { out.ortg = 0; out.drtg = 0; out.sinCosto = true; }
     out.jugadores.forEach(x => { delete x._dO; delete x._dD; });
     out.net = out.ortg - out.drtg;
@@ -1222,8 +1245,10 @@ const SGADD_4F = (function () {
     if (!base) return { ok: false, motivo: 'Alguno de los dos equipos no tiene partidos suficientes para simular.' };
     /* BAJAS: cada lado con lo que su ausente deja de aportar. Sin bajas,
        la proyección es exactamente la de siempre. */
-    const iL = (op.bajasLocal && op.bajasLocal.length) ? impactoBajas(idx, eL.clave, op.bajasLocal) : null;
-    const iV = (op.bajasVisitante && op.bajasVisitante.length) ? impactoBajas(idx, eV.clave, op.bajasVisitante) : null;
+    /* `reemplazo`: el de la liga entera cuando este índice llega recortado. */
+    const opImp = { reemplazo: op.reemplazo };
+    const iL = (op.bajasLocal && op.bajasLocal.length) ? impactoBajas(idx, eL.clave, op.bajasLocal, opImp) : null;
+    const iV = (op.bajasVisitante && op.bajasVisitante.length) ? impactoBajas(idx, eV.clave, op.bajasVisitante, opImp) : null;
     const hayBajas = !!((iL && iL.ok) || (iV && iV.ok));
     const pred = hayBajas
       ? predecirCruce(modelo, eL.clave, eV.clave, Object.assign({}, optsPred, { ajustes: {
@@ -1339,6 +1364,7 @@ const SIMULADOR = {
   /* Bajas del buzón (punto 172): se aplican salvo que el DT las apague. */
   aplicarBajas: true,
   onOff: {},        // nombre del equipo -> Map(nombre normalizado -> On/Off) | 'pidiendo' | 'sin'
+  onOffEnCurso: {},          // misma clave → el pedido en vuelo
 };
 
 /* ===================== BAJAS (punto 172) ===================== */
@@ -1350,7 +1376,7 @@ function simuladorBajasDe(idx, clave) {
   const e = idx.get(clave);
   if (!e) return [];
   const lista = (idx.liga.jugadoresPorEquipo && idx.liga.jugadoresPorEquipo.get(e.clave)) || [];
-  const mapaOo = SIMULADOR.onOff[e.nombre];
+  const mapaOo = SIMULADOR.onOff[simuladorClaveOnOff(e.nombre)];
   const out = [];
   lista.forEach(j => {
     if (/TIPO/i.test(String(j['NOMBRES'] || ''))) return;
@@ -1362,6 +1388,13 @@ function simuladorBajasDe(idx, clave) {
   return out;
 }
 
+/* El On/Off es de UNA categoría: «Primera» y «U21» tienen equipos con el
+   mismo nombre, así que la clave lleva la planilla. */
+function simuladorClaveOnOff(nombreEquipo) {
+  const st = (typeof SGADD_APP !== 'undefined' && SGADD_APP.estado) || {};
+  return String(st.planillaId || '') + '|' + nombreEquipo;
+}
+
 function simuladorNorm(s) {
   return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 }
@@ -1369,21 +1402,34 @@ function simuladorNorm(s) {
 /** Con la capa de play-by-play, el On/Off de cada jugador del equipo. Se
     pide UNA vez por equipo; al llegar, repinta. Sin capa, no se pide. */
 function simuladorPedirOnOff(nombreEquipo) {
-  if (!nombreEquipo || SIMULADOR.onOff[nombreEquipo]) return;
+  if (!nombreEquipo) return;
+  /* Fijada al pedir: si el DT cambia de categoría en el medio, la respuesta
+     se guarda en la suya. */
+  const clave = simuladorClaveOnOff(nombreEquipo);
+  if (SIMULADOR.onOff[clave]) return SIMULADOR.onOffEnCurso[clave];
   if (typeof SGADD_PBP === 'undefined' || !SGADD_PBP.activa || !SGADD_PBP.activa() || !SGADD_PBP.pedir) {
-    SIMULADOR.onOff[nombreEquipo] = 'sin';
+    SIMULADOR.onOff[clave] = 'sin';
     return;
   }
-  SIMULADOR.onOff[nombreEquipo] = 'pidiendo';
-  SGADD_PBP.pedir(nombreEquipo).then((paq) => {
+  SIMULADOR.onOff[clave] = 'pidiendo';
+  /* Devuelve el pedido (el mismo si ya estaba en curso): el Resumen repinta
+     cuando llega (punto 195). */
+  const p = SGADD_PBP.pedir(nombreEquipo).then((paq) => {
     const m = new Map();
     Object.keys((paq && paq.jugadores) || {}).forEach(id => {
       const oo = SGADD_PBP.onOffDe(paq, id);
       if (oo && oo.dif != null) m.set(simuladorNorm(paq.jugadores[id].n), oo);
     });
-    SIMULADOR.onOff[nombreEquipo] = m;
+    SIMULADOR.onOff[clave] = m;
+    delete SIMULADOR.onOffEnCurso[clave];
     simuladorPintar();
-  }).catch(() => { SIMULADOR.onOff[nombreEquipo] = 'sin'; });
+  }).catch(() => {
+    /* Un corte de red no queda fijo: sin la clave, se vuelve a pedir. */
+    delete SIMULADOR.onOff[clave];
+    delete SIMULADOR.onOffEnCurso[clave];
+  });
+  SIMULADOR.onOffEnCurso[clave] = p;
+  return p;
 }
 
 function simuladorAlternarBajas(v) {

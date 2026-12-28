@@ -300,7 +300,7 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   check('el render no depende de otros módulos', !/SGADD_(DATA|CORE|APP|UI|AUTH|CLUB)/.test(sinComentarios(render)));
   check('el wa.me de la puerta solo acepta dígitos', /\^\\d\{8,15\}\$/.test(puerta));
   check('el admin usa el MISMO render para la vista previa', /SGADD_ENCUESTA_RENDER\.montar\(v,/.test(leer('js/sgadd-encuestas-admin.js')) && /vistaPrevia: true/.test(leer('js/sgadd-encuestas-admin.js')));
-  check('el HTML de index.html carga el render antes del admin, con ?v=418', (() => { const x = leer('index.html'); const a = x.indexOf('sgadd-encuesta-render.js?v=418'), b = x.indexOf('sgadd-encuestas-admin.js?v=418'); return a > 0 && b > a; })());
+  check('el HTML de index.html carga el render antes del admin, con ?v=419', (() => { const x = leer('index.html'); const a = x.indexOf('sgadd-encuesta-render.js?v=419'), b = x.indexOf('sgadd-encuestas-admin.js?v=419'); return a > 0 && b > a; })());
   check('el hub monta #hubEncuestas junto a #hubCortesias', /id="hubEncuestas"/.test(leer('js/sgadd-hub.js')) && /SGADD_ENCUESTAS_ADMIN\.adminHtml\(\)/.test(leer('js/sgadd-hub.js')));
   check('index.html ya no tiene ?v=411 ni ?v=412', !/\?v=41[12]/.test(leer('index.html')));
   const SD = require('./js/sgadd-data.js');
@@ -1003,9 +1003,9 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   }
 
   /* --- 17 · versiones y deriva */
-  seccion('17 · ?v=418 uniforme');
+  seccion('17 · ?v=419 uniforme');
   const versiones = new Set((leer('index.html').match(/\?v=\d+/g) || []));
-  check('17 · index.html: TODAS las apariciones de ?v= son ?v=418', versiones.size === 1 && versiones.has('?v=418'), [...versiones]);
+  check('17 · index.html: TODAS las apariciones de ?v= son ?v=419', versiones.size === 1 && versiones.has('?v=419'), [...versiones]);
   /* encuesta.html va con la MISMA versión que la app: comparte el render, y el service worker sirve los `?v=` caché primero. */
   check('17 · encuesta.html pide sus módulos con la versión de index.html, y CLAUDE.md la dice', (() => {
     const v = [...versiones][0];

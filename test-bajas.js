@@ -176,5 +176,52 @@ titulo('9 · La pantalla · el badge y las bajas del buzón');
   check('sin bajas no hay badge', ctx.badge(r, { local: [], visitante: [] }) === '');
 }
 
+titulo('Agregar una baja nunca mejora al equipo (todos los pares y tríos de la demo)');
+{
+  const net = (clave, l, oo) => {
+    const r = F.impactoBajas(IDX, clave, l.map(j => ({ nombre: j.nombre, onOff: oo ? oo(j) : null })));
+    return r.ok ? r : null;
+  };
+  /* On/Off de signo mezclado y fijo, para que el ajuste también entre. */
+  const conOnOff = (j) => ({ dif: (j.nombre.length % 3 - 1) * 9, minOn: 400, minOff: 300 });
+  [null, conOnOff].forEach((oo) => {
+    let pares = 0, malPares = 0, trios = 0, malTrios = 0, noCierra = 0, malP = 0, probs = 0;
+    EQ.forEach((e, iE) => {
+      const pl = F.plantelDe(IDX, e.clave);
+      const solo = pl.map(j => net(e.clave, [j], oo));
+      const rival = EQ.find(x => x.clave !== e.clave);
+      const p = (l) => F.simularEnfrentamiento(IDX, e.clave, rival.clave, { bajasLocal: l.map(j => ({ nombre: j.nombre, onOff: oo ? oo(j) : null })) }).bajas.margenConBajas;
+      const margenSolo = iE < 6 ? pl.map(j => p([j])) : null;
+      for (let a = 0; a < pl.length; a++) for (let b = a + 1; b < pl.length; b++) {
+        const r = net(e.clave, [pl[a], pl[b]], oo);
+        pares++;
+        if (!r || r.net > Math.min(solo[a].net, solo[b].net, 0) + 1e-9) malPares++;
+        /* Con un solo ausente con costo, el total es el suyo: el desglose cierra. */
+        const caro = r.jugadores.filter(x => !x.sinCosto);
+        if (caro.length === 1 && !cerca(r.net, caro[0].net, 1e-9)) noCierra++;
+        if (!caro.length && r.net !== 0) noCierra++;
+        if (margenSolo) { probs++; if (p([pl[a], pl[b]]) > Math.min(margenSolo[a], margenSolo[b]) + 1e-9) malP++; }
+        for (let c = b + 1; c < pl.length; c += 4) {
+          const t = net(e.clave, [pl[a], pl[b], pl[c]], oo);
+          trios++;
+          if (!t || [[a, b], [a, c], [b, c]].some(([x, y]) => t.net > net(e.clave, [pl[x], pl[y]], oo).net + 1e-9)) malTrios++;
+        }
+      }
+    });
+    const cual = oo ? ' (con On/Off)' : '';
+    check('ningún par mejora respecto de cada una de sus bajas' + cual + ': ' + pares, pares > 500 && malPares === 0);
+    check('ningún trío mejora respecto de sus pares' + cual + ': ' + trios, trios > 500 && malTrios === 0);
+    check('el margen del cruce tampoco mejora' + cual + ': ' + probs, probs > 200 && malP === 0);
+    check('con un solo ausente con costo, el total es el suyo' + cual, noCierra === 0);
+  });
+  /* Los minutos son de todos los ausentes, también de los «sin costo». */
+  const e = EQ.find(x => F.plantelDe(IDX, x.clave).some(j => F.impactoBajas(IDX, x.clave, [{ nombre: j.nombre }]).jugadores[0].sinCosto));
+  const pl = F.plantelDe(IDX, e.clave);
+  const neutro = pl.find(j => F.impactoBajas(IDX, e.clave, [{ nombre: j.nombre }]).jugadores[0].sinCosto);
+  const caro = pl.find(j => !F.impactoBajas(IDX, e.clave, [{ nombre: j.nombre }]).jugadores[0].sinCosto);
+  const r = F.impactoBajas(IDX, e.clave, [{ nombre: neutro.nombre }, { nombre: caro.nombre }]);
+  check('el ausente sin costo no figura absorbiendo minutos', !r.reparto.some(x => x.nombre === neutro.nombre || x.nombre === caro.nombre));
+}
+
 console.log('\n' + (mal ? '✗ HAY FALLAS' : '✓ Todo en verde') + ` · ${ok} OK · ${mal} FALLARON`);
 if (mal) process.exit(1);
