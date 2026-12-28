@@ -1841,3 +1841,43 @@ Rediseño de la card de **Quintetos** de Equipos sobre la página de referencia 
 - Sin tramos, quedan las tablas de siempre.
 
 **Verificación.** Se verificó en el navegador con el paquete regenerado de Jujuy, en una página de prueba local. NO se verificó dentro de la app con login ni en el PDF.
+
+## 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27)
+
+El Momentum del post-partido lista cada **bache** (tramo sin anotar con el rival anotando) y cada **ráfaga** (el mismo tramo visto del otro lado) con cómo terminaron los ataques, de dónde salieron los puntos, quién estaba en cancha y cómo se cortó.
+
+**Definición (no cambiar sin volver a medir).** El tramo va desde el último punto propio (o el inicio) hasta el siguiente (o el final); los libres cuentan; se recorre `seg.acciones` por ORDEN. Bache: 180 s o más y 8 puntos o más del rival; fuerte, 10 o más.
+
+**Lo medido sobre 601 partidos** (Conferencia Norte 25-26, LAB Norte y Sur 26-27, LNB 26-27), y lo que obliga:
+
+- 0,61 a 0,77 baches por equipo y partido, parejo en las cuatro: los mismos cortes sirven para todas.
+- La mayoría aparece también por azar (sorteando el orden de las posesiones: 0,59 contra 0,65 reales en la Conferencia).
+- No es un rasgo estable del equipo (correlación entre mitades de +0,06, -0,20, +0,30 y -0,09). **Sin ranking, sin etiqueta y sin alerta en Scouting.**
+- El reparto de cómo se termina sin puntos dentro del bache es el del partido entero (1 o 2 puntos de diferencia): **cuentas, no porcentajes, y sin causas afirmadas**.
+
+**Contrato** · `partidosPbp[].baches` (`motorstats-ingestion/src/pbp/baches.js`), opcional; sin él o roto, el panel no muestra nada:
+
+```
+{ v:1, corte:{seg:180, pts:8, ptsFuerte:10},
+  partido:{ favor:{pp,t3,t2,tl}, contra:{...} },
+  lista:[{ lado:'propio'|'rival', t0, t1, pts, fuerte,
+    fin:[[PP|T3|T2|TL, k, franja]], puntos:[[k, pts, ROBO|RO|RD|TL|OTRO, kAst]],
+    tiros:{favor:[i], contra:[i]} | null,
+    tm:[{ t, propio:1|0, pts, salida:{tipo:PP|T3|T2|TL, k, s, dir:1|0}|{tipo:'PTS', dir}|null, sin, ptsDesp }],
+    corte:{ k, pts, t, tipo:1P|2P|3P, origen, s, fam, kAst } | null }] }
+```
+
+- `lado` es quién NO anotó. `k`/`kAst` indexan `ids` (-1 sin dato), `franja` 0..2 o -1, `i` indexa `tiros.favor`/`tiros.contra`.
+- **«Final sin puntos»** (en pantalla: «pérdidas y tiros errados») = pérdida, tiro de campo errado o viaje a la línea sin ningún libre; un rebote ofensivo propio suma otro final, igual que en el reloj de posesión. No son «ataques».
+- **El libre adicional errado no es un final**: mismo segundo que la canasta, o UN solo libre del mismo jugador con su canasta a 6 s o menos y sin ataque del rival en el medio (el operador carga el reloj corrido).
+- **La autoasistencia** (asistidor = anotador, error de carga) va con `kAst` -1.
+- **Cómo se destrabó** (pedido del usuario): la tarjeta lo cuenta como secuencia con el reloj del cuarto: cada minuto pedido (`propio` es el del equipo del paquete) con los puntos que iban, la **salida** (primer final del equipo seco después del minuto), lo que siguió (`sin` incluye la salida; `ptsDesp`) y la canasta que lo destrabó, con origen, segundos, zona y pase. En una ráfaga, «lo cortó» y el equipo seco es el rival. Se ordena por `orden`, no solo por tiempo. **No se dice que el minuto funcionó o no.**
+- `dir` es 1 solo si entre el minuto y ese primer final del equipo seco el otro no tuvo ningún final ni puntos y no cambió el período (sin `dir` = 0). Con 1: «Salida del minuto» y «Lo destrabó en la salida del minuto»; con 0: «Primer final después del minuto», y si fue la canasta, «Lo destrabó» a secas con «Después · N puntos del rival» antes. `ptsDesp` no se pierde.
+- Si el tramo cruza de cuarto, cada reloj dice el cuarto («3.º 2:41», «supl. 4:23»). El libre es «de libre»; 1 segundo va en singular y 0 se omite.
+- `origen` es el crudo del reloj (RD, RO, ROBO, SAQUE, MUERTA, FALTA, PERIODO; TL en un libre). Lo que falta va null (`kAst` -1) y la frase lo omite.
+- Caso de control en `test-baches.js`: `2026-12-17T2130_112674-114853` (LAB Norte), tramo 5:40 → 2:39 del 2.º cuarto.
+- Los `finales` de `relojDePartido` suman `t`, `orden` e `idAst`; los resultados que ya existían no cambian.
+
+**Panel** (`sgadd-pbp.js`: `bachesDe`, `bachesHtml`, `carrilBaches`). Tira numerada bajo el gráfico y una tarjeta `<details>` por tramo (baches primero; abierto el primero). Sin el campo, el HTML es el de antes. Las canchas chicas no usan `canchaConTiros` porque su pie trae un porcentaje.
+
+**Falta subir los paquetes** (requiere OK): hasta que la ingesta los regenere y se suban a KV, ningún cliente ve el bloque. La card del informe de ciclo es la segunda entrega.

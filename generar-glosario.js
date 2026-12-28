@@ -291,6 +291,24 @@ const EXTRAS = [
     uso: 'Más es mejor. Bajo: reacciona a sus errores con faltas o técnicas',
     familia: 'K · Rendimiento (play-by-play)',
   },
+  /* Los tramos sin anotar del post-partido (punto 194): la regla es la de
+     `baches.js` en la ingesta. */
+  {
+    sigla: 'BACHE',
+    nombre: 'Bache',
+    formula: '3 minutos o más sin anotar y 8 puntos o más del rival; fuerte, 10 o más',
+    lectura: 'Un tramo de ESE partido en el que no anotaste y el rival sí',
+    uso: 'Se miran en el video las pérdidas y los tiros errados del tramo y cómo se cortó. No es un rasgo del equipo',
+    familia: 'K · Rendimiento (play-by-play)',
+  },
+  {
+    sigla: 'RÁFAGA',
+    nombre: 'Ráfaga',
+    formula: 'el mismo tramo visto desde el otro lado: el bache del rival',
+    lectura: 'Un tramo de ESE partido en el que anotaste y el rival no',
+    uso: 'Se mira de dónde salieron los puntos y quiénes estaban. No es un rasgo del equipo',
+    familia: 'K · Rendimiento (play-by-play)',
+  },
 ];
 EXTRAS.forEach((x) => { if (!entradas.some(e => e.sigla === x.sigla)) entradas.push(x); });
 

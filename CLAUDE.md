@@ -412,7 +412,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=417`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=418`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -720,4 +720,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 191 · LA VISTA DE RESPUESTAS DE LAS ENCUESTAS · resumen, por persona y CSV (2026-12-14) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 193 · LA AUDITORÍA DE SEGURIDAD · reglas que no se rompen (2026-12-27) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

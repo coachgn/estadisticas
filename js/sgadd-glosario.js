@@ -10,7 +10,7 @@
    definición está mal, se corrige en el manual del motor — que es la fuente
    que el club audita — y se vuelve a generar.
 
-   76 entradas.
+   78 entradas.
    ===================================================================== */
 
 const SGADD_GLOSARIO = (function () {
@@ -510,11 +510,27 @@ const SGADD_GLOSARIO = (function () {
     familia: "J · Ratings",
   },
   {
+    sigla: "BACHE",
+    nombre: "Bache",
+    formula: "3 minutos o más sin anotar y 8 puntos o más del rival; fuerte, 10 o más",
+    lectura: "Un tramo de ESE partido en el que no anotaste y el rival sí",
+    uso: "Se miran en el video las pérdidas y los tiros errados del tramo y cómo se cortó. No es un rasgo del equipo",
+    familia: "K · Rendimiento (play-by-play)",
+  },
+  {
     sigla: "IDE",
     nombre: "Índice de Disciplina Emocional",
     formula: "100 × (1 − errores seguidos de falta propia ≤ 5 s o técnica/antideportiva ≤ 10 s / errores)",
     lectura: "Qué parte de sus errores (pérdidas y tiros errados) NO terminan en una falta suya por frustración",
     uso: "Más es mejor. Bajo: reacciona a sus errores con faltas o técnicas",
+    familia: "K · Rendimiento (play-by-play)",
+  },
+  {
+    sigla: "RÁFAGA",
+    nombre: "Ráfaga",
+    formula: "el mismo tramo visto desde el otro lado: el bache del rival",
+    lectura: "Un tramo de ESE partido en el que anotaste y el rival no",
+    uso: "Se mira de dónde salieron los puntos y quiénes estaban. No es un rasgo del equipo",
     familia: "K · Rendimiento (play-by-play)",
   },
   {

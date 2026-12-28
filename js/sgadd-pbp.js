@@ -1593,14 +1593,17 @@ const SGADD_PBP = (function () {
   }
 
   /** Una media cancha con los tiros como círculos (convertidos) y cruces (errados). */
-  function canchaConTiros(lista, rotulo) {
+  function marcasTiros(lista) {
     let c = 0;
     const marcas = (lista || []).map((p) => {
       const x = 150 - p[0], y = p[1];
       if (p[2]) { c++; return `<circle class="pbp-tiro-c" cx="${x}" cy="${y}" r="1.6"/>`; }
       return `<path class="pbp-tiro-e" d="M${x - 1.3} ${y - 1.3}L${x + 1.3} ${y + 1.3}M${x + 1.3} ${y - 1.3}L${x - 1.3} ${y + 1.3}"/>`;
     }).join('');
-    const n = (lista || []).length;
+    return { marcas: marcas, c: c, n: (lista || []).length };
+  }
+  function canchaConTiros(lista, rotulo) {
+    const { marcas, c, n } = marcasTiros(lista);
     return `<svg class="pbp-mapa w-full max-w-md" viewBox="-4 -4 158 148" role="img" aria-label="${esc(rotulo)}: ${c} de ${n} tiros de campo convertidos">
       <g pointer-events="none">${marcas}</g>${lineasCancha(GEOMETRIA)}</svg>
       <p class="text-[11px] font-mono text-ink mt-1">${c}/${n} tiros de campo ubicados${n ? ' · ' + num(100 * c / n) + ' %' : ''}</p>`;
@@ -1662,6 +1665,7 @@ const SGADD_PBP = (function () {
       maxF = Math.max(maxF, d); maxC = Math.min(maxC, d);
     }
     const min = (sg) => Math.round(sg / 60);
+    const carril = carrilBaches(pp, x, W, M);
     return `<div class="pbp-bloque" data-pbp-listo="1">
       <svg class="momentum-svg" viewBox="0 0 ${W} ${H}" role="img"
         aria-label="Diferencia de puntos de ${esc(paq.equipo)} contra ${esc(pp.rival)} a lo largo del partido">
@@ -1692,14 +1696,14 @@ const SGADD_PBP = (function () {
         <text x="1" y="${(+y(tope) + 3).toFixed(1)}">+${tope}</text>
         <text x="1" y="${(+y(0) + 2.5).toFixed(1)}">0</text>
         <text x="1" y="${(+y(-tope) + 3).toFixed(1)}">−${tope}</text>
-        ${etiquetas}
+        ${etiquetas}${carril}
       </svg>
       <p class="text-[11px] text-ink mt-1 leading-snug">
         <span class="mm-pos">▲ ${esc(paq.equipo)} arriba</span> ${min(arriba)}' ·
         <span class="mm-neg">▼ ${esc(pp.rival)} arriba</span> ${min(abajo)}' ·
         máxima ventaja <b class="font-mono mm-pos">${signo(maxF, 0)}</b> · máxima desventaja <b class="font-mono mm-neg">${signo(maxC, 0)}</b> ·
         cambios de líder <b class="font-mono">${cambios}</b> · empates <b class="font-mono">${empates}</b></p>
-      ${quiebresHtml(paq, pp, ctx)}
+      ${quiebresHtml(paq, pp, ctx)}${bachesHtml(paq, pp, ctx)}
     </div>`;
   }
 
@@ -1911,6 +1915,235 @@ const SGADD_PBP = (function () {
     if (typeof SGADD_RENDIMIENTO !== 'undefined') return SGADD_RENDIMIENTO.vista;
     try { return require('./sgadd-rendimiento.js').vista; } catch (e) { return null; }
   };
+
+  /* ========================================= BACHES Y RÁFAGAS (PURO)
+
+     Punto 194. La ingesta detecta los tramos sin anotar y arma cómo fueron
+     (`partidosPbp[].baches`, ver motorstats-ingestion/src/pbp/baches.js);
+     acá solo se dibuja. Se DESCRIBE: cuentas, nunca porcentajes ni causas.
+     Sin el campo, o con el campo roto, no aparece nada. */
+  const ORIGEN_BACHE = { ROBO: 'Tras robo', RO: 'Tras rebote ofensivo', RD: 'Tras rebote defensivo', TL: 'En libres', OTRO: 'Resto' };
+  const FIN_BACHE = [['PP', 'pp', 'pérdida', 'pérdidas'], ['T3', 't3', 'triple errado', 'triples errados'],
+    ['T2', 't2', 'doble errado', 'dobles errados'], ['TL', 'tl', 'viaje de libres errado', 'viajes de libres errados']];
+
+  /** El campo `baches` del partido, validado entero; roto o ausente → null. PURA. */
+  function bachesDe(pp) {
+    const b = pp && pp.baches;
+    if (!b || typeof b !== 'object' || b.v !== 1) return null;
+    const num_ = (v) => typeof v === 'number' && isFinite(v);
+    const ent = (v) => Number.isInteger(v) && v >= -1;
+    const nat = (v) => Number.isInteger(v) && v >= 0;
+    const lista = (v) => Array.isArray(v);
+    const C = b.corte, P = b.partido;
+    if (!C || ![C.seg, C.pts, C.ptsFuerte].every(num_)) return null;
+    const cuentas = (c) => !!c && ['pp', 't3', 't2', 'tl'].every((k) => nat(c[k]));
+    if (!P || !cuentas(P.favor) || !cuentas(P.contra) || !lista(b.lista)) return null;
+    const sano = (x) => !!x && (x.lado === 'propio' || x.lado === 'rival') && num_(x.t0) && num_(x.t1) && x.t0 >= 0 && x.t1 >= x.t0
+      && num_(x.pts) && x.pts > 0 && typeof x.fuerte === 'boolean'
+      && lista(x.fin) && x.fin.every((f) => lista(f) && FIN_BACHE.some((t) => t[0] === f[0]) && ent(f[1]) && ent(f[2]) && f[2] <= 2)
+      && lista(x.puntos) && x.puntos.every((q) => lista(q) && ent(q[0]) && nat(q[1]) && Object.prototype.hasOwnProperty.call(ORIGEN_BACHE, q[2]) && ent(q[3]))
+      && x.puntos.reduce((s, q) => s + q[1], 0) === x.pts
+      && (x.tiros === null || (!!x.tiros && lista(x.tiros.favor) && lista(x.tiros.contra) && x.tiros.favor.every(nat) && x.tiros.contra.every(nat)))
+      && lista(x.tm) && x.tm.every(minutoSano) && (x.corte === null || corteSano(x.corte));
+    const seg_ = (v) => v === null || (num_(v) && v >= 0);
+    const txt = (v) => v === null || typeof v === 'string';
+    const salidaSana = (s) => s === null || (!!s && ((s.tipo === 'PTS' && (s.dir === undefined || s.dir === 0 || s.dir === 1)) || (FIN_BACHE.some((t) => t[0] === s.tipo) && ent(s.k) && seg_(s.s) && (s.dir === undefined || s.dir === 0 || s.dir === 1))));
+    const minutoSano = (m) => !!m && num_(m.t) && (m.propio === 0 || m.propio === 1) && nat(m.pts) && nat(m.sin) && nat(m.ptsDesp) && salidaSana(m.salida);
+    const corteSano = (c) => !!c && ent(c.k) && nat(c.pts) && num_(c.t) && ['1P', '2P', '3P'].indexOf(c.tipo) !== -1 && txt(c.origen) && seg_(c.s) && txt(c.fam) && ent(c.kAst);
+    return b.lista.every(sano) ? b : null;
+  }
+
+  /** El orden de las tarjetas y sus números: baches antes que ráfagas; fuertes antes, después por puntos. */
+  function bachesOrdenados(b) {
+    const orden = (a, c) => (c.fuerte - a.fuerte) || (c.pts - a.pts) || (a.t0 - c.t0);
+    return b.lista.filter((x) => x.lado === 'propio').sort(orden).concat(b.lista.filter((x) => x.lado === 'rival').sort(orden));
+  }
+  /* Cómo se destrabó: las palabras de cada origen del reloj y de cada zona. */
+  const ORIGEN_CORTE = { RD: 'tras rebote defensivo', RO: 'tras rebote ofensivo propio', ROBO: 'tras un robo', SAQUE: 'tras saque de fondo',
+    MUERTA: 'desde pelota muerta', FALTA: 'después de una falta recibida', PERIODO: 'en el arranque del cuarto', TL: 'en la línea de libres' };
+  const ZONA_DOBLE = { aro: 'en el aro', corta: 'de media corta', mediaLateral: 'de media lateral', mediaFrontal: 'de media frontal' };
+  const ZONA_TRIPLE = { tripleEsquina: 'de esquina', tripleLateral: 'lateral', tripleFrontal: 'frontal' };
+  const SALIDA_MINUTO = { PP: 'Pérdida de', T3: 'Triple errado de', T2: 'Doble errado de', TL: 'Libres errados de' };
+
+  const nombreTramo = (x) => (x.lado === 'propio' ? 'Bache' : 'Ráfaga') + (x.fuerte ? ' fuerte' : '');
+
+  /** La tira numerada bajo el gráfico del momentum. Sin tramos devuelve ''. */
+  function carrilBaches(pp, x, W, M) {
+    const b = bachesDe(pp);
+    if (!b || !b.lista.length) return '';
+    const lista = bachesOrdenados(b);
+    const rotulo = lista.map((t, i) => (i + 1) + ': ' + nombreTramo(t).toLowerCase() + ' de ' + mmss(t.t1 - t.t0)).join('; ');
+    const marcas = lista.map((t, i) => {
+      const a = Math.min(+x(t.t0), W - 2), z = Math.min(+x(t.t1), W - 2);
+      return `<rect class="mo-carril ${t.lado === 'propio' ? 'mo-carril-b' : 'mo-carril-r'}" x="${a.toFixed(1)}" y="103" width="${Math.max(4, z - a).toFixed(1)}" height="7" rx="1"><title>${i + 1}. ${nombreTramo(t)} · ${mmss(t.t1 - t.t0)}</title></rect>
+        <text class="mo-carril-t" x="${((a + z) / 2).toFixed(1)}" y="108.4" text-anchor="middle">${i + 1}</text>`;
+    }).join('');
+    return `<g class="mo-carril-g" aria-label="${esc('Tramos sin anotar. ' + rotulo)}">${marcas}</g>`;
+  }
+
+  /** «2.º cuarto 6:40» de un instante; el final de un tramo que cae en el corte pertenece al cuarto que termina. */
+  function instante(t, esFin) {
+    const q = periodoDeT(esFin ? Math.max(0, t - 0.001) : t);
+    return { rot: q.rot, reloj: mmss(esFin ? q.resta - 0.001 : q.resta) };
+  }
+
+  function canchaTramo(pp, indices, clave, rotulo) {
+    const todos = pp.tiros && pp.tiros[clave];
+    if (!indices || !Array.isArray(todos)) return '';
+    const lista = indices.map((i) => todos[i]).filter(Boolean);
+    if (!lista.length) return '';
+    const { marcas, c, n } = marcasTiros(lista);
+    return `<svg class="pbp-mapa bache-cancha" viewBox="-4 -4 158 148" role="img" aria-label="${esc(rotulo)}: ${c} de ${n} ${n === 1 ? 'tiro de campo convertido' : 'tiros de campo convertidos'}">
+      <g pointer-events="none">${marcas}</g>${lineasCancha(GEOMETRIA)}</svg>
+      <p class="text-[10px] font-mono dato-sec">${n} ${n === 1 ? 'tiro ubicado' : 'tiros ubicados'} · ○ ${c} · ✕ ${n - c}</p>`;
+  }
+
+  function bachesHtml(paq, pp, ctx) {
+    const b = bachesDe(pp);
+    if (!b) return '';
+    const quien = (k) => (k >= 0 && (pp.ids || [])[k] != null ? esc(etiquetaJ(paq, pp, k)) : 'sin jugador');
+    const lista = bachesOrdenados(b);
+    const minutos = num(b.corte.seg / 60, b.corte.seg % 60 ? 1 : 0);
+
+    const terminaron = (t) => FIN_BACHE.map(([tipo, , uno, varios]) => {
+      const de = t.fin.filter((f) => f[0] === tipo);
+      if (!de.length) return '';
+      const por = new Map();
+      de.forEach((f) => por.set(f[1], (por.get(f[1]) || 0) + 1));
+      const nombres = Array.from(por, ([k, n]) => quien(k) + (n > 1 ? ' ×' + n : '')).join(', ');
+      return `<li class="text-xs text-white"><b class="font-mono">${de.length}</b> ${de.length === 1 ? uno : varios} <span class="dato-sec">· ${nombres}</span></li>`;
+    }).join('');
+
+    const anotaron = (t) => {
+      const chips = Object.keys(ORIGEN_BACHE).map((o) => {
+        const s = t.puntos.filter((q) => q[2] === o).reduce((a, q) => a + q[1], 0);
+        return s ? `<span class="bache-chip">${ORIGEN_BACHE[o]} <b class="font-mono">${s}</b></span>` : '';
+      }).join('');
+      const prf = new Map();
+      const de = (k) => { if (!prf.has(k)) prf.set(k, { k: k, pts: 0, ast: 0 }); return prf.get(k); };
+      t.puntos.forEach((q) => { if (q[0] >= 0) de(q[0]).pts += q[1]; if (q[3] >= 0) de(q[3]).ast += q[1]; });
+      const top = Array.from(prf.values()).sort((a, c) => (c.pts + c.ast) - (a.pts + a.ast) || c.pts - a.pts)[0];
+      return `<div class="bache-chips">${chips}</div>
+        ${top ? `<p class="text-xs text-ink mt-1">Generó más: <b>${quien(top.k)}</b> · <span class="font-mono">${top.pts} pts${top.ast ? ' + ' + top.ast + (top.ast === 1 ? ' asistido' : ' asistidos') : ''}</span></p>` : ''}`;
+    };
+
+    const relojBarra = (t) => {
+      const n = [0, 1, 2].map((i) => t.fin.filter((f) => f[2] === i).length);
+      const sin = t.fin.filter((f) => f[2] < 0).length;
+      if (!t.fin.length) return '';
+      return `<p class="text-[10px] uppercase tracking-wider text-muted mt-2 mb-1">Reloj de posesión de esos finales</p>
+        <div class="bache-reloj">${n.map((c, i) => `<span class="bache-seg${c ? ' bache-seg-on' : ''}">${['0-7', '8-17', '18-24'][i]} s <b class="font-mono">${c}</b></span>`).join('')}${sin ? `<span class="bache-seg bache-seg-sin">sin dato <b class="font-mono">${sin}</b></span>` : ''}</div>`;
+    };
+
+    const enCancha = (t) => {
+      const c = canchaEnVentana(pp, t.t0, t.t1);
+      if (!c) return '';
+      const fila = (rot, segs) => `<p class="text-[11px] text-ink"><span class="dato-sec">${rot}:</span> ${Object.keys(segs).sort((x, y) => segs[y] - segs[x])
+        .map((k) => quien(+k) + ' <span class="font-mono dato-sec">' + mmss(segs[k]) + '</span>').join(' · ')}</p>`;
+      return `<div class="mt-2" data-bache-cancha="1"><p class="text-[10px] uppercase tracking-wider text-muted">En cancha</p>${fila(esc(paq.equipo), c.segF)}${fila(esc(pp.rival), c.segC)}</div>`;
+    };
+
+    const comoSeDestrabo = (t) => {
+      /* Una secuencia: cada minuto pedido, con qué salió y qué siguió, y lo que destrabó. */
+      const bache = t.lado === 'propio';
+      const paso = (hora, texto, extra) => `<li class="bache-paso"${extra || ''}><span class="bache-hora font-mono">${hora}</span><span class="bache-paso-t">${texto}</span></li>`;
+      const quienFue = (tipo) => (tipo === '1P' ? 'libre' : (tipo === '3P' ? 'triple' : 'doble'));
+      /* El texto de cada dato suelto: propio de la tabla, nunca heredado de Object. */
+      const de = (tabla, clave) => (Object.prototype.hasOwnProperty.call(tabla, clave) ? tabla[clave] : null);
+      /* Segundos de posesión: 0 se omite y 1 va en singular. */
+      const alSegundo = (s, sufijo) => {
+        const n = s != null ? Math.round(s) : 0;
+        return n > 1 ? 'a los ' + n + ' s' + sufijo : (n === 1 ? (sufijo ? 'al segundo' + sufijo : 'a 1 s') : null);
+      };
+      const frase = (c) => {
+        if (c.tipo === '1P') return ['de libre', alSegundo(c.s, ''), c.kAst >= 0 ? 'con pase de ' + quien(c.kAst) : null].filter(Boolean).join(', ') + '.';
+        const zona = de(c.tipo === '2P' ? ZONA_DOBLE : ZONA_TRIPLE, c.fam);
+        return [quienFue(c.tipo) + (zona ? ' ' + zona : ''), de(ORIGEN_CORTE, c.origen), alSegundo(c.s, ''),
+          c.kAst >= 0 ? 'con pase de ' + quien(c.kAst) : null].filter(Boolean).join(', ') + '.';
+      };
+      /* Si el tramo cruza de cuarto, cada reloj dice de cuál. */
+      const cruza = periodoDeT(t.t0).n !== periodoDeT(Math.max(0, t.t1 - 0.001)).n;
+      const hora = (seg, esFin) => {
+        const x = instante(seg, esFin), n = periodoDeT(esFin ? Math.max(0, seg - 0.001) : seg).n;
+        return !cruza ? x.reloj : (n <= 4 ? n + '.º ' : 'supl.' + (n > 5 ? ' ' + (n - 4) : '') + ' ') + x.reloj;
+      };
+      const ultimo = t.tm[t.tm.length - 1];
+      /* «En la salida del minuto» solo si nada pasó en el medio (`dir` 1; sin el dato, no). */
+      const enLaSalida = !!(t.corte && ultimo && ultimo.salida && ultimo.salida.tipo === 'PTS' && ultimo.salida.dir === 1);
+      const pasos = t.tm.map((m) => {
+        const minuto = paso(hora(m.t, false), `<b>${m.propio ? 'Minuto nuestro' : 'Minuto del rival'}.</b> Iban ${bache ? '0-' + m.pts : m.pts + '-0'} en el tramo.`, ' data-paso="minuto"');
+        const s = m.salida;
+        const salida = s && s.tipo !== 'PTS'
+          ? paso('', `${s.dir === 1 ? 'Salida del minuto' : 'Primer final después del minuto'} · ${SALIDA_MINUTO[s.tipo]} ${quien(s.k)}${alSegundo(s.s, ' de posesión') ? ' ' + alSegundo(s.s, ' de posesión') : ''}.`, ' data-paso="salida"') : '';
+        return minuto + salida;
+      });
+      if (ultimo && !enLaSalida) {
+        const mas = Math.max(0, ultimo.sin - (ultimo.salida && ultimo.salida.tipo !== 'PTS' ? 1 : 0));
+        const partes = [];
+        if (mas) partes.push(mas + (mas === 1 ? ' final más sin puntos' : ' finales más sin puntos'));
+        if (ultimo.ptsDesp) partes.push(ultimo.ptsDesp + (ultimo.ptsDesp === 1 ? ' punto ' : ' puntos ') + (bache ? 'del rival' : (ultimo.ptsDesp === 1 ? 'nuestro' : 'nuestros')));
+        if (partes.length) pasos.push(paso('', 'Después · ' + partes.join(' y ') + '.', ' data-paso="despues"'));
+      }
+      const sinMinuto = t.tm.length ? '' : ' Sin minuto pedido en el tramo.';
+      if (t.corte) {
+        const verbo = bache ? 'Lo destrabó' : 'Lo cortó';
+        const despues = ultimo ? ' ' + mmss(t.corte.t - ultimo.t) + ' después del minuto.' : '';
+        const cabeza = enLaSalida ? verbo + ' en la salida del minuto: ' + quien(t.corte.k) + ', ' : verbo + ' ' + quien(t.corte.k) + ': ';
+        pasos.push(paso(hora(t.corte.t, true), `<b>${cabeza}</b>${frase(t.corte)}${despues}${sinMinuto}`, ' data-paso="corte"'));
+      } else {
+        pasos.push(paso(hora(t.t1, true), `<b>Terminó el partido sin ${bache ? 'destrabarlo' : 'cortarlo'}.</b>${sinMinuto}`, ' data-paso="corte"'));
+      }
+      return `<div class="mt-2" data-bache-secuencia="1"><p class="text-[10px] uppercase tracking-wider text-muted mb-1">${bache ? 'Cómo se destrabó' : 'Cómo se cortó'}</p>
+        <ol class="bache-pasos${cruza ? ' bache-pasos-cruza' : ''} text-[11px] text-ink">${pasos.join('')}</ol></div>`;
+    };
+
+    const contraPartido = (t) => {
+      const entero = b.partido[t.lado === 'propio' ? 'favor' : 'contra'];
+      const total = entero.pp + entero.t3 + entero.t2 + entero.tl;
+      const n = t.fin.length;
+      const filas = FIN_BACHE.map(([tipo, k, uno, varios]) => {
+        const c = t.fin.filter((f) => f[0] === tipo).length;
+        return c ? `<li class="text-[11px] text-ink"><span class="font-mono">${c}</span> ${c === 1 ? uno : varios} entre <span class="font-mono">${n}</span> ${n === 1 ? 'final' : 'finales'} sin puntos; en todo el partido, <span class="font-mono">${entero[k]}</span> de <span class="font-mono">${total}</span>.</li>` : '';
+      }).join('');
+      return filas ? `<div class="mt-2"><p class="text-[10px] uppercase tracking-wider text-muted">Contra el partido${t.lado === 'rival' ? ' del rival' : ''}</p><ul>${filas}</ul></div>` : '';
+    };
+
+    const primerBache = lista.findIndex((t) => t.lado === 'propio');
+    const tarjeta = (t, i) => {
+      const bache = t.lado === 'propio';
+      const ini = instante(t.t0, false), fin = instante(t.t1, true);
+      const parcial = bache ? '0-' + t.pts : t.pts + '-0';
+      const seco = bache ? 'favor' : 'contra', anota = bache ? 'contra' : 'favor';
+      return `<details class="pbp-detalle pbp-sub bache-card mt-2" data-bache="${i + 1}" data-bache-lado="${t.lado}"${i === primerBache ? ' open' : ''}>
+        <summary class="cursor-pointer select-none text-xs text-white">
+          <span class="bache-num ${bache ? 'bache-num-b' : 'bache-num-r'}">${i + 1}</span>
+          <span class="min-w-0"><b>${nombreTramo(t)}</b> · ${mmss(t.t1 - t.t0)} sin anotar${bache ? '' : ' el rival'} · parcial <b class="font-mono ${bache ? 'mm-neg' : 'mm-pos'}">${parcial}</b> · <span class="dato-sec">${ini.rot} ${ini.reloj} → ${fin.rot === ini.rot ? '' : fin.rot + ' '}${fin.reloj}</span></span>
+        </summary>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-wider text-muted mb-1">${bache ? 'Cómo terminamos' : 'Cómo terminaron ellos'} · pérdidas y tiros errados: ${t.fin.length} ${t.fin.length === 1 ? 'final' : 'finales'}</p>
+            <ul>${terminaron(t)}</ul>${relojBarra(t)}
+            ${canchaTramo(pp, t.tiros && t.tiros[seco], seco, 'Tiros errados de ' + (bache ? paq.equipo : pp.rival) + ' en el tramo')}
+          </div>
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-wider text-muted mb-1">${bache ? 'Cómo anotaron' : 'Cómo anotamos'} · ${t.pts} puntos</p>
+            ${anotaron(t)}
+            ${canchaTramo(pp, t.tiros && t.tiros[anota], anota, 'Tiros de ' + (bache ? pp.rival : paq.equipo) + ' en el tramo')}
+          </div>
+        </div>
+        ${enCancha(t)}${comoSeDestrabo(t)}${contraPartido(t)}
+      </details>`;
+    };
+
+    const sinBaches = primerBache === -1
+      ? `<p class="text-[11px] text-ink mt-1" data-sin-baches="1">No hubo tramos de ${minutos} minutos sin anotar con ${b.corte.pts} puntos o más del rival.</p>` : '';
+    return `<div class="mt-3" data-baches="1">
+      <h5 class="text-[11px] uppercase tracking-wider text-muted">Baches y ráfagas</h5>
+      ${sinBaches}${lista.map(tarjeta).join('')}
+      <p class="text-[11px] dato-sec mt-2 leading-snug">Bache: ${minutos} minutos o más sin anotar y ${b.corte.pts} puntos o más del rival; fuerte, ${b.corte.ptsFuerte} o más. Es lo que pasó en este partido, no un rasgo del equipo.</p>
+      <p class="text-[11px] dato-sec leading-snug">Final: cada pérdida, tiro o viaje a la línea sin puntos; un rebote ofensivo suma otro final.</p>
+    </div>`;
+  }
 
   /** Cada jugador, tramo continuo en cancha con su +/- (el de SU equipo). PURA. */
   function rotacionesDe(pp) {
@@ -3977,11 +4210,13 @@ const SGADD_PBP = (function () {
   }
 
   /* Al imprimir se abren todas las secciones: un <details> cerrado no sale
-     en el papel. Se devuelven como estaban. */
+     en el papel. Se devuelven como estaban.
+     Las tarjetas de baches van aparte: el Momentum del post-partido no
+     vive dentro de un `.pbp-bloque`. */
   if (typeof window !== 'undefined' && window.addEventListener && typeof document !== 'undefined') {
     let cerradas = [];
     window.addEventListener('beforeprint', () => {
-      cerradas = Array.prototype.slice.call(document.querySelectorAll('.pbp-bloque details:not([open])'));
+      cerradas = Array.prototype.slice.call(document.querySelectorAll('.pbp-bloque details:not([open]), details.bache-card:not([open])'));
       cerradas.forEach(d => d.setAttribute('open', ''));
     });
     window.addEventListener('afterprint', () => { cerradas.forEach(d => d.removeAttribute('open')); cerradas = []; });
@@ -3993,7 +4228,7 @@ const SGADD_PBP = (function () {
     rotacionesCard, diagnosticoZonas, diagnosticoJugador, cruceZonas, diagnosticoRival, rivalFriasHtml, espacioRival, fodaPbp, cuartosPatrones, juegoPorCuartoHtml, cuartosCruzadoHtml, espacioCuartos, marcasDiagnostico, lecturaTactica, colorDelta, varaHex,
     activa, espacio, espacioJugador, espacioQuintetosJugador, quintetosJugador, onOffDe, avisoSinCapa, espacioRendimiento, espacioConclusiones, montarPendientes, activar, apellido, pedir, _cache: cache,
     partidoDe, mapaPartido, momentumPartido, quintetosPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
-    quiebres, quiebresHtml, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
+    quiebres, quiebresHtml, bachesDe, bachesHtml, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
     relojTabla, relojIdentidad, relojPerfilJugador, relojEquipo, relojJugador, relojPartido, relojReparto, FRANJAS_RELOJ,
     relojScouting, relojQuienes, relojMetodologiaHtml, relojAyuda, METODOLOGIA_RELOJ, RELOJ_MINIMOS, FUERA_DE_FRANJA,
     relojSintesis, relojBarras, relojMapaTiro, relojCeldas, relojMapas, relojTendencias, relojTendenciasHtml, paqFranja,

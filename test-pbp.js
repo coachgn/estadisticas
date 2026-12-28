@@ -718,6 +718,7 @@ function paquete(equipo) {
   const ordenTabs = JSON.parse(vm.runInContext('JSON.stringify(equiposTabsOfrecidas().map(t => t.id))', conCapa));
   check('Equipos: cierra igual que Jugadores · Partidos · Quintetos · Mapa de tiro · Diagnóstico',
     ordenTabs.slice(-4).join() === 'partidos,pbp,pbp-tiro,diagnostico', ordenTabs);
+  check('al imprimir también se abren las tarjetas de baches, que viven fuera de .pbp-bloque', /beforeprint[\s\S]{0,300}details\.bache-card:not\(\[open\]\)/.test(srcPbp));
   check('al imprimir se abren las secciones cerradas y después se devuelven', /beforeprint[\s\S]*details:not\(\[open\]\)/.test(srcPbp) && /afterprint/.test(srcPbp));
   const css = fs.readFileSync('./index.html', 'utf8');
   check('el resaltado vive en el <style> (nodos inyectados) y el hover solo en pantalla',
@@ -1360,6 +1361,110 @@ function paquete(equipo) {
           && (!qq.desventaja || (qq.desventaja.dif === Math.min.apply(null, d) && qq.desventaja.cancha)); }));
       check('paquete real: ningún HTML del partido sale con undefined ni NaN', conT.every(x => !/undefined|NaN/.test(P.momentumPartido(pr2, x, { foco: [] }) + P.rotacionesPartido(pr2, x, null) + P.lecturaPartido(pr2, x, null) + P.planRelojHtml(pr2, x))));
     }
+  }
+
+  /* ===== Baches y ráfagas en el momentum (punto 194) */
+  {
+    console.log('\n── Baches y ráfagas del post-partido');
+    const nombres = {}; const ids = [];
+    for (let i = 0; i < 12; i++) { ids.push(String(100 + i)); nombres[String(100 + i)] = [(i < 6 ? 'PROPIO' : 'RIVAL') + i + ', X', String(i + 4)]; }
+    const linea = [[0, 0, 0], [200, 2, 0], [500, 2, 11], [700, 4, 11], [900, 13, 11], [1200, 13, 23], [2400, 40, 44]];
+    const tramos = [[0, 2400, [0, 1, 2, 3, 4], [6, 7, 8, 9, 10], 0, -4, 1]];
+    const sinCampo = { id: 'p1', fecha: '2026-01-01', rival: 'RIVAL', linea, periodos: [[1, 0]], final: [40, 44], nombres, ids, tramos,
+      tiros: { favor: [[70, 20, 0, 0], [60, 90, 0, 9], [75, 20, 1, 0]], contra: [[75, 30, 1, 0], [70, 40, 0, 0]] } };
+    const paq = { equipo: 'PROPIO', jugadores: {}, liga: {} };
+    const minuto = (t, propio, o) => Object.assign({ t, propio, pts: 0, salida: null, sin: 0, ptsDesp: 0 }, o);
+    const tramo = (o) => Object.assign({ lado: 'propio', t0: 200, t1: 452, pts: 11, fuerte: true,
+      fin: [['PP', 0, 0], ['PP', 1, -1], ['T3', 2, 2], ['T3', 2, 2], ['T2', 3, 1], ['TL', 4, -1]],
+      puntos: [[6, 7, 'ROBO', -1], [6, 2, 'OTRO', 7], [8, 2, 'RO', 6]], tiros: { favor: [0, 1], contra: [0, 1] },
+      tm: [minuto(370, 1, { pts: 7, salida: { tipo: 'T3', k: 2, s: 14, dir: 1 }, sin: 4, ptsDesp: 4 })],
+      corte: { k: 5, pts: 2, t: 452, tipo: '2P', origen: 'RO', s: 3, fam: 'aro', kAst: -1 } }, o);
+    const campo = (lista) => ({ v: 1, corte: { seg: 180, pts: 8, ptsFuerte: 10 },
+      partido: { favor: { pp: 14, t3: 17, t2: 16, tl: 1 }, contra: { pp: 10, t3: 9, t2: 8, tl: 0 } }, lista });
+    const bache2 = tramo({ t0: 900, t1: 1100, pts: 8, fuerte: false, puntos: [[9, 8, 'TL', -1]], fin: [['T2', 0, 0]], tm: [], corte: null, tiros: null });
+    const bacheMayor = tramo({ t0: 1500, t1: 1700, pts: 9, fuerte: false, puntos: [[9, 9, 'OTRO', -1]], tm: [], corte: { k: -1, pts: 1, t: 1700, tipo: '1P', origen: 'TL', s: null, fam: null, kAst: -1 } });
+    const rafaga = tramo({ lado: 'rival', t0: 590, t1: 900, pts: 12, fuerte: true, puntos: [[1, 12, 'RD', -1]], fin: [['PP', 7, 1]], tm: [], corte: { k: 8, pts: 3, t: 900, tipo: '3P', origen: 'SAQUE', s: 9, fam: 'tripleFrontal', kAst: 9 } });
+    const pp = Object.assign({}, sinCampo, { baches: campo([tramo(), rafaga, bache2, bacheMayor]) });
+    const h = P.bachesHtml(paq, pp, null);
+    const tarjetas = (x) => (x.match(/<details class="pbp-detalle pbp-sub bache-card/g) || []).length;
+    check('con el campo: una tarjeta por tramo y la línea de método', tarjetas(h) === 4 && /Bache: 3 minutos o más sin anotar y 8 puntos o más del rival; fuerte, 10 o más\./.test(h));
+    check('orden: baches antes (fuerte, después por puntos) y la ráfaga al final, aunque sume más',
+      JSON.stringify((h.match(/<b>(Bache|Ráfaga)( fuerte)?<\/b>/g) || [])) === JSON.stringify(['<b>Bache fuerte</b>', '<b>Bache</b>', '<b>Bache</b>', '<b>Ráfaga fuerte</b>'])
+      && h.indexOf('parcial <b class="font-mono mm-neg">0-9') < h.indexOf('parcial <b class="font-mono mm-neg">0-8'));
+    check('solo el primer bache va abierto', (h.match(/data-bache-lado="[a-z]+" open/g) || []).length === 1 && /data-bache="1" data-bache-lado="propio" open/.test(h));
+    check('encabezado: duración, parcial y cuarto con reloj de inicio a fin', /4:12 sin anotar · parcial <b class="font-mono mm-neg">0-11<\/b> · <span class="dato-sec">1\.º cuarto 6:40 → 2:28<\/span>/.test(h), (h.match(/<summary[\s\S]*?<\/summary>/) || [''])[0]);
+    check('cómo terminamos: cuentas con quién', /<b class="font-mono">2<\/b> pérdidas/.test(h) && /#4 Propio0, #5 Propio1/.test(h) && /2<\/b> triples errados <span class="dato-sec">· #6 Propio2 ×2/.test(h) && /1<\/b> viaje de libres errado/.test(h));
+    check('cómo anotaron: chips por origen y quién generó más con los asistidos', /Tras robo <b class="font-mono">7/.test(h) && /Tras rebote ofensivo <b class="font-mono">2/.test(h) && /Generó más: <b>#10 Rival6<\/b> · <span class="font-mono">9 pts \+ 2 asistidos/.test(h), (h.match(/Generó más[\s\S]{0,120}/) || [''])[0]);
+    check('barra de reloj: tres franjas con su cuenta y «sin dato» aparte', /0-7 s <b class="font-mono">1<\/b>/.test(h) && /8-17 s <b class="font-mono">1<\/b>/.test(h) && /18-24 s <b class="font-mono">2<\/b>/.test(h) && /sin dato <b class="font-mono">2<\/b>/.test(h));
+    const li = (x, p) => (x.match(new RegExp('data-paso="' + p + '"><span class="bache-hora font-mono">([^<]*)</span><span class="bache-paso-t">([\\s\\S]*?)</span></li>', 'g')) || []).map(y => y.replace(/^data-paso="\w+">/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    const uno = P.bachesHtml(paq, Object.assign({}, sinCampo, { baches: campo([tramo()]) }), null);
+    const seq = [li(uno, 'minuto'), li(uno, 'salida'), li(uno, 'despues'), li(uno, 'corte')].map(a => a.join(' | '));
+    check('cómo se destrabó: minuto, salida, lo que siguió y quién lo destrabó, con el reloj a la izquierda', seq[0] === '3:50 Minuto nuestro. Iban 0-7 en el tramo.'
+      && seq[1] === 'Salida del minuto · Triple errado de #6 Propio2 a los 14 s de posesión.' && seq[2] === 'Después · 3 finales más sin puntos y 4 puntos del rival.'
+      && seq[3] === '2:28 Lo destrabó #9 Propio5: doble en el aro, tras rebote ofensivo propio, a los 3 s. 1:22 después del minuto.' && /Cómo se destrabó/.test(uno), seq);
+    const cortado = (o) => P.bachesHtml(paq, Object.assign({}, sinCampo, { baches: campo([tramo(o)]) }), null);
+    const salida = cortado({ tm: [minuto(440, 0, { pts: 11, salida: { tipo: 'PTS', dir: 1 } })] });
+    check('si la salida del minuto fue la canasta: una sola línea, sin pasos del medio', /Minuto del rival\./.test(salida) && li(salida, 'salida').length === 0 && li(salida, 'despues').length === 0
+      && /Lo destrabó en la salida del minuto: #9 Propio5, <\/b>doble en el aro/.test(salida), li(salida, 'corte'));
+    const dos = cortado({ tm: [minuto(300, 1, { pts: 4, salida: { tipo: 'PP', k: 0, s: null, dir: 1 }, sin: 5, ptsDesp: 7 }), minuto(370, 0, { pts: 9, salida: { tipo: 'TL', k: 4, s: null, dir: 1 }, sin: 2, ptsDesp: 1 })] });
+    check('varios minutos: una salida por cada uno y «Después» solo tras el último; lo que es null se omite', li(dos, 'minuto').length === 2 && li(dos, 'salida').length === 2
+      && li(dos, 'salida')[0] === 'Salida del minuto · Pérdida de #4 Propio0.' && li(dos, 'despues').join() === 'Después · 1 final más sin puntos y 1 punto del rival.', [li(dos, 'salida'), li(dos, 'despues')]);
+    check('sin minuto lo dice en la línea final; sin corte, terminó el partido; el libre, en la línea de libres', /Lo destrabó sin jugador: <\/b>de libre\. Sin minuto pedido en el tramo\./.test(h)
+      && /Terminó el partido sin destrabarlo\.<\/b> Sin minuto pedido en el tramo\./.test(h) && !/undefined|null|NaN/.test(h));
+    check('en una ráfaga, «lo cortó», con el pase', /Lo cortó #12 Rival8: <\/b>triple frontal, tras saque de fondo, a los 9 s, con pase de #13 Rival9\./.test(h) && /Cómo se cortó/.test(h));
+    /* dir 0 (o ausente): no es «la salida del minuto», y los puntos de después no se pierden. */
+    const lejos = cortado({ tm: [minuto(370, 1, { pts: 7, salida: { tipo: 'T3', k: 2, s: 1 }, sin: 1, ptsDesp: 4 })] });
+    check('dir ausente: «Primer final después del minuto», con el segundo en singular', li(lejos, 'salida').join() === 'Primer final después del minuto · Triple errado de #6 Propio2 al segundo de posesión.'
+      && !/Salida del minuto/.test(lejos), li(lejos, 'salida'));
+    const tarde = cortado({ tm: [minuto(440, 1, { pts: 8, salida: { tipo: 'PTS', dir: 0 }, ptsDesp: 3 })] });
+    check('dir 0 y fue la canasta: «Lo destrabó» a secas, con los puntos del rival antes', li(tarde, 'despues').join() === 'Después · 3 puntos del rival.'
+      && !/salida del minuto/i.test(tarde) && /Lo destrabó #9 Propio5: <\/b>doble/.test(tarde), [li(tarde, 'despues'), li(tarde, 'corte')]);
+    const sinPts = cortado({ tm: [minuto(440, 1, { pts: 11, salida: { tipo: 'PTS', dir: 0 } })] });
+    check('dir 0 sin puntos en el medio: ni paso «Después» ni «salida»', li(sinPts, 'despues').length === 0 && !/salida del minuto/i.test(sinPts));
+    const cruce = cortado({ t0: 500, t1: 700, tm: [minuto(560, 1, { pts: 4 })], corte: { k: 5, pts: 1, t: 700, tipo: '1P', origen: 'TL', s: null, fam: null, kAst: -1 } });
+    check('si el tramo cruza de cuarto cada reloj dice cuál; el libre es «de libre»', /bache-pasos-cruza/.test(cruce) && li(cruce, 'minuto')[0].indexOf('1.º 0:40 ') === 0
+      && li(cruce, 'corte')[0].indexOf('2.º 8:20 Lo destrabó #9 Propio5: de libre.') === 0 && !/bache-pasos-cruza/.test(uno), [li(cruce, 'minuto'), li(cruce, 'corte')]);
+    const supl = cortado({ t0: 2300, t1: 2537, tm: [], corte: { k: 5, pts: 2, t: 2537, tipo: '2P', origen: 'constructor', s: 1, fam: 'toString', kAst: -1 } });
+    check('suplementario, 1 s en singular, y un origen o zona desconocidos no heredan nada de Object', li(supl, 'corte')[0].indexOf('supl. 2:43 Lo destrabó #9 Propio5: doble, a 1 s.') === 0 && !/function|native/.test(supl), li(supl, 'corte'));
+    const cero = cortado({ tm: [], corte: { k: 5, pts: 2, t: 452, tipo: '2P', origen: 'RD', s: 0, fam: null, kAst: -1 } });
+    check('con 0 segundos se omite el tiempo y nunca «a los 1 s»', /doble, tras rebote defensivo\./.test(cero) && !/a los [01] s\b/.test(cero + lejos + supl));
+    check('no juzga el minuto', !/funcion[oó]|sirvi[oó]|efectiv/i.test(uno + dos + salida));
+    check('contra el partido: cuentas sobre los ataques sin puntos del tramo y del partido', /<span class="font-mono">2<\/span> pérdidas entre <span class="font-mono">6<\/span> finales sin puntos; en todo el partido, <span class="font-mono">14<\/span> de <span class="font-mono">48<\/span>\./.test(h));
+    check('no dice «ataques sin puntos»: finales, con su aclaración', !/ataques sin puntos/.test(h) && /Cómo terminamos · pérdidas y tiros errados: 6 finales/.test(h)
+      && /Final: cada pérdida, tiro o viaje a la línea sin puntos; un rebote ofensivo suma otro final\./.test(h));
+    check('singular y plural de los contadores', /pérdidas y tiros errados: 1 final</.test(h) && /<span class="font-mono">1<\/span> doble errado entre <span class="font-mono">1<\/span> final sin puntos/.test(h)
+      && !/>1<\/span> (dobles|pérdidas|triples|viajes)|: 1 finales| 1 asistidos/.test(h) && /\+ 2 asistidos/.test(h)
+      && /\+ 1 asistido</.test(P.bachesHtml(paq, Object.assign({}, sinCampo, { baches: campo([tramo({ puntos: [[6, 10, 'ROBO', -1], [8, 1, 'TL', 6]] })]) }), null)));
+    check('en cancha: tiempo de cada uno, sale de los tramos', /data-bache-cancha/.test(h) && /#4 Propio0 <span class="font-mono dato-sec">4:12/.test(h));
+    check('mini canchas con aria-label y solo los tiros del tramo', /class="pbp-mapa bache-cancha"[^>]*aria-label="Tiros errados de PROPIO en el tramo: 0 de 2/.test(h) && /aria-label="Tiros de RIVAL en el tramo: 1 de 2/.test(h));
+    check('ráfaga: el mismo bloque dado vuelta, con su parcial a favor', /sin anotar el rival · parcial <b class="font-mono mm-pos">12-0/.test(h) && /Cómo terminaron ellos/.test(h) && /Cómo anotamos/.test(h) && /en todo el partido, <span class="font-mono">10<\/span> de <span class="font-mono">27<\/span>/.test(h));
+    check('sin juicio: ni «colapso», ni «porque», ni porcentajes, ni rating', !/colapso|porque|%|ORTG|PPP/i.test(h) && !/undefined|NaN/.test(h), (h.match(/.{40}(colapso|porque|%|ORTG|PPP|undefined|NaN).{20}/i) || [''])[0]);
+    const sinT = P.bachesHtml(paq, Object.assign({}, pp, { tramos: null }), null);
+    check('sin tramos de cancha no va «En cancha» y el resto sí', tarjetas(sinT) === 4 && !/data-bache-cancha/.test(sinT) && !/En cancha/.test(sinT));
+    const sinTiros = P.bachesHtml(paq, Object.assign({}, pp, { tiros: { favor: [], contra: [] } }), null);
+    check('sin tiros ubicados no se dibuja ninguna cancha', tarjetas(sinTiros) === 4 && !/bache-cancha"/.test(sinTiros));
+    const soloR = P.bachesHtml(paq, Object.assign({}, sinCampo, { baches: campo([rafaga]) }), null);
+    check('sin baches lo dice, y las ráfagas van igual', /No hubo tramos de 3 minutos sin anotar con 8 puntos o más del rival\./.test(soloR) && tarjetas(soloR) === 1 && !/ open>/.test(soloR));
+    const malo = Object.assign({}, nombres, { 100: ['<img src=x onerror=1>, Z', '9'] });
+    const hm = P.bachesHtml({ equipo: '<b>P</b>', jugadores: {}, liga: {} }, Object.assign({}, pp, { nombres: malo, rival: '<i>R</i>' }), null);
+    check('todo texto del paquete va escapado', !/<img src=x|<b>P<\/b>|<i>R<\/i>/i.test(hm) && /&lt;img/i.test(hm) && /&lt;i&gt;R/.test(hm));
+
+    const sinId = (x) => x.replace(/mo-\d+/g, 'mo-N');
+    const m0 = sinId(P.momentumPartido(paq, sinCampo, null));
+    const m1 = sinId(P.momentumPartido(paq, pp, null));
+    check('el momentum suma el carril numerado, con los mismos números que las tarjetas, y el bloque después de los quiebres',
+      (m1.match(/class="mo-carril mo-carril-b"/g) || []).length === 3 && (m1.match(/class="mo-carril mo-carril-r"/g) || []).length === 1
+      && /class="mo-carril-g" aria-label="Tramos sin anotar\. 1: bache fuerte de 4:12; 2: bache de 3:20; 3: bache de 3:20; 4: ráfaga fuerte de 5:10"/.test(m1)
+      && /<title>4\. Ráfaga fuerte/.test(m1) && m1.indexOf('data-quiebres') < m1.indexOf('data-baches') && /Mayor ventaja/.test(m1) && /Mayor desventaja/.test(m1));
+    const quitado = m1.replace(/<g class="mo-carril-g"[\s\S]*?<\/g>(?=\s*<\/svg>)/, '').replace(/<div class="mt-3" data-baches="1">[\s\S]*<\/div>(?=\n    <\/div>$)/, '');
+    check('sacando el carril y el bloque queda exactamente el HTML sin el campo', quitado === m0 && /data-quiebres/.test(m0) && !/mo-carril|data-baches|bache/i.test(m0), [quitado.length, m0.length]);
+    const rotos = [null, 'x', {}, { v: 2 }, Object.assign(campo([]), { partido: null }), campo(null), campo([tramo({ pts: 99 })]), campo([tramo({ lado: 'otro' })]),
+      campo([tramo({ fin: [['ZZ', 0, 0]] })]), campo([tramo({ puntos: [[1, 11, 'MAGIA', -1]] })]), campo([tramo({ tiros: { favor: 'x', contra: [] } })]), campo([tramo({ corte: 3 })]), campo([tramo({ corte: [5, 2] })]), campo([tramo({ tm: [[370, 1]] })]), campo([tramo({ tm: [minuto(1, 1, { salida: { tipo: 'ZZ' } })] })])];
+    check('campo roto: bachesDe da null y el momentum queda como sin el campo', rotos.every(r => { const x = Object.assign({}, sinCampo, { baches: r });
+      return P.bachesDe(x) === null && P.bachesHtml(paq, x, null) === '' && sinId(P.momentumPartido(paq, x, null)) === m0; }), rotos.map(r => P.bachesDe({ baches: r }) === null));
+    check('lista vacía: el aviso, sin carril', (() => { const m = P.momentumPartido(paq, Object.assign({}, sinCampo, { baches: campo([]) }), null); return /data-sin-baches/.test(m) && !/mo-carril/.test(m); })());
+    const css = fs.readFileSync('index.html', 'utf8');
+    check('el CSS tiene el carril, y en papel la tarjeta no se parte y va con tinta oscura', /\.momentum-svg \.mo-carril-b/.test(css) && /\.pbp-detalle\.bache-card \{ break-inside: avoid/.test(css) && /\.bache-paso \{[^}]*break-inside: avoid/.test(css) && /\.bache-paso-t \{ min-width: 0; overflow-wrap: anywhere/.test(css) && /modo-partido-print \.momentum-svg text\.mo-carril-t \{ fill: #111827/.test(css));
   }
 
   /* ===== El mapa del jugador por ventana (2026-11-27): Temporada · Últimos N,
