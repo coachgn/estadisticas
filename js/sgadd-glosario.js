@@ -10,7 +10,7 @@
    definición está mal, se corrige en el manual del motor — que es la fuente
    que el club audita — y se vuelve a generar.
 
-   78 entradas.
+   79 entradas.
    ===================================================================== */
 
 const SGADD_GLOSARIO = (function () {
@@ -512,9 +512,17 @@ const SGADD_GLOSARIO = (function () {
   {
     sigla: "BACHE",
     nombre: "Bache",
-    formula: "3 minutos o más sin anotar y 8 puntos o más del rival; fuerte, 10 o más",
-    lectura: "Un tramo de ESE partido en el que no anotaste y el rival sí",
-    uso: "Se miran en el video las pérdidas y los tiros errados del tramo y cómo se cortó. No es un rasgo del equipo",
+    formula: "parcial del rival de 8 puntos o más sin respuesta que además dura 3 minutos o más; fuerte, 10 o más",
+    lectura: "Un tramo de ESE partido en el que no anotaste y el rival sí; si dura menos, es una ráfaga del rival",
+    uso: "Se mira acción por acción qué costó cada pérdida y tiro errado y cómo se cortó. No es un rasgo del equipo",
+    familia: "K · Rendimiento (play-by-play)",
+  },
+  {
+    sigla: "CONSEC",
+    nombre: "Consecuencia directa",
+    formula: "lo que hizo el otro equipo en la primera posesión que siguió a una pérdida, tiro errado o tapado, o viaje a la línea sin puntos",
+    lectura: "Qué siguió a cada acción: puntos del rival, sin puntos, rebote ofensivo propio o sin dato",
+    uso: "Sirve para ver qué errores se pagaron. Es lo que siguió, no culpa: también depende de cómo se defendió",
     familia: "K · Rendimiento (play-by-play)",
   },
   {
@@ -528,9 +536,9 @@ const SGADD_GLOSARIO = (function () {
   {
     sigla: "RÁFAGA",
     nombre: "Ráfaga",
-    formula: "el mismo tramo visto desde el otro lado: el bache del rival",
-    lectura: "Un tramo de ESE partido en el que anotaste y el rival no",
-    uso: "Se mira de dónde salieron los puntos y quiénes estaban. No es un rasgo del equipo",
+    formula: "8 puntos o más sin respuesta, dure lo que dure; fuerte, 10 o más",
+    lectura: "Un parcial de ESE partido, nuestro (cómo lo construimos) o del rival (qué hicimos y qué nos costó)",
+    uso: "La nuestra se mira para repetir lo que la armó; la del rival, para corregir. No es un rasgo del equipo",
     familia: "K · Rendimiento (play-by-play)",
   },
   {

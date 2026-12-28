@@ -4081,18 +4081,43 @@
   .bache-hora { flex: none; width: 2.4rem; text-align: right; color: #a8b0bd; }
   .bache-pasos-cruza .bache-hora { width: 4.4rem; white-space: nowrap; }
   .bache-paso-t { min-width: 0; overflow-wrap: anywhere; }
+  .bache-acciones { list-style: none; margin: 0; padding: 0; }
+  .bache-accion { padding: .15rem 0 .15rem .6rem; border-left: 2px solid rgba(148,163,184,.3); margin-top: .2rem; line-height: 1.4; overflow-wrap: anywhere; break-inside: avoid; }
   .bache-cancha { display: block; width: 100%; max-width: 15rem; margin-top: .5rem; }
   body.modo-partido-print .momentum-svg text.mo-carril-t { fill: #111827; }
   body.modo-partido-print .momentum-svg .mo-carril-b { fill: rgba(248,113,113,.4); }
   body.modo-partido-print .momentum-svg .mo-carril-r { fill: rgba(74,222,128,.4); }
   @media print {
-    .pbp-detalle.bache-card { break-inside: avoid; page-break-inside: avoid; background: transparent !important; border-color: #94a3b8; }
+    /* La tarjeta se parte entre hojas; no se parten sus bloques chicos ni las
+       filas, y el título no queda solo al pie. */
+    .pbp-detalle.bache-card { background: transparent !important; border-color: #94a3b8; }
+    .bache-card > summary, .bache-card .bache-titulo, [data-baches] h6 { break-after: avoid; page-break-after: avoid; }
+    .bache-card .bache-sub, .bache-mas-grid > div { break-inside: avoid; page-break-inside: avoid; }
     .bache-num { background: transparent !important; border: 1px solid #475569; color: #111 !important; }
     .bache-chip, .bache-seg, .bache-chip *, .bache-seg * { font-size: 9px !important; }
     .bache-chip, .bache-seg { background: transparent !important; border-color: #94a3b8; color: #111 !important; }
     .bache-card .pbp-tiro-c { fill: rgba(21,128,61,.35); stroke: #15803d; stroke-width: .8; }
     .bache-card .pbp-tiro-e { stroke: #b91c1c; stroke-width: .9; }
-    .bache-cancha { max-width: 48mm; }
+    .bache-cancha { max-width: 34mm; margin-top: 0; }
+    .bache-accion { color: #111 !important; border-left-color: #94a3b8; }
+    .bache-accion b, [data-baches] h6 { color: #111 !important; }
+    /* Tarjetas bajas: el detalle y el resumen lado a lado, y las canchas en
+       una fila con «Contra el partido». Ningún texto baja de 9px. */
+    body.modo-partido-print #detallePartido .bache-card .mm-pos { color: #15803d !important; opacity: 1; }
+    body.modo-partido-print #detallePartido .bache-card .mm-neg { color: #b91c1c !important; opacity: 1; }
+    .bache-cuerpo { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0 4mm; align-items: start; }
+    .bache-mas-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 3mm !important; }
+    /* Con `body … #detallePartido` adelante: si no, las reglas `.text-[11px]` y
+       `.text-[10px]` del informe de partido le ganan y la letra sale en 7,7px. */
+    body.modo-partido-print #detallePartido [data-baches] p, body.modo-partido-print #detallePartido [data-baches] li,
+    body.modo-partido-print #detallePartido [data-baches] summary, body.modo-partido-print #detallePartido [data-baches] h5,
+    body.modo-partido-print #detallePartido [data-baches] h6, body.modo-partido-print #detallePartido [data-baches] [class*="text-["],
+    body.modo-partido-print #detallePartido [data-baches] .bache-paso-t, body.modo-partido-print #detallePartido [data-baches] .bache-hora { font-size: 9px !important; line-height: 1.25 !important; }
+    .bache-card .bache-titulo { margin-top: 1mm !important; }
+    .bache-accion, .bache-paso { padding-top: 0 !important; padding-bottom: 0 !important; }
+    .bache-accion { margin-top: .5mm !important; }
+    .bache-card > summary { min-height: 0 !important; padding: 1mm 0; }
+    .bache-card .mt-2 { margin-top: 1mm !important; }
   }
   /* ROTACIONES DEL PARTIDO (punto 157): una barra por tramo continuo en cancha,
      con el +/- de su equipo adentro. El color nunca va solo: lleva el signo. */

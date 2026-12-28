@@ -679,6 +679,12 @@ JSON del club:
 
 ## 4. Reglas de análisis
 
+- **REGLA MADRE.** «Todo tiene que ser mirado con la idea de que la
+  información le quite la subjetividad al entrenador, le dé información
+  valiosa para construir, ajustar, mejorar, corregir, mantener y potenciar las
+  individualidades y al equipo». En la práctica: cada número dice qué
+  consecuencia directa tuvo una acción, y lo que no se puede atribuir se dice
+  «sin dato».
 - **Percentiles, no valores absolutos.** Un PACE de 80 es rapidísimo en una liga
   y lento en otra. Todo lo comparativo va en percentil contra la propia liga:
   así el mismo código sirve para cualquier cliente.

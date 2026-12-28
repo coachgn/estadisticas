@@ -3,6 +3,8 @@
 Panel de scouting de básquet para **Club Reconquista La Plata**, multi-cliente.
 Sitio estático publicado en GitHub Pages: `https://coachgn.github.io/estadisticas/`
 
+**Regla madre del análisis:** la información le quita la subjetividad al entrenador (punto 4, `docs/claude/datos-y-motor.md`).
+
 Hablar siempre en **español rioplatense**, directo y técnico. Sin explicaciones de
 principiante sobre el contenido técnico.
 
