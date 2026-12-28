@@ -55,6 +55,8 @@ node test-jsonclub.js      # 115 tests · los JSON de club, el validador, el ais
 node test-pares.js         # 219 tests · el grupo de pares, la cascada y las 3 cards
 node test-panelmaster.js   #  57 tests · la categoría que persiste, el reset y el toast
 node test-manuales.js      # 175 tests · partidos sin box score: suman a la tabla, no a las métricas
+node test-tablero.js       #   65 tests · el tablero del Resumen en la cuenta: la ruta, identidad por HMAC, conflictos, pendientes y máquina compartida (punto 195)
+
 node test-responsive.js    # 157 tests · desborde, targets táctiles, modales, el papel, el PIE
                            #             el aviso de version y el diagnostico del pie
 node test-rankingpdf.js    # 112 tests · la quinta exportación: una tabla por CARD, con su orden
@@ -231,7 +233,7 @@ node test-tour.js           # 146 tests · el hero de la landing, los logos sin 
 node test-diagnostico-rival.js # 61 tests · el soporte de decisión del Scouting: la versión perdedora, los duelos
                            #             cruzados con sus volúmenes de umbral, el FODA y las tres cosas (puntos 146 y 147)
 
-node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la lista blanca del guard sobre TODAS las rutas,
+node test-cortesias.js     #  183 tests · los pases de cortesía: el motor, la lista blanca del guard sobre TODAS las rutas,
                            #             el catálogo y el libro recortados al pase, la barra y el Scouting híbrido (punto 179)
 
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
@@ -258,13 +260,13 @@ node test-segunda-opinion.js # 65 tests · la segunda opinión de Gemini CLI en 
 
 node test-seguridad.js      # 117 tests · el tope de intentos atómico, la revocación de sesiones, las lecturas en paralelo y las cabeceras (punto 192)
 
-node test-revocado.js       #  33 tests · la baja o el cambio de clave cierran las sesiones ya abiertas (punto 192)
+node test-revocado.js       #   35 tests · la baja o el cambio de clave cierran las sesiones ya abiertas (punto 192)
 
 node test-diferidos.js      #  49 tests · los módulos que se cargan a demanda y la sección que los espera (punto 192)
 
 node test-minificar.js      # 16 tests · el minificado que corre SOLO al publicar en Pages (punto 192; pide esbuild)
 
-node test-aislamiento.js    #  40 tests · un club no lee el libro de otro, el token sin club, el cruce de Scouting y las cachés (punto 193)
+node test-aislamiento.js    #   42 tests · un club no lee el libro de otro, el token sin club, el cruce de Scouting y las cachés (punto 193)
 
 node test-entradas.js       #  38 tests · lo que entra de afuera: pases, solicitudes, medición, fixture externo y Calendar (punto 193)
 
@@ -272,11 +274,11 @@ node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la cach
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
 
-node test-resumen.js       # 162 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+node test-resumen.js       # 216 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
-node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
+node test-backend.js       # 479 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
 # OJO: `test-backend.js` ESTÁ EN MAIN desde que se integró el backend.
@@ -420,7 +422,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=419`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=420`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

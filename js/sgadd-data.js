@@ -718,6 +718,48 @@ const SGADD_DATA = (function () {
     return postConToken(rutaEstados(club, slug), { cambios: cambios || {} }, opciones);
   }
 
+  /* El tablero del Resumen es de la PERSONA del token (el servidor saca de
+     ahí la identidad). Los mismos que no comparten estados, no lo suben. */
+  async function leerTablero(club, opciones) {
+    const o = opciones || {};
+    if (!estadosCompartibles()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
+    const traer = o.fetch || fetch;
+    const r = await conToken(traer, baseApi + '/api/v1/tablero/' + encodeURIComponent(club), {
+      headers: { Authorization: 'Bearer ' + auth.token() },
+    });
+    const cuerpo = await r.json().catch(() => null);
+    if (!r.ok || !cuerpo || !cuerpo.ok) {
+      const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
+      e.codigo = (cuerpo && cuerpo.codigo) || ('HTTP_' + r.status);
+      throw e;
+    }
+    return cuerpo;
+  }
+  /* Propio y no `postConToken`: el 409 trae el tablero vigente, el estado
+     HTTP decide si se reintenta, y `keepalive` deja que termine aunque la
+     pestaña se esté yendo. El `fetch` sale antes del primer `await`, así
+     que el token se lee aunque se cierre la sesión en el acto. */
+  async function guardarTablero(club, tablero, opciones) {
+    const o = opciones || {};
+    if (!estadosCompartibles()) throw Object.assign(new Error('Sin backend o sin sesión.'), { codigo: 'SIN_API' });
+    const traer = o.fetch || fetch;
+    const r = await conToken(traer, baseApi + '/api/v1/tablero/' + encodeURIComponent(club), {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + auth.token(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(tablero || {}),
+      keepalive: !!o.keepalive,
+    });
+    const cuerpo = await r.json().catch(() => null);
+    if (!r.ok || !cuerpo || !cuerpo.ok) {
+      const e = new Error((cuerpo && cuerpo.mensaje) || ('El servidor respondió ' + r.status));
+      e.codigo = (cuerpo && cuerpo.codigo) || ('HTTP_' + r.status);
+      e.status = r.status;
+      e.tablero = cuerpo && cuerpo.tablero;
+      throw e;
+    }
+    return cuerpo;
+  }
+
   /* =====================================================================
      ANALÍTICA DE PLAY-BY-PLAY · capa de laboratorio (punto 62)
 
@@ -926,7 +968,7 @@ const SGADD_DATA = (function () {
     cargarCategoria, cargarDelBackend, limpiarCache, catalogo, guardarCatalogo, equiposDelLibro,
     fixtureDeTorneo, llaveDeTorneo, rivalDeTorneo, prediccionesDeZona,
     login, fijarClave, paseConsultar, paseCanjear, paseSolicitar, paseActividad, cortesias, guardarCortesia, encuestas, guardarEncuesta, clientes, guardarClientes, fichas, guardarFicha,
-    estadosCompartibles, conSesion, leerEstados, guardarEstados, leerPbp, ciclosSellados, sellarCiclo, ciclosGestion, ciclosGestionar, ciclosPublicar, ciclosPaquete, cerrarCiclo, ciclosPublicados, cicloFoto,
+    estadosCompartibles, conSesion, leerEstados, guardarEstados, leerTablero, guardarTablero, leerPbp, ciclosSellados, sellarCiclo, ciclosGestion, ciclosGestionar, ciclosPublicar, ciclosPaquete, cerrarCiclo, ciclosPublicados, cicloFoto,
     varaJugadores, fichajesTorneos, fichajesZona, fichajesTiros, fichajesGuardarFichas, fichajesPadron, fichajesGuardarPadron,
   };
 })();

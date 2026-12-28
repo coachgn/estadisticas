@@ -14,6 +14,9 @@
        4» (`SGADD_MUESTRA` + `construirIndice`), no con cuentas propias.
      · El escenario no se guarda en ningún lado ni toca el buzón.
      · Sin dato, un texto. Nunca 0, NaN ni undefined.
+     · Sin personalizar se pinta el tablero de siempre; personalizado, el
+       orden del DT. Los widgets de Equipos son las MISMAS sub-cards de la
+       ficha (`data-subcard`): acá no se reescribe ningún bloque.
    ===================================================================== */
 const SGADD_RESUMENUI = (function () {
   'use strict';
@@ -47,6 +50,13 @@ const SGADD_RESUMENUI = (function () {
     onOffFallidos: new Set(), // los que fallaron: se reintentan al volver a entrar o tocar
     paqs: new Map(),         // planilla|equipo → paquete de play-by-play
     pAnterior: null,         // la probabilidad antes del último toque (para la barra)
+    editando: false,         // modo «Personalizar»
+    catalogoAbierto: false,
+    confirmando: false,      // «Volver al original» pide confirmación en línea
+    movil: false,            // con qué orden arranca el tablero al editar
+    visibles: [],            // los widgets pintados, en orden
+    aviso: '',               // lo próximo que se anuncia
+    recien: null,            // el widget recién agregado, para señalarlo
   };
   const fixtures = new Map();     // planilla → { doc, vivo, estructura, estado }
   const ventanas4 = new WeakMap(); // idx → Map(equipo → idx de sus últimos 4)
@@ -115,6 +125,14 @@ const SGADD_RESUMENUI = (function () {
     estado.ambito = a;
     estado.overrides = new Map();
     estado.comparar = new Set();
+    const editaba = estado.editando;
+    estado.editando = false;
+    estado.catalogoAbierto = false;
+    estado.confirmando = false;
+    estado.recien = null;
+    /* Cambiar de equipo apaga la edición: lo retenido se resuelve ahora (el
+       repintado lo hace quien llamó). */
+    if (editaba) almacen.cerrarEdicion(false);
     estado.pAnterior = null;
     estado.ultimoSwitch = null;
   }
@@ -366,6 +384,7 @@ const SGADD_RESUMENUI = (function () {
     M.idxAnio = idxAnioDe(e, postemporada);
     if ((!M.idx4 && estado.ventana === 'u4') || (!M.idxAnio && estado.ventana === 'anio')) estado.ventana = 'temporada';
     M.idxSel = estado.ventana === 'u4' ? M.idx4 : estado.ventana === 'anio' ? M.idxAnio : idx;
+    M.postemporada = postemporada;
     M.rotTemp = postemporada ? nombreFase() : 'Temporada';
     M.ventanaTxt = estado.ventana === 'u4' ? 'Últimos 4' : estado.ventana === 'anio' ? 'Año completo' : M.rotTemp;
 
@@ -492,7 +511,9 @@ const SGADD_RESUMENUI = (function () {
     return '<div class="rsm-barra rsm-noprint">'
       + '<div role="group" aria-label="Período de la pestaña" class="rsm-vents">' + btn('temporada', esc(M.rotTemp)) + btn('u4', 'Últimos 4', !M.idx4)
       + (M.idxAnio ? btn('anio', 'Año completo') : '') + '</div>'
-      + '<button type="button" class="rsm-boton" onclick="SGADD_RESUMENUI.pdf()">PDF de una hoja</button></div>';
+      + (estado.editando ? '' : '<button type="button" class="rsm-boton" id="rsmPdf" onclick="SGADD_RESUMENUI.pdf()">PDF de una hoja</button>')
+      + '<button type="button" class="rsm-boton" id="rsmPersonalizar" aria-pressed="' + estado.editando + '" onclick="SGADD_RESUMENUI.personalizar()">'
+      + (estado.editando ? 'Listo' : 'Personalizar') + '</button></div>' + avisoConflicto();
   }
 
   /* ---------- fila 1 · el pulso ---------- */
@@ -649,9 +670,42 @@ const SGADD_RESUMENUI = (function () {
     const lg = REPARTO.map(([k, l, c]) => { const r = ref(k); return { l: l, c: c, n: r ? r.tipo : null, t: r ? r.tipoFormateado : '—' }; });
     const leyenda = '<ul class="rsm-leyenda">' + eq.map((v, i) => '<li><i style="background:' + v.c + '"></i>' + v.l + ' <b>' + esc(v.t) + '</b><small>liga ' + esc(lg[i].t) + '</small></li>').join('') + '</ul>';
     const badges = '<div class="rsm-badges">' + TIRO.map(([k, l]) => { const r = lee(k); return '<div class="rsm-badge"><span>' + l + '</span><b>' + (r ? esc(r.formateado) : '—') + '</b>' + difLiga(k, r, ref(k)) + '</div>'; }).join('') + '</div>';
-    return tarjeta('rsm-tiro', 'Tiro · ' + M.ventanaTxt, barra(M.e.nombre, eq) + barra('Liga', lg) + leyenda + badges, ' data-rsm="tiro"',
-      ayuda('Tiro', [{ t: 'Reparto', d: 'En qué terminan las plays: 2 puntos, 3 puntos, libres y pérdidas. La barra de la liga usa la mediana de cada parte, llevada a 100.' },
-        { t: 'Contra la liga', d: 'eFG%, TS% y PPP, con la diferencia contra la mediana de la liga.' }]));
+    return tarjeta('rsm-tiro', 'De dónde tira · % de las plays', barra(M.e.nombre, eq) + barra('Liga', lg) + leyenda + badges, ' data-rsm="tiro"',
+      ayuda('De dónde tira', [{ t: 'Reparto', d: 'En qué terminan las plays: 2 puntos, 3 puntos, libres y pérdidas. La barra de la liga usa la mediana de cada parte, llevada a 100.' },
+        { t: 'Contra la liga', d: 'eFG%, TS% y PPP, con la diferencia contra la mediana de la liga.' }]), chip(esc(M.ventanaTxt)));
+  }
+
+  /* Cuánto de lo que tira entra, y cuántos puntos es eso contra acertar
+     como la liga. Los colores son los del reparto. */
+  function bloqueAciertos(M) {
+    const lee = (idx) => (k) => idx ? idx.leer(M.e.clave, k) : null;
+    /* La mediana de la liga, la de la temporada: igual que en el reparto. */
+    const a = R.aciertos(lee(M.idxSel), lee(estado.ventana === 'anio' ? M.idxAnio : M.idx));
+    const pct = (k, v) => v === null ? '—' : SGADD.formatear(k, v);
+    const fila = (x, color) => {
+      const k = x.k;
+      const u4 = M.idx4 ? M.idx4.leer(M.e.clave, k) : null;
+      const t = M.idx.leer(M.e.clave, k);
+      const c = (u4 && t) ? R.cambio(u4.valor, t.valor, false, M.ruido(k), 4) : null;
+      const ligaV = x.liga;
+      const lectura = R.lecturaPuntos(x.puntos);
+      const cons = x.intentos === 0 ? 'Sin intentos en este período'
+        : lectura === null ? 'Sin dato para medirlo contra la liga'
+          : lectura === 'igual' ? 'igual que la liga (' + signo(x.puntos) + ' pts por partido)'
+            : signo(x.puntos) + ' pts por partido vs acertar como la liga';
+      const volumen = x.convertidos !== null && x.intentos ? coma(x.convertidos) + '/' + coma(x.intentos) + ' p/p' : '';
+      return '<li data-acierto="' + x.label + '"><p class="rsm-ac-1"><span class="rsm-ac-l"><i style="background:' + color + '"></i>' + x.label + '</span><b>' + esc(pct(k, x.pct)) + '</b>'
+        + (x.pct === null ? '' : difLiga(k, { valor: x.pct }, { tipo: ligaV, invertida: false })) + flecha(c, u4 && u4.formateado)
+        + (volumen ? '<span class="rsm-ac-vol">' + volumen + '</span>' : '') + '</p>'
+        + (x.pct === null ? '' : '<span class="vbar rsm-ac-barra" aria-hidden="true" title="La marca es la liga"><span class="vbar-r" style="background:' + color + ';width:' + Math.min(100, 100 * x.pct).toFixed(0) + '%"></span>'
+          + (ligaV === null ? '' : '<span class="vbar-meta" style="left:' + Math.min(100, 100 * ligaV).toFixed(0) + '%"></span>') + '</span>')
+        + '<p class="rsm-ac-2"><b class="' + (lectura === 'suma' ? 'rsm-txt-pos' : lectura === 'resta' ? 'rsm-txt-neg' : 'rsm-ac-igual') + '">' + cons + '</b></p></li>';
+    };
+    const cuerpoA = '<ul class="rsm-aciertos">' + a.filas.map((x, i) => fila(x, REPARTO[i][2])).join('')
+      + fila(a.campo, '#cbd5e1') + '</ul>';
+    return tarjeta('rsm-acierto', '% de aciertos', cuerpoA, ' data-rsm="aciertos"',
+      ayuda('% de aciertos', [{ t: 'Qué mide', d: 'T2%, T3%, T1% (libres) y TC%, con convertidos e intentados por partido. La marca blanca es la mediana de la liga.' },
+        { t: 'Los puntos', d: '(Acierto − liga) × intentos por partido × valor del tiro: lo que suma o cuesta esa puntería, con el mismo volumen. El de TC suma 2P y 3P.' }]), chip(esc(M.ventanaTxt)));
   }
 
   /* ---------- fila 3 · plantel y próximo partido ---------- */
@@ -846,6 +900,8 @@ const SGADD_RESUMENUI = (function () {
   /* En el teléfono el panel queda arriba: mientras se recorre el plantel, una
      barra compacta con lo que cambia. */
   function barraMovil(M) {
+    /* Editando no va: taparía lo que se está acomodando. */
+    if (estado.editando) return '<div id="rsmMovil" class="rsm-movil rsm-vacia rsm-noprint"></div>';
     const p = M.proximos[0];
     const f = p ? probabilidad(M) : null;
     if (!f) return '<div id="rsmMovil" class="rsm-movil rsm-vacia rsm-noprint"></div>';
@@ -873,6 +929,610 @@ const SGADD_RESUMENUI = (function () {
     return 'Escenario simulado: ' + partes.join(' · ');
   }
 
+  /* ===================== EL TABLERO PERSONALIZADO ===================== */
+
+  /* EL ÚNICO LUGAR que sabe dónde se guarda: LA CUENTA MANDA y el navegador
+     es la copia rápida. La clave lleva la huella de la persona: en una
+     máquina compartida, lo de una no se le aplica ni se le sube a la cuenta
+     de otra (cerrar sesión además borra la copia, ver `SGADD_LOGIN.salir`).
+     Demo, pase y sin sesión: solo el navegador.
+
+     NADA SE PISA SIN ELEGIR: el servidor rechaza (409) un cambio hecho sobre
+     una versión vieja. Editando se pregunta; fuera de la edición se muestra
+     lo de la cuenta y lo de este dispositivo queda a un botón. */
+  const ESPERA_GUARDAR = 800, CADA_PEDIDO = 60000;
+  const REINTENTOS = [30000, 60000, 120000, 300000];   // el último se repite
+  const MAX_ENVIADOS = 5;
+  /* Rechazos que repetir no arregla (sesión vencida, sin permiso, servidor
+     viejo sin la ruta). */
+  const SIN_REINTENTO = [400, 401, 403, 404, 413];
+
+  /* La huella no esconde el mail (no es criptográfica): solo evita dejarlo
+     escrito en el nombre de una clave. */
+  function huella(t) {
+    let a = 0x811c9dc5, b = 0x1000193;
+    for (let i = 0; i < t.length; i++) {
+      a = Math.imul(a ^ t.charCodeAt(i), 0x01000193);
+      b = Math.imul(b ^ t.charCodeAt(i), 0x5bd1e995);
+    }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  }
+
+  const almacen = (function () {
+    const memoria = new Map();   // sin almacenamiento, lo elegido dura la visita
+    const pedido = new Map();    // clave → { leido, hora }
+    const fallos = new Map();    // clave → { fatal, veces }
+    const enVuelo = new Set();
+    let espera = null;
+
+    function identidad() {
+      const c = typeof CLUB !== 'undefined' ? ((CLUB.estado && CLUB.estado.id) || (CLUB.cfg && CLUB.cfg.id)) : null;
+      const demo = typeof SGADD_DEMO !== 'undefined' && !!SGADD_DEMO.activo && SGADD_DEMO.activo();
+      let p = null;
+      try { p = !demo && typeof SGADD_AUTH !== 'undefined' && SGADD_AUTH.token ? SGADD_AUTH.leerPayload(SGADD_AUTH.token()) : null; } catch (e) { p = null; }
+      const mail = p && p.email ? String(p.email).trim().toLowerCase() : '';
+      const cuenta = !!(c && mail && !p.cortesia && typeof SGADD_DATA !== 'undefined' && SGADD_DATA.leerTablero
+        && SGADD_DATA.estadosCompartibles && SGADD_DATA.estadosCompartibles());
+      return { club: c, cuenta: cuenta,
+        clave: 'sgadd.resumen.tablero.v1.' + (c || 'club') + (mail ? '.' + huella(mail) : '') };
+    }
+    const registro = (k) => {
+      if (memoria.has(k)) return memoria.get(k);
+      try {
+        const r = JSON.parse(localStorage.getItem(k));
+        return r && typeof r === 'object' ? r : null;
+      } catch (e) { return null; }
+    };
+    const anotar = (k, r) => {
+      try { localStorage.setItem(k, JSON.stringify(r)); memoria.delete(k); } catch (e) { memoria.set(k, r); }
+    };
+    /* Se compara como lo guarda el servidor (que descarta lo que sobra). */
+    const forma = (t) => JSON.stringify(R.paraGuardar(t));
+    const igual = (a, b) => forma(a) === forma(b);
+
+    /* La línea de estado del modo edición se cambia en el lugar. */
+    function estadoTexto() {
+      const id = identidad();
+      if (!id.cuenta) return 'Se guarda solo en este navegador.';
+      const r = registro(id.clave);
+      if (r && r.conflicto) return 'Sin guardar: elegí con cuál quedarte.';
+      if (r && r.pendiente) {
+        const f = fallos.get(id.clave);
+        return !f ? 'Guardando en tu cuenta…' : f.fatal ? 'Guardado en este dispositivo.' : 'Guardado en este dispositivo, se reintenta.';
+      }
+      return r && r.base ? 'Guardado en tu cuenta.' : 'Se guarda en tu cuenta y lo ves en todos tus dispositivos.';
+    }
+    function avisar() {
+      const n = typeof document !== 'undefined' && document.getElementById ? document.getElementById('rsmGuardado') : null;
+      if (n) n.textContent = estadoTexto();
+    }
+
+    function programar(ms) {
+      if (typeof setTimeout !== 'function') return;
+      if (espera) clearTimeout(espera);
+      espera = setTimeout(() => { espera = null; subir(); }, ms);
+    }
+
+    /* Sube lo pendiente de quien está AHORA: lo de otra sesión queda en su
+       clave. Con un conflicto sin resolver no sube nada. */
+    function subir(opciones) {
+      const id = identidad();
+      const r = registro(id.clave);
+      if (!id.cuenta || !r || !r.pendiente || r.conflicto || enVuelo.has(id.clave)) return Promise.resolve();
+      enVuelo.add(id.clave);
+      const rev = r.rev;
+      /* Lo enviado sin confirmación: si la respuesta se pierde, la cuenta
+         vuelve con esto y no es «otro dispositivo». */
+      r.enviado = (r.enviado || []).concat([{ orden: r.orden, propios: r.propios }]).slice(-MAX_ENVIADOS);
+      anotar(id.clave, r);
+      return SGADD_DATA.guardarTablero(id.club, { orden: r.orden, propios: r.propios, base: r.base || null }, opciones).then((res) => {
+        enVuelo.delete(id.clave);
+        fallos.delete(id.clave);
+        const hoy = registro(id.clave);
+        if (!hoy) return;
+        hoy.base = (res && res.tablero && res.tablero.actualizado) || hoy.base;
+        delete hoy.enviado;
+        /* Si se volvió a tocar mientras viajaba, sigue pendiente. */
+        if (hoy.rev === rev) hoy.pendiente = false; else programar(ESPERA_GUARDAR);
+        anotar(id.clave, hoy);
+        avisar();
+      }, (err) => {
+        enVuelo.delete(id.clave);
+        if (err && err.status === 409 && err.tablero) {
+          fallos.delete(id.clave);
+          const sigue = aplicar(id.clave, err.tablero);
+          avisar();
+          return sigue;
+        }
+        const f = fallos.get(id.clave);
+        const fatal = !!err && (SIN_REINTENTO.indexOf(err.status) !== -1 || err.codigo === 'SIN_API' || err.codigo === 'SIN_TOKEN');
+        const veces = f ? f.veces + 1 : 0;
+        fallos.set(id.clave, { fatal: fatal, veces: veces });
+        if (!fatal) programar(REINTENTOS[Math.min(veces, REINTENTOS.length - 1)]);
+        avisar();
+      });
+    }
+
+    const comoLaCuenta = (r, rem) => ({ v: R.VERSION_TABLERO, orden: rem.orden, propios: rem.propios, base: rem.actualizado, pendiente: false, rev: r.rev || 0 });
+
+    /* Lo que trae la cuenta (un GET o un 409). */
+    function aplicar(clave, rem, sinPintar) {
+      if (!rem || identidad().clave !== clave) return;
+      /* Con un envío en viaje, decide su respuesta. */
+      if (enVuelo.has(clave)) return;
+      const r = registro(clave) || {};
+      if (!(rem.actualizado > (r.base || 0))) return;
+      /* Es algo que mandó este dispositivo y siguió editando: se toma su hora
+         como base y sube lo último, sin preguntar. La lista se vacía, así
+         que cada envío se reconoce una sola vez (no hay ida y vuelta). */
+      if (r.pendiente && !igual(r, rem) && (r.enviado || []).some(x => igual(x, rem))) {
+        const m = Object.assign({}, r, { base: rem.actualizado });
+        delete m.enviado;
+        delete m.conflicto;
+        anotar(clave, m);
+        return subir();
+      }
+      const antes = JSON.stringify([leer(), r.conflicto, r.otro]);
+      let n;
+      if (r.pendiente && igual(r, rem)) n = comoLaCuenta(r, rem);   // ya estaba subido
+      else if (estado.editando) n = Object.assign({}, r, { conflicto: rem });
+      else {
+        n = comoLaCuenta(r, rem);
+        /* Lo de este dispositivo no se tira: queda a un botón. */
+        if (r.pendiente) n.otro = { orden: r.orden, propios: r.propios };
+        else if (r.otro) n.otro = r.otro;
+      }
+      anotar(clave, n);
+      if (!sinPintar && JSON.stringify([leer(), n.conflicto, n.otro]) !== antes) repintar();
+    }
+
+    /* La elección de la persona ante dos versiones. */
+    function elegir(cual) {
+      const id = identidad();
+      const r = registro(id.clave);
+      if (!r) return;
+      if (cual === 'cuenta') {
+        if (r.conflicto) anotar(id.clave, comoLaCuenta(r, r.conflicto));
+        else { delete r.otro; anotar(id.clave, r); }
+      } else {
+        const local = r.conflicto ? r : r.otro;
+        if (!local) return;
+        anotar(id.clave, { v: R.VERSION_TABLERO, orden: local.orden, propios: local.propios,
+          /* La base es la versión que la persona VIO: si después hubo otra,
+             el servidor contesta 409 y se pregunta de nuevo. */
+          base: r.conflicto ? r.conflicto.actualizado : r.base, pendiente: true, rev: (r.rev || 0) + 1 });
+        fallos.delete(id.clave);
+        subir();
+      }
+    }
+
+    /* Una vez por sesión y club; al volver a la pestaña del navegador, como
+       mucho una por minuto. */
+    function pedir(deVuelta) {
+      const id = identidad();
+      if (!id.cuenta) return Promise.resolve();
+      const p = pedido.get(id.clave);
+      if (p && ((p.leido && !deVuelta) || Date.now() - p.hora < CADA_PEDIDO)) return Promise.resolve();
+      const marca = { leido: !!(p && p.leido), hora: Date.now() };
+      pedido.set(id.clave, marca);
+      return SGADD_DATA.leerTablero(id.club).then((res) => {
+        marca.leido = true;
+        aplicar(id.clave, res && res.tablero);
+      }, (err) => { if (typeof console !== 'undefined') console.warn('[resumen] tablero de la cuenta', err && err.codigo); });
+    }
+
+    function leer() {
+      const r = registro(identidad().clave);
+      return r ? R.normalizarTablero(r) : null;
+    }
+    /* `orden: null` = volver al original, que también viaja a la cuenta. */
+    function anotarCambio(orden, propios) {
+      const id = identidad();
+      const r = registro(id.clave) || {};
+      const n = { v: R.VERSION_TABLERO, orden: orden, propios: propios, base: r.base || 0, pendiente: id.cuenta, rev: (r.rev || 0) + 1 };
+      /* La pregunta abierta sigue abierta; el aviso de lo ya aplicado, no. */
+      if (r.conflicto) n.conflicto = r.conflicto;
+      if (r.enviado) n.enviado = r.enviado;
+      anotar(id.clave, n);
+      fallos.delete(id.clave);
+      if (id.cuenta) programar(ESPERA_GUARDAR);
+    }
+
+    return {
+      clave: () => identidad().clave,
+      leer: leer,
+      escribir: (t) => anotarCambio(t.orden, t.propios),
+      /* Sin cuenta no hay nada que avisarle a nadie: se saca la copia. */
+      borrar: () => {
+        const id = identidad();
+        if (id.cuenta) { anotarCambio(null, R.tableroInicial().propios); return; }
+        try { localStorage.removeItem(id.clave); memoria.delete(id.clave); } catch (e) { memoria.set(id.clave, null); }
+      },
+      estado: estadoTexto,
+      conflicto: () => { const id = identidad(); const r = id.cuenta && registro(id.clave); return !r ? null : r.conflicto ? 'editando' : r.otro ? 'aplicado' : null; },
+      elegir: elegir,
+      pedir: pedir,
+      subir: subir,
+      /* Sube ya, sin esperar la demora, y aunque la pestaña se esté yendo. */
+      subirYa: () => {
+        if (espera) { clearTimeout(espera); espera = null; }
+        return subir({ keepalive: true });
+      },
+      /* Al salir de la edición: lo que quedó sin elegir muestra la cuenta y
+         guarda lo propio a un botón. */
+      cerrarEdicion: (pintar) => {
+        const id = identidad();
+        const r = registro(id.clave);
+        if (r && r.conflicto) {
+          const rem = r.conflicto;
+          delete r.conflicto;
+          anotar(id.clave, r);
+          aplicar(id.clave, rem, pintar === false);
+        }
+        if (espera) { clearTimeout(espera); espera = null; }
+        subir();
+      },
+    };
+  })();
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (!estado.args) return;
+      if (document.visibilityState !== 'visible') { almacen.subirYa(); return; }
+      if (document.getElementById('resumenRoot')) { almacen.subir(); almacen.pedir(true); }
+    });
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => almacen.subir());
+  }
+
+  /* Dos versiones del tablero: se dice y se elige. */
+  function avisoConflicto() {
+    const c = almacen.conflicto();
+    if (!c) return '';
+    const b = (id, txt, accion) => '<button type="button" class="rsm-boton" id="' + id + '" onclick="SGADD_RESUMENUI.elegir(\'' + accion + '\')">' + txt + '</button>';
+    return '<div class="rsm-conflicto rsm-noprint" role="status"><span>Tu tablero cambió en otro dispositivo.</span>'
+      + (c === 'editando' ? b('rsmUsarCuenta', 'Usar el de la cuenta', 'cuenta') + b('rsmUsarEste', 'Quedarme con este', 'este')
+        : b('rsmUsarEste', 'Usar el de este dispositivo', 'este') + b('rsmUsarCuenta', 'Dejar así', 'cuenta')) + '</div>';
+  }
+
+  function elegir(cual) {
+    almacen.elegir(cual);
+    estado.aviso = cual === 'cuenta' ? 'Quedó el tablero de la cuenta' : 'Quedó el tablero de este dispositivo';
+    repintar('rsmPersonalizar');
+  }
+
+  const tableroActual = () => almacen.leer() || R.tableroInicial(estado.movil);
+
+  /* Los nombres salen de la estructura del informe: es la lista de las cards
+     de Equipos, y una segunda copia se desactualiza sola. */
+  function catalogo() {
+    const est = (typeof SGADD_INFORME !== 'undefined' && SGADD_INFORME.estructura) ? SGADD_INFORME.estructura() : [];
+    const rotulo = (tab) => {
+      const t = (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []).filter(x => x.id === tab)[0];
+      return t ? t.label : '';
+    };
+    return [{ grupo: 'resumen', label: 'Resumen', items: R.WIDGETS }].concat(R.catalogo(est, rotulo));
+  }
+
+  /* Solo lo que la ficha ya muestra en esta sesión. */
+  function permitido(M, item) {
+    if (!item.tab) return true;
+    if (item.pbp) return !M.pase && hayPbp();
+    /* El pase no ve nada proyectado. */
+    if (M.pase && item.temporada && item.id !== 'equipo.partidos') return false;
+    return typeof equiposTabDisponible !== 'function' || !!equiposTabDisponible(M.idx, M.e, item.tab);
+  }
+
+  const porId = () => {
+    const m = new Map();
+    catalogo().forEach(g => g.items.forEach(x => m.set(x.id, x)));
+    return m;
+  };
+
+  /* La pestaña se arma UNA vez por repintado aunque haya varios widgets de
+     ella. Lo que se calcula contra la temporada va aparte y con otro prefijo
+     de canvas: con el mismo id, un gráfico pisaría al otro. */
+  function subcardDe(M, item, hechas) {
+    const temporada = item.temporada && M.idxSel !== M.idx;
+    const idx = temporada ? M.idx : M.idxSel;
+    const e = idx.get(M.e.clave) || M.e;
+    const ficha = item.tab + (temporada ? '|temporada' : '');
+    if (!hechas.has(ficha)) {
+      const armar = () => item.tab === 'diagnostico'
+        ? (typeof equiposConclusiones === 'function' ? equiposConclusiones(idx, e) : '')
+        : (typeof equiposTab === 'function' ? equiposTab(idx, e, item.tab) : '');
+      let h = '';
+      try {
+        if (temporada && typeof SGADD_CHARTS !== 'undefined' && SGADD_CHARTS.conPrefijo) {
+          h = String(SGADD_CHARTS.conPrefijo('rsmT-', armar)).replace(/(<canvas\b[^>]*?\sid=")([^"]+)"/g, (m, a, id) => a + 'rsmT-' + id + '"');
+        } else h = armar();
+      } catch (err) { if (typeof console !== 'undefined') console.warn('[resumen] widget', item.id, err); }
+      hechas.set(ficha, h);
+    }
+    const h = hechas.get(ficha);
+    /* Diagnóstico y Partidos son la pestaña entera: no tienen marca. */
+    return item.id === 'equipo.ficha.conclusiones' || item.id === 'equipo.partidos' ? h : R.extraerSubcard(h, item.id);
+  }
+
+  function contenidoWidget(M, item, hechas) {
+    switch (item.id) {
+      case 'forma': return bloqueForma(M);
+      case 'proximos': return bloqueProximos(M);
+      case 'descanso': return bloqueDescanso(M);
+      case 'sostener': return bloquePuntos(M) || tarjeta('rsm-puntos', item.label, vacio('Sin criterio para este equipo.'));
+      case 'tiro': return bloqueTiro(M);
+      case 'aciertos': return bloqueAciertos(M);
+      case 'plantel': return bloquePlantel(M) + barraMovil(M);
+      case 'cruce': return bloquePanel(M);
+      default: break;
+    }
+    const periodo = chip(esc(periodoDe(M, item)));
+    /* El play-by-play llega después: se monta con el nodo ya en la página. */
+    const dentro = item.pbp ? '<div class="rsm-wpbp" data-rsm-pbp="' + esc(item.id) + '"><p class="rsm-vacio">Cargando el play-by-play…</p></div>'
+      : (subcardDe(M, item, hechas) || vacio('Sin dato para este equipo en este período.'));
+    /* En «convertidos» los encabezados separan equipo de liga: se quedan. */
+    const c = item.id === 'equipo.ofensiva.convertidos' ? { html: dentro, ayuda: '' } : R.sinTitulo(dentro);
+    return tarjeta('rsm-wcat', item.label, c.html, '', c.ayuda, periodo);
+  }
+
+  /* El chip dice lo que la card muestra: en una eliminación la forma contra
+     lo proyectado sale de toda la temporada, y la evolución suma la Regular. */
+  function periodoDe(M, item) {
+    if (M.postemporada) {
+      if (item.id === 'equipo.general.termometro' || item.id === 'equipo.condicion.desvio') return 'Temporada completa';
+      if (item.id === 'equipo.general.evolucion' && typeof equiposHistoria === 'function'
+        && equiposHistoria(M.idxSel.get(M.e.clave) || M.e).previos) return 'Regular + ' + M.rotTemp;
+    }
+    return item.temporada ? M.rotTemp : M.ventanaTxt;
+  }
+
+  const fichaId = (id) => 'rsmW_' + id.replace(/[^A-Za-z0-9]+/g, '_');
+  const nombreAncho = { 4: ['⅓', 'un tercio'], 6: ['½', 'la mitad'], 8: ['⅔', 'dos tercios'], 12: ['Todo', 'completo'] };
+
+  function herramientas(item, ancho, i, n) {
+    const id = fichaId(item.id), args = '\'' + escJs(item.id) + '\'';
+    const boton = (sufijo, txt, rotulo, accion, extra) => '<button type="button" class="rsm-h" id="' + id + '_' + sufijo + '" aria-label="' + esc(rotulo)
+      + '" title="' + esc(rotulo) + '" onclick="SGADD_RESUMENUI.' + accion + '"' + (extra || '') + '>' + txt + '</button>';
+    const rotuloM = 'Arrastrar ' + item.label + ' (con las flechas del teclado se mueve)';
+    return '<div class="rsm-herr rsm-noprint">'
+      + '<button type="button" class="rsm-h rsm-manija" id="' + id + '_manija" aria-label="' + esc(rotuloM) + '" title="' + esc(rotuloM)
+      + '" onpointerdown="SGADD_RESUMENUI.tomar(event, ' + args + ')" onkeydown="SGADD_RESUMENUI.tecla(event, ' + args + ')">⠿</button>'
+      + '<span class="rsm-h-nombre" title="' + esc(item.label) + '">' + esc(item.label) + '</span>'
+      /* `aria-disabled` y no `disabled`: el foco no se cae al llegar al borde. */
+      + boton('antes', '↑', 'Mover ' + item.label + ' antes', 'mover(' + args + ', -1)', i === 0 ? ' aria-disabled="true"' : '')
+      + boton('desp', '↓', 'Mover ' + item.label + ' después', 'mover(' + args + ', 1)', i === n - 1 ? ' aria-disabled="true"' : '')
+      + '<span class="rsm-anchos" role="group" aria-label="' + esc('Ancho de ' + item.label) + '">'
+      + R.ANCHOS.map(a => boton('a' + a, nombreAncho[a][0], 'Ancho ' + nombreAncho[a][1], 'ancho(' + args + ', ' + a + ')', ' aria-pressed="' + (ancho === a) + '"')).join('') + '</span>'
+      + boton('quitar', '✕', 'Quitar ' + item.label, 'quitar(' + args + ')') + '</div>';
+  }
+
+  function panelEdicion(M, t) {
+    const puestos = new Set(t.orden.map(x => x.id));
+    const nuevos = new Set(R.widgetsNuevos(almacen.leer()));
+    const b = (id, txt, accion, extra) => '<button type="button" class="rsm-boton" id="' + id + '" onclick="SGADD_RESUMENUI.' + accion + '"' + (extra || '') + '>' + txt + '</button>';
+    const pie = estado.confirmando
+      ? '<span class="rsm-nota">¿Volver al tablero original? Se pierde tu orden.</span>' + b('rsmSi', 'Sí, volver', 'original(true)') + b('rsmNo', 'Cancelar', 'original(null)')
+      : b('rsmOriginal', 'Volver al original', 'original(false)');
+    const lista = !estado.catalogoAbierto ? '' : '<div class="rsm-catalogo" id="rsmCatalogo"><div class="rsm-cat-cab">'
+      + b('rsmCatCerrar', '✕ Cerrar', 'abrirCatalogo()') + '</div><div class="rsm-cat-grupos">' + catalogo().map((g) => {
+      const items = g.items.filter(x => permitido(M, x));
+      if (!items.length) return '';
+      return '<section><h5>' + esc(g.label) + '</h5><ul>' + items.map((x) => {
+        const ya = puestos.has(x.id);
+        return '<li><button type="button" class="rsm-cat" id="' + fichaId(x.id) + '_mas"' + (ya ? ' aria-disabled="true"' : '')
+          + ' onclick="SGADD_RESUMENUI.agregar(\'' + escJs(x.id) + '\')"><span>' + esc(x.label) + '</span>'
+          + (ya ? '<small>En el tablero</small>' : nuevos.has(x.id) ? chip('Nuevo') : '<small aria-hidden="true">+</small>') + '</button></li>';
+      }).join('') + '</ul></section>';
+    }).join('') + '</div></div>';
+    return '<div class="rsm-edicion rsm-noprint"><div class="rsm-edicion-b">'
+      + b('rsmAgregar', '+ Agregar widget', 'abrirCatalogo()', ' aria-expanded="' + estado.catalogoAbierto + '"') + pie + '</div>'
+      + '<p class="rsm-nota">Arrastrá desde ⠿ o usá las flechas. El tablero vale para todos los equipos del club. <span id="rsmGuardado">' + almacen.estado() + '</span></p>' + lista + '</div>';
+  }
+
+  function tablero(M, t) {
+    const items = porId();
+    const hechas = new Map();
+    const lista = t.orden.filter(x => items.has(x.id) && permitido(M, items.get(x.id)));
+    estado.visibles = lista.map(x => x.id);
+    const dentro = lista.map((x, i) => {
+      const item = items.get(x.id);
+      let cont = '';
+      try { cont = contenidoWidget(M, item, hechas); } catch (err) {
+        if (typeof console !== 'undefined') console.warn('[resumen] widget', x.id, err);
+        cont = tarjeta('rsm-wcat', item.label, vacio('No se pudo mostrar este widget.'));
+      }
+      return '<div class="rsm-w' + (estado.recien === x.id ? ' rsm-recien' : '') + '" data-w="' + esc(x.id) + '" style="--w:' + x.ancho + '">'
+        + (estado.editando ? herramientas(item, x.ancho, i, lista.length) : '')
+        + '<div class="rsm-wcont"' + (estado.editando ? ' inert' : '') + '>' + cont + '</div></div>';
+    }).join('');
+    const nada = lista.length ? '' : '<div class="rsm-card rsm-nada"><p class="rsm-vacio">El tablero está vacío.</p>'
+      + (estado.editando ? '' : '<button type="button" class="rsm-boton rsm-noprint" id="rsmVacioMas" onclick="SGADD_RESUMENUI.abrirCatalogo()">Agregar widget</button>') + '</div>';
+    return (estado.editando ? panelEdicion(M, t) : '') + nada + '<div class="rsm-tablero">' + dentro + '</div>';
+  }
+
+  /* ---------- el play-by-play de un widget ---------- */
+
+  /* Se monta la card entera de la ficha (con sus manejadores) y se sacan los
+     hermanos del bloque pedido: así lo interactivo sigue andando. */
+  function aislar(cont, id) {
+    const q = cont.querySelector('[data-subcard="' + id + '"]');
+    if (!q) {
+      if (cont.querySelector('.pbp-bloque')) cont.innerHTML = vacio('El play-by-play de este equipo no trae este bloque.');
+      return;
+    }
+    if (q.tagName === 'DETAILS') q.open = true;
+    const tope = q.closest('.pbp-montaje');
+    for (let n = q; n && n !== tope && n.parentNode; n = n.parentNode) {
+      Array.from(n.parentNode.children).forEach((h) => {
+        /* La nota de laboratorio (qué partidos entraron) se queda. */
+        if (h !== n && h.tagName !== 'P') h.remove();
+      });
+    }
+  }
+
+  function montarPbp(raiz) {
+    const a = estado.args;
+    if (!a || !raiz || !raiz.querySelectorAll || !hayPbp() || !SGADD_PBP.espacio) return Promise.resolve();
+    return Promise.all(Array.from(raiz.querySelectorAll('.rsm-wpbp:not([data-montado])')).map((n) => {
+      n.setAttribute('data-montado', '1');
+      const id = n.getAttribute('data-rsm-pbp');
+      n.innerHTML = SGADD_PBP.espacio(a.e.nombre, 'equipo', null, id === 'equipo.tiro.mapa' ? 'mapa' : undefined);
+      return Promise.resolve(SGADD_PBP.montarPendientes(n)).then(() => aislar(n, id));
+    })).catch((err) => { if (typeof console !== 'undefined') console.warn('[resumen] pbp', err); });
+  }
+
+  /* ---------- las acciones ---------- */
+
+  const posicion = (id) => (porId().get(id) || { label: id }).label + ', posición ' + (estado.visibles.indexOf(id) + 1) + ' de ' + estado.visibles.length;
+
+  /* El orden en el teléfono es otro: el tablero parte del que se ve. */
+  function esMovil() {
+    const n = typeof document !== 'undefined' && document.getElementById ? document.getElementById('resumenRoot') : null;
+    const ancho = (n && n.clientWidth) || (typeof window !== 'undefined' && window.innerWidth) || 1024;
+    return ancho < 680;
+  }
+
+  function personalizar() {
+    estado.editando = !estado.editando;
+    estado.catalogoAbierto = false;
+    estado.confirmando = false;
+    if (estado.editando) estado.movil = esMovil();
+    estado.aviso = estado.editando ? 'Modo personalizar' : 'Tablero listo';
+    repintar('rsmPersonalizar');
+    if (!estado.editando) almacen.cerrarEdicion();
+  }
+
+  function guardarTablero(t, foco, aviso) {
+    almacen.escribir(t);
+    estado.confirmando = false;
+    repintar(foco);
+    /* La posición se conoce recién con lo repintado. */
+    decir(typeof aviso === 'function' ? aviso() : aviso);
+  }
+
+  function mover(id, paso) {
+    const t = tableroActual();
+    const n = R.mover(t, id, paso, estado.visibles);
+    if (n === t) return;
+    guardarTablero(n, fichaId(id) + (paso < 0 ? '_antes' : '_desp'), () => posicion(id));
+  }
+
+  function ancho(id, a) {
+    guardarTablero(R.cambiarAncho(tableroActual(), id, a), fichaId(id) + '_a' + a, () => (porId().get(id) || { label: id }).label + ', ancho ' + (nombreAncho[a] || [])[1]);
+  }
+
+  function quitar(id) {
+    const i = estado.visibles.indexOf(id);
+    const nombre = (porId().get(id) || { label: id }).label;
+    const vecino = estado.visibles[i + 1] || estado.visibles[i - 1];
+    guardarTablero(R.quitar(tableroActual(), id), vecino ? fichaId(vecino) + '_manija' : 'rsmAgregar', nombre + ' quitado');
+  }
+
+  function agregar(id) {
+    const item = porId().get(id);
+    const t = tableroActual();
+    if (!item || t.orden.some(x => x.id === id)) return;
+    if (t.orden.length >= R.MAX_WIDGETS) { decir('El tablero ya tiene ' + R.MAX_WIDGETS + ' widgets: quitá uno para sumar otro.'); return; }
+    estado.recien = id;
+    guardarTablero(R.agregar(t, id, item.ancho), fichaId(id) + '_mas', () => 'Agregado: ' + posicion(id));
+    /* La marca es breve: los repintados siguientes no la repiten. */
+    estado.recien = null;
+  }
+
+  function abrirCatalogo() {
+    if (!estado.editando) { estado.editando = true; estado.movil = esMovil(); estado.catalogoAbierto = true; }
+    else estado.catalogoAbierto = !estado.catalogoAbierto;
+    estado.confirmando = false;
+    repintar('rsmAgregar');
+  }
+
+  /* false: preguntar · true: volver · null: cancelar */
+  function original(si) {
+    if (si === false) { estado.confirmando = true; repintar('rsmNo'); return; }
+    estado.confirmando = false;
+    if (si) {
+      almacen.borrar();
+      estado.aviso = 'Tablero original';
+    }
+    repintar('rsmOriginal');
+  }
+
+  function tecla(ev, id) {
+    const paso = ev.key === 'ArrowUp' || ev.key === 'ArrowLeft' ? -1 : ev.key === 'ArrowDown' || ev.key === 'ArrowRight' ? 1 : 0;
+    if (!paso) return;
+    ev.preventDefault();
+    const t = tableroActual();
+    const n = R.mover(t, id, paso, estado.visibles);
+    if (n !== t) guardarTablero(n, fichaId(id) + '_manija', () => posicion(id));
+  }
+
+  /* ---------- arrastrar (Pointer Events: mouse y dedo) ---------- */
+
+  let arrastre = null;
+  const BORDE = 80;   // px desde el borde donde la página se desplaza sola
+
+  function limpiarMarcas() {
+    document.querySelectorAll('.rsm-dest-antes, .rsm-dest-desp').forEach(n => n.classList.remove('rsm-dest-antes', 'rsm-dest-desp'));
+  }
+
+  function ubicar() {
+    const a = arrastre;
+    if (!a) return;
+    limpiarMarcas();
+    a.destino = null;
+    const el = document.elementFromPoint(a.x, a.y);
+    const w = el && el.closest ? el.closest('.rsm-w') : null;
+    if (!w || w.getAttribute('data-w') === a.id) return;
+    const r = w.getBoundingClientRect();
+    /* A todo el ancho se decide por arriba o abajo; si no, por el costado. */
+    const entero = r.width > 0.75 * w.parentNode.getBoundingClientRect().width;
+    a.despues = entero ? a.y > r.top + r.height / 2 : a.x > r.left + r.width / 2;
+    a.destino = w.getAttribute('data-w');
+    w.classList.add(a.despues ? 'rsm-dest-desp' : 'rsm-dest-antes');
+  }
+
+  function alMover(ev) {
+    if (!arrastre || ev.pointerId !== arrastre.puntero) return;
+    arrastre.x = ev.clientX; arrastre.y = ev.clientY;
+    ubicar();
+  }
+  function alSoltar(ev) { if (arrastre && ev.pointerId === arrastre.puntero) soltar(true); }
+  function alCancelar(ev) { if (arrastre && ev.pointerId === arrastre.puntero) soltar(false); }
+  function alEsc(ev) { if (ev.key === 'Escape') { ev.preventDefault(); soltar(false); } }
+
+  function desplazar() {
+    if (!arrastre) return;
+    const paso = arrastre.y < BORDE ? -14 : arrastre.y > window.innerHeight - BORDE ? 14 : 0;
+    if (paso) { window.scrollBy(0, paso); ubicar(); }
+    arrastre.cuadro = window.requestAnimationFrame(desplazar);
+  }
+
+  function tomar(ev, id) {
+    if (arrastre || (ev.button !== undefined && ev.button > 0)) return;
+    ev.preventDefault();
+    arrastre = { id: id, puntero: ev.pointerId, x: ev.clientX, y: ev.clientY, destino: null, despues: false };
+    window.addEventListener('pointermove', alMover);
+    window.addEventListener('pointerup', alSoltar);
+    window.addEventListener('pointercancel', alCancelar);
+    window.addEventListener('keydown', alEsc, true);
+    const w = ev.target && ev.target.closest ? ev.target.closest('.rsm-w') : null;
+    if (w) w.classList.add('rsm-llevado');
+    arrastre.cuadro = window.requestAnimationFrame(desplazar);
+  }
+
+  function soltar(aplicar) {
+    const a = arrastre;
+    if (!a) return;
+    arrastre = null;
+    window.cancelAnimationFrame(a.cuadro);
+    window.removeEventListener('pointermove', alMover);
+    window.removeEventListener('pointerup', alSoltar);
+    window.removeEventListener('pointercancel', alCancelar);
+    window.removeEventListener('keydown', alEsc, true);
+    limpiarMarcas();
+    document.querySelectorAll('.rsm-llevado').forEach(n => n.classList.remove('rsm-llevado'));
+    if (aplicar && a.destino) guardarTablero(R.moverA(tableroActual(), a.id, a.destino, a.despues), fichaId(a.id) + '_manija', () => posicion(a.id));
+  }
+
   function cuerpo() {
     const a = estado.args;
     if (!a) return '';
@@ -884,10 +1544,14 @@ const SGADD_RESUMENUI = (function () {
     }
     const M = modelo(a.idx, a.e);
     estado.modelo = M;
+    const propio = almacen.leer();
+    if (propio || estado.editando) {
+      return '<div class="rsm rsm-personal' + (estado.editando ? ' rsm-editando' : '') + '">' + selector(M) + tablero(M, propio || R.tableroInicial(estado.movil)) + '</div>';
+    }
     /* El panel va antes que el plantel: en el teléfono se lee primero. */
     return '<div class="rsm">' + selector(M)
       + '<div class="rsm-fila1">' + bloqueForma(M) + bloqueProximos(M) + bloqueDescanso(M) + '</div>'
-      + '<div class="rsm-fila2">' + bloquePuntos(M) + bloqueTiro(M) + '</div>'
+      + '<div class="rsm-fila2">' + bloquePuntos(M) + bloqueTiro(M) + bloqueAciertos(M) + '</div>'
       + '<div class="rsm-fila3">' + bloquePanel(M) + '<div class="rsm-col">' + bloquePlantel(M) + barraMovil(M) + '</div></div></div>';
   }
 
@@ -901,7 +1565,13 @@ const SGADD_RESUMENUI = (function () {
        antes de que alguien toque un interruptor. */
     estado.modelo = null;
     const dentro = cuerpo();
+    /* Se pinta en el acto con la copia del navegador; la cuenta llega después
+       (y si trae algo más nuevo, repinta sola). */
+    if (typeof setTimeout === 'function') setTimeout(() => { almacen.subir(); almacen.pedir(); }, 0);
     if (estado.modelo) pedirOnOff(estado.modelo);
+    /* `equiposPintar` mete el HTML y dibuja: el play-by-play de los widgets
+       se monta después, con los nodos ya en la página. */
+    if (typeof document !== 'undefined' && hayPbp()) setTimeout(() => montarPbp(document.getElementById('resumenRoot')), 0);
     /* La región que se anuncia queda afuera de todo lo que se repinta. */
     return '<div id="resumenRoot">' + dentro + '</div><div id="rsmVivo" class="rsm-oculto" aria-live="polite"></div>';
   }
@@ -920,7 +1590,13 @@ const SGADD_RESUMENUI = (function () {
     return partes.join('. ');
   }
 
+  function decir(t) {
+    const v = typeof document !== 'undefined' && document.getElementById ? document.getElementById('rsmVivo') : null;
+    if (v && t) v.textContent = t;
+  }
+
   function anunciar() {
+    if (estado.aviso) { decir(estado.aviso); estado.aviso = ''; return; }
     const v = document.getElementById('rsmVivo');
     if (!v) return;
     let t = textoVivo(estado.modelo);
@@ -945,12 +1621,24 @@ const SGADD_RESUMENUI = (function () {
     const n = document.getElementById('resumenRoot');
     /* Si el DT cambió de categoría o de equipo, pinta `equiposPintar`. */
     if (!n || !estado.args || ambitoDe(estado.args.e) !== estado.ambito) return;
+    /* Con el informe del equipo armándose, soltar los gráficos le vaciaría
+       las hojas: al cerrar la impresión `equiposPintar` repinta todo. */
+    if (document.body && document.body.classList && document.body.classList.contains('modo-impresion')) return;
     /* Reemplazar el contenido no puede mover la lectura. */
     const x = window.scrollX, y = window.scrollY;
     const lados = Array.from(n.querySelectorAll ? n.querySelectorAll('.scrollbox') : []).map(s => s.scrollLeft);
+    const enCatalogo = (document.getElementById('rsmCatalogo') || {}).scrollTop || 0;
     conFoco(n, () => {
+      /* Cada repintado encola sus gráficos: se sueltan los de antes y se
+         dibujan los nuevos (la primera pintada la hace `equiposPintar`). */
+      if (typeof SGADD_CHARTS !== 'undefined') SGADD_CHARTS.limpiar();
       n.innerHTML = cuerpo();
+      if (typeof SGADD_CHARTS !== 'undefined') SGADD_CHARTS.dibujarPendientes();
+      /* La ranura de Diagnóstico y los widgets de play-by-play. */
+      if (hayPbp() && SGADD_PBP.montarPendientes) { SGADD_PBP.montarPendientes(n); montarPbp(n); }
       Array.from(n.querySelectorAll ? n.querySelectorAll('.scrollbox') : []).forEach((s, i) => { s.scrollLeft = lados[i] || 0; });
+      const cat = document.getElementById('rsmCatalogo');
+      if (cat) cat.scrollTop = enCatalogo;
       if (window.scrollTo) window.scrollTo(x, y);
     }, preferido);
     /* El calendario puede haber traído rivales: se piden sus On/Off. */
@@ -970,13 +1658,15 @@ const SGADD_RESUMENUI = (function () {
     const a = estado.args;
     const ids = ['rsmProximos', 'rsmPanel', 'rsmPlantel', 'rsmMovil'];
     const nodos = a && ambitoDe(a.e) === estado.ambito ? ids.map(id => document.getElementById(id)) : [];
-    if (!nodos.length || nodos.some(n => !n)) { repintar(preferido); return; }
+    /* En un tablero personalizado puede faltar cualquiera: se cambia lo que
+       está. Sin ninguno (o fuera de ámbito), se repinta todo. */
+    if (!nodos.some(n => n)) { repintar(preferido); return; }
     const ancho = () => Array.from(document.querySelectorAll('#rsmPanel .barra-victoria-b span'));
     const antes = ancho().map(n => n.style.width);
     const M = modelo(a.idx, a.e);
     estado.modelo = M;
     conFoco(document.getElementById('resumenRoot'), () => {
-      [bloqueProximos, bloquePanel, bloquePlantel, barraMovil].forEach((f, i) => { nodos[i].outerHTML = f(M); });
+      [bloqueProximos, bloquePanel, bloquePlantel, barraMovil].forEach((f, i) => { if (nodos[i]) nodos[i].outerHTML = f(M); });
     }, preferido);
     /* La barra de probabilidad se mueve desde donde estaba. */
     const nuevos = ancho();
@@ -1025,17 +1715,82 @@ const SGADD_RESUMENUI = (function () {
     return '<p class="rsm-sello">ESCENARIO SIMULADO · ' + esc(textoEscenarioActivo(M).replace('Escenario simulado: ', '')) + '</p>';
   }
 
+  /* `cloneNode` no copia el dibujo de un canvas: cada uno pasa a imagen. */
+  function canvasAImagen(origen, copia) {
+    const originales = origen.querySelectorAll('canvas');
+    Array.from(copia.querySelectorAll('canvas')).forEach((c, i) => {
+      let url = '';
+      try { url = originales[i] && originales[i].width ? originales[i].toDataURL('image/png') : ''; } catch (e) { url = ''; }
+      if (!url) { c.remove(); return; }
+      const img = document.createElement('img');
+      img.src = url; img.alt = ''; img.className = 'rsm-grafico';
+      c.replaceWith(img);
+    });
+  }
+
+  /* EN EL PAPEL EL TABLERO VA POR RENGLONES: una grilla o un `flex` que
+     envuelve superponen los widgets al partirse entre hojas; bloques uno
+     debajo del otro, no. */
+  function enRenglones(grilla) {
+    if (!grilla) return;
+    let fila = null, ocupado = 0;
+    Array.from(grilla.children).forEach((w) => {
+      const n = parseInt(w.style.getPropertyValue('--w'), 10) || 6;
+      if (!fila || ocupado + n > R.COLUMNAS) {
+        fila = document.createElement('div');
+        fila.className = 'rsm-renglon';
+        grilla.appendChild(fila);
+        ocupado = 0;
+      }
+      ocupado += n;
+      fila.appendChild(w);
+    });
+  }
+
+  /* La grilla de fotos y sus instrucciones son controles de pantalla: sin
+     una unidad elegida no dicen nada en el papel. */
+  function sinControlesDeUnidades(copia) {
+    /* Lo mismo la invitación a tocar de la forma por condición. */
+    copia.querySelectorAll('p').forEach((p) => {
+      if (/Tocá un desvío/.test(p.textContent)) p.innerHTML = p.innerHTML.replace(/\s*Tocá un desvío[^<]*/, '');
+    });
+    copia.querySelectorAll('[data-unidades]').forEach((u) => {
+      if (u.querySelector('.uni-jug-on:not(.uni-jug-fijo)')) return;
+      u.querySelectorAll('[data-uni-accion]').forEach(b => { if (b.parentNode && b.parentNode !== u) b.parentNode.remove(); });
+      u.querySelectorAll('.uni-plantel, .uni-juntos-vacio, [data-uni-nota]').forEach(n => n.remove());
+      u.querySelectorAll('p').forEach((p) => { if (/^\s*(Tocá|Él va siempre)/.test(p.textContent)) p.remove(); });
+    });
+  }
+
   function pdf() {
     const a = estado.args;
     if (!a || typeof document === 'undefined') return;
+    const personal = !!almacen.leer();
+    /* Los colores de un gráfico se fijan al dibujarlo: se pide la paleta de
+       papel ANTES de repintar (sin ocultar la pantalla todavía). */
+    if (personal) document.body.classList.add('modo-resumen-papel');
     repintar();
     const origen = document.getElementById('resumenRoot');
-    if (!origen) return;
+    if (!origen) { document.body.classList.remove('modo-resumen-papel'); return; }
+    if (!personal) { armarPapel(a, origen, false); return; }
+    const espera = Promise.race([montarPbp(origen), new Promise(o => setTimeout(o, 5000))]);
+    espera.then(() => setTimeout(() => {
+      /* `repintarParaPapel` corta la animación: la foto sale con el gráfico entero. */
+      if (typeof SGADD_CHARTS !== 'undefined') SGADD_CHARTS.repintarParaPapel();
+      armarPapel(a, document.getElementById('resumenRoot') || origen, true);
+    }, 500));
+  }
+
+  function armarPapel(a, origen, personal) {
     const previo = document.getElementById('resumenSalida');
     if (previo) previo.remove();
     const copia = origen.cloneNode(true);
     copia.removeAttribute('id');
-    copia.querySelectorAll('.rsm-noprint, .card-ayuda').forEach(n => n.remove());
+    if (personal) canvasAImagen(origen, copia);
+    sinControlesDeUnidades(copia);
+    copia.querySelectorAll('.rsm-noprint, .card-ayuda, .pbp-tip, .pbp-controles, select').forEach(n => n.remove());
+    copia.querySelectorAll('[inert]').forEach(n => n.removeAttribute('inert'));
+    copia.querySelectorAll('details').forEach(n => n.setAttribute('open', ''));
     /* La hoja impresa oculta los botones: las tarjetas que lo son pasan a
        ser texto o el PDF sale sin ellas. */
     copia.querySelectorAll('button').forEach((b) => {
@@ -1046,7 +1801,7 @@ const SGADD_RESUMENUI = (function () {
     });
     /* El estado del interruptor va en `checked` del nodo, que no se clona en el atributo. */
     copia.querySelectorAll('input').forEach(n => n.remove());
-    copia.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    copia.querySelectorAll('[id]').forEach((n) => { if (!n.closest || !n.closest('svg')) n.removeAttribute('id'); });
     const p = app() && app().planillaActual ? app().planillaActual() : null;
     const salida = document.createElement('div');
     salida.id = 'resumenSalida';
@@ -1056,10 +1811,19 @@ const SGADD_RESUMENUI = (function () {
     salida.firstChild.appendChild(copia);
     document.body.appendChild(salida);
     document.body.classList.add('modo-resumen-print');
-    /* Una hoja A4: si el contenido no entra, se achica entero. */
+    if (personal) enRenglones(salida.querySelector('.rsm-tablero'));
+    /* Una hoja A4: si el contenido no entra, se achica entero. Con un tablero
+       propio el piso es 8/11 (la letra de 11 px no baja de 8): si ni así
+       entra, sigue en otra hoja sin partir cards. */
     const hoja = salida.firstChild;
     const ALTO_UTIL = 900;   // px: A4 menos márgenes, encabezado y pie de hoja
-    if (hoja.offsetHeight > ALTO_UTIL) hoja.style.zoom = String(Math.max(0.5, ALTO_UTIL / hoja.offsetHeight));
+    const PISO = personal ? 0.73 : 0.5;
+    const zoom = hoja.offsetHeight > ALTO_UTIL ? Math.max(PISO, ALTO_UTIL / hoja.offsetHeight) : 1;
+    if (zoom < 1) hoja.style.zoom = String(zoom);
+    /* Lo que es más alto que una hoja tiene que poder partirse. */
+    if (personal) salida.querySelectorAll('.rsm-renglon').forEach((f) => {
+      if (f.offsetHeight * zoom > ALTO_UTIL) f.classList.add('rsm-alto');
+    });
     SGADD_UI.inyectarPieDeHoja('resumenSalida', null, a.e.nombre);
     SGADD_UI.tituloPdf('Resumen - ' + a.e.nombre);
     SGADD_UI.embeberImagenes('#resumenSalida');
@@ -1069,6 +1833,7 @@ const SGADD_RESUMENUI = (function () {
       clearTimeout(respaldo);
       document.body.classList.remove('modo-resumen-print');
       salida.remove();
+      if (personal) { document.body.classList.remove('modo-resumen-papel'); repintar(); }
     };
     window.addEventListener('afterprint', limpiar);
     respaldo = setTimeout(limpiar, 60000);
@@ -1078,6 +1843,7 @@ const SGADD_RESUMENUI = (function () {
   return {
     RATINGS, EN_CABECERA, estado, html, repintar, modelo, cuerpo, selloPdf, textoEscenarioActivo,
     ventana, juega, restablecer, comparar, scouting, pdf, olvidarFixture, reintentar, textoVivo, pedirOnOff,
+    almacen, catalogo, elegir, antesDeSalir: () => almacen.subirYa(), sinControlesDeUnidades, personalizar, mover, ancho, quitar, agregar, abrirCatalogo, original, tecla, tomar, montarPbp,
   };
 })();
 

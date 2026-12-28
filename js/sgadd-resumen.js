@@ -176,7 +176,7 @@ const SGADD_RESUMEN = (function () {
     'PPP': (f) => nn(f.PLAYS), 'PePP%': (f) => nn(f.PLAYS), 'RTL%': (f) => nn(f.TCI),
     'RO%': (f) => suma(nn(f.RO), nn(f.RDopp)), 'RD%': (f) => suma(nn(f.RD), nn(f.ROopp)),
     'TS%': (f) => { const a = nn(f.TCI), b = nn(f.T1I); return a === null || b === null ? null : 2 * (a + 0.44 * b); },
-    'USG%': (f) => nn(f.MIN),
+    'USG%': (f) => nn(f.MIN), 'TC%': (f) => nn(f.TCI),
   };
   /* Las métricas «del rival» son la métrica propia leída en la otra fila. */
   const DEL_RIVAL = { 'eFG Opp%': 'eFG%', 'PP Opp%': 'PePP%', 'RTL Opp%': 'RTL%', 'RO Opp%': 'RO%' };
@@ -380,7 +380,228 @@ const SGADD_RESUMEN = (function () {
     };
   }
 
+  /* =====================================================================
+     5 · % DE ACIERTOS · qué puntos da o cuesta la puntería
+
+     El índice trae los porcentajes como FRACCIÓN (0,48) y los intentos por
+     partido: (acierto − mediana) × intentos × valor ya son puntos.
+     ===================================================================== */
+
+  /* [métrica, rótulo, valor del tiro, intentados, convertidos] */
+  const TIROS = [['T2%', '2P', 2, 'T2I', 'T2C'], ['T3%', '3P', 3, 'T3I', 'T3C'], ['T1%', 'TL', 1, 'T1I', 'T1C']];
+
+  function puntosPorPunteria(pct, liga, intentos, valor) {
+    if (!esNum(pct) || !esNum(liga) || !esNum(intentos) || !(intentos > 0) || !esNum(valor)) return null;
+    return (pct - liga) * intentos * valor;
+  }
+
+  /* Menos de medio punto por partido es ruido: se lee «igual que la liga» y
+     no se pinta de verde ni de rojo. */
+  const UMBRAL_PUNTOS = 0.5;
+  /** 'igual' | 'suma' | 'resta', sobre el número que se muestra (1 decimal). */
+  function lecturaPuntos(p) {
+    if (!esNum(p)) return null;
+    const r = Number(p.toFixed(1));
+    return Math.abs(r) < UMBRAL_PUNTOS ? 'igual' : r > 0 ? 'suma' : 'resta';
+  }
+
+  /** `lee(métrica)` → lo que devuelve `idx.leer` ({ valor, tipo }) o null.
+      `ref` es la misma lectura sobre el índice que da la mediana de la liga
+      (con «Últimos 4», la temporada). */
+  function aciertos(lee, ref) {
+    const una = (k, kI, kC) => {
+      const r = lee(k), i = lee(kI), c = lee(kC), m = (ref || lee)(k);
+      const intentos = i && esNum(i.valor) ? i.valor : null;
+      /* Sin intentos el porcentaje no dice nada: ni 0 % ni marca. */
+      return { k: k, intentos: intentos, convertidos: c && esNum(c.valor) ? c.valor : null,
+        pct: r && esNum(r.valor) && intentos !== 0 ? r.valor : null, liga: m && esNum(m.tipo) ? m.tipo : null };
+    };
+    const filas = TIROS.map(([k, label, valor, kI, kC]) => {
+      const x = una(k, kI, kC);
+      return Object.assign(x, { label: label, valor: valor, puntos: puntosPorPunteria(x.pct, x.liga, x.intentos, valor) });
+    });
+    /* El resumen de campo SUMA 2P y 3P (un tiro de campo no vale siempre lo
+       mismo). Un tiro que no se intentó no sumó ni restó: aporta 0. */
+    const tc = una('TC%', 'TCI', 'TCC');
+    /* Se suma lo que las filas MUESTRAN (un decimal): la cuenta cierra a ojo. */
+    const partes = filas.slice(0, 2).map(f => f.intentos === 0 ? 0 : f.puntos === null ? null : Number(f.puntos.toFixed(1)));
+    Object.assign(tc, { label: 'TC', puntos: tc.pct !== null && partes.every(p => p !== null) ? partes[0] + partes[1] : null });
+    return { filas: filas, campo: tc };
+  }
+
+  /* =====================================================================
+     6 · EL TABLERO PERSONALIZADO (vuelta 4)
+
+     Puro: qué widgets hay, en qué orden y de qué ancho. De dónde se lee y
+     dónde se guarda lo decide la vista, así que pasar mañana el guardado a
+     la cuenta no toca esto.
+     ===================================================================== */
+
+  const VERSION_TABLERO = 1;
+  const ANCHOS = [4, 6, 8, 12];   // ⅓ · ½ · ⅔ · completo, de 12 columnas
+  const COLUMNAS = 12;
+
+  /* En el orden del tablero original de escritorio, con sus anchos. */
+  const WIDGETS = [
+    { id: 'forma', label: 'Forma', ancho: 5 },
+    { id: 'proximos', label: 'Próximos ' + PROXIMOS, ancho: 4 },
+    { id: 'descanso', label: 'Descanso', ancho: 3 },
+    { id: 'sostener', label: 'Sostener · Corregir', ancho: 5 },
+    { id: 'tiro', label: 'De dónde tira · % de las plays', ancho: 3 },
+    { id: 'aciertos', label: '% de aciertos', ancho: 4 },
+    { id: 'plantel', label: 'Plantel', ancho: 8 },
+    { id: 'cruce', label: 'Próximo partido', ancho: 4 },
+  ];
+  const propios = () => WIDGETS.map(w => w.id);
+  const anchoValido = (a) => Number.isInteger(a) && a >= 3 && a <= COLUMNAS;
+  const nuevoTablero = (orden, conocidos) => ({ v: VERSION_TABLERO, orden: orden, propios: conocidos });
+
+  /** El tablero original como lista. En el teléfono el cruce se lee antes que
+      el plantel: se personaliza partiendo de lo que se está viendo. */
+  function tableroInicial(movil) {
+    const l = WIDGETS.map(w => ({ id: w.id, ancho: w.ancho }));
+    if (movil) l.splice(l.length - 2, 2, l[l.length - 1], l[l.length - 2]);
+    return nuevoTablero(l, propios());
+  }
+
+  /** Lo guardado (texto u objeto) → tablero sano, o null = el original. Los
+      ids que no se conocen SE CONSERVAN: pueden volver con otro plan. */
+  function normalizarTablero(crudo) {
+    let t = crudo;
+    if (typeof t === 'string') { try { t = JSON.parse(t); } catch (e) { return null; } }
+    if (!t || t.v !== VERSION_TABLERO || !Array.isArray(t.orden)) return null;
+    const vistos = new Set();
+    const orden = [];
+    t.orden.forEach((x) => {
+      if (!x || typeof x.id !== 'string' || !x.id || vistos.has(x.id)) return;
+      vistos.add(x.id);
+      orden.push({ id: x.id, ancho: anchoValido(x.ancho) ? x.ancho : 6 });
+    });
+    return nuevoTablero(orden, Array.isArray(t.propios) ? t.propios.filter(x => typeof x === 'string') : propios());
+  }
+
+  /* ---------- lo que se guarda en la cuenta ---------- */
+
+  const MAX_WIDGETS = 40;
+  const ID_WIDGET = /^[a-z0-9_-]+(\.[a-z0-9_-]+){0,3}$/i;
+  const idSano = (id) => typeof id === 'string' && id.length <= 60 && ID_WIDGET.test(id);
+  /* Los elegibles más los de fábrica: el tablero original usa 3 y 5. */
+  const anchoGuardable = (a) => ANCHOS.indexOf(a) !== -1 || WIDGETS.some(w => w.ancho === a);
+
+  /** Lo que el SERVIDOR acepta: `{ orden, propios }` solo con lo que tiene
+      forma de tablero, o null si no llegó un tablero. `orden: null` es
+      «volver al original» y es válido. */
+  function paraGuardar(crudo) {
+    if (!crudo || typeof crudo !== 'object' || !(crudo.orden === null || Array.isArray(crudo.orden))) return null;
+    const conocidos = (Array.isArray(crudo.propios) ? crudo.propios : []).filter(idSano).slice(0, MAX_WIDGETS);
+    if (crudo.orden === null) return { orden: null, propios: conocidos };
+    const vistos = new Set();
+    const orden = [];
+    crudo.orden.forEach((x) => {
+      if (orden.length >= MAX_WIDGETS || !x || !idSano(x.id) || vistos.has(x.id)) return;
+      vistos.add(x.id);
+      orden.push({ id: x.id, ancho: anchoGuardable(x.ancho) ? x.ancho : 6 });
+    });
+    return { orden: orden, propios: conocidos };
+  }
+
+  /** Pone `id` antes (o después) de `destino`. */
+  function moverA(t, id, destino, despues) {
+    const item = t.orden.filter(x => x.id === id)[0];
+    if (!item || id === destino) return t;
+    const resto = t.orden.filter(x => x.id !== id);
+    const j = resto.map(x => x.id).indexOf(destino);
+    if (j === -1) return t;
+    resto.splice(despues ? j + 1 : j, 0, item);
+    return nuevoTablero(resto, t.propios);
+  }
+
+  /** Un lugar antes (-1) o después (+1) entre los que SE VEN. */
+  function mover(t, id, paso, visibles) {
+    const l = visibles || t.orden.map(x => x.id);
+    const i = l.indexOf(id);
+    const destino = i === -1 ? undefined : l[i + paso];
+    return destino === undefined ? t : moverA(t, id, destino, paso > 0);
+  }
+
+  function agregar(t, id, ancho) {
+    if (t.orden.some(x => x.id === id) || t.orden.length >= MAX_WIDGETS) return t;
+    /* Lo que la persona ya agregó una vez deja de ser «Nuevo». */
+    const conocidos = propios().indexOf(id) !== -1 && t.propios.indexOf(id) === -1 ? t.propios.concat([id]) : t.propios;
+    return nuevoTablero(t.orden.concat([{ id: id, ancho: anchoValido(ancho) ? ancho : 6 }]), conocidos);
+  }
+
+  const quitar = (t, id) => nuevoTablero(t.orden.filter(x => x.id !== id), t.propios);
+
+  const cambiarAncho = (t, id, ancho) => ANCHOS.indexOf(ancho) === -1 ? t
+    : nuevoTablero(t.orden.map(x => x.id === id ? { id: id, ancho: ancho } : x), t.propios);
+
+  /** Widgets propios que no existían cuando se guardó: no se meten solos. */
+  const widgetsNuevos = (t) => !t ? [] : propios().filter(id => t.propios.indexOf(id) === -1 && !t.orden.some(x => x.id === id));
+
+  /* ---------- el catálogo de Equipos ---------- */
+
+  const GRUPOS = ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel'];
+  /* Sub-cards que se calculan contra la temporada (la forma contra lo
+     proyectado): con 4 partidos no dicen nada. */
+  const DE_TEMPORADA = ['equipo.general.termometro', 'equipo.condicion.desvio', 'equipo.ficha.conclusiones', 'equipo.partidos'];
+  /* Del play-by-play, solo las que se sostienen solas al podar el resto. Las
+     rotaciones no: sus controles viven en el bloque de quintetos. */
+  const PBP_SUELTAS = ['equipo.pbp.quintetos', 'equipo.pbp.clutch', 'equipo.tiro.mapa'];
+  const ANCHAS = ['equipo.general.termometro', 'equipo.4factores.tablas', 'equipo.ofensiva.convertidos', 'equipo.ofensiva.tablas',
+    'equipo.defensiva.tablas', 'equipo.plantel.tabla', 'equipo.ficha.conclusiones', 'equipo.partidos', 'equipo.pbp.quintetos'];
+
+  /** Los grupos que se ofrecen, a partir de `SGADD_INFORME.estructura()`:
+      los nombres salen de ahí y no se repiten acá. `rotulo(tab)` es opcional. */
+  function catalogo(estructura, rotulo) {
+    const est = estructura || [];
+    const sec = (id) => est.filter(s => s.id === id)[0] || { subs: [] };
+    const nombre = (tab, respaldo) => (rotulo && rotulo(tab)) || respaldo;
+    const item = (id, label, tab, pbp) => ({ id: id, label: label, tab: tab, pbp: !!pbp,
+      temporada: !!pbp || DE_TEMPORADA.indexOf(id) !== -1, ancho: ANCHAS.indexOf(id) !== -1 ? 12 : 6 });
+    const out = GRUPOS.map(g => ({ grupo: g, label: nombre(g, sec(g).label), items: sec(g).subs.map(x => item(x.id, x.label, g)) }));
+    const concl = sec('ficha').subs.filter(x => x.id === 'equipo.ficha.conclusiones').map(x => item(x.id, x.label, 'diagnostico'));
+    out.push({ grupo: 'diagnostico', label: nombre('diagnostico', 'Diagnóstico'), items: concl });
+    const partidos = sec('partidos');
+    out.push({ grupo: 'partidos', label: nombre('partidos', 'Partidos'), items: partidos.label ? [item('equipo.partidos', partidos.label, 'partidos')] : [] });
+    const sueltas = [];
+    ['pbp', 'pbp-tiro'].forEach(tab => sec(tab).subs.forEach((x) => {
+      if (PBP_SUELTAS.indexOf(x.id) !== -1) sueltas.push(item(x.id, x.label, tab, true));
+    }));
+    out.push({ grupo: 'pbp', label: 'Play-by-play', items: sueltas });
+    return out.filter(g => g.items.length);
+  }
+
+  /* El título propio de una card de Equipos (`equiposPanel`): el widget ya
+     lo dice arriba. Solo el primero y solo al principio; su `?`, si tiene,
+     se devuelve aparte para que no se pierda. */
+  const TITULO_CARD = /^(<div\b[^>]*>(?:\s*<div>)?\s*)(?:<div class="flex justify-between items-center mb-2"[^>]*>\s*<h5\b[^>]*>[\s\S]*?<\/h5>([\s\S]*?)<\/div>(?=\s)|<h5\b[^>]*>[\s\S]*?<\/h5>)/;
+  function sinTitulo(html) {
+    let ayuda = '';
+    const s = String(html || '').replace(TITULO_CARD, (m, antes, a) => { ayuda = (a || '').trim(); return antes; });
+    return { html: s, ayuda: ayuda };
+  }
+
+  /** El `<div data-subcard="id">` entero de un HTML de pestaña, o ''. */
+  function extraerSubcard(html, id) {
+    const s = String(html || '');
+    const marca = s.indexOf('data-subcard="' + id + '"');
+    const desde = marca === -1 ? -1 : s.lastIndexOf('<div', marca);
+    if (desde === -1) return '';
+    const re = /<div\b|<\/div\s*>/g;
+    re.lastIndex = desde;
+    let nivel = 0, m;
+    while ((m = re.exec(s))) {
+      nivel += m[0].charAt(1) === '/' ? -1 : 1;
+      if (!nivel) return s.slice(desde, m.index + m[0].length);
+    }
+    return '';
+  }
+
   return {
+    TIROS, puntosPorPunteria, aciertos, UMBRAL_PUNTOS, lecturaPuntos, sinTitulo,
+    MAX_WIDGETS, paraGuardar, VERSION_TABLERO, ANCHOS, COLUMNAS, WIDGETS, tableroInicial, normalizarTablero, mover, moverA, agregar, quitar,
+    cambiarAncho, widgetsNuevos, DE_TEMPORADA, PBP_SUELTAS, catalogo, extraerSubcard,
     PROXIMOS, MASA_NORMAL, MIN_PARTIDOS_VENTANA, normNombre, primerApellido, apellidos, minutosEnteros,
     distribucion, rango, record,
     contextoCalendario, concentracion, historia,

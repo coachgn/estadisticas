@@ -661,7 +661,7 @@ La Fase 4 era «corregir el Simulador por forma». **Se midió antes y no entra*
 
 ## 195. EL RESUMEN DEL EQUIPO · cómo llega y qué se le viene (2026-12-27)
 
-Assets en `?v=419`. `js/sgadd-resumen.js` (motor PURO), `js/sgadd-resumenui.js` (vista, estado y PDF). `test-resumen.js` fija todo.
+Assets en `?v=420`. `js/sgadd-resumen.js` (motor PURO), `js/sgadd-resumenui.js` (vista, estado y PDF). `test-resumen.js` fija todo.
 
 Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada nueva en el menú. El equipo PROPIO sin pestaña en la ruta abre Resumen, los demás General (`equiposResolverTab`); una ruta con pestaña no cambia.
 
@@ -682,3 +682,16 @@ Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada 
 - **Partidos a mano** cuentan en márgenes e historial. **Suspendidos** quedan fuera y se avisan solo de hoy en adelante; **años atípicos**, siempre.
 - **PDF de una hoja** (`body.modo-resumen-print`, `#resumenSalida`): el mismo tablero sin controles, escalado a una A4, con el sello «ESCENARIO SIMULADO». No está en el informe a elección (punto 131).
 - **Fixture**: un fallo de la fuente se vuelve a pedir («Actualizar» olvida lo leído) y una respuesta de otra categoría no pisa la abierta.
+
+**Vuelta 4 · «% de aciertos» y tablero personalizable.**
+
+- **Aciertos** (`aciertos`, al lado de «De dónde tira · % de las plays»): T2%, T3%, T1% y TC% contra la mediana, con los puntos por partido que suma o cuesta esa puntería: (acierto − liga) × intentos × valor, con el acierto en fracción. TC suma 2P y 3P. Sin intentos, texto.
+- **Personalizar**: sin tablero guardado se pinta la composición de siempre; con uno, 12 columnas en el orden literal del DT (sin `dense`). Widgets propios más las sub-cards de Equipos, con los nombres de `SGADD_INFORME.estructura()` (no duplicar la lista). La lógica es pura (`sgadd-resumen.js`); el guardado está aislado en `almacen`. Un id que no existe o no se permite se saltea y se conserva.
+- Lo que se calcula contra la temporada (termómetro, desvío local/visitante, Diagnóstico, Partidos y play-by-play) dice «Temporada» aunque el selector esté en Últimos 4; el pase de cortesía no ofrece lo proyectado.
+- **El tablero sigue a la persona** (`server/rutas/tablero.js`, `/api/v1/tablero/:clubId`): hash `sgadd:tableros:<club>`, campo HMAC del mail del token (rotar `JWT_SECRET` deja huérfanos los tableros). La cuenta manda y `localStorage` es la copia, con una huella por persona (cerrar sesión la borra, después de intentar subir lo pendiente con `keepalive`). La validación es `SGADD_RESUMEN.paraGuardar`, copiada al servidor. `orden: null` = original. Demo, pase y sin sesión: solo el navegador.
+- **Conflictos**: el POST manda `base`; si la cuenta tiene algo posterior, 409 con el vigente y no escribe (no hay forma de forzar: elegir lo propio manda como `base` la versión que se vio). El cliente anota lo enviado sin confirmar (`enviado`): si la cuenta vuelve con eso, toma su hora y sube lo último sin preguntar. Fuera de la edición se muestra lo de la cuenta y lo del dispositivo queda a un botón; editando se pregunta. Entre la lectura y la escritura del servidor queda una ventana de milisegundos (cerrarla pide un comando atómico de KV).
+- **Reintentos**: 30 s, 1, 2 y 5 min; ante 400, 401, 403, 404 y 413 no se reintenta.
+- **Edición**: el catálogo tiene alto máximo (50vh) y scroll propio; la barra del teléfono no se muestra. Las cards de Equipos pierden su primer encabezado (`sinTitulo`, menos «convertidos»). «Nuevo» se apaga al agregarlo una vez. Aciertos: menos de 0,5 pts es «igual que la liga» y 0 intentos aporta 0 al TC. En eliminación el chip dice «Temporada completa» o «Regular + fase» según lo que la card muestra. El PDF saca la grilla de fotos de quintetos si no hay unidad elegida y la invitación «Tocá un desvío o un ⚑».
+- **Play-by-play**: solo quintetos, clutch y mapa de tiro. Se monta la card entera y se sacan los hermanos (así sus manejadores siguen). Las rotaciones no: sus controles viven en el bloque de quintetos.
+- **Cada repintado** hace `SGADD_CHARTS.limpiar()` y `dibujarPendientes()`; la primera pintada la hace `equiposPintar`.
+- **PDF** del tablero propio: canvas → imagen, paleta de papel (`modo-resumen-papel`), renglones armados a mano (una grilla superpone al partirse entre hojas) y piso de zoom 0,73 (nada bajo 8 px).

@@ -85,6 +85,13 @@ const jugadores = (r) => ((r.body.hojas || {})['Base Datos J'] || []).slice(1).m
   r = await handlers.manejarScouting(pedido(ADMIN, { clubId: 'reconquista' }), DEPS);
   check('el admin sigue entrando a cualquier club, sin cruce', r.status === 200, r.status);
 
+  const TABLERO = require('./server/rutas/tablero.js');
+  r = await TABLERO.manejarTablero(pedido(DT, { clubId: 'reconquista' }), DEPS);
+  const r2 = await TABLERO.manejarTableroEscribir(Object.assign(pedido(DT, { clubId: 'reconquista' }), { body: { orden: null } }), DEPS);
+  check('el tablero de otro club: 403 al leer y al guardar', r.status === 403 && r2.status === 403, r.status + ' ' + r2.status);
+  r = await TABLERO.manejarTablero(pedido(SIN_CLUB, { clubId: 'deportivo' }), DEPS);
+  check('el tablero con un token sin club: 401', r.status === 401, r.status);
+
   titulo('TOKEN SIN CLUB');
   const v = auth.verificarToken(SIN_CLUB);
   check('un token de cliente sin club no verifica', v.ok === false && v.motivo === 'PAYLOAD_INVALIDO');

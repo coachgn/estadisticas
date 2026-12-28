@@ -85,7 +85,10 @@ const MODULOS = ['sgadd-core.js', 'sgadd-auth.js', 'sgadd-estados.js', 'sgadd-da
   'sgadd-cancha.js',
   /* El simulador y la congelación de sus predicciones: el cron congela con
      el MISMO modelo que dibuja el panel (punto 171). */
-  'sgadd-4factores.js', 'sgadd-predicciones.js'];
+  'sgadd-4factores.js', 'sgadd-predicciones.js',
+  /* El motor del Resumen: el servidor valida el tablero que se guarda en la
+     cuenta con las mismas reglas que lo arman en el panel. */
+  'sgadd-resumen.js'];
 
 const ORIGEN = path.join(__dirname, '..', '..', 'js');
 const DESTINO = path.join(__dirname, '..', 'lib', 'compartido');

@@ -164,7 +164,7 @@ titulo('6 · El tablero: un selector, números iguales y sin párrafos');
   check('las bajas dicen que son de carga manual', /Carga manual del buzón/.test(h));
   en('SGADD_RESUMENUI.ventana("u4")');
   const h4 = vista();
-  check('con Últimos 4 cambian Plantel y Tiro', /Plantel · Últimos 4/.test(h4) && /Tiro · Últimos 4/.test(h4) && limpio(h4));
+  check('con Últimos 4 cambian Plantel y Tiro', /Plantel · Últimos 4/.test(h4) && /data-rsm="tiro"><div class="rsm-cab"><h4 class="rsm-titulo">De dónde tira · % de las plays<\/h4><span class="bento-chip">Últimos 4</.test(h4) && limpio(h4));
   en('SGADD_RESUMENUI.ventana("temporada")');
 }
 
@@ -336,7 +336,7 @@ titulo('14 · Eliminación: año completo, reemplazo y rótulo');
   check('aparece el tercer período', /id="rsmVent_anio"/.test(h) && />Año completo</.test(h) && />Cuartos</.test(h));
   check('también el administrador toma el reemplazo de la regular', en('!!SGADD_RESUMENUI.estado.modelo.reemplazo'));
   en('SGADD_RESUMENUI.ventana("anio")');
-  check('y responde Plantel y Tiro', /Plantel · Año completo/.test(vista()) && /Tiro · Año completo/.test(vista()));
+  check('y responde Plantel y Tiro', /Plantel · Año completo/.test(vista()) && /De dónde tira · % de las plays<\/h4><span class="bento-chip">Año completo</.test(vista()));
   en(`SGADD_RESUMENUI.ventana("temporada"); SGADD_APP.estado.alcance = { hojasRecortadas: ['Base Datos J'] }; SGADD_APP.idxRegular = function () { return null; }`);
   h = vista();
   check('recortado y sin índice regular: sin interruptores y diciéndolo', !/role="switch"/.test(h) && /no se simulan bajas/.test(h) && limpio(h));
@@ -620,7 +620,7 @@ titulo('17 · Cableado');
   check('el PDF tiene su clase de body y su contenedor', /body\.modo-resumen-print > \*:not\(#resumenSalida\)/.test(html));
   const ui = fs.readFileSync('./js/sgadd-resumenui.js', 'utf8');
   check('y usa el mecanismo de papel del sitio', /inyectarPieDeHoja\('resumenSalida'/.test(ui) && /tituloPdf\(/.test(ui) && /window\.print\(\)/.test(ui));
-  check('no suma nada al informe a elección', !/data-subcard/.test(ui));
+  check('no suma nada al informe a elección', !/data-subcard="equipo\./.test(ui));
   check('las tarjetas-botón llegan al papel como texto y sin controles', /querySelectorAll\('button'\)[\s\S]{0,200}replaceWith/.test(ui) && /\.rsm-noprint, \.card-ayuda/.test(ui));
   check('grilla por el ancho del contenedor, panel fijo y barra del teléfono', /container: rsm \/ inline-size/.test(html) && /\.rsm-panel \{[^}]*position: sticky/.test(html)
     && /\.rsm-movil \{ position: sticky/.test(html) && /prefers-reduced-motion: reduce\) \{ \.rsm-panel/.test(html));
@@ -633,6 +633,139 @@ titulo('17 · Cableado');
     && /\.rsm-rivchip \{ display: flex; flex-wrap: wrap/.test(html));
   check('sin restos de la vista vieja', !/rsm-grid|rsm-metricas|rsm-insignia|rsm-viene|rsm-punto\b/.test(html + ui));
 }
+titulo('28 · % de aciertos: los puntos que da o cuesta la puntería');
+{
+  check('(40 % − 50 %) con 20 dobles son −4 puntos', cerca(R.puntosPorPunteria(0.4, 0.5, 20, 2), -4));
+  check('el acierto va en FRACCIÓN, y por el valor del tiro', cerca(R.puntosPorPunteria(0.35, 0.3, 24, 3), 3.6));
+  check('sin intentos o sin dato: null, nunca 0', R.puntosPorPunteria(0.4, 0.5, 0, 2) === null && R.puntosPorPunteria(null, 0.5, 10, 2) === null
+    && R.puntosPorPunteria(0.4, null, 10, 2) === null && R.puntosPorPunteria(0.4, 0.5, NaN, 2) === null);
+  const D = { 'T2%': [0.4, 0.5], 'T3%': [0.3, 0.3], 'T1%': [0.8, 0.7], 'TC%': [0.36, 0.42], T2I: [30], T2C: [12], T3I: [20], T3C: [6], T1I: [10], T1C: [8], TCI: [50], TCC: [18] };
+  const lee = (m) => (k) => m[k] ? { valor: m[k][0], tipo: m[k][1] } : null;
+  const a = R.aciertos(lee(D));
+  check('tres tiros con sus puntos', a.filas.map(f => f.label).join() === '2P,3P,TL' && cerca(a.filas[0].puntos, -6) && cerca(a.filas[1].puntos, 0) && cerca(a.filas[2].puntos, 1));
+  check('el de campo suma 2P y 3P', cerca(a.campo.puntos, -6) && a.campo.convertidos === 18 && a.campo.intentos === 50);
+  const v = R.aciertos(lee(Object.assign({}, D, { T3I: [0] })));
+  check('sin triples intentados: la fila no dice nada y al de campo le aporta 0', v.filas[1].pct === null && v.filas[1].puntos === null && cerca(v.campo.puntos, -6));
+  const r2 = R.aciertos(lee({ 'T2%': [0.4, 0.9], T2I: [30] }), lee({ 'T2%': [0.9, 0.5] }));
+  check('la mediana de referencia es la que se le pasa', r2.filas[0].liga === 0.5 && cerca(r2.filas[0].puntos, -6));
+  check('menos de medio punto es «igual», en los dos sentidos', R.UMBRAL_PUNTOS === 0.5 && R.lecturaPuntos(-0.1) === 'igual' && R.lecturaPuntos(0.44) === 'igual'
+    && R.lecturaPuntos(0.5) === 'suma' && R.lecturaPuntos(-0.5) === 'resta' && R.lecturaPuntos(null) === null);
+  const card = '<div data-subcard="x">\n <div>\n <div class="flex justify-between items-center mb-2" style="gap:.5rem"><h5 class="t">Título</h5><button class="card-ayuda">?</button></div>\n cuerpo</div></div>';
+  const st = R.sinTitulo(card);
+  check('el título propio de la card se saca y su «?» se conserva', !/Título|<h5/.test(st.html) && /cuerpo/.test(st.html) && /card-ayuda/.test(st.ayuda));
+  const st2 = R.sinTitulo('<div data-subcard="x">\n <div>\n <h5 class="t">Título</h5>\n cuerpo <h5>Otro</h5></div></div>');
+  check('solo el primer título', !/Título/.test(st2.html) && /<h5>Otro/.test(st2.html) && st2.ayuda === '');
+  const agregado = R.agregar(R.normalizarTablero({ v: 1, orden: [], propios: [] }), 'aciertos', 4);
+  check('«Nuevo» se apaga cuando ya se agregó una vez, aunque después se quite', R.widgetsNuevos(R.quitar(agregado, 'aciertos')).indexOf('aciertos') === -1);
+  check('sin nada, todo null', R.aciertos(() => null).filas.every(f => f.pct === null && f.puntos === null));
+}
+
+titulo('29 · El tablero: lógica pura');
+{
+  const ids = (t) => t.orden.map(x => x.id).join();
+  const base = R.tableroInicial(false);
+  check('orden y anchos del tablero original', ids(base) === 'forma,proximos,descanso,sostener,tiro,aciertos,plantel,cruce'
+    && base.orden.map(x => x.ancho).join() === '5,4,3,5,3,4,8,4' && base.v === 1);
+  check('en el teléfono el cruce va antes que el plantel', ids(R.tableroInicial(true)) === 'forma,proximos,descanso,sostener,tiro,aciertos,cruce,plantel');
+  check('mover un lugar', ids(R.mover(base, 'proximos', -1)).indexOf('proximos,forma') === 0 && R.mover(base, 'forma', -1) === base && R.mover(base, 'cruce', 1) === base);
+  check('se mueve entre los VISIBLES, saltando lo que no se muestra', ids(R.mover(base, 'tiro', -1, ['forma', 'tiro'])).indexOf('tiro,forma,') === 0);
+  check('arrastrar antes o después de otro', ids(R.moverA(base, 'cruce', 'forma', false)).indexOf('cruce,forma') === 0
+    && ids(R.moverA(base, 'forma', 'cruce', true)).split(',').pop() === 'forma' && R.moverA(base, 'forma', 'nadie', true) === base);
+  const sin = R.quitar(base, 'tiro');
+  check('quitar y agregar al final, sin duplicar', ids(sin).indexOf('tiro') === -1 && ids(R.agregar(sin, 'tiro', 6)).split(',').pop() === 'tiro' && R.agregar(base, 'tiro', 6) === base);
+  check('solo los cuatro anchos', R.cambiarAncho(base, 'forma', 12).orden[0].ancho === 12 && R.cambiarAncho(base, 'forma', 7) === base);
+  check('la base no se toca', ids(base) === 'forma,proximos,descanso,sostener,tiro,aciertos,plantel,cruce');
+  const n = R.normalizarTablero(JSON.stringify({ v: 1, orden: [{ id: 'tiro', ancho: 99 }, { id: 'viejo', ancho: 4 }, { id: 'tiro' }, null] }));
+  check('lo guardado se sanea y CONSERVA los ids desconocidos', ids(n) === 'tiro,viejo' && n.orden[0].ancho === 6);
+  check('JSON roto, vacío o versión rara: original', ['{roto', null, '', '{"v":2,"orden":[]}', '{"v":1}', '[]'].every(x => R.normalizarTablero(x) === null));
+  check('un tablero vacío es válido', R.normalizarTablero('{"v":1,"orden":[]}').orden.length === 0);
+  const viejo = R.normalizarTablero({ v: 1, orden: [{ id: 'forma', ancho: 6 }], propios: R.WIDGETS.map(w => w.id).filter(x => x !== 'aciertos') });
+  check('un widget propio posterior no se mete solo: es «Nuevo»', R.widgetsNuevos(viejo).join() === 'aciertos' && ids(viejo) === 'forma' && R.widgetsNuevos(base).length === 0);
+}
+
+titulo('30 · El catálogo sale de la estructura del informe');
+{
+  const I = require('./js/sgadd-informe.js');
+  const est = I.estructura();
+  const g = R.catalogo(est);
+  const todos = g.reduce((a, x) => a.concat(x.items), []);
+  const subs = est.reduce((a, s) => a.concat(s.subs), []);
+  check('grupos por pestaña, más Diagnóstico, Partidos y play-by-play', g.map(x => x.grupo).join() === 'general,personalidad,4factores,condicion,ofensiva,defensiva,plantel,diagnostico,partidos,pbp', g.map(x => x.grupo));
+  check('cada nombre es el de la estructura', todos.filter(x => x.id !== 'equipo.partidos').every(x => subs.some(s => s.id === x.id && s.label === x.label)));
+  check('todas las sub-cards de las pestañas están', est.filter(s => s.tab && !s.pbp && s.subs.length).every(s => s.subs.every(y => todos.some(x => x.id === y.id))));
+  check('sin la cabecera', !todos.some(x => x.id === 'equipo.ficha.arquetipo' || x.id === 'equipo.ficha.kpis'));
+  check('del play-by-play, solo lo que se sostiene solo', g[g.length - 1].items.map(x => x.id).join() === 'equipo.pbp.quintetos,equipo.pbp.clutch,equipo.tiro.mapa');
+  const h = '<div data-subcard="a"><div><div>1</div></div></div><div data-subcard="b">2</div>';
+  check('extraer una sub-card se lleva su div entero', R.extraerSubcard(h, 'a') === '<div data-subcard="a"><div><div>1</div></div></div>' && R.extraerSubcard(h, 'b') === '<div data-subcard="b">2</div>' && R.extraerSubcard(h, 'c') === '');
+}
+
+titulo('31 · El tablero en la vista');
+{
+  /* Las filas de «% de aciertos» tal como se ven, con «Últimos 4». */
+  en('SGADD_RESUMENUI.ventana("u4")');
+  const vu = vista();
+  const puntos = (l) => { const li = new RegExp('data-acierto="' + l + '"[\\s\\S]*?</li>').exec(vu); const m = li && /([+−]?\d+,\d) pts por partido/.exec(li[0]); return m ? Number(m[1].replace('−', '-').replace(',', '.')) : null; };
+  check('TC en «Últimos 4» es la suma de las filas 2P y 3P que se ven', /aria-pressed="true"[^>]*>Últimos 4</.test(vu) && puntos('TC') !== null && cerca(puntos('TC'), puntos('2P') + puntos('3P')), [puntos('2P'), puntos('3P'), puntos('TC')]);
+  en('SGADD_RESUMENUI.ventana("temporada")');
+}
+{
+  ['sgadd-charts', 'sgadd-personalidad', 'sgadd-informe'].forEach((n) => vm.runInContext(fs.readFileSync('./js/' + n + '.js', 'utf8'), ctx, { filename: n }));
+  en('var GUARDADO = {}; var localStorage = { getItem: function (k) { return k in GUARDADO ? GUARDADO[k] : null; }, setItem: function (k, v) { GUARDADO[k] = String(v); }, removeItem: function (k) { delete GUARDADO[k]; } }; var CLUB = { estado: { id: "muestra" }, cfg: {}, TEMA: { acento: "#f7941e" } }');
+  en('MIOS = MIOS0');
+  sesion('ORO');
+  en('SGADD_RESUMENUI.restablecer()');
+  let h = vista();
+  check('sin personalizar: la composición de siempre, con «% de aciertos» al lado del tiro', /class="rsm-fila2">/.test(h) && !/rsm-tablero|data-w=/.test(h)
+    && h.indexOf('data-rsm="tiro"') < h.indexOf('data-rsm="aciertos"') && />Personalizar</.test(h));
+  check('cuatro filas de aciertos, con puntos contra la liga y sin NaN', (h.match(/data-acierto="/g) || []).length === 4 && /pts por partido vs acertar como la liga|Igual que acertar/.test(h) && limpio(h));
+  check('la clave va por club, sin mail ni nombre', en('SGADD_RESUMENUI.almacen.clave()') === 'sgadd.resumen.tablero.v1.muestra');
+  en('var TODOS = SGADD_RESUMENUI.catalogo().reduce(function (a, g) { return a.concat(g.items); }, [])');
+  en('SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: TODOS.map(function (x) { return { id: x.id, ancho: x.ancho }; }).concat([{ id: "equipo.que.no.existe", ancho: 6 }]), propios: [] })');
+  h = vista();
+  const puestos = (h.match(/data-w="([^"]+)"/g) || []).map(x => x.slice(8, -1));
+  check('todo lo ofrecido se pinta, en el orden guardado', puestos.length > 25 && puestos.join() === en('TODOS.filter(function (x) { return !x.pbp; }).map(function (x) { return x.id; }).join()'), puestos);
+  check('sin la capa de play-by-play no hay widgets de play-by-play', !puestos.some(x => /pbp|tiro\./.test(x)));
+  check('un id que no existe se saltea sin borrarse', puestos.indexOf('equipo.que.no.existe') === -1 && /que\.no\.existe/.test(en('GUARDADO[SGADD_RESUMENUI.almacen.clave()]')));
+  const vacios = puestos.filter(id => new RegExp('data-w="' + id.replace(/\./g, '\\.') + '"(?:(?!data-w=)[\\s\\S])*?Sin dato para este equipo').test(h));
+  check('cada card de Equipos encontró su bloque (salvo las que el equipo no tiene)', vacios.every(id => /insight|armas/.test(id)), vacios);
+  check('las sub-cards son las de la ficha, sin NaN ni undefined', /data-subcard="equipo\.general\.ranking"/.test(h) && /data-subcard="equipo\.plantel\.tabla"/.test(h) && limpio(h),
+    (h.match(/.{60}(NaN|undefined|\[object|Infinity).{60}/) || [])[0]);
+  check('sin herramientas fuera de la edición', !/rsm-herr|inert/.test(h));
+  en('SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "cruce", ancho: 12 }, { id: "equipo.general.termometro", ancho: 6 }, { id: "equipo.ofensiva.kpis", ancho: 4 }] }); SGADD_RESUMENUI.ventana("u4")');
+  h = vista();
+  check('el selector manda; lo que se calcula contra la temporada lo dice', /Evolución de forma[^<]*<\/h4><span class="bento-chip">Temporada</.test(h) && /Indicadores · PPP[^<]*<\/h4><span class="bento-chip">Últimos 4</.test(h) && /style="--w:12"/.test(h));
+  check('sin plantel en el tablero no hay barra del teléfono', !/rsmMovil/.test(h));
+  en('SGADD_RESUMENUI.ventana("temporada"); SGADD_RESUMENUI.personalizar()');
+  h = vista();
+  check('en edición: manija, mover, ancho, quitar, y el contenido inerte', (h.match(/rsm-manija/g) || []).length === 3 && /aria-label="Mover Próximo partido antes"[^>]*aria-disabled="true"/.test(h)
+    && /aria-pressed="true">Todo</.test(h) && /aria-label="Quitar Próximo partido"/.test(h) && /class="rsm-wcont" inert/.test(h) && />Listo</.test(h) && !/rsmPdf/.test(h));
+  en('SGADD_RESUMENUI.mover("cruce", 1); SGADD_RESUMENUI.abrirCatalogo()'); vista();
+  h = vista();
+  check('mover guarda el orden', en('SGADD_RESUMENUI.almacen.leer().orden[1].id') === 'cruce');
+  check('el catálogo agrupa y marca lo que ya está', /id="rsmCatalogo"/.test(h) && /<h5>Ofensiva<\/h5>/.test(h) && /<h5>Local\/Vis\.<\/h5>/.test(h) && /En el tablero/.test(h));
+  check('los widgets propios que faltaban al guardar no se marcan «Nuevo» si ya se conocían', !/>Nuevo</.test(h));
+  en('SGADD_RESUMENUI.original(false)');
+  check('volver al original pide confirmación en línea', /¿Volver al tablero original\?/.test(vista()) && !/window\.confirm/.test(fs.readFileSync('./js/sgadd-resumenui.js', 'utf8')));
+  en('SGADD_RESUMENUI.original(true); SGADD_RESUMENUI.personalizar()');
+  h = vista();
+  check('y vuelve a la composición de siempre', /rsm-fila2/.test(h) && !/rsm-tablero/.test(h) && en('Object.keys(GUARDADO).length') === 0);
+  en('GUARDADO[SGADD_RESUMENUI.almacen.clave()] = "{roto"');
+  check('JSON roto: el original', /rsm-fila2/.test(vista()));
+  en('GUARDADO[SGADD_RESUMENUI.almacen.clave()] = JSON.stringify({ v: 1, orden: [] })');
+  check('tablero vacío: se dice y se ofrece agregar', /El tablero está vacío/.test(vista()) && />Agregar widget</.test(vista()));
+  en('localStorage = { getItem: function () { throw new Error("sin"); }, setItem: function () { throw new Error("sin"); }, removeItem: function () { throw new Error("sin"); } }');
+  h = vista();
+  check('sin almacenamiento: el original, sin romper', /rsm-fila2/.test(h));
+  en('SGADD_RESUMENUI.quitar("tiro")');
+  check('y lo elegido dura la visita', en('SGADD_RESUMENUI.almacen.leer().orden.length') === 7 && !/data-w="tiro"/.test(vista()));
+  en('SGADD_RESUMENUI.agregar("tiro")');
+  check('agregar lo pone al final', en('SGADD_RESUMENUI.almacen.leer().orden[7].id') === 'tiro');
+  en('var SGADD_CORTESIA = { activa: function () { return true; } }; SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "equipo.general.termometro", ancho: 6 }, { id: "equipo.general.kpis", ancho: 6 }] })');
+  h = vista();
+  check('con pase de cortesía no se ofrece nada proyectado', !/data-w="equipo\.general\.termometro"/.test(h) && /data-w="equipo\.general\.kpis"/.test(h));
+  en('SGADD_CORTESIA = undefined; SGADD_RESUMENUI.original(true)');
+}
+
 console.log('\n' + '═'.repeat(70));
 if (!mal) console.log('✓ TODO OK   ' + ok + ' pasaron, 0 fallaron');
 else { console.log('✗ HAY FALLAS   ' + ok + ' pasaron, ' + mal + ' fallaron'); process.exit(1); }
