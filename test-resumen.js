@@ -88,7 +88,7 @@ titulo('4 · El escenario y el adaptador del simulador');
 /* ===================================================================== */
 /* La vista, con los módulos reales en un contexto. */
 const ctx = vm.createContext({ console: console, setTimeout: () => 0, clearTimeout: () => {}, window: { location: { hash: '' } } });
-['sgadd-core', 'sgadd-config', 'sgadd-escalones', 'sgadd-auth', 'sgadd-ui', 'sgadd-muestra', 'sgadd-clasificacion', 'sgadd-estados', 'sgadd-fixture', 'sgadd-conclusiones',
+['sgadd-core', 'sgadd-config', 'sgadd-escalones', 'sgadd-auth', 'sgadd-ui', 'sgadd-muestra', 'sgadd-clasificacion', 'sgadd-estados', 'sgadd-fixture', 'sgadd-rendimiento', 'sgadd-conclusiones',
   'sgadd-4factores', 'sgadd-forma', 'sgadd-unidades', 'sgadd-scouting', 'sgadd-demo', 'sgadd-resumen', 'sgadd-resumenui', 'sgadd-equipos']
   .forEach((n) => vm.runInContext(fs.readFileSync('./js/' + n + '.js', 'utf8'), ctx, { filename: n }));
 const en = (codigo) => vm.runInContext(codigo, ctx);
@@ -452,8 +452,22 @@ titulo('16 · El fixture que falla se vuelve a pedir');
   check('«Actualizar» olvida el pedido', en('SGADD_FIXTURE.estado.vivoPidiendo') === null
     && /SGADD_RESUMENUI\.olvidarFixture\(\)/.test(fs.readFileSync('./index.html', 'utf8')));
   await pulido();
+  await filosofiaDelResumen();
   cableado();
 })();
+
+/* La filosofía suelta (sin ranura al lado) se refina con el paquete del equipo. */
+async function filosofiaDelResumen() {
+  titulo('La filosofía del Resumen se refina con el play-by-play');
+  en('var REF = []; var GUARDA_PBP = typeof SGADD_PBP === "undefined" ? undefined : SGADD_PBP; var GUARDA_REF = SGADD_CONCLUSIONES.refinarFilosofia; '
+    + 'var SGADD_PBP = { activa: function () { return true; }, espacio: function () { return ""; }, pedir: function (e) { return Promise.resolve({ de: e }); } }; '
+    + 'SGADD_CONCLUSIONES.refinarFilosofia = function (n, paq) { REF.push([n.id, paq.de]); }; ');
+  vista();
+  await en('SGADD_RESUMENUI.montarPbp({ querySelectorAll: function (s) { return s === "[data-filosofia]" ? [{ id: "f1" }] : []; } })');
+  const ref = JSON.parse(en('JSON.stringify(REF)'));
+  check('refina la card con el paquete del equipo que se está viendo', ref.length === 1 && ref[0][0] === 'f1' && !!ref[0][1], ref);
+  en('SGADD_CONCLUSIONES.refinarFilosofia = GUARDA_REF; SGADD_PBP = GUARDA_PBP;');
+}
 
 /* El pulido: carga del calendario, apellidos, minutos, «=», comparar y puntos. */
 async function pulido() {
@@ -620,7 +634,7 @@ titulo('17 · Cableado');
   check('el PDF tiene su clase de body y su contenedor', /body\.modo-resumen-print > \*:not\(#resumenSalida\)/.test(html));
   const ui = fs.readFileSync('./js/sgadd-resumenui.js', 'utf8');
   check('y usa el mecanismo de papel del sitio', /inyectarPieDeHoja\('resumenSalida'/.test(ui) && /tituloPdf\(/.test(ui) && /window\.print\(\)/.test(ui));
-  check('no suma nada al informe a elección', !/data-subcard="equipo\./.test(ui));
+  check('al informe a elección solo le suma sus propias sub-cards', !/data-subcard="equipo\.(?!resumen\.)/.test(ui) && /data-subcard="equipo\.resumen\.forma"/.test(ui));
   check('las tarjetas-botón llegan al papel como texto y sin controles', /querySelectorAll\('button'\)[\s\S]{0,200}replaceWith/.test(ui) && /\.rsm-noprint, \.card-ayuda/.test(ui));
   check('grilla por el ancho del contenedor, panel fijo y barra del teléfono', /container: rsm \/ inline-size/.test(html) && /\.rsm-panel \{[^}]*position: sticky/.test(html)
     && /\.rsm-movil \{ position: sticky/.test(html) && /prefers-reduced-motion: reduce\) \{ \.rsm-panel/.test(html));
@@ -691,10 +705,17 @@ titulo('30 · El catálogo sale de la estructura del informe');
   const todos = g.reduce((a, x) => a.concat(x.items), []);
   const subs = est.reduce((a, s) => a.concat(s.subs), []);
   check('grupos por pestaña, más Diagnóstico, Partidos y play-by-play', g.map(x => x.grupo).join() === 'general,personalidad,4factores,condicion,ofensiva,defensiva,plantel,diagnostico,partidos,pbp', g.map(x => x.grupo));
-  check('cada nombre es el de la estructura', todos.filter(x => x.id !== 'equipo.partidos').every(x => subs.some(s => s.id === x.id && s.label === x.label)));
-  check('todas las sub-cards de las pestañas están', est.filter(s => s.tab && !s.pbp && s.subs.length).every(s => s.subs.every(y => todos.some(x => x.id === y.id))));
+  check('cada nombre es el de la estructura', todos.every(x => subs.some(s => s.id === x.id && s.label === x.label)));
+  check('todas las sub-cards de las pestañas están', est.filter(s => s.tab && s.tab !== 'resumen' && !s.pbp && s.subs.length).every(s => s.subs.every(y => todos.some(x => x.id === y.id))));
   check('sin la cabecera', !todos.some(x => x.id === 'equipo.ficha.arquetipo' || x.id === 'equipo.ficha.kpis'));
-  check('del play-by-play, solo lo que se sostiene solo', g[g.length - 1].items.map(x => x.id).join() === 'equipo.pbp.quintetos,equipo.pbp.clutch,equipo.tiro.mapa');
+  check('del play-by-play, solo lo que se sostiene solo', g[g.length - 1].items.map(x => x.id).join()
+    === 'equipo.pbp.quintetos-destacados,equipo.pbp.quintetos-todas,equipo.pbp.clutch,equipo.tiro.mapa-zonas,equipo.tiro.mapa-diagnostico');
+  /* Un tablero guardado con un id que ahora son varias piezas no se pierde. */
+  const t = R.normalizarTablero({ v: 1, orden: [{ id: 'equipo.ofensiva.tablas', ancho: 12 }, { id: 'equipo.ofensiva.tablas-tiro', ancho: 4 }, { id: 'equipo.partidos', ancho: 6 }], propios: [] });
+  check('un id viejo partido se convierte en sus piezas, sin repetir',
+    t.orden.map(x => x.id).join() === 'equipo.ofensiva.tablas-eficiencia,equipo.ofensiva.tablas-tiro,equipo.partidos.tabla', t.orden);
+  check('y cada pieza de un id viejo existe en la estructura',
+    Object.values(R.IDS_VIEJOS).every(l => l.every(x => subs.some(y => y.id === x.id))));
   const h = '<div data-subcard="a"><div><div>1</div></div></div><div data-subcard="b">2</div>';
   check('extraer una sub-card se lleva su div entero', R.extraerSubcard(h, 'a') === '<div data-subcard="a"><div><div>1</div></div></div>' && R.extraerSubcard(h, 'b') === '<div data-subcard="b">2</div>' && R.extraerSubcard(h, 'c') === '');
 }
@@ -766,6 +787,73 @@ titulo('31 · El tablero en la vista');
   en('SGADD_CORTESIA = undefined; SGADD_RESUMENUI.original(true)');
 }
 
+titulo('31 bis · Cobertura del informe · ningún bloque con título fuera de una sub-card');
+{
+  /* Todo bloque con título propio tiene su tilde en el informe (punto 195): se
+     recorren los contenedores y se anota cada h3/h4/h5/summary/table que no quede
+     dentro de una sub-card. */
+  function titulosSueltos(html) {
+    const re = /<(\/?)(div|section|details|article|h3|h4|h5|summary|table)\b([^>]*)>/g;
+    const pila = [], out = [];
+    let m;
+    while ((m = re.exec(html))) {
+      const [, cierra, tag, attrs] = m;
+      if (/^(div|section|details|article)$/.test(tag)) { if (cierra) pila.pop(); else pila.push(/data-subcard="/.test(attrs)); }
+      else if (!cierra && !pila.some(Boolean) && !/data-subcard="/.test(attrs)) {
+        const fin = html.indexOf('</' + tag, re.lastIndex);
+        out.push(html.slice(re.lastIndex, fin).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+      }
+    }
+    return out;
+  }
+  /* Lista explícita: encabezados de un grupo de sub-cards y notas de método. */
+  const PERMITIDOS = /^(Desvío contra lo proyectado|Lectura detallada|Cómo se arma)/;
+  const sueltos = [];
+  ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel', 'partidos', 'diagnostico'].forEach((tab) => {
+    const html = en('(function () { var i = SGADD_APP.estado.idx; return String(equiposTab(i, i.get("EQUIPO 1"), "' + tab + '")); })()');
+    titulosSueltos(html).filter(t => !PERMITIDOS.test(t)).forEach(t => sueltos.push(tab + ': ' + t));
+  });
+  check('las pestañas del equipo no tienen títulos sin tilde', sueltos.length === 0, sueltos);
+}
+
+/* ===================================================================== */
+titulo('31 ter · El Resumen en el informe a elección');
+{
+  const h = en('(function () { var i = SGADD_APP.estado.idx; return SGADD_RESUMENUI.informe(i, i.get("EQUIPO 1")); })()');
+  const marcas = (h.match(/data-subcard="equipo\.resumen\.[a-z]+"/g) || []).map(m => m.slice(29, -1));
+  check('cada widget propio sale con su tilde y el período escrito', ['forma', 'sostener', 'tiro', 'aciertos', 'plantel'].every(id => marcas.indexOf(id) !== -1)
+    && /rsm-inf-periodo">Período: /.test(h) && limpio(h), marcas);
+  check('los div quedan balanceados', (h.match(/<div\b/g) || []).length === (h.match(/<\/div>/g) || []).length);
+}
+
+/* ===================================================================== */
+titulo('31 quater · Cada tilde, solo, deja únicamente su card (pestañas del equipo)');
+{
+  const D = require('./test-fixtures/dom-minimo.js');
+  const F = require('./js/sgadd-ficha.js');
+  const I = require('./js/sgadd-informe.js');
+  const est = I.estructura();
+  const ids = est.reduce((a, s) => a.concat(s.subs.map(x => x.id)), []);
+  const tab = t => en('(function () { var i = SGADD_APP.estado.idx; return String(equiposTab(i, i.get("EQUIPO 1"), "' + t + '")); })()');
+  const html = ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel', 'partidos', 'diagnostico'].map(tab).join('')
+    + en('(function () { var i = SGADD_APP.estado.idx; return SGADD_RESUMENUI.informe(i, i.get("EQUIPO 1")); })()');
+  const r = D.marcasSolas(html, ids, F.podarDom);
+  check('cada una, sola, queda ella y nada más', r.fallan.length === 0, r.fallan.slice(0, 3));
+  /* Lo que este recorrido no puede pintar: la ficha (la arma el informe), el
+     play-by-play (test-pbp.js) y lo que depende del calendario de la demo. */
+  const sinRender = ids.filter(id => r.todas.indexOf(id) === -1 && !/^equipo\.(ficha|pbp|tiro)\./.test(id)
+    && !/^equipo\.(diagnostico\.(momentos|tipos|prescripciones)|resumen\.(proximos|descanso|cruce))$/.test(id));
+  check('el recorrido cubre toda la estructura de las pestañas', sinRender.length === 0, sinRender);
+}
+
+/* ===================================================================== */
+titulo('31 quinquies · El diagnóstico en el Resumen: colores, filosofía y tope de la cuenta');
+{
+  const h = en('(function () { var H = SGADD_RESUMENUI.catalogo(); return JSON.stringify(H.length); })()');
+  const ui = fs.readFileSync('./js/sgadd-resumenui.js', 'utf8');
+  check('los widgets del diagnóstico van dentro de .rend-raiz, donde existen los tonos',
+    /\/\^equipo\\\.diagnostico\\\.\/\.test\(item\.id\) \? '<div class="rend-raiz">' \+ c\.html/.test(ui) && !!h);
+}
 titulo('32 · Cada widget tiene a dónde llevar');
 {
   const I = require('./js/sgadd-informe.js');
@@ -773,11 +861,11 @@ titulo('32 · Cada widget tiene a dónde llevar');
   const sin = todos.filter(x => !R.destinoDe(x) && R.SIN_DESTINO.indexOf(x.id) === -1).map(x => x.id);
   check('toda entrada del catálogo tiene destino o está declarada sin destino', todos.length > 20 && sin.length === 0, sin);
   check('los propios, cada uno al suyo', R.destinoDe({ id: 'forma' }).sub === 'equipo.general.termometro' && R.destinoDe({ id: 'sostener' }).tab === 'diagnostico'
-    && R.destinoDe({ id: 'tiro' }).sub === 'equipo.ofensiva.lanzamientos' && R.destinoDe({ id: 'aciertos' }).sub === 'equipo.ofensiva.tablas'
+    && R.destinoDe({ id: 'tiro' }).sub === 'equipo.ofensiva.lanzamientos' && R.destinoDe({ id: 'aciertos' }).sub === 'equipo.ofensiva.tablas-tiro'
     && R.destinoDe({ id: 'plantel' }).sub === 'equipo.plantel.tabla' && R.destinoDe({ id: 'proximos' }).seccion === 'fixture'
     && R.destinoDe({ id: 'descanso' }).seccion === 'fixture' && R.destinoDe({ id: 'cruce' }).seccion === 'scouting');
-  check('lo traído de Equipos va a su sub-card; Diagnóstico y Partidos, a la pestaña', R.destinoDe({ id: 'equipo.ofensiva.ppt', tab: 'ofensiva' }).sub === 'equipo.ofensiva.ppt'
-    && R.destinoDe({ id: 'equipo.partidos', tab: 'partidos' }).sub === null && R.destinoDe({ id: 'viejo' }) === null);
+  check('lo traído de Equipos va a su sub-card', R.destinoDe({ id: 'equipo.ofensiva.ppt', tab: 'ofensiva' }).sub === 'equipo.ofensiva.ppt'
+    && R.destinoDe({ id: 'equipo.partidos.tabla', tab: 'partidos' }).sub === 'equipo.partidos.tabla' && R.destinoDe({ id: 'viejo' }) === null);
 }
 
 titulo('33 · El arrastre: a dónde iría');

@@ -672,7 +672,7 @@ titulo('14 · el cableado: registrado, versionado y con su estructura');
   check('después de sgadd-4factores y de sgadd-clasificacion', orden('sgadd-forma') > orden('sgadd-4factores') && orden('sgadd-forma') > orden('sgadd-clasificacion'));
   const I = require('./js/sgadd-informe.js');
   const subs = I.estructura().reduce((a, s) => a.concat(s.subs.map(x => x.id)), []);
-  check('el informe PDF conoce las dos sub-cards nuevas', subs.indexOf('equipo.general.termometro') !== -1 && subs.indexOf('equipo.condicion.desvio') !== -1);
+  check('el informe PDF conoce las sub-cards nuevas (el desvío, en sus dos piezas)', subs.indexOf('equipo.general.termometro') !== -1 && ['equipo.condicion.desvio-condicion', 'equipo.condicion.desvio-calendario'].every(id => subs.indexOf(id) !== -1));
   const ch = require('./js/sgadd-charts.js');
   check('SGADD_CHARTS exporta la fábrica del termómetro', typeof ch.termometro === 'function');
   const eqSrc = fs.readFileSync('./js/sgadd-equipos.js', 'utf8');

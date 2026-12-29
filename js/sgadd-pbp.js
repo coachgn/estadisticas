@@ -105,7 +105,7 @@ const SGADD_PBP = (function () {
   /* Una sección colapsable. Al imprimir se abren todas (`beforeprint`, al pie). */
   function seccion(id, titulo, cuerpo, opciones) {
     const o = opciones || {};
-    return `<details class="pbp-detalle mt-3" data-pbp-seccion="${esc(id)}"${o.subcard ? ` data-subcard="${esc(o.subcard)}"` : ''}${o.abierta ? ' open' : ''}>
+    return `<details class="pbp-detalle mt-3" data-pbp-seccion="${esc(id)}"${o.subcard ? ` data-subcard="${esc(o.subcard)}"` : ''}${o.de ? ` data-subcard-de="${esc(o.de)}"` : ''}${o.abierta ? ' open' : ''}>
       <summary class="pbp-resumen font-display uppercase tracking-wide text-xs text-accent cursor-pointer select-none">${titulo}</summary>
       <div class="pbp-cuerpo">
       ${o.nota ? `<p class="text-[11px] text-muted mb-2">${o.nota}</p>` : ''}
@@ -235,8 +235,8 @@ const SGADD_PBP = (function () {
     const mejores = l.mejores.length ? l.mejores.slice(0, 3).map(x => fila(x)).join('')
       : '<li class="text-xs text-muted">Sin quintetos con muestra suficiente.</li>';
     return `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-      <div>${subtitulo('Puntos de fuga · quintetos que pierden')}<ul>${crit}</ul></div>
-      <div>${subtitulo('Quintetos que más ganan')}<ul>${mejores}</ul>
+      <div data-subcard="equipo.pbp.tactico-fuga">${subtitulo('Puntos de fuga · quintetos que pierden')}<ul>${crit}</ul></div>
+      <div data-subcard="equipo.pbp.tactico-combinaciones">${subtitulo('Quintetos que más ganan')}<ul>${mejores}</ul>
         <div class="mt-2">${subtitulo('Dar más minutos juntos · dúos y tríos que rinden')}<ul>${probar}</ul></div></div>
     </div>`;
   }
@@ -281,10 +281,11 @@ const SGADD_PBP = (function () {
         <td class="${TD} font-semibold ${tonoMM(x.dif)}">${signo(x.dif, 1)}</td><td class="px-2 py-1">${barra(x.dif)}</td>
         <td class="${TD} dato-sec">${x.ganados}-${x.empatados}-${x.perdidos}</td>
         <td class="${TD} ${tonoMM(x.difUltimos5)}">${signo(x.difUltimos5, 1)}</td></tr>`).join('')}</tbody></table></div>`;
-    if (!m) return tabla;
+    const pieza = `<div data-subcard="equipo.pbp.cuartos-tabla">${tabla}</div>`;
+    if (!m) return pieza;
     const corrida = (x) => `<li class="text-xs leading-snug"><b class="font-mono whitespace-nowrap">${x.pts}-0</b>
       <span class="dato-sec">vs ${esc(x.rival)} · ${esc(x.fecha)} · ${x.periodo}.º ${esc(x.desde)} → ${x.periodoFin && x.periodoFin !== x.periodo ? x.periodoFin + '.º ' : ''}${esc(x.hasta)}</span></li>`;
-    return tabla + `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+    return pieza + `<div data-subcard="equipo.pbp.cuartos-momentum"><div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
       <div>
         ${subtitulo('Momentum · promedio por partido')}
         <p class="text-xs text-ink leading-relaxed">Corrida sin respuesta más larga:
@@ -296,7 +297,7 @@ const SGADD_PBP = (function () {
         ${subtitulo('Mayores parciales a favor')}<ul>${(m.topFavor || []).slice(0, 3).map(corrida).join('')}</ul>
         <div class="mt-2">${subtitulo('Mayores parciales en contra')}<ul>${(m.topContra || []).slice(0, 3).map(corrida).join('')}</ul></div>
       </div>
-    </div>`;
+    </div></div>`;
   }
 
   /* --------------------------------------------------------------- clutch */
@@ -1015,6 +1016,9 @@ const SGADD_PBP = (function () {
       </div>`;
     }).join('');
     const esJugador = o.sujeto !== 'equipo' && o.sujeto !== 'contra';
+    /* Sub-cards del informe: solo el mapa principal del equipo (no el del
+       jugador ni los de cada franja, que tienen la suya). */
+    const piezaMapa = !esJugador && franja === null && !o.fijo;
     return `<div class="pbp-mapa-caja" data-pbp-sujeto="${esc(o.sujeto)}" data-pbp-vista="${o.vista}" data-pbp-metrica="${o.metrica}" data-pbp-diag="${o.diag ? '1' : '0'}" data-pbp-perspectiva="${o.perspectiva ? '1' : '0'}"${o.fijo ? ' data-pbp-fijo="1"' : ''}${franja !== null ? ` data-pbp-franja="${franja}"` : ''}>
       ${o.fijo ? `<p class="pbp-vista-fija text-[11px] text-muted mb-2">Lo que tira${franja !== null ? ' en ' + FRANJAS_RELOJ[franja] : ''} · Zonas · Color: eficiencia contra la liga</p>` : `<div class="pbp-controles">
         ${o.perspectiva && !esJugador ? grupo('Perspectiva', boton('sujeto', 'equipo', 'Lo que tira') + boton('sujeto', 'contra', 'Lo que le tiran')) : ''}
@@ -1022,7 +1026,7 @@ const SGADD_PBP = (function () {
         ${grupo('Color', boton('metrica', 'eficiencia', 'Eficiencia vs liga') + boton('metrica', 'frecuencia', 'Frecuencia'))}
         ${grupo('Diagnóstico', boton('diag', o.diag ? '0' : '1', o.diag ? 'Ocultar' : 'Mostrar'))}
       </div>`}
-      <div class="pbp-mapa-grid grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      ${piezaMapa ? '<div data-subcard="equipo.tiro.mapa-zonas">' : ''}<div class="pbp-mapa-grid grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <div>
           <svg class="pbp-mapa w-full max-w-md" viewBox="-4 -4 158 148" role="img" aria-label="Mapa de tiros de campo por zona">
             <defs><clipPath id="${clip}"><rect x="0" y="0" width="150" height="140"/></clipPath></defs>
@@ -1041,8 +1045,8 @@ const SGADD_PBP = (function () {
             <tbody>${filas}</tbody></table></div>`}
           <p class="text-[11px] text-muted mt-2 no-imprimir">Pasá el mouse o tocá una fila o una zona: se ilumina en los dos lados${hayPuntos ? ' y aparecen sus tiros' : ''}. Tocar fija la zona.</p>
         </div>
-      </div>
-      ${o.diag ? listaDiagnostico(paq, o.sujeto, o.fijo) : ''}
+      </div>${piezaMapa ? '</div>' : ''}
+      ${o.diag ? (piezaMapa ? '<div data-subcard="equipo.tiro.mapa-diagnostico">' + listaDiagnostico(paq, o.sujeto, o.fijo) + '</div>' : listaDiagnostico(paq, o.sujeto, o.fijo)) : ''}
     </div>`;
   }
 
@@ -1059,7 +1063,7 @@ const SGADD_PBP = (function () {
 
   function listaDiagnostico(paq, sujeto, scouting) {
     const item = (clase, insignia, texto) => `<li class="text-xs text-ink leading-snug mb-1.5">${insigniaHtml(clase, insignia)} ${texto}</li>`;
-    const nota = '<p class="text-[11px] text-muted mt-1">Ajustado por muestra: antes de compararla con la liga, una zona con pocos tiros se acerca a la liga (un 0/3 pesa menos que un 1/8).</p>';
+    const nota = '<p class="text-[11px] text-muted mt-1" data-pbp-ajuste="1">Ajustado por muestra: antes de compararla con la liga, una zona con pocos tiros se acerca a la liga (un 0/3 pesa menos que un 1/8).</p>';
     if (sujeto && sujeto !== 'equipo' && sujeto !== 'contra') {
       const d = diagnosticoJugador(paq, sujeto);
       if (!d) return '';
@@ -1277,24 +1281,24 @@ const SGADD_PBP = (function () {
     const notaUmbral = 'NET/pos: puntos a favor menos en contra cada 100 posesiones. Con ~ y atenuados, menos de '
       + (u[5] || 15) + ' minutos juntos: se muestran, pero todavía no dicen mucho.';
     const bloqueUnidades = uni
-      ? seccion('quintetos', 'Quintetos, tríos y dúos · mejor, más usado y a elección', uni.unidades, { subcard: 'equipo.pbp.quintetos', abierta: true })
+      ? seccion('quintetos', 'Quintetos, tríos y dúos · mejor, más usado y a elección', uni.unidades, { de: 'equipo.pbp.quintetos-destacados equipo.pbp.quintetos-todas', abierta: true })
         + (v2 ? seccion('rotaciones', 'Rotaciones · minuto a minuto', uni.rotaciones || heatmapRotaciones(paq), { subcard: 'equipo.pbp.rotaciones', abierta: true }) : '')
-      : seccion('quintetos', 'Quintetos con más minutos', tablaCombos(paq, paq.quintetos, 'Quinteto') + trios, { subcard: 'equipo.pbp.quintetos', nota: notaUmbral })
+      : seccion('quintetos', 'Quintetos con más minutos', `<div data-subcard="equipo.pbp.quintetos-todas">${tablaCombos(paq, paq.quintetos, 'Quinteto') + trios}</div>`, { de: 'equipo.pbp.quintetos-todas', nota: notaUmbral })
         + (v2 ? seccion('rotaciones', 'Rotaciones · minuto a minuto', heatmapRotaciones(paq), { subcard: 'equipo.pbp.rotaciones' }) : '');
     return `<div class="pbp-bloque" data-pbp-listo="1">
       ${notaLaboratorio(paq)}
       ${uni ? bloqueUnidades : ''}
-      ${seccion('clave', 'Quinteto inicial y de cierre', `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      ${seccion('clave', 'Quinteto inicial y de cierre', `<div data-subcard="equipo.pbp.clave-inicial-cierre"><div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <div>${subtitulo('Quinteto inicial')}${tablaClave(paq, paq.iniciales)}</div>
           <div>${subtitulo('Cierre · más minutos en los últimos 5\'')}${tablaClave(paq, paq.cierre && paq.cierre.ultimos5)}</div>
           <div>${subtitulo('Cierre · en cancha al final')}${tablaClave(paq, paq.cierre && paq.cierre.alFinal)}</div>
-        </div>${v2 ? `<div class="mt-3">${subtitulo('Últimos 5 partidos · inicial contra cierre')}${tablaUltimos5(paq)}</div>` : ''}`, { subcard: 'equipo.pbp.clave' })}
+        </div></div>${v2 ? `<div class="mt-3" data-subcard="equipo.pbp.clave-ultimos5">${subtitulo('Últimos 5 partidos · inicial contra cierre')}${tablaUltimos5(paq)}</div>` : ''}`, { de: 'equipo.pbp.clave-inicial-cierre equipo.pbp.clave-ultimos5' })}
       ${uni ? '' : bloqueUnidades}
-      ${v2 ? seccion('cuartos', 'Cuartos y momentum', bloqueCuartos(paq), { subcard: 'equipo.pbp.cuartos' }) : ''}
+      ${v2 ? seccion('cuartos', 'Cuartos y momentum', bloqueCuartos(paq), { de: 'equipo.pbp.cuartos-tabla equipo.pbp.cuartos-momentum' }) : ''}
       ${seccion('clutch', 'Clutch · quién decide los finales', bloqueClutch(paq),
         { subcard: 'equipo.pbp.clutch', nota: notaClutch + ' Usos = PLAYS del motor.' })}
       ${v2 ? seccion('tactico', 'Motor táctico · puntos de fuga y combinaciones', bloqueTactico(paq),
-        { subcard: 'equipo.pbp.tactico', nota: 'Solo combinaciones con muestra suficiente. Es una lectura de los números, no una orden: decide el cuerpo técnico.' }) : ''}
+        { de: 'equipo.pbp.tactico-fuga equipo.pbp.tactico-combinaciones', nota: 'Solo combinaciones con muestra suficiente. Es una lectura de los números, no una orden: decide el cuerpo técnico.' }) : ''}
       ${bloqueSecciones(paq, 'equipo')}
     </div>`;
   }
@@ -1335,7 +1339,7 @@ const SGADD_PBP = (function () {
     }
     return `<div class="pbp-bloque" data-pbp-listo="1">
       ${notaLaboratorio(paq)}
-      <div data-subcard="equipo.tiro.mapa">${o.fijo ? mapa(paq, { fijo: true }) : mapa(paq, { sujeto: 'equipo', perspectiva: true })}</div>
+      <div data-subcard-de="equipo.tiro.mapa-zonas equipo.tiro.mapa-diagnostico">${o.fijo ? mapa(paq, { fijo: true }) : mapa(paq, { sujeto: 'equipo', perspectiva: true })}</div>
       ${cruce}
       ${relojMapaTiro(paq, { fijo: !!o.fijo, identidad: o.identidad })}
     </div>`;
@@ -3884,6 +3888,8 @@ const SGADD_PBP = (function () {
     }
     const pts = paq.tiros.detalle.puntos;
     const conFranja = (pts.favor || []).filter(p => p[5] >= 0 && p[5] <= 2).length;
+    const abreFranja = ['<div data-subcard="equipo.tiro.reloj-temprana">', '<div data-subcard="equipo.tiro.reloj-media">',
+      '<div data-subcard="equipo.tiro.reloj-tardia">'];
     const mapas = FRANJAS_RELOJ.map((rotulo, k) => {
       const pf = paqFranja(paq, k);
       const fav = pf.tiros.detalle.puntos.favor;
@@ -3891,11 +3897,11 @@ const SGADD_PBP = (function () {
       const resumen = fav.length
         ? fav.length + ' tiros · ' + c + '/' + fav.length + ' · ' + num(puntos / fav.length, 2) + ' por tiro · ' + num(100 * fav.length / (conFranja || 1)) + ' % de sus tiros con reloj'
         : 'sin tiros';
-      return `<details class="pbp-detalle pbp-sub mt-2" data-reloj-mapa-franja="${k}">
+      return `${abreFranja[k]}<details class="pbp-detalle pbp-sub mt-2" data-reloj-mapa-franja="${k}">
         <summary class="pbp-resumen text-[11px] uppercase tracking-wider text-accent cursor-pointer select-none">${rotulo} · ${esc(METODOLOGIA_RELOJ.franjas[k].nombre)} <span class="normal-case tracking-normal dato-sec">· ${esc(resumen)}</span></summary>
         <p class="text-[11px] text-muted mt-1 mb-2">${esc(METODOLOGIA_RELOJ.franjas[k].lectura)}</p>
         ${fav.length || (pf.tiros.detalle.puntos.contra || []).length ? mapa(pf, o.fijo ? { fijo: true, franja: k } : { sujeto: 'equipo', perspectiva: true, franja: k }) : vacio('Sin tiros en esta franja.')}
-      </details>`;
+      </details></div>`;
     }).join('');
     const sinReloj = (pts.favor || []).filter(p => p[5] === COD_RO || p[5] === COD_FA || p[5] === -1).length;
     return `${mapas}
@@ -3977,10 +3983,10 @@ const SGADD_PBP = (function () {
           <span class="font-mono">${j.c}/${j.i}</span> · ${num(j.ppt, 2)} por tiro${j.familia ? ' · más desde ' + esc(familiaLabel(j.familia).toLowerCase()) + ' (' + j.enFamilia + ')' : ''}
           <span class="dato-sec">· ${num(j.parte, 0)} % de sus tiros con reloj</span></li>`).join('')}</ol>`
           : `<p class="text-[11px] text-muted">Nadie con ${MIN_TIROS_TOP} tiros o más en esta franja.</p>`}</div>`).join('');
-    return `<div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mt-4" data-reloj-tendencias="1">
-      ${card('Puntos altos', 'altos', altos, 'Franja y zona donde más rinde, por volumen y por conversión: puntos por tiro ajustados por muestra contra la liga, con ' + MIN_TIROS_TENDENCIA + ' tiros o más.')}
-      ${card('Puntos de fuga', 'fuga', fuga, 'Donde cae la efectividad, ordenado por puntos perdidos contra lo esperado. Se separa el volumen alto (15 % o más de los tiros de la franja) del bajo.')}
-      ${card('Top 3 por zona y franja', 'top', top, 'Quién toma más tiros en cada franja, con su conversión y la zona desde donde más tira.')}
+    return `<div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mt-4" data-reloj-tendencias="1" data-subcard-de="equipo.tiro.tendencias-alto equipo.tiro.tendencias-fuga equipo.tiro.tendencias-top">
+      <div data-subcard="equipo.tiro.tendencias-alto">${card('Puntos altos', 'altos', altos, 'Franja y zona donde más rinde, por volumen y por conversión: puntos por tiro ajustados por muestra contra la liga, con ' + MIN_TIROS_TENDENCIA + ' tiros o más.')}</div>
+      <div data-subcard="equipo.tiro.tendencias-fuga">${card('Puntos de fuga', 'fuga', fuga, 'Donde cae la efectividad, ordenado por puntos perdidos contra lo esperado. Se separa el volumen alto (15 % o más de los tiros de la franja) del bajo.')}</div>
+      <div data-subcard="equipo.tiro.tendencias-top">${card('Top 3 por zona y franja', 'top', top, 'Quién toma más tiros en cada franja, con su conversión y la zona desde donde más tira.')}</div>
     </div>`;
   }
 
@@ -4020,7 +4026,7 @@ const SGADD_PBP = (function () {
             : '<p class="text-[11px] text-muted">Ninguna franja se separa lo suficiente de la competencia.</p>'}
         </div>`;
       const sintesis = s && s.muestra ? `
-        <div class="pbp-lectura pbp-reloj-pieza mt-4 mb-3" data-reloj-insight="1">
+        <div class="pbp-lectura pbp-reloj-pieza mt-4 mb-3" data-reloj-insight="1" data-subcard="equipo.tiro.reloj-insight">
           <p class="text-[10px] uppercase tracking-wider text-accent font-display mb-1">Insight del reloj</p>
           ${s.neutro ? s.insight.map(t => `<p class="text-xs text-ink leading-snug mb-1">${esc(t)}</p>`).join('')
             : `<ol class="space-y-2" data-reloj-bloques="1">${s.bloques.map(b => `<li data-reloj-bloque="${b.id}"${b.distinto ? '' : ' class="fila-tenue"'}>
@@ -4031,38 +4037,39 @@ const SGADD_PBP = (function () {
               </li>`).join('')}</ol>
               ${s.extras.length ? `<div class="mt-2 pt-2 border-t border-hairline/40" data-reloj-extras="1">${s.extras.map(t => `<p class="text-xs text-ink leading-snug mb-1">${esc(t)}</p>`).join('')}</div>` : ''}`}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3" data-reloj-armas="1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3" data-reloj-armas="1" data-subcard="equipo.tiro.reloj-armas">
           ${lista('Sus armas del reloj', s.armas, 'text-green-400')}
           ${lista('Sus grietas del reloj', s.grietas, 'text-red-400')}
         </div>
-        ${s.explotar.length || s.anular.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-reloj-recomendacion="1">
+        ${s.explotar.length || s.anular.length ? `<div data-subcard="equipo.tiro.reloj-recomendaciones"><div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-reloj-recomendacion="1">
           ${s.explotar.length ? lista('Para explotarle', s.explotar, 'text-accent') : ''}
           ${s.anular.length ? lista('Para anularle', s.anular, 'text-accent') : ''}
         </div>
-        <p class="text-[10px] dato-sec mt-1">Es lectura de los números, no una orden: decide el cuerpo técnico.</p>` : ''}` : '';
-      return `<div class="mt-6 pt-4 border-t border-hairline" data-reloj-mapa-tiro="1" data-subcard-de="equipo.tiro.reloj equipo.tiro.reloj-franjas equipo.tiro.reloj-sintesis equipo.tiro.tendencias">
+        <p class="text-[10px] dato-sec mt-1">Es lectura de los números, no una orden: decide el cuerpo técnico.</p></div>` : ''}` : '';
+      return `<div class="mt-6 pt-4 border-t border-hairline" data-reloj-mapa-tiro="1" data-subcard-de="equipo.tiro.reloj-perfil equipo.tiro.reloj-barras equipo.tiro.reloj-tablas equipo.tiro.reloj-origen equipo.tiro.reloj-temprana equipo.tiro.reloj-media equipo.tiro.reloj-tardia equipo.tiro.reloj-insight equipo.tiro.reloj-armas equipo.tiro.reloj-recomendaciones equipo.tiro.tendencias-alto equipo.tiro.tendencias-fuga equipo.tiro.tendencias-top">
         <h4 class="font-display uppercase tracking-wide text-xs text-accent mb-1">Reloj de posesión · cuándo tira y cuándo le tiran</h4>
         <p class="text-[11px] text-muted mb-2 leading-snug">Tres franjas: 0-7 s (temprana), 8-17 s (media) y 18-24 s (tardía). La barra es la parte de sus finales (tiros y pérdidas) en cada franja; el trazo, la competencia. Al lado, puntos por tiro y eFG% (entre paréntesis, la competencia).</p>
         ${notaConvertido(paq)}
         ${o.fijo ? relojLecturaScouting(paq) : ''}
-        <div data-subcard="equipo.tiro.reloj">
-        ${estado}
+        <div data-subcard-de="equipo.tiro.reloj-perfil equipo.tiro.reloj-barras equipo.tiro.reloj-tablas equipo.tiro.reloj-origen">
+        <div data-subcard="equipo.tiro.reloj-perfil">${estado}
         ${relojPerfilHtml(arq)}
-        ${idn.rasgos.length ? `<div class="mb-2">${relojChips(idn.rasgos)}</div>` : ''}
+        ${idn.rasgos.length ? `<div class="mb-2">${relojChips(idn.rasgos)}</div>` : ''}</div>
+        <div data-subcard="equipo.tiro.reloj-barras">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div class="min-w-0 pbp-reloj-pieza" data-reloj-lado="favor">${subtitulo('Cuándo tira')}${relojBarras(r.favor, L, 'favor')}</div>
           <div class="min-w-0 pbp-reloj-pieza" data-reloj-lado="contra">${subtitulo('Cuándo le tiran')}${relojBarras(r.contra, L, 'contra')}</div>
         </div>
-        <p class="text-[10px] dato-sec mt-1 leading-snug" data-reloj-leyenda="1">La barra de color representa el % de volumen del equipo; el marcador vertical (trazo) indica la media de la competencia.</p>
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 mt-3" data-reloj-tablas="1">
+        <p class="text-[10px] dato-sec mt-1 leading-snug" data-reloj-leyenda="1">La barra de color representa el % de volumen del equipo; el marcador vertical (trazo) indica la media de la competencia.</p></div>
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 mt-3" data-reloj-tablas="1" data-subcard="equipo.tiro.reloj-tablas">
           <div class="min-w-0 pbp-reloj-pieza">${subtitulo('Cuándo tira · por franja')}${relojTabla(r.favor, L)}</div>
           <div class="min-w-0 pbp-reloj-pieza">${subtitulo('Cuándo le tiran · por franja')}${relojTabla(r.contra, L)}</div>
         </div>
-        ${origen ? `<div class="min-w-0 pbp-reloj-pieza mt-3" data-reloj-origenes="1">${subtitulo('Cómo nace la posesión · tiros de la primera opción')}${origen}</div>` : ''}
+        ${origen ? `<div class="min-w-0 pbp-reloj-pieza mt-3" data-reloj-origenes="1" data-subcard="equipo.tiro.reloj-origen">${subtitulo('Cómo nace la posesión · tiros de la primera opción')}${origen}</div>` : ''}
         </div>
-        <div class="min-w-0 mt-4" data-reloj-lugar="1" data-subcard="equipo.tiro.reloj-franjas">${subtitulo('Desde dónde tira en cada franja · el mapa completo')}${mapas}</div>
-        ${sintesis && !o.fijo ? `<div data-subcard="equipo.tiro.reloj-sintesis">${sintesis}</div>` : ''}
-        <div data-subcard="equipo.tiro.tendencias">${relojTendenciasHtml(paq)}</div>
+        <div class="min-w-0 mt-4" data-reloj-lugar="1" data-subcard-de="equipo.tiro.reloj-temprana equipo.tiro.reloj-media equipo.tiro.reloj-tardia">${subtitulo('Desde dónde tira en cada franja · el mapa completo')}${mapas}</div>
+        ${sintesis && !o.fijo ? sintesis : ''}
+        ${relojTendenciasHtml(paq)}
         <p class="text-[10px] dato-sec mt-2 leading-snug">${NOTA_RELOJ} El rendimiento de una franja se ajusta por muestra y cuenta como desvío desde ${num(SIGNIF_RELOJ, 2)} puntos por tiro con ${MIN_TIROS_SINTESIS} tiros o más.</p>
         ${relojAyuda(L)}
       </div>`;
@@ -4252,7 +4259,7 @@ const SGADD_PBP = (function () {
           if (tipo === 'conclusiones') {
             const C = typeof SGADD_CONCLUSIONES !== 'undefined' ? SGADD_CONCLUSIONES : null;
             const nj = nodo.getAttribute('data-pbp-concl-jugador');
-            nodo.innerHTML = C ? C.pbpHtml(nj ? C.pbpJugador(paq, nj) : C.pbpEquipo(paq)) : '';
+            nodo.innerHTML = C ? C.pbpHtml(nj ? C.pbpJugador(paq, nj) : C.pbpEquipo(paq), !nj) : '';
             /* La filosofía del equipo: el box score ya la pintó; con el
                paquete se cruza con el play-by-play (v312). */
             const card = !nj && C && C.refinarFilosofia && nodo.closest ? nodo.closest('[data-conclusiones]') : null;

@@ -516,7 +516,7 @@ const SGADD_RESUMENUI = (function () {
       return !M.pase && p && M.idxSim.get(p.rivalClave) && entra('scouting') ? { seccion: d.seccion, rotulo: 'Scouting' } : null;
     }
     if (d.seccion === 'fixture') return M.agendaEstado !== 'sin' && entra('fixture') ? { seccion: d.seccion, rotulo: 'Fixture' } : null;
-    const marca = d.sub || (d.tab === 'diagnostico' ? 'equipo.ficha.conclusiones' : id);
+    const marca = d.sub || (d.tab === 'diagnostico' ? 'equipo.diagnostico.sostener' : id);
     if (!permitido(M, { id: marca, tab: d.tab, pbp: /^pbp/.test(d.tab), temporada: R.DE_TEMPORADA.indexOf(marca) !== -1 })) return null;
     const t = (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []).filter(x => x.id === d.tab)[0];
     return t ? { tab: d.tab, sub: d.sub, rotulo: t.label } : null;
@@ -1047,6 +1047,7 @@ const SGADD_RESUMENUI = (function () {
       if (!id.cuenta) return 'Se guarda solo en este navegador.';
       const r = registro(id.clave);
       if (r && r.conflicto) return 'Sin guardar: elegí con cuál quedarte.';
+      if (r && r.recortado) return 'La cuenta guardó solo ' + r.recortado + ' de ' + r.orden.length + ' widgets: el tablero completo queda en este dispositivo.';
       if (r && r.pendiente) {
         const f = fallos.get(id.clave);
         return !f ? 'Guardando en tu cuenta…' : f.fatal ? 'Guardado en este dispositivo.' : 'Guardado en este dispositivo, se reintenta.';
@@ -1075,6 +1076,7 @@ const SGADD_RESUMENUI = (function () {
       /* Lo enviado sin confirmación: si la respuesta se pierde, la cuenta
          vuelve con esto y no es «otro dispositivo». */
       r.enviado = (r.enviado || []).concat([{ orden: r.orden, propios: r.propios }]).slice(-MAX_ENVIADOS);
+      const mandados = Array.isArray(r.orden) ? r.orden.length : 0;
       anotar(id.clave, r);
       return SGADD_DATA.guardarTablero(id.club, { orden: r.orden, propios: r.propios, base: r.base || null }, opciones).then((res) => {
         enVuelo.delete(id.clave);
@@ -1083,8 +1085,13 @@ const SGADD_RESUMENUI = (function () {
         if (!hoy) return;
         hoy.base = (res && res.tablero && res.tablero.actualizado) || hoy.base;
         delete hoy.enviado;
-        /* Si se volvió a tocar mientras viajaba, sigue pendiente. */
-        if (hoy.rev === rev) hoy.pendiente = false; else programar(ESPERA_GUARDAR);
+        delete hoy.recortado;
+        /* Un servidor con un tope menor devuelve menos de lo mandado: lo local
+           no se da por guardado (y no se reintenta: daría lo mismo). */
+        const guardados = res && res.tablero && Array.isArray(res.tablero.orden) ? res.tablero.orden.length : mandados;
+        if (hoy.rev !== rev) programar(ESPERA_GUARDAR);
+        else if (guardados < mandados) hoy.recortado = guardados;
+        else hoy.pendiente = false;
         anotar(id.clave, hoy);
         avisar();
       }, (err) => {
@@ -1269,7 +1276,7 @@ const SGADD_RESUMENUI = (function () {
     if (!item.tab) return true;
     if (item.pbp) return !M.pase && hayPbp();
     /* El pase no ve nada proyectado. */
-    if (M.pase && item.temporada && item.id !== 'equipo.partidos') return false;
+    if (M.pase && item.temporada && item.id !== 'equipo.partidos.tabla') return false;
     return typeof equiposTabDisponible !== 'function' || !!equiposTabDisponible(M.idx, M.e, item.tab);
   }
 
@@ -1299,9 +1306,7 @@ const SGADD_RESUMENUI = (function () {
       } catch (err) { if (typeof console !== 'undefined') console.warn('[resumen] widget', item.id, err); }
       hechas.set(ficha, h);
     }
-    const h = hechas.get(ficha);
-    /* Diagnóstico y Partidos son la pestaña entera: no tienen marca. */
-    return item.id === 'equipo.ficha.conclusiones' || item.id === 'equipo.partidos' ? h : R.extraerSubcard(h, item.id);
+    return R.extraerSubcard(hechas.get(ficha), item.id);
   }
 
   function contenidoWidget(M, item, hechas) {
@@ -1321,15 +1326,18 @@ const SGADD_RESUMENUI = (function () {
     const dentro = item.pbp ? '<div class="rsm-wpbp" data-rsm-pbp="' + esc(item.id) + '"><p class="rsm-vacio">Cargando el play-by-play…</p></div>'
       : (subcardDe(M, item, hechas) || vacio('Sin dato para este equipo en este período.'));
     /* En «convertidos» los encabezados separan equipo de liga: se quedan. */
-    const c = item.id === 'equipo.ofensiva.convertidos' ? { html: dentro, ayuda: '' } : R.sinTitulo(dentro);
-    return tarjeta('rsm-wcat', item.label, c.html, '', c.ayuda, periodo, item.id);
+    const c = /^equipo\.ofensiva\.convertidos-/.test(item.id) ? { html: dentro, ayuda: '' } : R.sinTitulo(dentro);
+    /* Los tonos del diagnóstico (--rt-*) solo existen dentro de `.rend-raiz`,
+       que en su pestaña es la card entera: sin esto salía sin colores. */
+    const html = /^equipo\.diagnostico\./.test(item.id) ? '<div class="rend-raiz">' + c.html + '</div>' : c.html;
+    return tarjeta('rsm-wcat', item.label, html, '', c.ayuda, periodo, item.id);
   }
 
   /* El chip dice lo que la card muestra: en una eliminación la forma contra
      lo proyectado sale de toda la temporada, y la evolución suma la Regular. */
   function periodoDe(M, item) {
     if (M.postemporada) {
-      if (item.id === 'equipo.general.termometro' || item.id === 'equipo.condicion.desvio') return 'Temporada completa';
+      if (item.id === 'equipo.general.termometro' || /^equipo\.condicion\.desvio-/.test(item.id)) return 'Temporada completa';
       if (item.id === 'equipo.general.evolucion' && typeof equiposHistoria === 'function'
         && equiposHistoria(M.idxSel.get(M.e.clave) || M.e).previos) return 'Regular + ' + M.rotTemp;
     }
@@ -1407,15 +1415,20 @@ const SGADD_RESUMENUI = (function () {
   function aislar(cont, id) {
     const q = cont.querySelector('[data-subcard="' + id + '"]');
     if (!q) {
-      if (cont.querySelector('.pbp-bloque')) cont.innerHTML = vacio('El play-by-play de este equipo no trae este bloque.');
+      if (cont.querySelector('.pbp-bloque') || /^equipo\.diagnostico\./.test(id)) cont.innerHTML = vacio('El play-by-play de este equipo no trae este bloque.');
       return;
     }
     if (q.tagName === 'DETAILS') q.open = true;
+    for (let d = q.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
     const tope = q.closest('.pbp-montaje');
-    for (let n = q; n && n !== tope && n.parentNode; n = n.parentNode) {
+    /* Se poda desde la SECCIÓN, no desde la pieza: la otra mitad de una card
+       partida vuelve al tocar un control, así que la esconde el CSS (por
+       `data-rsm-pbp`) y no se quita del DOM. */
+    const desde = q.closest('[data-pbp-seccion], [data-subcard-de^="equipo.tiro.mapa"]') || q;
+    for (let n = desde; n && n !== tope && n.parentNode; n = n.parentNode) {
       Array.from(n.parentNode.children).forEach((h) => {
         /* La nota de laboratorio (qué partidos entraron) se queda. */
-        if (h !== n && h.tagName !== 'P') h.remove();
+        if (h !== n && h.tagName !== 'P' && h.tagName !== 'SUMMARY') h.remove();
       });
     }
   }
@@ -1423,12 +1436,67 @@ const SGADD_RESUMENUI = (function () {
   function montarPbp(raiz) {
     const a = estado.args;
     if (!a || !raiz || !raiz.querySelectorAll || !hayPbp() || !SGADD_PBP.espacio) return Promise.resolve();
-    return Promise.all(Array.from(raiz.querySelectorAll('.rsm-wpbp:not([data-montado])')).map((n) => {
+    /* La filosofía se refina con el play-by-play igual que en la pestaña: acá
+       no hay ranura al lado, así que se pide el paquete aparte. */
+    const C = typeof SGADD_CONCLUSIONES !== 'undefined' ? SGADD_CONCLUSIONES : null;
+    const filos = C && C.refinarFilosofia && SGADD_PBP.pedir
+      ? Array.from(raiz.querySelectorAll('[data-filosofia]')) : [];
+    const refinadas = filos.map(f => SGADD_PBP.pedir(a.e.nombre).then((paq) => { if (f.isConnected !== false) C.refinarFilosofia(f, paq); }, () => null));
+    return Promise.all(refinadas.concat(Array.from(raiz.querySelectorAll('.rsm-wpbp:not([data-montado])')).map((n) => {
       n.setAttribute('data-montado', '1');
       const id = n.getAttribute('data-rsm-pbp');
-      n.innerHTML = SGADD_PBP.espacio(a.e.nombre, 'equipo', null, id === 'equipo.tiro.mapa' ? 'mapa' : undefined);
+      n.innerHTML = /^equipo\.diagnostico\./.test(id) ? SGADD_PBP.espacioConclusiones(a.e.nombre)
+        : SGADD_PBP.espacio(a.e.nombre, 'equipo', null, /^equipo\.tiro\.mapa/.test(id) ? 'mapa' : undefined);
       return Promise.resolve(SGADD_PBP.montarPendientes(n)).then(() => aislar(n, id));
-    })).catch((err) => { if (typeof console !== 'undefined') console.warn('[resumen] pbp', err); });
+    }))).catch((err) => { if (typeof console !== 'undefined') console.warn('[resumen] pbp', err); });
+  }
+
+  /* ===================== EL INFORME DEL EQUIPO ===================== */
+
+  /** Espera (sin techo propio: lo pone quien llama) al fixture y al On/Off. */
+  function listo(idx, e) {
+    sincronizarAmbito(e);
+    const M = modelo(idx, e);
+    pedirOnOff(M);
+    const k = claveOo(e.nombre);
+    const falta = () => {
+      const d = fixtureDe().datos;
+      return d.faltan > 0 || (hayPbp() && !conPase() && estado.onOffPedidos.has(k) && !estado.onOffFallidos.has(k)
+        && typeof SIMULADOR !== 'undefined' && !!SIMULADOR.onOff && SIMULADOR.onOff[k] === undefined);
+    };
+    return new Promise((hecho) => {
+      let vueltas = 0;
+      const mirar = () => { if (!falta() || ++vueltas > 60) hecho(); else setTimeout(mirar, 100); };
+      mirar();
+    });
+  }
+
+  /** Los ocho bloques de la pestaña, cada uno en su sub-card del informe.
+      Un bloque sin nada que decir no sale: el modal lo deshabilita. */
+  function informe(idx, e) {
+    if (!e.partidos || !e.partidos.length) return '';
+    sincronizarAmbito(e);
+    const M = modelo(idx, e);
+    /* Sin modelo «en pantalla» los títulos no son enlaces. */
+    const previo = estado.modelo;
+    estado.modelo = null;
+    const conProximo = M.proximos.length > 0;
+    const bloques = [
+      ['<div data-subcard="equipo.resumen.forma" style="--w:5">', () => bloqueForma(M)],
+      ['<div data-subcard="equipo.resumen.proximos" style="--w:4">', () => conProximo && bloqueProximos(M)],
+      ['<div data-subcard="equipo.resumen.descanso" style="--w:3">', () => !sinCalendario(M) && bloqueDescanso(M)],
+      ['<div data-subcard="equipo.resumen.sostener" style="--w:5">', () => bloquePuntos(M)],
+      ['<div data-subcard="equipo.resumen.tiro" style="--w:3">', () => bloqueTiro(M)],
+      ['<div data-subcard="equipo.resumen.aciertos" style="--w:4">', () => bloqueAciertos(M)],
+      ['<div data-subcard="equipo.resumen.plantel" style="--w:8">', () => ((M.idx.liga.jugadoresPorEquipo.get(e.clave) || e.jugadores || []).length > 0) && bloquePlantel(M)],
+      ['<div data-subcard="equipo.resumen.cruce" style="--w:4">', () => conProximo && bloquePanel(M)],
+    ];
+    let dentro = '';
+    try {
+      dentro = bloques.map(([abre, f]) => { const h = f(); return h ? abre + h + '</div>' : ''; }).join('');
+    } finally { estado.modelo = previo; }
+    return dentro ? '<div class="rsm rsm-informe"><p class="rsm-inf-periodo">Período: ' + esc(M.ventanaTxt) + '</p>'
+      + selloPdf(M) + '<div class="rsm-inf-grilla">' + dentro + '</div></div>' : '';
   }
 
   /* ---------- las acciones ---------- */
@@ -2015,6 +2083,26 @@ const SGADD_RESUMENUI = (function () {
     });
   }
 
+  /** Lo que en el papel sobra o no se ve. Lo usan este PDF y el informe del equipo. */
+  function limpiarParaPapel(copia) {
+    sinControlesDeUnidades(copia);
+    copia.querySelectorAll('.rsm-noprint, .card-ayuda, .pbp-tip, .pbp-controles, select').forEach(n => n.remove());
+    copia.querySelectorAll('[inert]').forEach(n => n.removeAttribute('inert'));
+    copia.querySelectorAll('details').forEach(n => n.setAttribute('open', ''));
+    /* La hoja impresa oculta los botones: las tarjetas que lo son pasan a
+       ser texto o el PDF sale sin ellas. */
+    copia.querySelectorAll('button').forEach((b) => {
+      const d = document.createElement('div');
+      d.className = b.className;
+      d.innerHTML = b.innerHTML;
+      b.replaceWith(d);
+    });
+    /* El estado del interruptor va en `checked` del nodo, que no se clona en el atributo. */
+    copia.querySelectorAll('input').forEach(n => n.remove());
+    /* Los ids de los <canvas> se quedan: el gráfico ya está encolado por id. */
+    copia.querySelectorAll('[id]').forEach((n) => { if (n.tagName !== 'CANVAS' && (!n.closest || !n.closest('svg'))) n.removeAttribute('id'); });
+  }
+
   function pdf() {
     const a = estado.args;
     if (!a || typeof document === 'undefined') return;
@@ -2040,21 +2128,7 @@ const SGADD_RESUMENUI = (function () {
     const copia = origen.cloneNode(true);
     copia.removeAttribute('id');
     if (personal) canvasAImagen(origen, copia);
-    sinControlesDeUnidades(copia);
-    copia.querySelectorAll('.rsm-noprint, .card-ayuda, .pbp-tip, .pbp-controles, select').forEach(n => n.remove());
-    copia.querySelectorAll('[inert]').forEach(n => n.removeAttribute('inert'));
-    copia.querySelectorAll('details').forEach(n => n.setAttribute('open', ''));
-    /* La hoja impresa oculta los botones: las tarjetas que lo son pasan a
-       ser texto o el PDF sale sin ellas. */
-    copia.querySelectorAll('button').forEach((b) => {
-      const d = document.createElement('div');
-      d.className = b.className;
-      d.innerHTML = b.innerHTML;
-      b.replaceWith(d);
-    });
-    /* El estado del interruptor va en `checked` del nodo, que no se clona en el atributo. */
-    copia.querySelectorAll('input').forEach(n => n.remove());
-    copia.querySelectorAll('[id]').forEach((n) => { if (!n.closest || !n.closest('svg')) n.removeAttribute('id'); });
+    limpiarParaPapel(copia);
     const p = app() && app().planillaActual ? app().planillaActual() : null;
     const salida = document.createElement('div');
     salida.id = 'resumenSalida';
@@ -2096,7 +2170,7 @@ const SGADD_RESUMENUI = (function () {
   return {
     RATINGS, EN_CABECERA, estado, html, repintar, modelo, cuerpo, selloPdf, textoEscenarioActivo,
     ventana, juega, restablecer, comparar, scouting, pdf, olvidarFixture, reintentar, textoVivo, pedirOnOff,
-    almacen, catalogo, elegir, antesDeSalir: () => almacen.subirYa(), sinControlesDeUnidades, personalizar, mover, ancho, quitar, agregar, abrirCatalogo, original, tecla, tomar, montarPbp, ir,
+    almacen, catalogo, elegir, antesDeSalir: () => almacen.subirYa(), sinControlesDeUnidades, limpiarParaPapel, informe, listo, personalizar, mover, ancho, quitar, agregar, abrirCatalogo, original, tecla, tomar, montarPbp, ir,
   };
 })();
 

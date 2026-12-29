@@ -55,7 +55,7 @@ node test-jsonclub.js      # 115 tests · los JSON de club, el validador, el ais
 node test-pares.js         # 219 tests · el grupo de pares, la cascada y las 3 cards
 node test-panelmaster.js   #  57 tests · la categoría que persiste, el reset y el toast
 node test-manuales.js      # 175 tests · partidos sin box score: suman a la tabla, no a las métricas
-node test-tablero.js       #   65 tests · el tablero del Resumen en la cuenta: la ruta, identidad por HMAC, conflictos, pendientes y máquina compartida (punto 195)
+node test-tablero.js       #   67 tests · el tablero del Resumen en la cuenta: la ruta, identidad por HMAC, conflictos, pendientes y máquina compartida (punto 195)
 
 node test-responsive.js    # 157 tests · desborde, targets táctiles, modales, el papel, el PIE
                            #             el aviso de version y el diagnostico del pie
@@ -85,7 +85,7 @@ node test-padron-j.js      #  35 tests · la pestaña PADRON J → fichas: fecha
                            #             fotos y dorsales (punto 96)
 node test-ficha-pdf.js     #  60 tests · la ficha en PDF a elección: las marcas data-subcard del render contra la
                            #             estructura, la poda sin huecos, la titularidad con el dato y el Pack PLANTEL (129)
-node test-equipo-pdf.js    #  66 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
+node test-equipo-pdf.js    #  81 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
                            #             contra la estructura, los atajos, la poda y el papel sin hojas huérfanas (131)
 node test-pdf-layout.js    #  37 tests · claves arriba del resto, el flujo continuo, la
                            #             tabla que se parte por filas y que ningún :hover
@@ -118,7 +118,7 @@ node test-ciclospublicar.js #  73 tests · publicar y enviar el ciclo (Ciclos, f
 node test-cicloinforme.js  #  72 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
                            #             y las 6 secciones sobre el paquete REAL de LAB 2026-27 si está en la máquina (punto 165)
 
-node test-pbp.js           # 281 tests · la capa de laboratorio de play-by-play: el catálogo,
+node test-pbp.js           # 437 tests · la capa de laboratorio de play-by-play: el catálogo,
                            #             /api/v1/pbp, la pestaña y la card que no aparecen sin ella,
                            #             la geometría de zonas, los diagnósticos sobre la cancha y el cruce
                            #             · el bloque opcional de secciones del paquete (punto 83)
@@ -218,7 +218,7 @@ node test-forma-scouting.js  #  35 tests · la forma en el Scouting (punto 185, 
 node test-ciclo-escenarios.js # 95 tests · la card de escenarios del Scouting «Gana vs Pierde» (v410): matriz, alertas por impacto con tope de 3,
                            #             bajada táctica, bordes de cada umbral, el `?`, el papel y la forma de la fase 3 en su lugar
 
-node test-unidades.js       # 105 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
+node test-unidades.js       # 106 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
                            #             juntos, el mejor con el umbral, «todas», las rotaciones, la foto por id y el cableado (punto 187)
                            #             · y los tramos con puntos y posesiones exactos y la ficha del jugador con él fijo (punto 188)
 
@@ -274,7 +274,7 @@ node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la cach
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
 
-node test-resumen.js       # 244 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+node test-resumen.js       # 253 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
@@ -422,7 +422,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=421`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=422`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

@@ -680,7 +680,7 @@ Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada 
 - **Teléfono** (≤ 480 px): un jugador por renglón (71 px con el plantel real), los cinco números en una línea.
 - **Permisos**: `equipos.resumen-escenario` (ORO: % y interruptores) y `equipos.resumen-cruce` (PLATA: cruces). Pase de cortesía: calendario, sede, historial y bajas; nada proyectado.
 - **Partidos a mano** cuentan en márgenes e historial. **Suspendidos** quedan fuera y se avisan solo de hoy en adelante; **años atípicos**, siempre.
-- **Exportar PDF**, una hoja (`body.modo-resumen-print`, `#resumenSalida`): el mismo tablero sin controles, escalado a una A4, con el sello «ESCENARIO SIMULADO». No está en el informe a elección (punto 131).
+- **Exportar PDF**, una hoja (`body.modo-resumen-print`, `#resumenSalida`): el mismo tablero sin controles, escalado a una A4, con el sello «ESCENARIO SIMULADO». Además, sus ocho widgets propios se pueden elegir en el informe del equipo (sección «Resumen», punto 131).
 - **Fixture**: un fallo de la fuente se vuelve a pedir («Actualizar» olvida lo leído) y una respuesta de otra categoría no pisa la abierta.
 
 **Vuelta 4 · «% de aciertos» y tablero personalizable.**

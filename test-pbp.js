@@ -95,6 +95,8 @@ const pedido = (tok, params, query) => ({ headers: tok ? { authorization: 'Beare
 
 /* Un paquete con la forma de `motorstats-ingestion/exportar-web.js`. Los
    nombres traen markup a propósito: salen de un sitio de terceros. */
+/* Renders que juntan los bloques de abajo para «cada tilde, solo». */
+const TILDES = [];
 function paquete(equipo) {
   const J = { 1: { n: 'STEHLI, RAMIRO', d: '7' }, 2: { n: 'IBARRA, SANTIAGO', d: '5' }, 3: { n: 'MARINI, <script>X</script>', d: '9' },
     4: { n: 'TARNOWYK, FRANCISCO', d: '11' }, 5: { n: 'GRYTSAK, ANDRIY', d: '14' }, 6: { n: 'CONTI, BRUNO', d: '10' } };
@@ -756,6 +758,7 @@ function paquete(equipo) {
   const paqCon = conSecciones('JUJUY BASQUET');
   const hSin = P.html(paqSin);
   const hCon = P.html(paqCon);
+  TILDES.push(hCon);
   check('SIN el bloque, la card es idéntica a la de antes: nada de secciones en el HTML',
     !/data-pbp-secciones|data-pbp-seccion="sec-/.test(hSin) && P.bloqueSecciones(paqSin, 'equipo') === '' && !P.tieneSecciones(paqSin));
   check('CON el bloque, lo único que cambia es el bloque: sacándolo queda la card de siempre',
@@ -844,6 +847,11 @@ function paquete(equipo) {
       return p;
     };
     const pR = conReloj();
+    /* Con el reloj en cada tiro salen además los mapas y las tablas por franja. */
+    const pF = conReloj();
+    pF.tiros.detalle.puntos.favor = [0, 1, 2].reduce((a, k) => a.concat(Array.from({ length: 40 }, (_, i) => [70 + (i % 5), 30 + i, i % 2, 0, 0, k])), []);
+    pF.tiros.detalle.puntos.contra = pF.tiros.detalle.puntos.favor;
+    TILDES.push(P.relojMapaTiro(pF), P.mapaCard(pF, {}));
     const rasgos = (x) => x.rasgos.map(r => r.id).join();
 
     /* ---- las franjas ---- */
@@ -1635,6 +1643,50 @@ function paquete(equipo) {
     check('sin la opción filtros (Fichajes) no hay barra', !/data-pbp-jfiltros/.test(P.jugadorVista(paqF, 'GOMEZ, ANA', { n: 2 }).html));
     const viejo = Object.assign({}, paqF, { partidosPbp: paqF.partidosPbp.map(x => Object.assign({}, x, { tiros: { favor: [[70, 20, 1, 0]], contra: [] } })) });
     check('un paquete sin tirador por tiro no ofrece la barra', !/data-pbp-jfiltros/.test(P.jugadorVista(viejo, 'GOMEZ, ANA', { n: 2 }, { filtros: true }).html));
+  }
+
+  console.log('\nCOBERTURA DEL INFORME · ningún bloque con título fuera de una sub-card');
+  {
+    /* Todo bloque con título propio tiene su tilde en el informe (punto 195): se
+       recorren los contenedores y se anota cada h3/h4/h5/summary/table que no quede
+       dentro de una sub-card. */
+    function titulosSueltos(html) {
+      const re = /<(\/?)(div|section|details|article|h3|h4|h5|summary|table)\b([^>]*)>/g;
+      const pila = [], out = [];
+      let m;
+      while ((m = re.exec(html))) {
+        const [, cierra, tag, attrs] = m;
+        if (/^(div|section|details|article)$/.test(tag)) { if (cierra) pila.pop(); else pila.push(/data-subcard="/.test(attrs)); }
+        else if (!cierra && !pila.some(Boolean) && !/data-subcard="/.test(attrs)) {
+          const fin = html.indexOf('</' + tag, re.lastIndex);
+          out.push(html.slice(re.lastIndex, fin).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+        }
+      }
+      return out;
+    }
+    /* Lista explícita: encabezados de una card que agrupa sub-cards (no
+       imprimen nada solos: la poda se los lleva) y notas de método. */
+    const PERMITIDOS = /^(Quintetos, tríos y dúos|Quintetos con más minutos|Quinteto inicial y de cierre|Cuartos y momentum|Motor táctico|Reloj de posesión|Desde dónde tira en cada franja|Cómo se lee)/;
+    const sueltos = titulosSueltos(P.html(p3) + P.html(paquete('JUJUY BASQUET'))).filter(t => !PERMITIDOS.test(t));
+    check('las secciones del play-by-play no tienen títulos sin tilde', sueltos.length === 0, sueltos);
+    check('el chequeo detecta uno', titulosSueltos('<div data-subcard="a"><h4>Adentro</h4></div><div><h4>Afuera</h4></div>').join() === 'Afuera');
+  }
+
+  console.log('\nCADA TILDE, SOLO, DEJA ÚNICAMENTE SU CARD (play-by-play)');
+  {
+    const D = require('./test-fixtures/dom-minimo.js');
+    const F = require('./js/sgadd-ficha.js');
+    global.SGADD = global.SGADD || require('./js/sgadd-core.js');
+    const I = require('./js/sgadd-informe.js');
+    const C = require('./js/sgadd-conclusiones.js');
+    const ids = I.estructura().reduce((a, s) => a.concat(s.subs.map(x => x.id)), []);
+    const paq = paquete3('JUJUY BASQUET');
+    const html = TILDES.join('') + P.html(paq) + P.html(paquete('JUJUY BASQUET')) + P.mapaCard(paq, {}) + C.pbpHtml(C.pbpEquipo(paq), true);
+    const r = D.marcasSolas(html, ids, F.podarDom);
+    check('cada una, sola, queda ella y nada más', r.fallan.length === 0, r.fallan.slice(0, 3));
+    /* «Mejor y más usado» pide la cancha tramo a tramo: lo recorre test-unidades.js. */
+    const faltan = ids.filter(id => /^equipo\.(pbp|tiro)\./.test(id) && id !== 'equipo.pbp.quintetos-destacados' && r.todas.indexOf(id) === -1);
+    check('el recorrido cubre toda la estructura del play-by-play', faltan.length === 0, faltan);
   }
 
   console.log('\n' + '═'.repeat(70) + '\n' + (fail ? '✗ HAY FALLAS' : '✓ TODO OK') + '   ' + ok + ' pasaron, ' + fail + ' fallaron');

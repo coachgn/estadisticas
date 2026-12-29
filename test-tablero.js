@@ -100,7 +100,7 @@ const DT = 'entrenador@muestra.test', OTRO = 'asistente@muestra.test';
     propios: ['<script>', 'forma'], basura: 'x'.repeat(5000) };
   const gr = await escribir(movil, gigante);
   const o = gr.body.tablero.orden;
-  check('máximo 40, sin repetidos ni ids raros, ancho de la lista', o.length === R.MAX_WIDGETS && o[0].id === 'forma' && o[0].ancho === 6 && !/[<>]|aaaa|basura|extra/.test(JSON.stringify(gr.body)), o.slice(0, 3));
+  check('máximo MAX_WIDGETS, sin repetidos ni ids raros, ancho de la lista', o.length === R.MAX_WIDGETS && o[0].id === 'forma' && o[0].ancho === 6 && !/[<>]|aaaa|basura|extra/.test(JSON.stringify(gr.body)), o.slice(0, 3));
   check('los anchos de fábrica (3 y 5) se conservan', R.paraGuardar(R.tableroInicial()).orden.map(x => x.ancho).join() === R.tableroInicial().orden.map(x => x.ancho).join());
   check('«volver al original» es orden null, no un borrado', (await escribir(movil, { orden: null })).status === 200 && (await leer(movil)).body.tablero.orden === null);
   const antes = (await leer(movil)).body.tablero.actualizado;
@@ -159,6 +159,8 @@ const DT = 'entrenador@muestra.test', OTRO = 'asistente@muestra.test';
           const r = await sinForzar(d.sesion, JSON.parse(JSON.stringify(t)));
           if (red.sinRespuesta) throw Object.assign(new Error('x'), { codigo: 'HTTP_504', status: 504 });
           if (r.status !== 200) throw Object.assign(new Error('x'), { codigo: r.body.codigo, status: r.status, tablero: r.body.tablero });
+          /* Un servidor con un tope menor devuelve menos de lo mandado. */
+          if (red.tope) r.body.tablero.orden = r.body.tablero.orden.slice(0, red.tope);
           return r.body;
         },
       },
@@ -204,6 +206,20 @@ const DT = 'entrenador@muestra.test', OTRO = 'asistente@muestra.test';
   tel2.a.borrar(); await tel2.a.subir();
   const pc2 = dispositivo(pc.guardado); pc2.sesion = pc.sesion; await pc2.a.pedir();
   check('«volver al original» también viaja', tel2.orden() === null && pc2.orden() === null);
+
+  {
+    red.tope = 1;
+    const viejo = dispositivo(); viejo.sesion = token(DT);
+    await viejo.a.pedir();
+    viejo.poner('tiro', 'forma', 'cruce');
+    await viejo.a.subir();
+    check('el servidor guarda menos de lo mandado: no dice «Guardado» y conserva lo local',
+      /La cuenta guardó solo 1 de 3 widgets/.test(viejo.a.estado()) && viejo.orden() === 'tiro,forma,cruce', viejo.a.estado());
+    red.tope = 0;
+    viejo.poner('tiro', 'forma');
+    await viejo.a.subir();
+    check('y con un tablero que entra, vuelve a estar guardado', viejo.a.estado() === 'Guardado en tu cuenta.', viejo.a.estado());
+  }
 
   titulo('4b · Dos versiones: nada se pisa sin elegir');
   Object.keys(hashes).forEach(k => delete hashes[k]);

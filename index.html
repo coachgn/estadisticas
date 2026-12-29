@@ -560,6 +560,35 @@
     .concl-texto, .concl-sub { font-size: 7pt; }
   }
 
+  /* EL MODAL DEL INFORME (punto 195): árbol plegable y los botones siempre a
+     la vista, también en el teléfono. */
+  .inf-aviso { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 2rem);
+    background: var(--surface, #141414); color: var(--ink, #f5f4f2); border: 1px solid var(--acento, #f7941e); border-radius: .5rem; padding: .75rem 1rem; font-size: 13px; }
+  .inf-modal { display: flex; flex-direction: column; max-height: 90vh; max-height: 90dvh; overflow: hidden; }
+  .inf-cuerpo { overflow-y: auto; padding: 1.25rem 1.25rem .75rem; min-height: 0; }
+  .inf-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; padding: .75rem 1.25rem; border-top: 1px solid var(--hairline, #2a2a2a); }
+  /* .modal-acciones trae margen negativo (pensado para ir DENTRO del cuerpo con
+     padding); acá el pie es hermano del cuerpo y se salía del modal. */
+  .inf-modal > .inf-pie { margin: 0; }
+  .inf-pie p { margin-right: auto; }
+  .inf-pie button:disabled { opacity: .4; cursor: default; }
+  .inf-atajo { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; padding: .25rem .5rem; border-radius: .25rem; border: 1px solid var(--hairline, #2a2a2a); color: var(--acento-texto, #f7941e); }
+  .inf-sec { border-top: 1px solid var(--hairline, #2a2a2a); }
+  .inf-fila { display: flex; align-items: center; gap: .5rem; }
+  .inf-titulo { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 36px; cursor: pointer; font-size: 14px; color: var(--ink, #f5f4f2); }
+  .inf-abrir { flex: none; min-height: 36px; min-width: 64px; text-align: right; font-size: 11px; color: var(--muted, #8a8a8a); font-variant-numeric: tabular-nums; }
+  .inf-abrir[aria-expanded="true"] span[aria-hidden] { display: inline-block; transform: rotate(90deg); }
+  .inf-hijos { margin: 0 0 .5rem .5rem; padding-left: .75rem; border-left: 1px solid var(--hairline, #2a2a2a); }
+  .inf-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 30px; cursor: pointer; font-size: 12px; color: var(--muted, #8a8a8a); }
+  .inf-sec input { width: 16px; height: 16px; flex: none; accent-color: var(--acento, #f7941e); }
+  .inf-sec input:disabled ~ span { opacity: .4; }
+  .inf-sec input:disabled ~ .inf-motivo { opacity: 1; }
+  .inf-motivo { font-size: 10px; color: var(--muted, #8a8a8a); }
+  @media screen and (max-width: 639px), screen and (pointer: coarse) {
+    .inf-titulo, .inf-sub, .inf-abrir, .inf-atajo, .inf-pie button { min-height: 44px; }
+    .inf-abrir, .inf-atajo { min-width: 44px; }
+  }
+
   /* CONCLUSIONES CLÍNICAS (punto 141): tres ejes en columnas desde 768 px,
      cada ítem con su tono y su símbolo; lo que sale del play-by-play lleva
      la marca PBP. Las fichas Bento de Equipos usan las clases .rend-*. */
@@ -2270,6 +2299,12 @@
   }
   /* EL TABLERO PERSONALIZADO: 12 columnas en el orden del DT, sin `dense`. */
   .rsm-tablero { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .6rem; margin-bottom: .6rem; }
+  /* Widgets del Resumen que son UNA MITAD de una card de pbp: la card se monta
+     entera y acá se esconde la hermana, que tiene su propio widget. */
+  .rsm-wpbp[data-rsm-pbp="equipo.pbp.quintetos-destacados"] [data-subcard="equipo.pbp.quintetos-todas"] { display: none !important; }
+  .rsm-wpbp[data-rsm-pbp="equipo.pbp.quintetos-todas"] [data-subcard="equipo.pbp.quintetos-destacados"] { display: none !important; }
+  .rsm-wpbp[data-rsm-pbp="equipo.tiro.mapa-zonas"] [data-subcard="equipo.tiro.mapa-diagnostico"] { display: none !important; }
+  .rsm-wpbp[data-rsm-pbp="equipo.tiro.mapa-diagnostico"] [data-subcard="equipo.tiro.mapa-zonas"] { display: none !important; }
   .rsm-w { grid-column: 1 / -1; min-width: 0; display: flex; flex-direction: column; container: rsmw / inline-size; }
   .rsm-wcont { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .rsm-wcont > .rsm-card { flex: 1; }
@@ -2465,6 +2500,11 @@
   #resumenSalida .rsm-grafico { display: block; width: 100%; height: 100%; object-fit: contain; }
   #resumenSalida .rsm-wcat .card, #resumenSalida .rsm-wcat [class*="bg-surface2"], #resumenSalida .rsm-wcat [class*="bg-accent/"] { background: transparent !important; }
   #resumenSalida .rsm-wcat * { border-color: #bbb; }
+  /* Los tonos del diagnóstico también en papel: la regla de arriba pinta todo
+     de negro y el borde de gris. */
+  body.modo-resumen-print #resumenSalida .rend-raiz [class*="rend-t-"] .concl-eje-t,
+  body.modo-resumen-print #resumenSalida .rend-raiz [class*="rend-t-"] .concl-valor { color: var(--rt) !important; }
+  #resumenSalida .rsm-wcat .rend-raiz [class*="rend-t-"] { border-color: var(--rt); }
   #resumenSalida .rsm-wcat [class*="text-[9px]"], #resumenSalida .rsm-wcat [class*="text-[10px]"] { font-size: 11px; }
   #resumenSalida .rsm-wcat .scrollbox { overflow: visible; }
   /* Nada por debajo de 8 px reales: las fichas traen letra de informe. */
@@ -3192,13 +3232,20 @@
     body.modo-impresion #informeSalida [data-bloque]:not([data-bloque^="pbp"]) [data-subcard] {
       page-break-inside: avoid; break-inside: avoid;
     }
-    /* EL DIAGNÓSTICO (2026-10-26) mide más de una hoja: la portada que lo
-       trae y su sub-card SÍ se parten, entre sus piezas (ejes, dimensiones
-       y palancas), que siguen sin cortarse. Con `avoid`, saltaba entero y
-       dejaba la hoja 1 con el encabezado solo (medido: 17 → 20 hojas). */
-    body.modo-impresion #informeSalida [data-bloque="ficha"]:has([data-subcard="equipo.ficha.conclusiones"]),
-    body.modo-impresion #informeSalida [data-subcard="equipo.ficha.conclusiones"] {
-      page-break-inside: auto !important; break-inside: auto !important;
+    /* EL DIAGNÓSTICO ES SECCIÓN PROPIA (punto 195): cada pieza lleva su marco
+       —el de la card entera quedaba abierto en hojas vacías— y es la pieza la
+       que no se parte. */
+    body.modo-impresion #informeSalida .concl-card {
+      border: 0 !important; padding: 0 !important; margin: 0 !important; background: transparent !important;
+    }
+    body.modo-impresion #informeSalida [data-subcard^="equipo.diagnostico."]:not(.concl-eje) {
+      border: 1px solid #c9c9c9; border-radius: 2mm; padding: 2mm 3mm; margin: 0 0 2.5mm;
+    }
+    body.modo-impresion #informeSalida [data-subcard^="equipo.diagnostico."] > .concl-dims,
+    body.modo-impresion #informeSalida [data-subcard^="equipo.diagnostico."] > .concl-proy { margin-top: 0; }
+    /* Los ejes que queden se reparten el ancho, sean uno, dos o tres. */
+    body.modo-impresion #informeSalida .concl-ejes {
+      grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 2.5mm;
     }
     /* Los dos radares de 4 Factores van juntos: partidos, el defensivo
        quedaba solo en una hoja. Solo ese par: con la regla para todos los
@@ -3209,6 +3256,136 @@
     body.modo-impresion #informeSalida .informe-pregunta { page-break-after: avoid; break-after: avoid; }
     body.modo-impresion #informeSalida [data-bloque="partidos"] .scrollbox,
     body.modo-impresion #informeSalida [data-bloque="partidos"] table { page-break-inside: auto !important; break-inside: auto !important; }
+
+    /* EL INFORME PAGINADO (punto 195). Aire bajo el filete de la cabecera de
+       hoja: el título del primer bloque lo tocaba. */
+    body.modo-impresion #informeSalida td.cabecera-hoja-celda { padding-bottom: 3.5mm !important; }
+    /* Ningún título queda al pie sin su primer contenido. */
+    body.modo-impresion #informeSalida h2, body.modo-impresion #informeSalida h3,
+    body.modo-impresion #informeSalida h4, body.modo-impresion #informeSalida h5,
+    body.modo-impresion #informeSalida summary, body.modo-impresion #informeSalida .concl-eje-t,
+    body.modo-impresion #informeSalida .inf-vista {
+      break-after: avoid !important; page-break-after: avoid !important;
+    }
+    body.modo-impresion #informeSalida .inf-vista { font-size: 8pt; margin-bottom: 1mm; }
+    /* La nota del ajuste por muestra viaja con su mapa. */
+    body.modo-impresion #informeSalida [data-pbp-ajuste] { break-before: avoid; page-break-before: avoid; }
+    /* El Resumen en la hoja apaisada: doce columnas, con los anchos de la pantalla. */
+    body.modo-impresion #informeSalida .rsm-inf-periodo { font-size: 8pt; margin-bottom: 1.5mm; }
+    body.modo-impresion #informeSalida .rsm-inf-grilla {
+      display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2.5mm; align-items: start;
+    }
+    body.modo-impresion #informeSalida .rsm-inf-grilla > [data-subcard] {
+      grid-column: span var(--w, 6); min-width: 0; break-inside: avoid; page-break-inside: avoid;
+    }
+    body.modo-impresion #informeSalida .rsm-inf-grilla > [data-subcard]:only-child { grid-column: 1 / -1; }
+    body.modo-impresion #informeSalida .rsm-card { border: 1px solid #bbb; border-radius: 1.5mm; padding: 2mm 2.5mm; }
+    body.modo-impresion #informeSalida .rsm, body.modo-impresion #informeSalida .rsm * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body.modo-impresion #informeSalida .rsm-panel { position: static; max-height: none; overflow: visible; }
+    body.modo-impresion #informeSalida .rsm-atenuada { opacity: 1; }
+    body.modo-impresion #informeSalida .rsm-jpie { display: none; }
+    body.modo-impresion #informeSalida .rsm .rend-ficha-l, body.modo-impresion #informeSalida .rsm .rend-ficha-s,
+    body.modo-impresion #informeSalida .rsm .delta-chip, body.modo-impresion #informeSalida .rsm .bento-chip,
+    body.modo-impresion #informeSalida .rsm .barra-victoria-t, body.modo-impresion #informeSalida .rsm .barra-victoria-n { font-size: 11px; }
+    body.modo-impresion #informeSalida .rsm-sello { border: 2px solid #b91c1c; padding: 1mm 2mm; font-weight: 800; color: #b91c1c !important; }
+
+    /* COMPACTO Y SIN HOJAS A MEDIAS. Los gráficos de barras a 68 mm y los
+       mapas con tope de alto: cada franja entra con su diagnóstico y sin
+       achicar letra. El radar conserva su tamaño de lectura. */
+    body.modo-impresion #informeSalida .chart-box { height: 68mm !important; max-height: 68mm !important; margin-bottom: 2.5mm; }
+    body.modo-impresion #informeSalida .chart-box.is-radar { height: 74mm !important; max-height: 74mm !important; max-width: 120mm; }
+    /* 140 mm de cancha: por debajo, los números de las zonas bajan de 8 pt. */
+    body.modo-impresion #informeSalida .pbp-mapa-grid { grid-template-columns: minmax(0, 140mm) minmax(0, 1fr) !important; }
+    body.modo-impresion #informeSalida .pbp-rotaciones text { font-size: 11px !important; }
+    body.modo-impresion #informeSalida .uni-rf span { font-size: 8pt !important; }
+    /* Cada franja entera (mapa, tabla y diagnóstico) y el título del reloj
+       con lo que sigue. */
+    body.modo-impresion #informeSalida details.pbp-detalle[data-reloj-mapa-franja] { break-inside: avoid !important; page-break-inside: avoid !important; }
+    /* El reloj abre hoja: perfil, barras, tablas y origen entran juntos, y el
+       mapa de arriba se queda entero con su diagnóstico. */
+    body.modo-impresion #informeSalida [data-reloj-mapa-tiro] { break-before: page; page-break-before: always; }
+    body.modo-impresion #informeSalida [data-reloj-mapa-tiro] > p { break-after: avoid; page-break-after: avoid; }
+    /* Cada franja abre hoja: Chromium no respeta `avoid` adentro de un
+       <details> y el título quedaba al pie con el mapa en la hoja siguiente. */
+    /* El título de la sección de franjas viaja con la primera; las demás
+       abren la suya (`~`: las que tienen otra franja antes). */
+    body.modo-impresion #informeSalida [data-reloj-lugar] { break-before: page; page-break-before: always; }
+    body.modo-impresion #informeSalida [data-reloj-lugar] [data-subcard^="equipo.tiro.reloj-"] ~ [data-subcard^="equipo.tiro.reloj-"] {
+      break-before: page; page-break-before: always;
+    }
+    /* Los saltos de arriba solo si hay algo antes: con una sola card elegida
+       dejaban una hoja con el encabezado y nada más. */
+    body.modo-impresion #informeSalida [data-bloque="pbp-tiro"]:not(:has([data-subcard^="equipo.tiro.mapa"])) [data-reloj-mapa-tiro],
+    body.modo-impresion #informeSalida [data-bloque="pbp-tiro"]:not(:has([data-subcard^="equipo.tiro.mapa"], [data-subcard="equipo.tiro.reloj-perfil"], [data-subcard="equipo.tiro.reloj-barras"], [data-subcard="equipo.tiro.reloj-tablas"], [data-subcard="equipo.tiro.reloj-origen"])) [data-reloj-lugar] {
+      break-before: auto; page-break-before: auto;
+    }
+    body.modo-impresion #informeSalida .informe-cabecera + [data-bloque="personalidad"] [data-hoja] { break-before: auto; page-break-before: auto; }
+    body.modo-impresion #informeSalida [data-subcard="equipo.tiro.mapa-zonas"],
+    body.modo-impresion #informeSalida [data-subcard="equipo.tiro.mapa-diagnostico"] { break-inside: avoid; page-break-inside: avoid; }
+    body.modo-impresion #informeSalida [data-bloque^="pbp"] .pbp-montaje p:first-child,
+    body.modo-impresion #informeSalida [data-bloque^="pbp"] .pbp-bloque > p:first-child { break-after: avoid; page-break-after: avoid; }
+    body.modo-impresion #informeSalida [data-bloque="insight"] { page-break-inside: auto; break-inside: auto; }
+    body.modo-impresion #informeSalida [data-bloque="insight"] .border-t { break-inside: avoid; page-break-inside: avoid; }
+    body.modo-impresion #informeSalida details.pbp-detalle:not([data-pbp-seccion="clutch"]):not([data-pbp-seccion="tactico"]) { break-inside: auto !important; page-break-inside: auto !important; }
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.rotaciones"] { break-inside: avoid; page-break-inside: avoid; }
+    body.modo-impresion #informeSalida th, body.modo-impresion #informeSalida .fila-inicial { font-size: 8pt !important; }
+    /* CONTRASTE EN PAPEL (>= 4,5 sobre blanco): los verdes y rojos pastel y
+       las filas atenuadas de la pantalla no se leían. Lo atenuado sigue
+       distinguiéndose por un gris, sin transparencia. */
+    body.modo-impresion #informeSalida .mm-pos { color: #15803d !important; opacity: 1; }
+    body.modo-impresion #informeSalida .mm-neg { color: #b91c1c !important; opacity: 1; }
+    body.modo-impresion #informeSalida .dato-sec, body.modo-impresion #informeSalida .forma-raya { color: #475569 !important; opacity: 1; }
+    body.modo-impresion #informeSalida .uni-tenue td { opacity: 1; color: #4b5563 !important; }
+    body.modo-impresion #informeSalida .uni-tenue td * { color: #4b5563 !important; }
+    body.modo-impresion #informeSalida .uni-tenue td.uni-pos, body.modo-impresion #informeSalida td.uni-pos { color: #15803d !important; }
+    body.modo-impresion #informeSalida .uni-tenue td.uni-neg, body.modo-impresion #informeSalida td.uni-neg { color: #b91c1c !important; }
+    body.modo-impresion #informeSalida tr.fila-flojo .fila-inicial, body.modo-impresion #informeSalida .rsm-margen { opacity: 1; }
+    /* Las tablas de 4 Factores no abren hoja: entran debajo de sus radares. */
+    body.modo-impresion #informeSalida [data-bloque="4factores"] [data-hoja] { break-before: auto; page-break-before: auto; break-inside: avoid; }
+    body.modo-impresion #informeSalida [data-bloque="4factores"] .chart-box.is-radar,
+    body.modo-impresion #informeSalida [data-bloque="condicion"] .chart-box.is-radar { height: 62mm !important; max-height: 62mm !important; }
+    /* El plantel: el gráfico al lado de su tabla. */
+    body.modo-impresion #informeSalida [data-bloque="plantel"]:has([data-subcard="equipo.plantel.scatter"]):has([data-subcard="equipo.plantel.tabla"]) {
+      display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 4mm; align-items: start;
+    }
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > h2,
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > .informe-pregunta { grid-column: 1 / -1; }
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > * { min-width: 0; margin-top: 0 !important; }
+    /* El diagnóstico usa el ancho de la A3: palancas y trade-offs a cuatro. */
+    body.modo-impresion #informeSalida .concl-palancas { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .concl-palancas .rend-fichas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .rend-detalle > summary { display: none; }
+    body.modo-impresion #informeSalida .rend-detalle ul { grid-template-columns: 1fr 1fr; column-gap: 8mm; }
+    /* El insight que no entra entero se parte con el marco cerrado en cada hoja. */
+    body.modo-impresion #informeSalida [data-bloque="insight"] > div { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    /* Quintetos: el marco va en cada pieza. Con uno solo para las dos, si la
+       tabla pasaba de hoja el marco bajaba hasta el pie sobre media hoja vacía. */
+    body.modo-impresion #informeSalida details[data-pbp-seccion="quintetos"] { border: 0 !important; padding: 0 !important; background: none !important; }
+    body.modo-impresion #informeSalida details[data-pbp-seccion="quintetos"] [data-subcard^="equipo.pbp.quintetos-"] {
+      border: 1px solid #d1d5db; border-radius: 2mm; padding: 0 2mm; margin-bottom: 0; }
+    /* Una sección del play-by-play arranca con su contenido, no sola al pie. */
+    body.modo-impresion #informeSalida [data-bloque="pbp-tiro"] { break-before: page; page-break-before: always; }
+    body.modo-impresion #informeSalida .informe-cabecera + [data-bloque="pbp-tiro"] { break-before: auto; page-break-before: auto; }
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.quintetos-destacados"],
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.tactico-fuga"],
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.tactico-combinaciones"],
+    body.modo-impresion #informeSalida [data-pbp-seccion="tactico"],
+    body.modo-impresion #informeSalida [data-pbp-seccion="clutch"] { break-inside: avoid; page-break-inside: avoid; }
+
+    /* Nada por debajo de 8 pt. */
+    body.modo-impresion #informeSalida [class*="text-[9px]"], body.modo-impresion #informeSalida [class*="text-[10px]"],
+    body.modo-impresion #informeSalida [class*="text-[11px]"], body.modo-impresion #informeSalida .rend-ficha-l,
+    body.modo-impresion #informeSalida .rend-ficha-s, body.modo-impresion #informeSalida .rend-ficha-n,
+    body.modo-impresion #informeSalida .rend-pie-t, body.modo-impresion #informeSalida .rend-barra-t,
+    body.modo-impresion #informeSalida .rend-chip, body.modo-impresion #informeSalida .rend-alerta,
+    body.modo-impresion #informeSalida .rend-detalle li, body.modo-impresion #informeSalida .delta-chip,
+    body.modo-impresion #informeSalida .delta-nota, body.modo-impresion #informeSalida .concl-item-c,
+    body.modo-impresion #informeSalida .concl-texto, body.modo-impresion #informeSalida .concl-sub,
+    body.modo-impresion #informeSalida .concl-resumen, body.modo-impresion #informeSalida .concl-fuente,
+    body.modo-impresion #informeSalida .uni-card-k, body.modo-impresion #informeSalida .uni-card-k2,
+    body.modo-impresion #informeSalida .uni-met-k {
+      font-size: 8pt !important;
+    }
 
     /* =================================================================
        SCOUTING PRE-PARTIDO · export por cards
@@ -4623,7 +4800,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=421" />
+<link rel="stylesheet" href="sgadd.css?v=422" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4834,78 +5011,78 @@
 <!-- CARGA A DEMANDA: los <script type="text/plain" data-diferido="…"> de
      abajo no se bajan al arrancar; los trae `SGADD_DIFERIDOS` al entrar a su
      sección. Dejarlos acá conserva el orden en que dependen entre sí. -->
-<script src="js/sgadd-diferidos.js?v=421"></script>
-<script src="js/sgadd-medicion.js?v=421"></script>
-<script src="js/sgadd-club.js?v=421"></script>
+<script src="js/sgadd-diferidos.js?v=422"></script>
+<script src="js/sgadd-medicion.js?v=422"></script>
+<script src="js/sgadd-club.js?v=422"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=421"></script>
-<script src="js/sgadd-core.js?v=421"></script>
-<script src="js/sgadd-auth.js?v=421"></script>
+<script src="js/sgadd-config.js?v=422"></script>
+<script src="js/sgadd-core.js?v=422"></script>
+<script src="js/sgadd-auth.js?v=422"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=421"></script>
-<script src="js/sgadd-tour.js?v=421"></script>
-<script src="js/sgadd-glosario.js?v=421"></script>
-<script src="js/sgadd-glosarioui.js?v=421"></script>
-<script src="js/sgadd-comparativa.js?v=421"></script>
-<script src="js/sgadd-comparativaui.js?v=421"></script>
-<script src="js/sgadd-confirmar.js?v=421"></script>
-<script src="js/sgadd-landing.js?v=421"></script>
-<script src="js/sgadd-login.js?v=421"></script>
-<script src="js/sgadd-cortesia.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=421"></script>
-<script src="js/sgadd-data.js?v=421"></script>
-<script src="js/sgadd-clientes.js?v=421"></script>
-<script src="js/sgadd-ui.js?v=421"></script>
-<script src="js/sgadd-muestra.js?v=421"></script>
-<script src="js/sgadd-app.js?v=421"></script>
-<script src="js/sgadd-clasificacion.js?v=421"></script>
+<script src="js/sgadd-demo.js?v=422"></script>
+<script src="js/sgadd-tour.js?v=422"></script>
+<script src="js/sgadd-glosario.js?v=422"></script>
+<script src="js/sgadd-glosarioui.js?v=422"></script>
+<script src="js/sgadd-comparativa.js?v=422"></script>
+<script src="js/sgadd-comparativaui.js?v=422"></script>
+<script src="js/sgadd-confirmar.js?v=422"></script>
+<script src="js/sgadd-landing.js?v=422"></script>
+<script src="js/sgadd-login.js?v=422"></script>
+<script src="js/sgadd-cortesia.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=422"></script>
+<script src="js/sgadd-data.js?v=422"></script>
+<script src="js/sgadd-clientes.js?v=422"></script>
+<script src="js/sgadd-ui.js?v=422"></script>
+<script src="js/sgadd-muestra.js?v=422"></script>
+<script src="js/sgadd-app.js?v=422"></script>
+<script src="js/sgadd-clasificacion.js?v=422"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=421"></script>
-<script src="js/sgadd-inscriptos.js?v=421"></script>
-<script src="js/sgadd-fases.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=421"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=421"></script>
-<script src="js/sgadd-estados.js?v=421"></script>
-<script src="js/sgadd-buzon.js?v=421"></script>
-<script src="js/sgadd-charts.js?v=421"></script>
-<script src="js/sgadd-personalidad.js?v=421"></script>
-<script src="js/sgadd-rankings.js?v=421"></script>
-<script src="js/sgadd-partido.js?v=421"></script>
-<script src="js/sgadd-informe.js?v=421"></script>
-<script src="js/sgadd-ficha.js?v=421"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=421"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=421"></script>
-  <script src="js/sgadd-rankingpdf.js?v=421"></script>
-<script src="js/sgadd-equipos.js?v=421"></script>
+<script src="js/sgadd-fixture.js?v=422"></script>
+<script src="js/sgadd-inscriptos.js?v=422"></script>
+<script src="js/sgadd-fases.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=422"></script>
+<script src="js/sgadd-estados.js?v=422"></script>
+<script src="js/sgadd-buzon.js?v=422"></script>
+<script src="js/sgadd-charts.js?v=422"></script>
+<script src="js/sgadd-personalidad.js?v=422"></script>
+<script src="js/sgadd-rankings.js?v=422"></script>
+<script src="js/sgadd-partido.js?v=422"></script>
+<script src="js/sgadd-informe.js?v=422"></script>
+<script src="js/sgadd-ficha.js?v=422"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=422"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=422"></script>
+  <script src="js/sgadd-rankingpdf.js?v=422"></script>
+<script src="js/sgadd-equipos.js?v=422"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=421"></script>
-<script src="js/sgadd-rachas.js?v=421"></script>
-<script src="js/sgadd-jugadores.js?v=421"></script>
-<script src="js/sgadd-4factores.js?v=421"></script>
-<script src="js/sgadd-predicciones.js?v=421"></script>
-<script src="js/sgadd-forma.js?v=421"></script>
-<script src="js/sgadd-scouting.js?v=421"></script>
+<script src="js/sgadd-niveles.js?v=422"></script>
+<script src="js/sgadd-rachas.js?v=422"></script>
+<script src="js/sgadd-jugadores.js?v=422"></script>
+<script src="js/sgadd-4factores.js?v=422"></script>
+<script src="js/sgadd-predicciones.js?v=422"></script>
+<script src="js/sgadd-forma.js?v=422"></script>
+<script src="js/sgadd-scouting.js?v=422"></script>
 <!-- El Resumen del equipo (punto 195): motor puro y después su vista. -->
-<script src="js/sgadd-resumen.js?v=421"></script>
-<script src="js/sgadd-resumenui.js?v=421"></script>
-<script src="js/sgadd-cancha.js?v=421"></script>
-<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=421"></script>
-<script src="js/sgadd-escalones.js?v=421"></script>
-<script src="js/sgadd-pwa.js?v=421"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=421"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=421"></script>
-<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=421"></script>
-<script src="js/sgadd-unidades.js?v=421"></script>
-<script src="js/sgadd-pbp.js?v=421"></script>
-<script src="js/sgadd-rendimiento.js?v=421"></script>
-<script src="js/sgadd-conclusiones.js?v=421"></script>
-<script src="js/sgadd-diagnostico.js?v=421"></script>
+<script src="js/sgadd-resumen.js?v=422"></script>
+<script src="js/sgadd-resumenui.js?v=422"></script>
+<script src="js/sgadd-cancha.js?v=422"></script>
+<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=422"></script>
+<script src="js/sgadd-escalones.js?v=422"></script>
+<script src="js/sgadd-pwa.js?v=422"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=422"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=422"></script>
+<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=422"></script>
+<script src="js/sgadd-unidades.js?v=422"></script>
+<script src="js/sgadd-pbp.js?v=422"></script>
+<script src="js/sgadd-rendimiento.js?v=422"></script>
+<script src="js/sgadd-conclusiones.js?v=422"></script>
+<script src="js/sgadd-diagnostico.js?v=422"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */

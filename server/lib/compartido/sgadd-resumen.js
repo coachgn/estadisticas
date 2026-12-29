@@ -474,6 +474,24 @@ const SGADD_RESUMEN = (function () {
     return nuevoTablero(l, propios());
   }
 
+  /* Las cards que se partieron en piezas (punto 195): un tablero guardado con
+     el id viejo se convierte en sus piezas, en el mismo lugar. */
+  const piezas = (ancho, ids) => ids.map(id => ({ id: id, ancho: ancho }));
+  const IDS_VIEJOS = {
+    'equipo.ficha.conclusiones': [].concat(piezas(12, ['equipo.diagnostico.encabezado']),
+      piezas(4, ['equipo.diagnostico.sostener', 'equipo.diagnostico.ajustes', 'equipo.diagnostico.quiebre']),
+      piezas(12, ['equipo.diagnostico.dimensiones', 'equipo.diagnostico.proyeccion', 'equipo.diagnostico.matriz',
+        'equipo.diagnostico.momentos', 'equipo.diagnostico.tipos', 'equipo.diagnostico.prescripciones'])),
+    'equipo.partidos': piezas(12, ['equipo.partidos.tabla']),
+    'equipo.ofensiva.convertidos': piezas(6, ['equipo.ofensiva.convertidos-equipo', 'equipo.ofensiva.convertidos-liga']),
+    'equipo.ofensiva.tablas': piezas(6, ['equipo.ofensiva.tablas-eficiencia', 'equipo.ofensiva.tablas-tiro']),
+    'equipo.defensiva.tablas': piezas(6, ['equipo.defensiva.tablas-factores', 'equipo.defensiva.tablas-rebote']),
+    'equipo.4factores.tablas': piezas(6, ['equipo.4factores.tablas-of', 'equipo.4factores.tablas-def']),
+    'equipo.condicion.desvio': piezas(12, ['equipo.condicion.desvio-condicion', 'equipo.condicion.desvio-calendario']),
+    'equipo.pbp.quintetos': piezas(12, ['equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas']),
+    'equipo.tiro.mapa': piezas(12, ['equipo.tiro.mapa-zonas', 'equipo.tiro.mapa-diagnostico']),
+  };
+
   /** Lo guardado (texto u objeto) → tablero sano, o null = el original. Los
       ids que no se conocen SE CONSERVAN: pueden volver con otro plan. */
   function normalizarTablero(crudo) {
@@ -482,17 +500,24 @@ const SGADD_RESUMEN = (function () {
     if (!t || t.v !== VERSION_TABLERO || !Array.isArray(t.orden)) return null;
     const vistos = new Set();
     const orden = [];
+    const poner = (id, ancho) => {
+      if (vistos.has(id)) return;
+      vistos.add(id);
+      orden.push({ id: id, ancho: ancho });
+    };
     t.orden.forEach((x) => {
-      if (!x || typeof x.id !== 'string' || !x.id || vistos.has(x.id)) return;
-      vistos.add(x.id);
-      orden.push({ id: x.id, ancho: anchoValido(x.ancho) ? x.ancho : 6 });
+      if (!x || typeof x.id !== 'string' || !x.id) return;
+      if (Object.prototype.hasOwnProperty.call(IDS_VIEJOS, x.id)) IDS_VIEJOS[x.id].forEach(p => poner(p.id, p.ancho));
+      else poner(x.id, anchoValido(x.ancho) ? x.ancho : 6);
     });
-    return nuevoTablero(orden, Array.isArray(t.propios) ? t.propios.filter(x => typeof x === 'string') : propios());
+    return nuevoTablero(orden.slice(0, MAX_WIDGETS), Array.isArray(t.propios) ? t.propios.filter(x => typeof x === 'string') : propios());
   }
 
   /* ---------- lo que se guarda en la cuenta ---------- */
 
-  const MAX_WIDGETS = 40;
+  /* Entra el catálogo entero (52 de Equipos y los propios): un id viejo que hoy
+     son varias piezas no puede dejar widgets afuera por el tope. */
+  const MAX_WIDGETS = 64;
   const ID_WIDGET = /^[a-z0-9_-]+(\.[a-z0-9_-]+){0,3}$/i;
   const idSano = (id) => typeof id === 'string' && id.length <= 60 && ID_WIDGET.test(id);
   /* Los elegibles más los de fábrica: el tablero original usa 3 y 5. */
@@ -551,15 +576,21 @@ const SGADD_RESUMEN = (function () {
 
   /* ---------- el catálogo de Equipos ---------- */
 
-  const GRUPOS = ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel'];
+  const GRUPOS = ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel', 'diagnostico', 'partidos'];
+  const PIEZAS_DIAGNOSTICO = ['encabezado', 'sostener', 'ajustes', 'quiebre', 'dimensiones', 'proyeccion', 'matriz',
+    'momentos', 'tipos', 'prescripciones'].map(x => 'equipo.diagnostico.' + x);
   /* Sub-cards que se calculan contra la temporada (la forma contra lo
-     proyectado): con 4 partidos no dicen nada. */
-  const DE_TEMPORADA = ['equipo.general.termometro', 'equipo.condicion.desvio', 'equipo.ficha.conclusiones', 'equipo.partidos'];
+     proyectado, el diagnóstico): con 4 partidos no dicen nada. */
+  const DE_TEMPORADA = ['equipo.general.termometro', 'equipo.condicion.desvio-condicion', 'equipo.condicion.desvio-calendario',
+    'equipo.partidos.tabla'].concat(PIEZAS_DIAGNOSTICO);
   /* Del play-by-play, solo las que se sostienen solas al podar el resto. Las
      rotaciones no: sus controles viven en el bloque de quintetos. */
-  const PBP_SUELTAS = ['equipo.pbp.quintetos', 'equipo.pbp.clutch', 'equipo.tiro.mapa'];
-  const ANCHAS = ['equipo.general.termometro', 'equipo.4factores.tablas', 'equipo.ofensiva.convertidos', 'equipo.ofensiva.tablas',
-    'equipo.defensiva.tablas', 'equipo.plantel.tabla', 'equipo.ficha.conclusiones', 'equipo.partidos', 'equipo.pbp.quintetos'];
+  const PBP_SUELTAS = ['equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas', 'equipo.pbp.clutch',
+    'equipo.tiro.mapa-zonas', 'equipo.tiro.mapa-diagnostico'];
+  const ANCHAS = ['equipo.general.termometro', 'equipo.plantel.tabla', 'equipo.partidos.tabla',
+    'equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas', 'equipo.tiro.mapa-zonas',
+    'equipo.diagnostico.encabezado', 'equipo.diagnostico.dimensiones', 'equipo.diagnostico.proyeccion',
+    'equipo.diagnostico.matriz', 'equipo.diagnostico.momentos', 'equipo.diagnostico.tipos', 'equipo.diagnostico.prescripciones'];
 
   /** Los grupos que se ofrecen, a partir de `SGADD_INFORME.estructura()`:
       los nombres salen de ahí y no se repiten acá. `rotulo(tab)` es opcional. */
@@ -569,11 +600,7 @@ const SGADD_RESUMEN = (function () {
     const nombre = (tab, respaldo) => (rotulo && rotulo(tab)) || respaldo;
     const item = (id, label, tab, pbp) => ({ id: id, label: label, tab: tab, pbp: !!pbp,
       temporada: !!pbp || DE_TEMPORADA.indexOf(id) !== -1, ancho: ANCHAS.indexOf(id) !== -1 ? 12 : 6 });
-    const out = GRUPOS.map(g => ({ grupo: g, label: nombre(g, sec(g).label), items: sec(g).subs.map(x => item(x.id, x.label, g)) }));
-    const concl = sec('ficha').subs.filter(x => x.id === 'equipo.ficha.conclusiones').map(x => item(x.id, x.label, 'diagnostico'));
-    out.push({ grupo: 'diagnostico', label: nombre('diagnostico', 'Diagnóstico'), items: concl });
-    const partidos = sec('partidos');
-    out.push({ grupo: 'partidos', label: nombre('partidos', 'Partidos'), items: partidos.label ? [item('equipo.partidos', partidos.label, 'partidos')] : [] });
+    const out = GRUPOS.map(g => ({ grupo: g, label: nombre(g, sec(g).label), items: sec(g).subs.map(x => item(x.id, x.label, g, x.pbp)) }));
     const sueltas = [];
     ['pbp', 'pbp-tiro'].forEach(tab => sec(tab).subs.forEach((x) => {
       if (PBP_SUELTAS.indexOf(x.id) !== -1) sueltas.push(item(x.id, x.label, tab, true));
@@ -617,19 +644,17 @@ const SGADD_RESUMEN = (function () {
     forma: { tab: 'general', sub: 'equipo.general.termometro' },
     sostener: { tab: 'diagnostico', sub: null },
     tiro: { tab: 'ofensiva', sub: 'equipo.ofensiva.lanzamientos' },
-    aciertos: { tab: 'ofensiva', sub: 'equipo.ofensiva.tablas' },
+    aciertos: { tab: 'ofensiva', sub: 'equipo.ofensiva.tablas-tiro' },
     plantel: { tab: 'plantel', sub: 'equipo.plantel.tabla' },
     proximos: { seccion: 'fixture' },
     descanso: { seccion: 'fixture' },
     cruce: { seccion: 'scouting' },
   };
   const SIN_DESTINO = [];
-  /* Son la pestaña entera: no tienen marca `data-subcard` a la que bajar. */
-  const PESTANA_ENTERA = ['equipo.ficha.conclusiones', 'equipo.partidos'];
   function destinoDe(item) {
     if (!item || SIN_DESTINO.indexOf(item.id) !== -1) return null;
     if (DESTINOS[item.id]) return DESTINOS[item.id];
-    return item.tab ? { tab: item.tab, sub: PESTANA_ENTERA.indexOf(item.id) !== -1 ? null : item.id } : null;
+    return item.tab ? { tab: item.tab, sub: item.id } : null;
   }
 
   /* ---------- arrastrar: a dónde iría ---------- */
@@ -668,7 +693,7 @@ const SGADD_RESUMEN = (function () {
     DESTINOS, SIN_DESTINO, destinoDe, destinoArrastre, colocar, debeReacomodar,
     TIROS, puntosPorPunteria, aciertos, UMBRAL_PUNTOS, lecturaPuntos, sinTitulo,
     MAX_WIDGETS, paraGuardar, VERSION_TABLERO, ANCHOS, COLUMNAS, WIDGETS, tableroInicial, normalizarTablero, mover, moverA, agregar, quitar,
-    cambiarAncho, widgetsNuevos, DE_TEMPORADA, PBP_SUELTAS, catalogo, extraerSubcard,
+    cambiarAncho, widgetsNuevos, DE_TEMPORADA, PBP_SUELTAS, IDS_VIEJOS, catalogo, extraerSubcard,
     PROXIMOS, MASA_NORMAL, MIN_PARTIDOS_VENTANA, normNombre, primerApellido, apellidos, minutosEnteros,
     distribucion, rango, record,
     contextoCalendario, concentracion, historia,

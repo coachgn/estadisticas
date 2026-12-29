@@ -915,6 +915,13 @@ const SGADD_CONCLUSIONES = (function () {
     try { return require('./sgadd-rendimiento.js').vista; } catch (e) { return null; }
   }
 
+  /* `marca`: la sub-card del informe (solo en el diagnóstico de EQUIPO; literal
+     para que el test la compare contra la estructura). */
+  const MARCA_EJE = {
+    fortalezas: ' data-subcard="equipo.diagnostico.sostener"',
+    ajustes: ' data-subcard="equipo.diagnostico.ajustes"',
+    alertas: ' data-subcard="equipo.diagnostico.quiebre"',
+  };
   const EJES = [
     { id: 'fortalezas', titulo: 'Lo que se hace bien y hay que sostener', marca: '▲', tono: 'pos', vacio: 'Nada en el tercio superior (P67 o más) todavía.' },
     { id: 'ajustes', titulo: 'Ajustes alcanzables', marca: '●', tono: 'aviso', vacio: 'Sin ajustes de rango medio para priorizar.' },
@@ -930,11 +937,12 @@ const SGADD_CONCLUSIONES = (function () {
       ${it.fuente === 'pbp' ? '<span class="concl-fuente" title="Del play-by-play">PBP</span>' : ''}</li>`;
   }
 
-  /** Los tres ejes, en columnas. */
-  function ejesHtml(c) {
-    return `<div class="concl-ejes">${EJES.map((x) => {
+  /** Los tres ejes, en columnas. `marcar`: una sub-card por eje. */
+  function ejesHtml(c, marcar) {
+    const grupo = marcar ? ' data-subcard-de="equipo.diagnostico.sostener equipo.diagnostico.ajustes equipo.diagnostico.quiebre"' : '';
+    return `<div class="concl-ejes"${grupo}>${EJES.map((x) => {
       const lista = (c && c[x.id]) || [];
-      return `<div class="concl-eje rend-t-${x.tono}">
+      return `<div class="concl-eje rend-t-${x.tono}"${marcar ? MARCA_EJE[x.id] : ''}>
         <div class="concl-eje-t"><span aria-hidden="true">${x.marca}</span> ${esc(x.titulo)}</div>
         ${lista.length ? `<ul class="concl-lista">${lista.map(itemHtml).join('')}</ul>` : `<p class="concl-vacio">${esc(x.vacio)}</p>`}
       </div>`;
@@ -1104,16 +1112,22 @@ const SGADD_CONCLUSIONES = (function () {
     ].join(' · ');
     const filo = filosofiaHtml(c.filosofia, c.alertas.length > 0);
     const contexto = filo + (o.contexto ? `<p class="rend-pie-t">${esc(o.contexto)}</p>` : '');
-    return `<section class="rend-raiz concl-card card rounded-xl p-4 sm:p-5 border border-hairline" data-conclusiones="${esc(o.tipo || 'equipo')}">
-      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+    /* Sub-cards del informe (punto 195): solo el de equipo. Una pieza sin
+       contenido no lleva marca, así el modal la puede deshabilitar. */
+    const eq = (o.tipo || 'equipo') === 'equipo';
+    const pieza = (abre, h) => (eq && h ? abre + h + '</div>' : h);
+    const grupo = eq ? ' data-subcard-de="equipo.diagnostico.encabezado equipo.diagnostico.sostener equipo.diagnostico.ajustes equipo.diagnostico.quiebre equipo.diagnostico.dimensiones equipo.diagnostico.proyeccion equipo.diagnostico.matriz equipo.diagnostico.momentos equipo.diagnostico.tipos equipo.diagnostico.prescripciones"' : '';
+    const encabezado = `<div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
         <h4 class="rend-card-t" style="margin:0">🩺 Diagnóstico para el cuerpo técnico</h4>
         <span class="concl-resumen">${esc(resumen)}</span>
       </div>
-      ${contexto}
-      ${ejesHtml(c)}
-      ${dimensionesHtml(c.dimensiones)}
-      ${proyeccionHtml(c.proyeccion, o.tipo)}
-      ${matrizHtml(c.matriz)}
+      ${contexto}`;
+    return `<section class="rend-raiz concl-card card rounded-xl p-4 sm:p-5 border border-hairline" data-conclusiones="${esc(o.tipo || 'equipo')}"${grupo}>
+      ${pieza('<div data-subcard="equipo.diagnostico.encabezado">', encabezado)}
+      ${ejesHtml(c, eq)}
+      ${pieza('<div data-subcard="equipo.diagnostico.dimensiones">', dimensionesHtml(c.dimensiones))}
+      ${pieza('<div data-subcard="equipo.diagnostico.proyeccion">', proyeccionHtml(c.proyeccion, o.tipo))}
+      ${pieza('<div data-subcard="equipo.diagnostico.matriz">', matrizHtml(c.matriz))}
       ${o.ranura || ''}
       <details class="rend-detalle mt-2"><summary>Cómo se arma</summary><ul>
         <li>Por tercios de la liga: verde desde el percentil 67, ámbar entre 34 y 66, rojo debajo de 34. Siempre con la dirección de cada métrica: perder menos pelotas es estar arriba.</li>
@@ -1125,16 +1139,21 @@ const SGADD_CONCLUSIONES = (function () {
   }
 
   /** El bloque del play-by-play que se monta dentro de la card. */
-  function pbpHtml(p) {
+  function pbpHtml(p, equipo) {
     if (!p) return '';
     const proy = p.proyecciones || [];
     const hay = p.fortalezas.length + p.ajustes.length + p.alertas.length + (p.tipos ? p.tipos.length : 0) + proy.length;
     if (!hay) return '';
-    return `<div class="concl-pbp"><div class="concl-eje-t concl-pbp-t">Micro-momentos del play-by-play</div>
-      ${p.fortalezas.length + p.ajustes.length + p.alertas.length ? ejesHtml(p) : ''}
-      ${tiposHtml(p.tipos)}
-      ${proy.length ? `<div class="concl-proy" data-concl-proyeccion-pbp="1"><div class="concl-eje-t">📈 Prescripciones desde el mapa y el reloj</div>
-        <ul class="concl-lista">${proy.map(itemHtml).join('')}</ul></div>` : ''}</div>`;
+    const pieza = (abre, h) => (equipo && h ? abre + h + '</div>' : h);
+    const grupo = equipo ? ' data-subcard-de="equipo.diagnostico.momentos equipo.diagnostico.tipos equipo.diagnostico.prescripciones"' : '';
+    const momentos = p.fortalezas.length + p.ajustes.length + p.alertas.length
+      ? `<div class="concl-eje-t concl-pbp-t">Micro-momentos del play-by-play</div>${ejesHtml(p)}` : '';
+    const prescripciones = proy.length ? `<div class="concl-proy" data-concl-proyeccion-pbp="1"><div class="concl-eje-t">📈 Prescripciones desde el mapa y el reloj</div>
+        <ul class="concl-lista">${proy.map(itemHtml).join('')}</ul></div>` : '';
+    return `<div class="concl-pbp"${grupo}>
+      ${pieza('<div data-subcard="equipo.diagnostico.momentos">', momentos)}
+      ${pieza('<div data-subcard="equipo.diagnostico.tipos">', tiposHtml(p.tipos))}
+      ${pieza('<div data-subcard="equipo.diagnostico.prescripciones">', prescripciones)}</div>`;
   }
 
   return { DIMENSIONES, FILOSOFIAS, DetectarFilosofiaDT, puntajesBox, senalesPbp, puntajesPbp, filosofiaHibrida, filosofiaHtml, refinarFilosofia, dimensiones, dimDe, dimensionesHtml, valorObjetivo, proyeccionEquipo, proyeccionJugador, proyeccionHtml,

@@ -208,9 +208,16 @@ check('el estado de cada equipo sobrevive a repintar', U.estadoDe('NAUTICO ENSEN
 console.log('\nLA CARD DE QUINTETOS');
 const h = P.html(paq, { contexto: 'equipo', equipo: 'NAUTICO ENSENADA' });
 check('la card de Equipos arranca con las unidades', /data-unidades="1"/.test(h) && h.indexOf('data-pbp-seccion="quintetos"') < h.indexOf('data-pbp-seccion="clave"'));
-check('abiertas, con la marca del PDF', /data-pbp-seccion="quintetos" data-subcard="equipo.pbp.quintetos" open/.test(h) && /data-pbp-seccion="rotaciones" data-subcard="equipo.pbp.rotaciones" open/.test(h));
+check('abiertas, con la marca del PDF', /data-pbp-seccion="quintetos"[^>]* open/.test(h) && /data-subcard="equipo\.pbp\.quintetos-destacados"/.test(h) && /data-subcard="equipo\.pbp\.quintetos-todas"/.test(h) && /data-pbp-seccion="rotaciones" data-subcard="equipo.pbp.rotaciones" open/.test(h));
 check('no se pierde nada: inicial y cierre, cuartos, clutch y motor táctico siguen', ['clave', 'cuartos', 'clutch', 'tactico'].every(s => h.indexOf('data-pbp-seccion="' + s + '"') !== -1));
 const viejo = P.html(paquete({ partidosPbp: [] }), { contexto: 'equipo' });
+{
+  const D = require('./test-fixtures/dom-minimo.js');
+  const est = require('./js/sgadd-informe.js').estructura();
+  const r = D.marcasSolas(h, est.reduce((a, s) => a.concat(s.subs.map(x => x.id)), []), require('./js/sgadd-ficha.js').podarDom);
+  check('cada tilde de la card, solo, deja únicamente lo suyo (incluido «Mejor y más usado»)',
+    r.fallan.length === 0 && r.todas.indexOf('equipo.pbp.quintetos-destacados') !== -1, r.fallan.slice(0, 3));
+}
 check('un paquete sin tramos sigue con las tablas de siempre', /Quintetos con más minutos/.test(viejo) && !/data-unidades/.test(viejo));
 check('Scouting no cambia', !/data-unidades/.test(P.html(paq, { contexto: 'scouting' })));
 

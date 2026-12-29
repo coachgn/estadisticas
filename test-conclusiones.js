@@ -119,7 +119,7 @@ check('Quintetos y Mapa de tiro se ven SIEMPRE: sin la capa, el aviso y no un hu
   && /avisoSinCapa\('Quintetos'\)/.test(JUG_SRC) && /avisoSinCapa\('Mapa de tiro'\)/.test(JUG_SRC));
 check('las pestañas de Equipos ya no usan statCard sueltas', (EQ_SRC.match(/SGADD_UI\.statCard\(/g) || []).length === 1);
 check('el play-by-play se monta en su ranura, y la carga fallida no deja cartel', /tipo === 'conclusiones'/.test(PBP_SRC) && /espacioConclusiones/.test(PBP_SRC));
-check('el informe del equipo ofrece la card como sub-card', /equipo\.ficha\.conclusiones/.test(INF_SRC));
+check('el informe del equipo ofrece el Diagnóstico por partes, y no lo repite en la ficha', /equipo\.diagnostico\.sostener/.test(INF_SRC) && !/data-subcard="equipo\.ficha\.conclusiones"/.test(INF_SRC));
 check('el módulo carga después de Rendimiento', HTML.indexOf('sgadd-rendimiento.js?v=') < HTML.indexOf('sgadd-conclusiones.js?v='));
 
 /* ===================================================================== */

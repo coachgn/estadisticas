@@ -837,16 +837,16 @@ function equiposTabOfensiva(idx, e) {
         SGADD_CHARTS.narrarPPT(idx, e))}</div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" data-subcard="equipo.ofensiva.convertidos">
-      ${equiposPanel(e.nombre + ' · convertidos vs errados',
-        SGADD_CHARTS.convertidosErrados('chCE1', conv, errEq))}
-      ${equiposPanel('Liga (equipo tipo) · convertidos vs errados',
-        SGADD_CHARTS.convertidosErrados('chCE2', convL, errL, { gris: true }))}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" data-subcard-de="equipo.ofensiva.convertidos-equipo equipo.ofensiva.convertidos-liga">
+      <div data-subcard="equipo.ofensiva.convertidos-equipo">${equiposPanel(e.nombre + ' · convertidos vs errados',
+        SGADD_CHARTS.convertidosErrados('chCE1', conv, errEq))}</div>
+      <div data-subcard="equipo.ofensiva.convertidos-liga">${equiposPanel('Liga (equipo tipo) · convertidos vs errados',
+        SGADD_CHARTS.convertidosErrados('chCE2', convL, errL, { gris: true }))}</div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-subcard="equipo.ofensiva.tablas">
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'eficiencia'))}
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'tiro'))}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-subcard-de="equipo.ofensiva.tablas-eficiencia equipo.ofensiva.tablas-tiro">
+      <div data-subcard="equipo.ofensiva.tablas-eficiencia">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'eficiencia'))}</div>
+      <div data-subcard="equipo.ofensiva.tablas-tiro">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'tiro'))}</div>
     </div>`;
 }
 
@@ -878,10 +878,10 @@ function equiposTabDefensiva(idx, e) {
         SGADD_CHARTS.narrarRebote(idx, e))}</div>
     </div>
 
-    <div data-subcard="equipo.defensiva.tablas">
+    <div data-subcard-de="equipo.defensiva.tablas-factores equipo.defensiva.tablas-rebote">
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'rebote'))}
+      <div data-subcard="equipo.defensiva.tablas-factores">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}</div>
+      <div data-subcard="equipo.defensiva.tablas-rebote">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'rebote'))}</div>
     </div>
     <details class="rend-detalle mt-4"><summary>Lectura detallada</summary><ul>
       <li>Los factores del rival se calculan sumando su box score en cada partido, no promediando porcentajes: son comparables uno a uno con los tuyos.</li>
@@ -932,10 +932,10 @@ function equiposTab4F(idx, e) {
           { label: 'Mediana de la liga', data: df.map(() => 50), color: SGADD_CHARTS.COL.liga, relleno: 'transparent' },
         ], df)))}</div>
     </div>
-    <div data-subcard="equipo.4factores.tablas">
+    <div data-subcard-de="equipo.4factores.tablas-of equipo.4factores.tablas-def">
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-hoja>
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-of'))}
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}
+      <div data-subcard="equipo.4factores.tablas-of">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-of'))}</div>
+      <div data-subcard="equipo.4factores.tablas-def">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}</div>
     </div>
     <p class="text-[11px] text-muted mt-4 leading-snug">
       Los ocho salen de la misma fuente y con el mismo método: ratio sobre los totales de la temporada.
@@ -1021,7 +1021,7 @@ function equiposTabCondicion(idx, e) {
     </p>
     </div>
 
-    <div class="mt-6" data-subcard="equipo.condicion.desvio">${equiposPanel('Desvío contra lo proyectado · local y visitante',
+    <div class="mt-6" data-subcard-de="equipo.condicion.desvio-condicion equipo.condicion.desvio-calendario">${equiposPanel('Desvío contra lo proyectado · local y visitante',
       equiposFormaCondicion(idx, e))}</div>`;
 }
 
@@ -1277,6 +1277,7 @@ function equiposTabPartidos(idx, e) {
   }).join('');
 
   return `
+    <div data-subcard="equipo.partidos.tabla">
     <div class="scrollbox"><table class="w-full text-left">
       <thead><tr class="text-[10px] uppercase tracking-wider text-muted">
         <th class="pb-1 pr-3">Fecha</th><th class="pb-1 pr-3">Rival</th><th class="pb-1 pr-3">Cond.</th>
@@ -1286,7 +1287,7 @@ function equiposTabPartidos(idx, e) {
     <p class="text-[11px] text-muted mt-3">
       Clic en cualquier fila para ver el detalle del partido.${colsForma ? ' Proy./Real/Desvío: el margen que proyectaba el modelo con lo jugado hasta la jornada anterior (⚑: desvío grande o una nota para leerlo con cuidado).' : ''}
       Orden cronológico.${e.sinFecha ? ' <span class="text-yellow-400">' + e.sinFecha + ' partido(s) sin fecha cargada</span>, van al final.' : ''}
-    </p>`;
+    </p></div>`;
 }
 
 /** Saca el nombre del rival del string "A vs B". */
