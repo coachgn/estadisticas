@@ -138,6 +138,7 @@ const pedido = (tok, params, query, body) => ({ headers: tok ? { authorization: 
   check('fixture y llave del torneo', ruta('GET', '/api/v1/fixture/lnb') && ruta('GET', '/api/v1/torneos/lnb/llave'));
   check('el rival de otra zona no', !ruta('GET', '/api/v1/torneos/lnb/rival'));
   check('ninguna escritura', !ruta('POST', '/api/v1/catalogo') && !ruta('POST', '/api/v1/estados/lnb/lnb-unica'));
+  check('ni el tablero del Resumen: el del pase queda en su navegador', !ruta('GET', '/api/v1/tablero/lnb') && !ruta('POST', '/api/v1/tablero/lnb'));
   check('salvo su propia telemetría', ruta('POST', '/api/v1/pase/actividad') && !ruta('GET', '/api/v1/pase/actividad') && !ruta('POST', '/api/v1/pase/solicitar'));
 
   /* TODAS las rutas registradas en la app: un token de cortesía pasa por la

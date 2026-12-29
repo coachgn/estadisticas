@@ -3,6 +3,8 @@
 Panel de scouting de básquet para **Club Reconquista La Plata**, multi-cliente.
 Sitio estático publicado en GitHub Pages: `https://coachgn.github.io/estadisticas/`
 
+**Regla madre del análisis:** la información le quita la subjetividad al entrenador (punto 4, `docs/claude/datos-y-motor.md`).
+
 Hablar siempre en **español rioplatense**, directo y técnico. Sin explicaciones de
 principiante sobre el contenido técnico.
 
@@ -53,6 +55,8 @@ node test-jsonclub.js      # 115 tests · los JSON de club, el validador, el ais
 node test-pares.js         # 219 tests · el grupo de pares, la cascada y las 3 cards
 node test-panelmaster.js   #  57 tests · la categoría que persiste, el reset y el toast
 node test-manuales.js      # 175 tests · partidos sin box score: suman a la tabla, no a las métricas
+node test-tablero.js       #   67 tests · el tablero del Resumen en la cuenta: la ruta, identidad por HMAC, conflictos, pendientes y máquina compartida (punto 195)
+
 node test-responsive.js    # 157 tests · desborde, targets táctiles, modales, el papel, el PIE
                            #             el aviso de version y el diagnostico del pie
 node test-rankingpdf.js    # 112 tests · la quinta exportación: una tabla por CARD, con su orden
@@ -81,7 +85,7 @@ node test-padron-j.js      #  35 tests · la pestaña PADRON J → fichas: fecha
                            #             fotos y dorsales (punto 96)
 node test-ficha-pdf.js     #  60 tests · la ficha en PDF a elección: las marcas data-subcard del render contra la
                            #             estructura, la poda sin huecos, la titularidad con el dato y el Pack PLANTEL (129)
-node test-equipo-pdf.js    #  66 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
+node test-equipo-pdf.js    #  81 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
                            #             contra la estructura, los atajos, la poda y el papel sin hojas huérfanas (131)
 node test-pdf-layout.js    #  37 tests · claves arriba del resto, el flujo continuo, la
                            #             tabla que se parte por filas y que ningún :hover
@@ -114,7 +118,7 @@ node test-ciclospublicar.js #  73 tests · publicar y enviar el ciclo (Ciclos, f
 node test-cicloinforme.js  #  72 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
                            #             y las 6 secciones sobre el paquete REAL de LAB 2026-27 si está en la máquina (punto 165)
 
-node test-pbp.js           # 281 tests · la capa de laboratorio de play-by-play: el catálogo,
+node test-pbp.js           # 437 tests · la capa de laboratorio de play-by-play: el catálogo,
                            #             /api/v1/pbp, la pestaña y la card que no aparecen sin ella,
                            #             la geometría de zonas, los diagnósticos sobre la cancha y el cruce
                            #             · el bloque opcional de secciones del paquete (punto 83)
@@ -184,7 +188,7 @@ node test-carga-manual.js  #  24 tests · la doble alerta de carga de los torneo
 node test-predicciones.js  #  48 tests · lo simulado contra lo que pasó: congelar antes del partido, HSETNX,
                            #             el resultado real, el resumen de calibración y la card (punto 171)
 
-node test-bajas.js         #  45 tests · las bajas del buzón en el Simulador: valor sobre reemplazo, la rotación,
+node test-bajas.js         #  54 tests · las bajas del buzón en el Simulador: valor sobre reemplazo, la rotación,
                            #             la escala por partidos jugados, el On/Off y el badge (punto 172)
 
 node test-ecosistema.js    #  23 tests · el auditor del ecosistema: fechas, claves de escudo,
@@ -214,7 +218,7 @@ node test-forma-scouting.js  #  35 tests · la forma en el Scouting (punto 185, 
 node test-ciclo-escenarios.js # 95 tests · la card de escenarios del Scouting «Gana vs Pierde» (v410): matriz, alertas por impacto con tope de 3,
                            #             bajada táctica, bordes de cada umbral, el `?`, el papel y la forma de la fase 3 en su lugar
 
-node test-unidades.js       # 105 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
+node test-unidades.js       # 106 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
                            #             juntos, el mejor con el umbral, «todas», las rotaciones, la foto por id y el cableado (punto 187)
                            #             · y los tramos con puntos y posesiones exactos y la ficha del jugador con él fijo (punto 188)
 
@@ -229,7 +233,7 @@ node test-tour.js           # 146 tests · el hero de la landing, los logos sin 
 node test-diagnostico-rival.js # 61 tests · el soporte de decisión del Scouting: la versión perdedora, los duelos
                            #             cruzados con sus volúmenes de umbral, el FODA y las tres cosas (puntos 146 y 147)
 
-node test-cortesias.js     #  99 tests · los pases de cortesía: el motor, la lista blanca del guard sobre TODAS las rutas,
+node test-cortesias.js     #  183 tests · los pases de cortesía: el motor, la lista blanca del guard sobre TODAS las rutas,
                            #             el catálogo y el libro recortados al pase, la barra y el Scouting híbrido (punto 179)
 
 node test-medicion.js      #  24 tests · la medición después del clic: UTM, cuatro eventos, contadores sin datos
@@ -256,13 +260,13 @@ node test-segunda-opinion.js # 65 tests · la segunda opinión de Gemini CLI en 
 
 node test-seguridad.js      # 117 tests · el tope de intentos atómico, la revocación de sesiones, las lecturas en paralelo y las cabeceras (punto 192)
 
-node test-revocado.js       #  33 tests · la baja o el cambio de clave cierran las sesiones ya abiertas (punto 192)
+node test-revocado.js       #   35 tests · la baja o el cambio de clave cierran las sesiones ya abiertas (punto 192)
 
 node test-diferidos.js      #  49 tests · los módulos que se cargan a demanda y la sección que los espera (punto 192)
 
 node test-minificar.js      # 16 tests · el minificado que corre SOLO al publicar en Pages (punto 192; pide esbuild)
 
-node test-aislamiento.js    #  40 tests · un club no lee el libro de otro, el token sin club, el cruce de Scouting y las cachés (punto 193)
+node test-aislamiento.js    #   42 tests · un club no lee el libro de otro, el token sin club, el cruce de Scouting y las cachés (punto 193)
 
 node test-entradas.js       #  38 tests · lo que entra de afuera: pases, solicitudes, medición, fixture externo y Calendar (punto 193)
 
@@ -270,7 +274,11 @@ node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la cach
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
 
-node test-backend.js       # 468 tests · el proxy, el benchmark, las alertas, el catálogo en KV
+node test-resumen.js       # 253 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+                           #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
+                           #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
+
+node test-backend.js       # 479 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
 # OJO: `test-backend.js` ESTÁ EN MAIN desde que se integró el backend.
@@ -364,6 +372,8 @@ js/
   sgadd-encuestas-resultados.js ← MOTOR PURO de las respuestas: filas, agregados, filtros y CSV (punto 191)
   sgadd-encuestas-resultadosui.js ← la sección «Respuestas» del bloque de Encuestas: Resumen, Por persona y exportar (punto 191)
   sgadd-encuesta-puerta.js ← lo único que corre en `encuesta.html`: lee el ?e=, pide y manda. El código queda en la URL, a propósito (punto 189)
+  sgadd-resumen.js      ← el motor PURO del Resumen del equipo: distribución, descanso, cambios y escenario (punto 195)
+  sgadd-resumenui.js    ← la pestaña «Resumen» de la ficha de Equipos y su PDF de una hoja (punto 195)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-diferidos.js    ← la carga a demanda de los módulos pesados: qué grupo pide cada sección (punto 192)
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
@@ -412,7 +422,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=417`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=422`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -720,4 +730,6 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 191 · LA VISTA DE RESPUESTAS DE LAS ENCUESTAS · resumen, por persona y CSV (2026-12-14) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 193 · LA AUDITORÍA DE SEGURIDAD · reglas que no se rompen (2026-12-27) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
+| 195 · EL RESUMEN DEL EQUIPO · cómo llega y qué se le viene (2026-12-27) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
+| 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

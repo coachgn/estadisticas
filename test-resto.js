@@ -435,8 +435,8 @@ check('y hereda la regla de su sección',
    categoría, que no son de ninguna sección, así que con claves cortas el
    que lo lee tendría que saber de dónde vino. */
 check('`bloquesVigentes` los resuelve para la respuesta del servidor',
-  JSON.stringify(A.bloquesVigentes(ses('PLATA'))) === '{"scouting.fichas":false}'
-  && JSON.stringify(A.bloquesVigentes(ses('ORO'))) === '{"scouting.fichas":true}',
+  JSON.stringify(A.bloquesVigentes(ses('PLATA'))) === '{"scouting.fichas":false,"equipos.resumen-escenario":false,"equipos.resumen-cruce":true}'
+  && JSON.stringify(A.bloquesVigentes(ses('ORO'))) === '{"scouting.fichas":true,"equipos.resumen-escenario":true,"equipos.resumen-cruce":true}',
   JSON.stringify(A.bloquesVigentes(ses('PLATA'))));
 check('y los nombra con la sección adelante, como el gate',
   Object.keys(A.bloquesVigentes(ses('ORO'))).every(k => !!A.BLOQUES[k]));

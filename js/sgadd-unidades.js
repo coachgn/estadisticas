@@ -731,10 +731,11 @@ const SGADD_UNIDADES = (function () {
     const marcaMejor = d.mejorSinMinimo ? 'Ninguna llega a la muestra mínima: es la mejor con al menos 1 minuto. Muestra chica.'
       : 'Entre las que tienen al menos ' + num(Math.max(est.minimo, umbral(paq, mu, est.tam)), 0) + ' minutos juntos y ' + MINIMO_POS + ' posesiones por lado.';
     const unidadesHtml = `<div class="uni-raiz" data-unidades="1" data-uni-equipo="${esc(equipo)}"${attrFijo}>
-      ${barraMuestra(paq, est)}
+      <div data-subcard="equipo.pbp.quintetos-destacados">${barraMuestra(paq, est)}
       <p class="text-[11px] text-muted mb-2">${est.fijo ? 'Las unidades en las que está él: la mejor por NetRtg y la más usada.' : 'El mejor por NetRtg y el más usado.'} PJ: partidos que la unidad jugó junta. <span class="dato-sec">${esc(rotuloMuestra(mu))}</span></p>
       ${tabs}
-      <div class="uni-cards">${tarjeta(paq, d.mejor, 'mejor', est.tam, mu, marcaMejor, est.fijo)}${tarjeta(paq, d.masUsada, 'usada', est.tam, mu, '', est.fijo)}</div>
+      <div class="uni-cards">${tarjeta(paq, d.mejor, 'mejor', est.tam, mu, marcaMejor, est.fijo)}${tarjeta(paq, d.masUsada, 'usada', est.tam, mu, '', est.fijo)}</div></div>
+      <div data-subcard="equipo.pbp.quintetos-todas">
       <h5 class="uni-h">${est.fijo ? 'Sus unidades' : 'Todas las unidades'} · ${est.tam === 5 ? 'quintetos' : est.tam === 3 ? 'tríos' : 'dúos'}</h5>
       <p class="text-[11px] text-muted mb-2">${est.fijo ? 'Él va siempre. Tocá a sus compañeros para ver cómo rinde el equipo con ellos juntos en la cancha.' : 'Tocá a los jugadores para ver cómo rinde el equipo cuando están juntos en la cancha.'}</p>
       ${plantelHtml(paq, mu, est, equipo, lista, est.tam)}
@@ -746,6 +747,7 @@ const SGADD_UNIDADES = (function () {
       </div>
       ${tabla(paq, lista, est, mu, est.tam)}
       ${pie}
+      </div>
     </div>`;
     return { unidades: unidadesHtml, rotaciones: `<div class="uni-raiz" data-unidades-rot="1">${rotacionesHtml(paq, mu, est)}</div>` };
   }

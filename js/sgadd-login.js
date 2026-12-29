@@ -436,6 +436,9 @@ const SGADD_LOGIN = (function () {
    * pantalla después de salir.
    */
   function salir() {
+    /* Lo que el tablero del Resumen no llegó a subir sale ahora, sin esperar
+       la respuesta: abajo se borra la copia local. */
+    try { if (typeof SGADD_RESUMENUI !== 'undefined') SGADD_RESUMENUI.antesDeSalir(); } catch (e) {}
     try { SGADD_AUTH.limpiarToken(); } catch (e) {}
     try { SGADD_AUTH.limpiarSesion(); } catch (e) {}
 

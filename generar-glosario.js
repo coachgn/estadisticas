@@ -291,6 +291,32 @@ const EXTRAS = [
     uso: 'Más es mejor. Bajo: reacciona a sus errores con faltas o técnicas',
     familia: 'K · Rendimiento (play-by-play)',
   },
+  /* Los parciales del post-partido (punto 194): la regla es la de
+     `baches.js` en la ingesta. */
+  {
+    sigla: 'BACHE',
+    nombre: 'Bache',
+    formula: 'parcial del rival de 8 puntos o más sin respuesta que además dura 3 minutos o más; fuerte, 10 o más',
+    lectura: 'Un tramo de ESE partido en el que no anotaste y el rival sí; si dura menos, es una ráfaga del rival',
+    uso: 'Se mira acción por acción qué costó cada pérdida y tiro errado y cómo se cortó. No es un rasgo del equipo',
+    familia: 'K · Rendimiento (play-by-play)',
+  },
+  {
+    sigla: 'RÁFAGA',
+    nombre: 'Ráfaga',
+    formula: '8 puntos o más sin respuesta, dure lo que dure; fuerte, 10 o más',
+    lectura: 'Un parcial de ESE partido, nuestro (cómo lo construimos) o del rival (qué hicimos y qué nos costó)',
+    uso: 'La nuestra se mira para repetir lo que la armó; la del rival, para corregir. No es un rasgo del equipo',
+    familia: 'K · Rendimiento (play-by-play)',
+  },
+  {
+    sigla: 'CONSEC',
+    nombre: 'Consecuencia directa',
+    formula: 'lo que hizo el otro equipo en la primera posesión que siguió a una pérdida, tiro errado o tapado, o viaje a la línea sin puntos',
+    lectura: 'Qué siguió a cada acción: puntos del rival, sin puntos, rebote ofensivo propio o sin dato',
+    uso: 'Sirve para ver qué errores se pagaron. Es lo que siguió, no culpa: también depende de cómo se defendió',
+    familia: 'K · Rendimiento (play-by-play)',
+  },
 ];
 EXTRAS.forEach((x) => { if (!entradas.some(e => e.sigla === x.sigla)) entradas.push(x); });
 

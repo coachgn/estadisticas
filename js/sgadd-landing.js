@@ -234,6 +234,14 @@ const SGADD_LANDING = (function () {
      un test que lo denuncia: un plan que concede algo que la card no
      nombra es plata que el cliente paga sin saber que la tiene. */
   const BLOQUES = {
+    'equipos.resumen-cruce': {
+      titulo: 'Resumen: lo que pesa ante el próximo rival',
+      que: 'En la ficha de tu equipo, los cruces clave del partido que viene.',
+    },
+    'equipos.resumen-escenario': {
+      titulo: 'Resumen: escenario de bajas',
+      que: 'La chance en cada uno de los próximos 4 y cómo cambia si un jugador no juega.',
+    },
     'scouting.fichas': {
       titulo: 'Ficha de análisis por jugador',
       que: 'Rol funcional, fortalezas, puntos de fuga y la decision tactica de cada '

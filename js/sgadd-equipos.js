@@ -27,6 +27,8 @@ const EQUIPOS = {
 };
 
 const EQUIPOS_TABS = [
+  /* RESUMEN (punto 195): primera, y la que abre el equipo propio. */
+  { id: 'resumen',      label: 'Resumen',      pregunta: '¿Cómo llega hoy el equipo y qué se le viene?' },
   /* LA BARRA SIMÉTRICA (2026-10-26): las solapas propias de un equipo y
      después el mismo cierre que Jugadores: Partidos · Quintetos · Mapa de
      tiro · Diagnóstico. Quintetos y Mapa de tiro se ven SIEMPRE: sin la
@@ -53,7 +55,8 @@ function equiposLeerRuta() {
   if (r.fase) EQUIPOS.fase = r.fase;
   SGADD_APP.aplicarTorneoRuta(r.torneo);
   EQUIPOS.equipo = r.entidad || null;
-  EQUIPOS.tab = r.tab || 'general';
+  /* Sin pestaña en la ruta queda null: se resuelve cuando se conoce el equipo. */
+  EQUIPOS.tab = r.tab || null;
   EQUIPOS.partido = r.sub || null;   // id del partido abierto, si hay
   /* Devuelve la ruta PARSEADA y no un booleano: quien llama necesita saber
      si la planilla vino de la URL en ESTA lectura, no si la sección tiene
@@ -78,6 +81,8 @@ function equiposEscribirRuta(reemplazar) {
 
 function equiposIrA(clave) {
   EQUIPOS.equipo = clave ? SGADD.claveEquipo(clave).toLowerCase().replace(/\s+/g, '-') : null;
+  EQUIPOS.tab = null;   // cada equipo entra por su pestaña de entrada
+  EQUIPOS.partido = null;   // si no, caía en Partidos con el detalle del equipo anterior
   equiposEscribirRuta(false);
   equiposPintar();
 }
@@ -106,6 +111,48 @@ function equiposVerTab(id) {
 
 function equiposVolver() { equiposIrA(null); }
 
+/** Como `equiposVerTab` pero dejando historial: «Atrás» vuelve a la pestaña
+    de donde se salió (los widgets de Resumen, punto 195). `sub` es la
+    sub-card a la que bajar. */
+function equiposSaltar(tab, sub) {
+  equiposEscribirRuta(true);   // la entrada actual queda con su pestaña
+  EQUIPOS.tab = tab;
+  EQUIPOS.partido = null;
+  equiposEscribirRuta(false);
+  equiposPintar();
+  /* `instant`: con desplazamiento suave, la posición de partida no sería 0. */
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (sub) equiposSenalar(tab, sub, 40);
+}
+
+/** Baja a la sub-card y la resalta. El play-by-play llega después: se espera,
+    con tope (40 × 200 ms), y se abandona si el DT ya se fue de la pestaña, del
+    equipo o de la categoría, o si se puso a desplazarse: no se lo arrastra. */
+function equiposSenalar(tab, sub, intentos, desde) {
+  const aca = { equipo: EQUIPOS.equipo, planilla: SGADD_APP.estado.planillaId, y: window.scrollY };
+  const de = desde || aca;
+  if (EQUIPOS.tab !== tab || aca.equipo !== de.equipo || aca.planilla !== de.planilla || Math.abs(aca.y - de.y) > 4) return;
+  const root = document.getElementById('equiposRoot');
+  const n = root && root.querySelector('[data-subcard="' + sub + '"]');
+  if (!n) {
+    if (intentos > 0) setTimeout(() => equiposSenalar(tab, sub, intentos - 1, de), 200);
+    return;
+  }
+  if (n.tagName === 'DETAILS') n.open = true;
+  const cabecera = document.querySelector('header.sticky');
+  n.style.scrollMarginTop = ((cabecera ? cabecera.offsetHeight : 0) + 8) + 'px';
+  n.scrollIntoView({ block: 'start' });
+  n.classList.add('rsm-recien');
+  setTimeout(() => n.classList.remove('rsm-recien'), 2500);
+}
+
+
+/** La pestaña de entrada: Resumen en el equipo propio, General en el resto.
+    Una pestaña ya elegida (o escrita en la ruta) no se toca. */
+function equiposResolverTab(e) {
+  if (EQUIPOS.tab) return EQUIPOS.tab;
+  return (EQUIPOS.partido ? 'partidos' : (e && SGADD.esEquipoPropio(e.clave) ? 'resumen' : 'general'));
+}
 
 /* ===================== CARGA ===================== */
 
@@ -156,7 +203,11 @@ function equiposPintar() {
   if (EQUIPOS.equipo && idx !== st.idx && !idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) && st.idx.get(EQUIPOS.equipo.replace(/-/g, ' '))) idx = st.idx;
   EQUIPOS.planillaId = st.planillaId;
   EQUIPOS.fase = st.fase;
-  const e = EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
+  let e = EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
+  if (e) EQUIPOS.tab = equiposResolverTab(e);
+  /* Resumen tiene SU selector: lee el tramo entero y la barra no ofrece la muestra. */
+  const enResumen = !!e && EQUIPOS.tab === 'resumen';
+  if (enResumen && idx !== st.idx && st.idx.get(e.clave)) { idx = st.idx; e = idx.get(e.clave); }
 
   /* EL GUARD DE EQUIPO va DONDE SE RESUELVE, no solo en el picker: a la
      ficha se llega también por hash pegado a mano y por el link cruzado
@@ -177,7 +228,7 @@ function equiposPintar() {
 
   SGADD_CHARTS.limpiar();
   root.innerHTML = [
-    SGADD_APP.barra({ extra: volver, muestra: 'equipos' }),
+    enResumen ? SGADD_APP.barra({ extra: volver }) : SGADD_APP.barra({ extra: volver, muestra: 'equipos' }),
     SGADD_APP.avisoMuestra(),
     e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx),
   ].filter(Boolean).join('');
@@ -485,6 +536,7 @@ function equiposTabsOfrecidas() {
 
 function equiposFicha(idx, e) {
   const ofrecidas = equiposTabsOfrecidas();
+  EQUIPOS.tab = equiposResolverTab(e);
   if (!ofrecidas.some(t => t.id === EQUIPOS.tab)) EQUIPOS.tab = 'general';
   const tabs = ofrecidas.map(t => ({ id: t.id, label: t.label, disponible: equiposTabDisponible(idx, e, t.id) }));
   const actual = ofrecidas.find(t => t.id === EQUIPOS.tab) || ofrecidas[0];
@@ -519,14 +571,14 @@ function equiposHeader(idx, e) {
      cargado a mano corta o estira la racha como cualquier otro. */
   const rachaE = (typeof clasifRachaDe === 'function') ? clasifRachaDe(idx, e) : e.racha;
   const racha = rachaE
-    ? (rachaE.tipo === 'GANADO' ? rachaE.n + ' ganados al hilo' : rachaE.n + ' perdidos al hilo')
+    ? rachaE.n + ' ' + (rachaE.tipo === 'GANADO' ? 'ganado' : 'perdido') + (rachaE.n === 1 ? '' : 's') + ' al hilo'
     : '—';
 
   const hero = equiposFichas(idx, e, ['NET RTNG', 'RTNG OFF', 'RTNG DEF', 'eFG%']);
 
   return `
     <div class="card rounded-xl p-4 sm:p-5 border border-hairline">
-      <div class="flex items-center gap-4 mb-5">
+      <div class="equipo-cab flex items-center gap-4 mb-5">
         ${logo ? `<img src="${escapeAttr(logo)}" alt="" class="w-16 h-16 object-contain shrink-0">` : ''}
         <div class="min-w-0 flex-1">
           <h2 class="font-display text-xl sm:text-2xl uppercase tracking-wide text-white truncate">${escapeHtml(e.nombre)}</h2>
@@ -663,6 +715,7 @@ function equiposInsight(ins) {
 
 function equiposTab(idx, e, id) {
   switch (id) {
+    case 'resumen':   return typeof SGADD_RESUMENUI !== 'undefined' ? SGADD_RESUMENUI.html(idx, e) : '';
     case 'general':   return equiposTabGeneral(idx, e);
     case 'diagnostico': return equiposConclusiones(idx, e);
     case 'ofensiva':  return equiposTabOfensiva(idx, e);
@@ -784,16 +837,16 @@ function equiposTabOfensiva(idx, e) {
         SGADD_CHARTS.narrarPPT(idx, e))}</div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" data-subcard="equipo.ofensiva.convertidos">
-      ${equiposPanel(e.nombre + ' · convertidos vs errados',
-        SGADD_CHARTS.convertidosErrados('chCE1', conv, errEq))}
-      ${equiposPanel('Liga (equipo tipo) · convertidos vs errados',
-        SGADD_CHARTS.convertidosErrados('chCE2', convL, errL, { gris: true }))}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" data-subcard-de="equipo.ofensiva.convertidos-equipo equipo.ofensiva.convertidos-liga">
+      <div data-subcard="equipo.ofensiva.convertidos-equipo">${equiposPanel(e.nombre + ' · convertidos vs errados',
+        SGADD_CHARTS.convertidosErrados('chCE1', conv, errEq))}</div>
+      <div data-subcard="equipo.ofensiva.convertidos-liga">${equiposPanel('Liga (equipo tipo) · convertidos vs errados',
+        SGADD_CHARTS.convertidosErrados('chCE2', convL, errL, { gris: true }))}</div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-subcard="equipo.ofensiva.tablas">
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'eficiencia'))}
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'tiro'))}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-subcard-de="equipo.ofensiva.tablas-eficiencia equipo.ofensiva.tablas-tiro">
+      <div data-subcard="equipo.ofensiva.tablas-eficiencia">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'eficiencia'))}</div>
+      <div data-subcard="equipo.ofensiva.tablas-tiro">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'tiro'))}</div>
     </div>`;
 }
 
@@ -825,10 +878,10 @@ function equiposTabDefensiva(idx, e) {
         SGADD_CHARTS.narrarRebote(idx, e))}</div>
     </div>
 
-    <div data-subcard="equipo.defensiva.tablas">
+    <div data-subcard-de="equipo.defensiva.tablas-factores equipo.defensiva.tablas-rebote">
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'rebote'))}
+      <div data-subcard="equipo.defensiva.tablas-factores">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}</div>
+      <div data-subcard="equipo.defensiva.tablas-rebote">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'rebote'))}</div>
     </div>
     <details class="rend-detalle mt-4"><summary>Lectura detallada</summary><ul>
       <li>Los factores del rival se calculan sumando su box score en cada partido, no promediando porcentajes: son comparables uno a uno con los tuyos.</li>
@@ -879,10 +932,10 @@ function equiposTab4F(idx, e) {
           { label: 'Mediana de la liga', data: df.map(() => 50), color: SGADD_CHARTS.COL.liga, relleno: 'transparent' },
         ], df)))}</div>
     </div>
-    <div data-subcard="equipo.4factores.tablas">
+    <div data-subcard-de="equipo.4factores.tablas-of equipo.4factores.tablas-def">
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-hoja>
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-of'))}
-      ${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}
+      <div data-subcard="equipo.4factores.tablas-of">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-of'))}</div>
+      <div data-subcard="equipo.4factores.tablas-def">${SGADD_UI.metricTable(idx.leerVista(e.clave, 'factores-def'))}</div>
     </div>
     <p class="text-[11px] text-muted mt-4 leading-snug">
       Los ocho salen de la misma fuente y con el mismo método: ratio sobre los totales de la temporada.
@@ -968,7 +1021,7 @@ function equiposTabCondicion(idx, e) {
     </p>
     </div>
 
-    <div class="mt-6" data-subcard="equipo.condicion.desvio">${equiposPanel('Desvío contra lo proyectado · local y visitante',
+    <div class="mt-6" data-subcard-de="equipo.condicion.desvio-condicion equipo.condicion.desvio-calendario">${equiposPanel('Desvío contra lo proyectado · local y visitante',
       equiposFormaCondicion(idx, e))}</div>`;
 }
 
@@ -1060,6 +1113,13 @@ function plantelTexto(j, col, modo) {
   const v = plantelValor(j, col, modo);
   const acumulable = PLANTEL_ACUMULABLES.indexOf(col) >= 0;
   if (modo === 'total' && acumulable && typeof v === 'number') return String(Math.round(v));
+  /* El +/- promedio va SIEMPRE con un decimal: «+4» al lado de «+3,2» se lee
+     como dos cosas distintas. */
+  if (col === '+/-' && modo !== 'total' && typeof v === 'number' && isFinite(v)) {
+    /* Se redondea ANTES del signo: un +0,04 no es «+0,0» ni un −0,04 «−0,0». */
+    const r = Number(v.toFixed(1)) || 0;
+    return (r > 0 ? '+' : '') + r.toFixed(1).replace('.', ',');
+  }
   return SGADD.formatear(col, v);
 }
 
@@ -1217,6 +1277,7 @@ function equiposTabPartidos(idx, e) {
   }).join('');
 
   return `
+    <div data-subcard="equipo.partidos.tabla">
     <div class="scrollbox"><table class="w-full text-left">
       <thead><tr class="text-[10px] uppercase tracking-wider text-muted">
         <th class="pb-1 pr-3">Fecha</th><th class="pb-1 pr-3">Rival</th><th class="pb-1 pr-3">Cond.</th>
@@ -1226,7 +1287,7 @@ function equiposTabPartidos(idx, e) {
     <p class="text-[11px] text-muted mt-3">
       Clic en cualquier fila para ver el detalle del partido.${colsForma ? ' Proy./Real/Desvío: el margen que proyectaba el modelo con lo jugado hasta la jornada anterior (⚑: desvío grande o una nota para leerlo con cuidado).' : ''}
       Orden cronológico.${e.sinFecha ? ' <span class="text-yellow-400">' + e.sinFecha + ' partido(s) sin fecha cargada</span>, van al final.' : ''}
-    </p>`;
+    </p></div>`;
 }
 
 /** Saca el nombre del rival del string "A vs B". */

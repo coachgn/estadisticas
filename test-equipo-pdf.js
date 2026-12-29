@@ -26,7 +26,10 @@ function seccion(t) { console.log('\n' + t); }
 
 const est = I.estructura();
 const declarados = est.reduce((a, x) => a.concat(x.subs.map(y => y.id)), []);
-const ARCHIVOS = ['js/sgadd-equipos.js', 'js/sgadd-pbp.js', 'js/sgadd-informe.js'];
+/* Desde el punto 195 marcan también los módulos que arman un bloque propio
+   adentro de una pestaña (diagnóstico, unidades, desvío, resumen). */
+const ARCHIVOS = ['js/sgadd-equipos.js', 'js/sgadd-pbp.js', 'js/sgadd-informe.js', 'js/sgadd-conclusiones.js',
+  'js/sgadd-unidades.js', 'js/sgadd-resumenui.js', 'js/sgadd-forma.js'];
 const fuente = ARCHIVOS.map(f => fs.readFileSync(f, 'utf8')).join('\n');
 
 seccion('1 · La estructura sale del código de la vista');
@@ -40,8 +43,11 @@ seccion('1 · La estructura sale del código de la vista');
   const marcas = [...new Set(literales.concat(opciones, piezas))].sort();
   check('cada marca del render real está declarada en la estructura', marcas.every(m => declarados.indexOf(m) !== -1), marcas.filter(m => declarados.indexOf(m) === -1));
   check('y cada sub-card declarada tiene su marca en el render', declarados.every(d => marcas.indexOf(d) !== -1), declarados.filter(d => marcas.indexOf(d) === -1));
-  check('ninguna marca se repite en dos bloques distintos del render', literales.length === new Set(literales).size,
-    literales.filter((m, i) => literales.indexOf(m) !== i));
+  /* «Todas las unidades» tiene dos renders que se excluyen: el de unidades y
+     la tabla de siempre de un paquete sin tramos. */
+  const repetidas = literales.filter((m, i) => literales.indexOf(m) !== i && m !== 'equipo.pbp.quintetos-todas');
+  check('ninguna marca se repite en dos bloques distintos del render', !repetidas.length,
+    repetidas);
   const grupos = (fuente.match(/data-subcard-de="(equipo\.[^"$]+)"/g) || []).map(m => m.slice(17, -1).split(/\s+/));
   check('cada grupo declara hijos que existen', grupos.length >= 8 && grupos.every(g => g.every(id => declarados.indexOf(id) !== -1)), grupos);
   check('todas las marcas del equipo llevan el prefijo «equipo.» y su sección', declarados.every(d => /^equipo\.[a-z0-9-]+\.[a-z0-9-]+$/.test(d)));
@@ -58,23 +64,31 @@ seccion('2 · La selección y los atajos');
 {
   const s = I.seleccionPorDefecto(est);
   check('por defecto: las claves para scouting, y lo secundario destildado',
-    ['ficha', 'insight', 'personalidad', '4factores', 'condicion', 'plantel'].every(id => s.secciones[id])
-    && ['general', 'ofensiva', 'defensiva', 'pbp', 'pbp-tiro', 'partidos'].every(id => !s.secciones[id]));
-  check('las sub-cards arrancan tildadas salvo las que dicen lo contrario', declarados.every(d => s.subs[d] === (d !== 'equipo.personalidad.insight')));
+    ['ficha', 'insight', 'personalidad', '4factores', 'condicion', 'plantel', 'diagnostico'].every(id => s.secciones[id])
+    && ['resumen', 'general', 'ofensiva', 'defensiva', 'pbp', 'pbp-tiro', 'partidos'].every(id => !s.secciones[id]));
+  /* La casilla de sección es la suma de sus cards: por defecto, una sección
+     destildada no puede mostrar cards tildadas (confundía). */
+  check('la sección y sus cards dicen lo mismo al abrir',
+    est.filter(x => x.subs.length).every(x => s.secciones[x.id] === x.subs.some(y => s.subs[y.id])));
+  const dg = id => s.subs['equipo.diagnostico.' + id];
+  check('del diagnóstico: ejes y dimensiones tildados, la matriz no',
+    ['sostener', 'ajustes', 'quiebre', 'dimensiones'].every(dg) && !dg('matriz') && !s.subs['equipo.personalidad.insight']);
   const a = I.seleccionAtajo('tiro', est);
   check('«Solo Tiro / Mapa» deja Ofensiva y el Mapa de tiro, nada más',
     Object.keys(a.secciones).filter(k => a.secciones[k]).sort().join() === 'ofensiva,pbp-tiro');
+  check('«Diagnóstico» y «Resumen» dejan solo su sección', ['diagnostico', 'resumen'].every(id =>
+    Object.entries(I.seleccionAtajo(id, est).secciones).filter(p => p[1]).map(p => p[0]).join() === id));
   const q = I.seleccionAtajo('quintetos', est);
   check('«Solo Quintetos / Rotación» deja Quintetos y el plantel',
     Object.keys(q.secciones).filter(k => q.secciones[k]).sort().join() === 'pbp,plantel');
   const c = I.seleccionAtajo('completo', est);
   check('«Informe completo» tilda todas las secciones', est.every(x => c.secciones[x.id]));
   check('y no duplica el insight de la Personalidad', c.subs['equipo.personalidad.insight'] === false);
-  check('los tres atajos existen con su nombre', I.ATAJOS.map(x => x.label).join(' | ') === 'Informe completo | Solo Tiro / Mapa | Solo Quintetos / Rotación');
+  check('los cinco atajos existen con su nombre', I.ATAJOS.map(x => x.label).join(' | ') === 'Informe completo | Solo Tiro / Mapa | Solo Quintetos / Rotación | Diagnóstico | Resumen');
   const s2 = I.seleccionPorDefecto(est);
-  s2.subs['equipo.4factores.tablas'] = false;
+  s2.subs['equipo.4factores.tablas-of'] = false;
   const act = I.activos(s2, est);
-  check('una sub-card está activa si ella Y su sección están tildadas', act['equipo.4factores.radar-of'] && !act['equipo.4factores.tablas'] && !act['equipo.ofensiva.kpis']);
+  check('una sub-card está activa si ella Y su sección están tildadas', act['equipo.4factores.radar-of'] && !act['equipo.4factores.tablas-of'] && !act['equipo.ofensiva.kpis']);
   const f4 = est.find(x => x.id === '4factores');
   check('una sección entra si tiene algo adentro', I.seccionEntra(f4, s2)
     && !I.seccionEntra(f4, Object.assign({}, s2, { subs: Object.fromEntries(declarados.map(d => [d, false])) })));
@@ -113,7 +127,8 @@ seccion('3 · La poda · lo destildado se quita, sin huecos');
   const EQ = fs.readFileSync('js/sgadd-equipos.js', 'utf8');
   const ini = EQ.indexOf('function equiposTab4F(idx, e)');
   const cuerpo = EQ.slice(ini, EQ.indexOf('\n}\n', ini));
-  check('las tablas de 4 Factores conservan su data-hoja adentro de la marca', /<div data-subcard="equipo\.4factores\.tablas">\s*<div class="grid[^"]*" data-hoja>/.test(cuerpo));
+  check('las tablas de 4 Factores conservan su data-hoja adentro del grupo de las dos',
+    /<div data-subcard-de="equipo\.4factores\.tablas-of equipo\.4factores\.tablas-def">\s*<div class="grid[^"]*" data-hoja>/.test(cuerpo));
 }
 
 seccion('4 · El informe armado con un índice real');
@@ -129,11 +144,11 @@ seccion('4 · El informe armado con un índice real');
     if (tab === '4factores') {
       return '<div class="grid" data-subcard-de="equipo.4factores.radar-of equipo.4factores.radar-def">'
         + '<div data-subcard="equipo.4factores.radar-of">RADAR OF</div><div data-subcard="equipo.4factores.radar-def">RADAR DEF</div></div>'
-        + '<div data-subcard="equipo.4factores.tablas"><div data-hoja>TABLAS</div></div>';
+        + '<div data-subcard="equipo.4factores.tablas-of"><div data-hoja>TABLAS</div></div>';
     }
     return '<div>TAB ' + tab + '</div>';
   };
-  global.SGADD_PERSONALIDAD = { perfil: () => ({ arquetipo: { titulo: 'Equipo de transición', frase: 'Corre.' }, insight: { x: 1 } }) };
+  global.SGADD_PERSONALIDAD = { perfil: () => ({ arquetipo: { titulo: 'Equipo de transición', frase: 'Corre.' }, insight: { suficiente: true } }) };
   const idx = { liga: { n: 12 }, leer: () => ({ formateado: '1,0' }), ranking: () => null };
   const e = { clave: 'ATENAS A', nombre: 'ATENAS A', record: { ganados: 5, perdidos: 3 }, pj: 8 };
 
@@ -148,7 +163,7 @@ seccion('4 · El informe armado con un índice real');
   check('cada sección lleva su data-bloque', /data-bloque="4factores"/.test(html) && /data-bloque="ficha"/.test(html) && /data-bloque="insight"/.test(html));
   check('lo destildado no aparece: Ofensiva y Partidos fuera', !/TAB ofensiva/.test(html) && !/TAB partidos/.test(html) && /TAB plantel/.test(html));
   check('los div quedan balanceados', (html.match(/<div\b/g) || []).length === (html.match(/<\/div>/g) || []).length);
-  s.subs['equipo.4factores.tablas'] = false;
+  s.subs['equipo.4factores.tablas-of'] = false;
   check('una sección con todo destildado no deja ni su título', !/data-bloque="4factores"/.test(I.armar(idx, e, '', s)));
   const sinPbp = I.armar(idx, e, '', I.seleccionAtajo('completo', est));
   global.equiposTabDisponible = (i, eq, tab) => tab !== 'pbp' && tab !== 'pbp-tiro';
@@ -161,8 +176,21 @@ seccion('4 · El informe armado con un índice real');
 seccion('5 · El modal y la impresión');
 {
   const IN = fs.readFileSync('js/sgadd-informe.js', 'utf8');
-  check('el modal usa el MISMO árbol de checkboxes que la ficha del jugador', /SGADD_FICHA\.arbolHtml\(elegidas\(\)/.test(IN));
-  check('y ofrece los tres atajos', /ATAJOS\.map\(a => `<button type="button" onclick="SGADD_INFORME\.atajo\('\$\{a\.id\}'\)"/.test(IN));
+  const e3 = [{ id: 'x', label: 'Equis', subs: [{ id: 'x.a', label: 'A' }, { id: 'x.b', label: 'B' }] }, { id: 'y', label: 'Ye', pbp: true, subs: [] }];
+  const arbol = I.arbolInforme({ secciones: { x: true, y: false }, subs: { 'x.a': true, 'x.b': false } }, e3, { y: 'sin <la capa>' });
+  check('el árbol: sección plegable, una casilla por card y el motivo del deshabilitado, escapado',
+    /data-sec="x"/.test(arbol) && /data-sub="x\.a"[^>]*checked/.test(arbol) && !/data-sub="x\.b"[^>]*checked/.test(arbol)
+    && /inf-abrir/.test(arbol) && /disabled/.test(arbol) && /sin &lt;la capa&gt;/.test(arbol) && !/<la capa>/.test(arbol));
+  check('la casilla de sección tiene tercer estado', /indeterminate/.test(IN));
+  check('y ofrece los atajos', /ATAJOS\.map\(a => `<button type="button"[^`]*onclick="SGADD_INFORME\.atajo\('\$\{a\.id\}'\)"/.test(IN));
+  const marca = (id, texto) => ({ getAttribute: () => id, textContent: texto, querySelector: () => null, querySelectorAll: () => [] });
+  const vac = I.vaciosDe({ querySelectorAll: () => [marca('x.a', 'Tiene dato')] }, e3);
+  check('lo que este equipo no tiene se deshabilita con su motivo', !vac['x.a'] && vac['x.b'] === 'sin datos de este equipo', vac);
+  check('las ayudas de pantalla no van al papel, la lectura sí',
+    I.sinAyudas('\n   Clic en cualquier fila para ver el detalle. Orden cronológico.').trim() === 'Orden cronológico.'
+    && I.sinAyudas('Rating por 100. Tocá un encabezado para ordenar.') === 'Rating por 100. '
+    && I.sinAyudas('Los que están en el gráfico: pasá el cursor por cualquiera.') === 'Los que están en el gráfico.'
+    && I.sinAyudas('Gana el 60% de los clics.') === 'Gana el 60% de los clics.');
   check('la poda es UNA para las dos exportaciones: la de sgadd-ficha.js', /SGADD_FICHA\.podarHtml\(html, act\)/.test(IN) && /SGADD_FICHA\.podarDom\(raiz, act\)/.test(IN));
   const g = IN.slice(IN.indexOf('function generar()'), IN.indexOf('function limpiar()'));
   check('lo del play-by-play se poda DESPUÉS de montarlo y antes de embeber e imprimir',
@@ -170,8 +198,8 @@ seccion('5 · El modal y la impresión');
     && g.indexOf('podarDom(salida, act)') < g.indexOf("embeberImagenes('#informeSalida')")
     && g.indexOf("embeberImagenes('#informeSalida')") < g.indexOf('window.print()'));
   check('va en la tabla firmada (encabezado y pie en cada hoja)', /SGADD_UI\.inyectarPieDeHoja\('informeSalida'[,)]/.test(IN));
-  check('un ítem deshabilitado dice por qué: el play-by-play no es «sin datos»', /motivo: 'sin la capa de play-by-play'/.test(IN)
-    && /esc\(x\.motivo \|\| 'sin datos suficientes'\)/.test(fs.readFileSync('js/sgadd-ficha.js', 'utf8')));
+  check('un ítem deshabilitado dice por qué: el play-by-play no es «sin datos»', /sin la capa de play-by-play/.test(IN) && /sin datos de este equipo/.test(IN));
+  check('«Cómo se calcula» se abre antes de imprimir: cerrado dejaba una hoja en blanco', /querySelectorAll\('details'\)\.forEach\(\(d\) => \{ d\.open = true; \}\)/.test(IN));
 }
 
 seccion('6 · El papel · sin hojas huérfanas (medido en el PDF real)');
@@ -212,7 +240,7 @@ seccion('7 · Los canvas del informe no chocan con los de la pantalla (2026-12-0
   const cuerpoArmar = IN.slice(IN.indexOf('function armar('), IN.indexOf('/* `SECCIONES`'));
   check('armar encola con SGADD_CHARTS.conPrefijo (ficha general y tabs) y prefija el HTML final',
     /SGADD_CHARTS\.conPrefijo\(PREFIJO_CANVAS/.test(IN) && /conCharts\(\(\) => fichaGeneral/.test(cuerpoArmar)
-    && /conCharts\(\(\) => equiposTab/.test(cuerpoArmar) && /return prefijarCanvas\(bloques\.join\(''\), PREFIJO_CANVAS\)/.test(cuerpoArmar));
+    && /conCharts\(\(\) => sinPartidoAbierto\(\(\) => equiposTab/.test(cuerpoArmar) && /return prefijarCanvas\(bloques\.join\(''\), PREFIJO_CANVAS\)/.test(cuerpoArmar));
   global.equiposTab = tabAnt;
 }
 
@@ -269,6 +297,31 @@ seccion('10 · La racha («Últimos 4 partidos») va en la ficha del PDF (v409)'
   check('el CSS de impresión fuerza los colores exactos de la línea', /#informeSalida \[data-forma-cabecera\],\s*body\.modo-impresion #informeSalida \[data-forma-cabecera\] \* \{\s*-webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;/.test(css));
   check('texto oscuro, sin partirse', /#informeSalida \[data-forma-cabecera\] \{\s*color: #111 !important; break-inside: avoid !important/.test(css));
   check('sin el subrayado punteado del disparador en papel', /\[data-forma-cabecera\] \.forma-trigger \{ text-decoration: none !important/.test(css));
+}
+
+seccion('11 · Lo deshabilitado no va, «Preparando…» y la matriz al final (punto 195)');
+{
+  const e3 = [{ id: 'x', subs: [{ id: 'x.a' }, { id: 'x.b' }] }, { id: 'insight', subs: [] }];
+  const recordada = { secciones: { x: true, insight: true }, subs: { 'x.a': true, 'x.b': true } };
+  const copia = I.paraImprimir(recordada, ['x.b', 'insight']);
+  check('lo deshabilitado sale en false en la copia', copia.subs['x.a'] && !copia.subs['x.b'] && !copia.secciones.insight && !I.seccionEntra(e3[1], copia));
+  check('y la recordada queda como estaba', recordada.subs['x.b'] && recordada.secciones.insight);
+  check('con la sección entera deshabilitada no entra', !I.seccionEntra(e3[0], I.paraImprimir(recordada, ['x', 'x.a', 'x.b'])));
+  const boton = {}, linea = {};
+  const modal = { dataset: { preparando: '1' }, querySelectorAll: () => [{ querySelectorAll: () => [], querySelector: () => ({ checked: true }) }],
+    querySelector: s => (s === '[data-inf-generar]' ? boton : linea) };
+  modal.querySelectorAll = () => [{ querySelectorAll: () => [], querySelector: () => ({ checked: true, disabled: false }) }];
+  I.sincronizarArbol(modal);
+  check('mientras la sonda trabaja no se puede generar', boton.disabled === true && boton.textContent === 'Preparando…');
+  delete modal.dataset.preparando;
+  I.sincronizarArbol(modal);
+  check('y después sí', boton.disabled === false && boton.textContent === 'Generar');
+  const IN = fs.readFileSync('js/sgadd-informe.js', 'utf8');
+  check('generar imprime la copia, y lo vacío se poda con su encabezado',
+    /const sel = paraImprimir\(/.test(IN) && /armar\(idx, e, rival, sel\)/.test(IN) && /Object\.keys\(vaciosDe\(salida, est\)\)\.forEach\(\(id\) => \{ act\[id\] = false; \}\)/.test(IN));
+  check('el aviso se ve hasta que abre la impresión', /aviso\(true\);/.test(IN) && IN.indexOf('aviso(false);\n      window.print()') !== IN.indexOf('window.print()') && /aviso\(false\);\s*window\.print\(\);/.test(IN));
+  check('«Insight clave» sin patrón se deshabilita con su motivo', /m\.insight = m\['equipo\.personalidad\.insight'\] = MOTIVO_SIN_PATRON/.test(IN));
+  check('en papel la matriz va al final del Diagnóstico', /card\.insertBefore\(matriz, card\.querySelector\(':scope > details'\)\)/.test(IN));
 }
 
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');

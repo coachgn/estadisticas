@@ -832,10 +832,15 @@ const SGADD_FIXTURE = (function () {
   function cargarVivo(torneoId, zona) {
     if (typeof SGADD_DATA === 'undefined' || !SGADD_DATA.fixtureDeTorneo) return Promise.resolve(null);
     const ficha = torneoId + '|' + (zona || '');
-    if (estado.vivoPidiendo === ficha) return Promise.resolve(estado.vivo);
+    /* Con el pedido en vuelo se devuelve EL MISMO: el Resumen del equipo
+       pide lo mismo que esta sección y no puede quedarse con un null. */
+    if (estado.vivoPidiendo === ficha && !estado.vivoFallo) return estado.vivoPromesa || Promise.resolve(estado.vivo);
     estado.vivoPidiendo = ficha;
-    return SGADD_DATA.fixtureDeTorneo(torneoId, zona).then((r) => {
-      if (!r || !r.zonas) { estado.vivoEstado = null; return null; }
+    estado.vivoFallo = false;
+    estado.vivoPromesa = SGADD_DATA.fixtureDeTorneo(torneoId, zona).then((r) => {
+      /* Se cambió de categoría mientras viajaba: no pisa lo de la nueva. */
+      if (estado.vivoPidiendo !== ficha) return null;
+      if (!r || !r.zonas) { estado.vivoEstado = null; estado.vivoFallo = true; return null; }
       const z = zona ? (r.zonas[zona] || null) : null;
       const partidos = z ? z.partidos
         : Object.keys(r.zonas).reduce((a2, k) => a2.concat(r.zonas[k].partidos || []), []);
@@ -847,11 +852,14 @@ const SGADD_FIXTURE = (function () {
         aviso: r.aviso || null, fuente: r.fuente || null, fallaron: r.fallaron || [] };
       return estado.vivo;
     }).catch(() => {
+      if (estado.vivoPidiendo !== ficha) return null;
+      estado.vivoFallo = true;   // el próximo pedido vuelve a preguntar
       /* Se ANOTA que falló, para poder decirlo, y se sigue. */
       estado.vivoEstado = { actualizado: null, stale: true, fuente: null, fallaron: [],
         aviso: 'No se pudo consultar la fuente en vivo.' };
       return null;
     });
+    return estado.vivoPromesa;
   }
 
   function escudo(nombre, px) {
@@ -1280,9 +1288,11 @@ const SGADD_FIXTURE = (function () {
     return barraApp() + llave + '<div class="mt-5">' + cuerpo() + '</div>';
   }
 
-  function cuerpo() {
-    const planilla = planillaActual();
-    const torneoId = planilla && planilla.torneoId;
+  /* LA AGENDA DE LA CATEGORÍA ABIERTA, con la fase de la barra. La usan
+     esta sección y el Resumen del equipo (punto 195): con dos armados del
+     mismo pedido, cada pantalla mostraría un «próximo partido» distinto.
+     `o`: { doc, equipo, mes, fuente, estructura }. */
+  function agendaDeCategoria(planilla, o) {
     const st = (typeof SGADD_APP !== 'undefined') ? SGADD_APP.estado : null;
     /* LO JUGADO ES DE TODA LA FASE, no del torneo suelto de la barra: con
        Ida y Vuelta en la misma fase, mirar la Ida hacía que los partidos de
@@ -1301,6 +1311,29 @@ const SGADD_FIXTURE = (function () {
       try { jugadosFase = (FASES().contexto().partidosPorFase[ff.d.id] || []); } catch (e) { jugadosFase = null; }
     }
 
+    return agenda({
+      torneo: o.doc, zona: planilla && planilla.zonaId, idx: idx,
+      equipo: o.equipo, mes: o.mes || null,
+      fuente: o.fuente,
+      estructura: o.estructura || [],
+      fase: fase,
+      torneoTramo: torneoTramo,
+      jugados: jugadosFase,
+      fases: FASES() ? FASES().visibles() : [],
+      equiposFase: FASES() && FASES().equiposDeFase ? FASES().equiposDeFase() : [],
+      zonaDeEquipo: FASES() ? FASES().zonasDeEquipos(o.doc) : {},
+      otrasFases: st ? otrasFasesConPartidos(st.hojas, fase, torneoTramo) : [],
+    });
+  }
+
+  /** La agenda de UN equipo de la categoría abierta. */
+  function agendaDeEquipo(equipo, datos) {
+    return agendaDeCategoria(planillaActual(), Object.assign({ equipo: equipo }, datos || {}));
+  }
+
+  function cuerpo() {
+    const planilla = planillaActual();
+    const torneoId = planilla && planilla.torneoId;
     if (!torneoId) {
       return '<div class="space-y-5">'
         + '<div class="card rounded-xl p-4 sm:p-5 border border-hairline">'
@@ -1324,19 +1357,11 @@ const SGADD_FIXTURE = (function () {
         : '<p class="text-xs text-muted">Cargando…</p>';
     }
 
-    const a = agenda({
-      torneo: estado.doc, zona: planilla.zonaId, idx: idx,
-      equipo: equipoPropio(), mes: estado.mes || null,
-      fuente: estado.vivo,
-      estructura: estado.vivoEstructura || [],
-      fase: fase,
-      torneoTramo: torneoTramo,
-      jugados: jugadosFase,
-      fases: FASES() ? FASES().visibles() : [],
-      equiposFase: FASES() && FASES().equiposDeFase ? FASES().equiposDeFase() : [],
-      zonaDeEquipo: FASES() ? FASES().zonasDeEquipos(estado.doc) : {},
-      otrasFases: st ? otrasFasesConPartidos(st.hojas, fase, torneoTramo) : [],
+    const a = agendaDeCategoria(planilla, {
+      doc: estado.doc, equipo: equipoPropio(), mes: estado.mes || null,
+      fuente: estado.vivo, estructura: estado.vivoEstructura || [],
     });
+    const ff = faseFixture();
     const cam = (FASES() && FASES().caminoDelEquipo && equipoPropio()) ? FASES().caminoDelEquipo(equipoPropio()) : null;
 
     if (!a.total) {
@@ -1436,7 +1461,7 @@ const SGADD_FIXTURE = (function () {
     mapaAlias, normalizarFuente, dedupFuente, sinEstructuralesCubiertos, estructuraTorneo,
     VENTANA_ESTRUCTURAL_DIAS, rondaCorta, bloqueEstructura, tabla, filaPartido,
     /* ui */
-    html, pintar, montar, irAMes, cargarTorneo, cargarVivo, estado, vacio,
+    html, pintar, montar, irAMes, agendaDeEquipo, cargarTorneo, cargarVivo, estado, vacio,
     chipEstado, transmisiones, avisoFuente, horaDe,
     calendarioDeFase, anotarFase, avisoFases, chipsFase,
   };

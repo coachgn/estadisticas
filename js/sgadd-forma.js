@@ -995,13 +995,15 @@ const SGADD_FORMA = (function () {
         + '<td class="py-1.5 pr-3 font-mono text-xs whitespace-nowrap" style="color:' + tonoDe(f.desvio) + '"><span class="forma-trigger"' + popAttr(popFila(f, fmtFecha), 'Desvío ' + conSigno(f.desvio)) + '>' + conSigno(f.desvio) + '</span></td>'
         + '<td class="py-1.5 text-[11px]">' + notas + '</td></tr>';
     }).join('');
-    return '<div class="grid grid-cols-2 gap-3 mb-4">' + caja('Desvío medio de local', res.condicion.L) + caja('Desvío medio de visitante', res.condicion.V) + '</div>'
+    /* Dos sub-cards del informe (punto 195): los desvíos y el calendario. */
+    return '<div data-subcard="equipo.condicion.desvio-condicion"><div class="grid grid-cols-2 gap-3 mb-4">' + caja('Desvío medio de local', res.condicion.L) + caja('Desvío medio de visitante', res.condicion.V) + '</div></div>'
+      + '<div data-subcard="equipo.condicion.desvio-calendario">'
       + '<h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">Calendario reciente · últimos ' + cal.n + ' con proyección</h5>'
       + '<div class="scrollbox"><table class="w-full text-left"><thead><tr class="text-[10px] uppercase tracking-wider text-muted">'
       + '<th class="pb-1 pr-3">Fecha</th><th class="pb-1 pr-3">Rival</th><th class="pb-1 pr-3">Cond.</th><th class="pb-1 pr-3">Tercio</th>'
       + '<th class="pb-1 pr-3">Result.</th><th class="pb-1 pr-3">Desvío</th><th class="pb-1">Notas</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
       + '<p class="text-[11px] text-muted mt-3 leading-snug">Desvío = margen real − margen proyectado por el modelo con lo jugado hasta la jornada anterior, desde el lado del equipo. '
-      + 'El tercio es el del rival en la tabla de ESE día. Tocá un desvío o un ⚑ para ver el detalle.</p>';
+      + 'El tercio es el del rival en la tabla de ESE día. Tocá un desvío o un ⚑ para ver el detalle.</p></div>';
   }
 
   iniciarPop();

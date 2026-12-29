@@ -560,6 +560,35 @@
     .concl-texto, .concl-sub { font-size: 7pt; }
   }
 
+  /* EL MODAL DEL INFORME (punto 195): árbol plegable y los botones siempre a
+     la vista, también en el teléfono. */
+  .inf-aviso { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 2rem);
+    background: var(--surface, #141414); color: var(--ink, #f5f4f2); border: 1px solid var(--acento, #f7941e); border-radius: .5rem; padding: .75rem 1rem; font-size: 13px; }
+  .inf-modal { display: flex; flex-direction: column; max-height: 90vh; max-height: 90dvh; overflow: hidden; }
+  .inf-cuerpo { overflow-y: auto; padding: 1.25rem 1.25rem .75rem; min-height: 0; }
+  .inf-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; padding: .75rem 1.25rem; border-top: 1px solid var(--hairline, #2a2a2a); }
+  /* .modal-acciones trae margen negativo (pensado para ir DENTRO del cuerpo con
+     padding); acá el pie es hermano del cuerpo y se salía del modal. */
+  .inf-modal > .inf-pie { margin: 0; }
+  .inf-pie p { margin-right: auto; }
+  .inf-pie button:disabled { opacity: .4; cursor: default; }
+  .inf-atajo { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; padding: .25rem .5rem; border-radius: .25rem; border: 1px solid var(--hairline, #2a2a2a); color: var(--acento-texto, #f7941e); }
+  .inf-sec { border-top: 1px solid var(--hairline, #2a2a2a); }
+  .inf-fila { display: flex; align-items: center; gap: .5rem; }
+  .inf-titulo { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 36px; cursor: pointer; font-size: 14px; color: var(--ink, #f5f4f2); }
+  .inf-abrir { flex: none; min-height: 36px; min-width: 64px; text-align: right; font-size: 11px; color: var(--muted, #8a8a8a); font-variant-numeric: tabular-nums; }
+  .inf-abrir[aria-expanded="true"] span[aria-hidden] { display: inline-block; transform: rotate(90deg); }
+  .inf-hijos { margin: 0 0 .5rem .5rem; padding-left: .75rem; border-left: 1px solid var(--hairline, #2a2a2a); }
+  .inf-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 30px; cursor: pointer; font-size: 12px; color: var(--muted, #8a8a8a); }
+  .inf-sec input { width: 16px; height: 16px; flex: none; accent-color: var(--acento, #f7941e); }
+  .inf-sec input:disabled ~ span { opacity: .4; }
+  .inf-sec input:disabled ~ .inf-motivo { opacity: 1; }
+  .inf-motivo { font-size: 10px; color: var(--muted, #8a8a8a); }
+  @media screen and (max-width: 639px), screen and (pointer: coarse) {
+    .inf-titulo, .inf-sub, .inf-abrir, .inf-atajo, .inf-pie button { min-height: 44px; }
+    .inf-abrir, .inf-atajo { min-width: 44px; }
+  }
+
   /* CONCLUSIONES CLÍNICAS (punto 141): tres ejes en columnas desde 768 px,
      cada ítem con su tono y su símbolo; lo que sale del play-by-play lleva
      la marca PBP. Las fichas Bento de Equipos usan las clases .rend-*. */
@@ -2110,6 +2139,384 @@
      se ancle a la hoja— asi que sin la excepcion desaparece del PDF. */
   body.modo-impresion > *:not(#informeSalida):not(.pie-motorstats) { display: none !important; }
 
+  /* =================================================================
+     RESUMEN DEL EQUIPO (punto 195) · js/sgadd-resumenui.js
+     12 columnas en escritorio, apilado en el celular.
+     ================================================================= */
+  /* EL TABLERO DE RESUMEN (punto 195). El ancho útil cambia con el menú, así
+     que la grilla mira el ancho del CONTENEDOR (@container), no el de la
+     ventana: a 768 de ventana quedan unos 400 px de contenido. */
+  .rsm { container: rsm / inline-size; }
+  .rsm-fila1, .rsm-fila2, .rsm-fila3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-bottom: .6rem; }
+  .rsm-fila3 { display: flex; flex-direction: column; }
+  .rsm-card { border: 1px solid #282828; border-radius: .75rem; padding: .6rem; min-width: 0; }
+  .rsm-cab { display: flex; align-items: center; gap: .4rem; margin-bottom: .2rem; min-height: 22px; }
+  .rsm-cab .card-ayuda { margin-left: auto; }
+  .rsm-chips-cab { margin: 0; min-width: 0; }
+  .rsm-titulo { font-family: "Barlow Condensed", sans-serif; text-transform: uppercase; letter-spacing: .05em; font-size: 12px; color: var(--acento-texto, #f7941e); }
+  .rsm-card h5 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: .3rem 0 .2rem; color: var(--acento-texto, #f7941e); }
+  .rsm-nota, .rsm-vacio { font-size: 11px; color: #a8b0bd; line-height: 1.35; margin-top: .25rem; }
+  .rsm-vacio { font-style: italic; }
+  .rsm-num { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .rsm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .25rem 0; }
+  .rsm-txt-pos { color: #4ade80; } .rsm-txt-neg { color: #f87171; }
+  .rsm-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+  .rsm-acciones { display: flex; gap: .5rem; margin-left: auto; justify-content: flex-end; }
+  .rsm-ir { display: inline-flex; align-items: center; gap: .3rem; padding: 0; background: none; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .rsm-ir:hover span:first-child { text-decoration: underline; }
+  .rsm-ir-f { font-size: 16px; line-height: 1; font-weight: 800; }
+  .rsm-ir:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  @media screen and (max-width: 639px) { .rsm-ir { min-height: 44px; min-width: 44px; } }
+  .rsm-vents { display: inline-flex; border: 1px solid #282828; border-radius: .4rem; overflow: hidden; }
+  .rsm-vent, .rsm-boton { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: .5rem .8rem; min-height: 44px; cursor: pointer; }
+  .rsm-vent[aria-pressed="true"] { background: var(--acento-texto, #f7941e); color: #0B1121; }
+  .rsm-vent:disabled { opacity: .4; cursor: not-allowed; }
+  .rsm-boton { border: 1px solid #282828; border-radius: .4rem; }
+  .rsm-card > .rsm-boton { margin-top: .6rem; }
+  .rsm-vent:focus-visible, .rsm-boton:focus-visible, .rsm input:focus-visible, .rsm-kpi:focus-visible, .rsm-pill:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  .rsm-forma-fila { display: flex; gap: .6rem; align-items: center; }
+  .rsm-net { flex: none; text-align: right; }
+  .rsm-net p { margin-top: 0; }
+  .rsm-net .delta-chip { margin-left: 0; }
+  .rsm-margenes { flex: 1; min-width: 0; display: flex; gap: 2px; }
+  .rsm-margen { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; opacity: .5; }
+  .rsm-reciente { opacity: 1; background: rgba(255,255,255,.05); }
+  .rsm-arriba, .rsm-abajo { display: flex; flex-direction: column; align-items: center; height: 31px; }
+  .rsm-arriba { justify-content: flex-end; border-bottom: 1px solid #6b7280; }
+  .rsm-barra-fill { display: block; width: 70%; max-width: 14px; border-radius: 2px; }
+  .rsm-pos { background: #4ade80; } .rsm-neg { background: #f87171; }
+  .rsm-margen-n { font: 11px ui-monospace, monospace; line-height: 1.2; }
+  .rsm-dato { font-size: 11px; color: #a8b0bd; } .rsm-dato b { color: #f5f4f2; font-size: 13px; }
+  .rsm-rec { display: flex; align-items: flex-end; justify-content: space-between; gap: .6rem; }
+  .rsm-dist { display: flex; align-items: flex-end; gap: 3px; }
+  .rsm-casilla { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 20px; height: 38px; border-radius: 3px; }
+  .rsm-casilla i { display: block; width: 12px; border-radius: 2px; background: #6b7280; }
+  .rsm-casilla b { font: 11px ui-monospace, monospace; }
+  .rsm-en-rango { background: rgba(247,148,30,.16); } .rsm-en-rango i { background: var(--acento, #f7941e); }
+  .rsm-rivales { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; margin-top: .25rem; }
+  .rsm-rivchip { display: flex; flex-wrap: wrap; align-content: center; align-items: center; column-gap: .3rem; min-width: 0; font-size: 11px; border: 1px solid #282828; border-radius: .4rem; padding: .1rem .3rem; }
+  .rsm-rivmeta { display: inline-flex; gap: .3rem; margin-left: auto; white-space: nowrap; }
+  .rsm-primero { border-color: var(--acento, #f7941e); }
+  .rsm-rival { flex: 1 0 auto; max-width: calc(100% - 22px); line-height: 1.2; }
+  .rsm-lv { font-weight: 700; }
+  .rsm-escudo { display: inline-block; width: 18px; height: 18px; object-fit: contain; flex: none; }
+  .rsm-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; text-align: center; }
+  .rsm-tres b { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.7rem; line-height: 1.1; }
+  .rsm-tres span { display: block; font-size: 11px; color: #a8b0bd; line-height: 1.25; }
+  .rsm-kpis { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .rsm-kpi { flex: 1 1 calc(50% - .4rem); min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; text-align: left; cursor: pointer; color: inherit; font: inherit; padding: .3rem .45rem; }
+  .rsm-kpi .rend-ficha-s { font-size: 11px; }
+
+  .rsm-kpi-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; }
+  .rsm-kpi-fila .bento-chip, .rsm-kpi-fila .delta-chip { padding: 0 .3rem; }
+  .rsm-kpi-fila .delta-chip { margin-left: 0; }
+  .rsm-kpi .vbar { display: block; flex: 1; min-width: 0; height: 6px; }
+  .rsm-kpi-liga { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: 100%; margin-top: .1rem; }
+  .rsm-reparto { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: .4rem; margin-bottom: .3rem; font-size: 11px; }
+  .rsm-reparto > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rsm-reparto .barra-victoria-b { height: .9rem; }
+  .rsm-leyenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem .6rem; font-size: 11px; margin-bottom: .4rem; }
+  .rsm-leyenda i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: .3rem; }
+  .rsm-leyenda small { color: #a8b0bd; margin-left: .35rem; font-size: 11px; }
+  .rsm-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .rsm-badge { border: 1px solid #282828; border-radius: .5rem; padding: .3rem .4rem; min-width: 0; }
+  .rsm-badge span:first-child { display: block; font-size: 11px; color: #a8b0bd; }
+  .rsm-badge b { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+  .rsm-badge .bento-chip { white-space: normal; border-radius: .3rem; }
+  .rsm-jgrid { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .rsm-jgrid > .rsm-jcard { flex: 0 0 calc((100% - .4rem) / 2); }
+  .rsm-jcard { display: flex; flex-direction: column; min-width: 0; border: 1px solid #282828; border-radius: .6rem; padding: .35rem .25rem; }
+  .rsm-jcard .rsm-chips { margin: .15rem 0 0; }
+  .rsm-fijada { border-color: var(--acento, #f7941e); background: rgba(247,148,30,.1); }
+  .rsm-atenuada { opacity: .45; }
+  .rsm-fuera { border-style: dashed; } .rsm-fuera .uni-avatar, .rsm-fuera .rsm-nums { opacity: .4; }
+  .rsm-jcab { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+  .rsm-jcard .rsm-avatar { width: 36px; height: 36px; flex: none; }
+  .rsm-jid { min-width: 0; flex: 1; }
+  .rsm-marcas .bento-chip, .rsm-marcas .rsm-pill { white-space: nowrap; }
+  .rsm-jnom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; }
+  .rsm-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .2rem; text-align: center; }
+  .rsm-nums dt { font-family: "Barlow Condensed", sans-serif; font-size: 11px; color: #a8b0bd; line-height: 1.2; }
+  .rsm-nums dd { font-family: "Barlow Condensed", sans-serif; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rsm-jpie { display: flex; justify-content: space-between; align-items: center; gap: .3rem; margin-top: auto; }
+  .rsm-comp, .rsm-juega { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 44px; min-width: 44px; cursor: pointer; font-size: 11px; color: #a8b0bd; }
+  .rsm-comp { border: 1px solid #374151; border-radius: .4rem; background: transparent; font-size: 14px; line-height: 1; }
+  .rsm-comp[aria-pressed="true"] { background: var(--acento-texto, #f7941e); border-color: var(--acento-texto, #f7941e); color: #0B1121; }
+  .rsm-comp:disabled { opacity: .35; cursor: not-allowed; }
+  .rsm-comp:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  .rsm-elegi { font-size: 11px; color: var(--acento-texto, #f7941e); }
+  .rsm-igual { font-weight: 700; color: #a8b0bd; cursor: help; }
+  .rsm-linea1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rsm-espera { min-height: 162px; }
+  .rsm-panel.rsm-espera { min-height: 420px; }
+  .rsm-juega input { appearance: none; -webkit-appearance: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: #4b5563; cursor: pointer; flex: none; }
+  .rsm-juega input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .rsm-juega input:checked { background: #15803d; }
+  .rsm-juega input:checked::after { left: 16px; }
+  .rsm-pill { font-size: 11px; line-height: 1.2; text-align: left; color: #fcd34d; border: 1px dashed #a16207; border-radius: .4rem; padding: 0 .35rem; min-height: 22px; background: transparent; cursor: help; }
+  .rsm-sinmin { flex: 1 1 8rem; margin: 0; align-self: center; }
+  .rsm-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .rsm-rivalg { display: flex; align-items: center; gap: .45rem; font-weight: 800; font-size: 1.05rem; }
+  .rsm-rivalg .rsm-escudo { width: 30px; height: 30px; }
+  .rsm-panel .barra-victoria { margin-top: .5rem; }
+  .rsm-panel .barra-victoria-b { height: 1rem; }
+  .rsm-panel .barra-victoria-n b { white-space: nowrap; }
+  .rsm-panel .barra-victoria-b span { transition: width .2s ease; }
+  .rsm-escenario { border-left: 3px solid var(--acento-texto, #f7941e); padding-left: .5rem; margin-top: .4rem; }
+  .rsm-cambio { font-size: 12px; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+  .rsm-cambio .delta-chip { margin-left: 0; }
+  .rsm-escenario .rsm-cambio { font-size: 11px; gap: .25rem; }
+  .rsm-cambio .rsm-boton { margin-left: auto; padding: .15rem .35rem; font-size: 11px; text-transform: none; letter-spacing: 0; }
+  .rsm-cruces li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .5rem; font-size: 12px; margin-bottom: .35rem; }
+  .rsm-cruces .dbar { grid-column: 1 / -1; }
+  .rsm-bajas { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: 11px; margin-bottom: .25rem; }
+  .rsm-movil { position: sticky; bottom: .5rem; z-index: 30; display: flex; align-items: center; gap: .35rem; margin: .4rem 4.5rem 0 0;
+    background: #111827; border: 1px solid var(--acento-texto, #f7941e); border-radius: .6rem; padding: .3rem .6rem; font-size: 12px; min-height: 44px; }
+  .rsm-movil .delta-chip { margin-left: 0; }
+  .rsm-movil .rsm-rival { flex: 1 1 0; min-width: 4rem; max-width: none; font-size: 11px; }
+  .rsm-movil .rsm-boton { min-height: 44px; min-width: 44px; padding: 0; font-size: 18px; flex: none; }
+  .rsm-vacia { display: none; }
+  /* % de aciertos: una fila por tiro. */
+  .rsm-aciertos li { margin-bottom: .2rem; }
+  .rsm-aciertos p { display: flex; flex-wrap: wrap; align-items: center; column-gap: .35rem; }
+  .rsm-ac-l { min-width: 2.4rem; font-size: 11px; font-weight: 700; }
+  .rsm-ac-l i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: .3rem; }
+  .rsm-ac-1 > b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rsm-ac-1 .delta-chip { margin-left: 0; }
+  .rsm-ac-barra { display: block; position: relative; height: 5px; }
+  .rsm-ac-vol { margin-left: auto; font-size: 11px; color: #a8b0bd; white-space: nowrap; }
+  .rsm-ac-2 { font-size: 11px; line-height: 1.25; color: #a8b0bd; }
+  .rsm-ac-2 b { font-weight: 600; }
+  /* Angosta (tercera columna de la fila 2), la card de tiro va de a un dato por renglón. */
+  .rsm-tiro { container: rsmt / inline-size; }
+  @container rsmt (max-width: 300px) {
+    .rsm-tiro .rsm-leyenda { grid-template-columns: minmax(0, 1fr); gap: 0; margin-bottom: .25rem; }
+    .rsm-tiro .rsm-badges { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+    .rsm-tiro .rsm-badge { display: flex; align-items: center; gap: .4rem; padding: .1rem .4rem; }
+    .rsm-tiro .rsm-badge span:first-child { width: 2.4rem; }
+    .rsm-tiro .rsm-badge b { font-size: .95rem; }
+    .rsm-tiro .rsm-badge .bento-chip { margin-left: auto; }
+  }
+  /* EL TABLERO PERSONALIZADO: 12 columnas en el orden del DT, sin `dense`. */
+  .rsm-tablero { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .6rem; margin-bottom: .6rem; }
+  /* Widgets del Resumen que son UNA MITAD de una card de pbp: la card se monta
+     entera y acá se esconde la hermana, que tiene su propio widget. */
+  .rsm-wpbp[data-rsm-pbp="equipo.pbp.quintetos-destacados"] [data-subcard="equipo.pbp.quintetos-todas"] { display: none !important; }
+  .rsm-wpbp[data-rsm-pbp="equipo.pbp.quintetos-todas"] [data-subcard="equipo.pbp.quintetos-destacados"] { display: none !important; }
+  .rsm-wpbp[data-rsm-pbp="equipo.tiro.mapa-zonas"] [data-subcard="equipo.tiro.mapa-diagnostico"] { display: none !important; }
+  .rsm-wpbp[data-rsm-pbp="equipo.tiro.mapa-diagnostico"] [data-subcard="equipo.tiro.mapa-zonas"] { display: none !important; }
+  .rsm-w { grid-column: 1 / -1; min-width: 0; display: flex; flex-direction: column; container: rsmw / inline-size; }
+  .rsm-wcont { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .rsm-wcont > .rsm-card { flex: 1; }
+  .rsm-personal .rsm-panel { position: static; max-height: none; overflow: visible; }
+  .rsm-nada { margin-bottom: .6rem; }
+  .rsm-editando .rsm-w { border: 1px dashed #6b7280; border-radius: .75rem; padding: .3rem; align-self: start; }
+  .rsm-editando .rsm-wcont { max-height: 140px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+  .rsm-herr { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-bottom: .3rem; }
+  .rsm-h { min-width: 44px; min-height: 44px; border: 1px solid #374151; border-radius: .4rem; font-size: 14px; line-height: 1; cursor: pointer; }
+  .rsm-h[aria-disabled="true"] { opacity: .35; cursor: default; }
+  .rsm-h[aria-pressed="true"] { background: var(--acento-texto, #f7941e); border-color: var(--acento-texto, #f7941e); color: #0B1121; }
+  .rsm-manija { touch-action: none; cursor: grab; font-size: 20px; }
+  .rsm-h-nombre { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; }
+  .rsm-anchos { display: none; gap: .15rem; }
+  /* Arrastre en vivo: el widget deja un hueco de su tamaño y una copia sigue
+     al puntero. La grilla va posicionada para medir contra el layout. */
+  .rsm-tablero { position: relative; }
+  .rsm-editando .rsm-tablero { overflow-anchor: none; }
+  .rsm-editando .rsm-w.rsm-hueco { position: relative; border-color: transparent; }
+  .rsm-hueco::before { content: ''; position: absolute; inset: -1px; border: 2px dashed var(--acento, #f7941e); border-radius: .75rem; background: rgba(247,148,30,.08); animation: rsm-hueco-entra .22s cubic-bezier(.22,1,.36,1); }
+  @keyframes rsm-hueco-entra { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  /* `opacity` y no `visibility`: la manija tiene que poder recibir el foco al soltar. */
+  .rsm-hueco > * { opacity: 0; transition: opacity .18s ease; }
+  .rsm-fantasma { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; will-change: transform; }
+  .rsm-fantasma-marco { position: relative; height: 100%; transition: transform .2s cubic-bezier(.22,1,.36,1); }
+  .rsm-fantasma-sombra { position: absolute; inset: 0; border-radius: .75rem; box-shadow: 0 18px 40px rgba(0,0,0,.65); opacity: 0; transition: opacity .2s ease; }
+  .rsm-fantasma-caja { position: relative; box-sizing: border-box; height: 100%; overflow: hidden; padding: .3rem; border: 1px solid var(--acento, #f7941e); border-radius: .75rem; background: var(--bg-base, #0b0b0b); transition: opacity .2s ease; }
+  .rsm-alzado .rsm-fantasma-marco { transform: scale(1.02); }
+  .rsm-alzado .rsm-fantasma-sombra { opacity: 1; }
+  .rsm-alzado .rsm-fantasma-caja { opacity: .85; }
+  .rsm-fundido { opacity: 0; transition: opacity .12s linear; }
+  .rsm-fantasma-w { display: flex; flex-direction: column; min-width: 0; container: rsmw / inline-size; }
+  .rsm-fantasma .rsm-h:not(.rsm-manija), .rsm-fantasma .rsm-anchos { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .rsm-hueco::before { animation: none; }
+    .rsm-hueco > *, .rsm-fantasma-marco, .rsm-fantasma-sombra, .rsm-fantasma-caja { transition: none; }
+    .rsm-alzado .rsm-fantasma-marco { transform: none; }
+  }
+  .rsm-edicion { margin-bottom: .6rem; }
+  .rsm-edicion-b { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  /* El catálogo no empuja el tablero fuera de la vista: tiene su scroll. */
+  .rsm-catalogo { max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; margin-top: .5rem; border: 1px solid #282828; border-radius: .75rem; padding: 0 .6rem .6rem; }
+  .rsm-cat-cab { position: sticky; top: 0; z-index: 1; display: flex; justify-content: flex-end; padding: .4rem 0; background: var(--bg-base, #0b0b0b); }
+  .rsm-cat-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: .6rem; }
+  .rsm-conflicto { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; padding: .5rem .6rem; border: 1px solid var(--acento-texto, #f7941e); border-radius: .75rem; font-size: 12px; }
+  .rsm-w.rsm-recien, [data-subcard].rsm-recien { border-radius: .75rem; outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; animation: rsm-recien 2.4s ease-out forwards; }
+  @keyframes rsm-recien { 0%, 70% { outline-color: var(--acento-texto, #f7941e); } 100% { outline-color: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .rsm-w.rsm-recien, [data-subcard].rsm-recien { animation: none; } }
+  .rsm-ac-igual { color: #a8b0bd; font-weight: 600; }
+  /* Cards de Equipos con encabezado propio: el título ya lo dice el widget. */
+  .rsm-wcat .rend-card-t, .rsm-wcat [data-subcard="equipo.general.distribucion"] :is(h4, h5) { display: none; }
+  .rsm-catalogo h5 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .25rem; color: var(--acento-texto, #f7941e); }
+  .rsm-cat { display: flex; align-items: center; justify-content: space-between; gap: .4rem; width: 100%; min-height: 44px; text-align: left; font-size: 12px; padding: .2rem .4rem; border-bottom: 1px solid #282828; cursor: pointer; }
+  .rsm-cat small { flex: none; font-size: 11px; color: #a8b0bd; }
+  .rsm-cat[aria-disabled="true"] { cursor: default; color: #a8b0bd; }
+  .rsm-h:focus-visible, .rsm-cat:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  /* Las cards de la ficha se acomodan al ancho del WIDGET, no al de la ventana. */
+  @container rsmw (max-width: 560px) {
+    .rsm-wcat [class*="grid-cols-"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rsm-wcat [class*="lg:grid-cols-2"], .rsm-wcat [class*="lg:grid-cols-4"].grid-cols-1 { grid-template-columns: minmax(0, 1fr); }
+    .rsm-wcont .rsm-kpi { flex-basis: calc(50% - .4rem); }
+  }
+  /* En el teléfono manda su propia regla: un jugador por renglón. */
+  @media screen and (min-width: 481px) {
+    @container rsmw (max-width: 560px) { .rsm-wcont .rsm-jgrid > .rsm-jcard { flex-basis: calc((100% - .4rem) / 2); } }
+  }
+  @container rsmw (max-width: 340px) {
+    .rsm-wcont .rsm-jgrid > .rsm-jcard { flex-basis: 100%; }
+    .rsm-wcont .rsm-kpi { flex-basis: 100%; }
+    .rsm-wcont .rsm-forma-fila { flex-wrap: wrap; }
+    .rsm-wcont .rsm-rivales { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { .rsm-panel .barra-victoria-b span { transition: none; } }
+  @container rsm (min-width: 560px) {
+    .rsm-fila1 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rsm-fila1 .rsm-forma { grid-column: 1 / -1; }
+    .rsm-jgrid > .rsm-jcard { flex-basis: calc((100% - .8rem) / 3); }
+    .rsm-kpi { flex-basis: calc(33.333% - .4rem); }
+  }
+  @container rsm (min-width: 680px) {
+    .rsm-fila1 { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); }
+    .rsm-fila1 .rsm-forma { grid-column: auto; }
+    .rsm-fila2 { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr); }
+    .rsm-w { grid-column: span var(--w, 6); }
+    .rsm-anchos { display: inline-flex; }
+    .rsm-h { min-width: 30px; min-height: 30px; }
+    .rsm-anchos .rsm-h { padding: 0 .55rem; }
+    .rsm-cat { min-height: 30px; }
+    .rsm-fila3 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+    .rsm-panel { grid-column: 2; grid-row: 1; position: sticky; top: 5rem; max-height: calc(100vh - 5.5rem); overflow-y: auto; }
+    .rsm-movil { display: none; }
+    .rsm-vent, .rsm-boton { min-height: 36px; }
+    .rsm-comp, .rsm-juega { min-height: 24px; min-width: 24px; justify-content: flex-end; }
+    .rsm-comp { justify-content: center; min-width: 34px; }
+    /* Con lugar, el interruptor y el tilde van al costado del nombre: la card
+       queda en dos renglones. */
+    .rsm-jcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cab pie" "marcas marcas" "nums nums"; column-gap: .2rem; align-content: start; }
+    .rsm-jcab { grid-area: cab; }
+    .rsm-jpie { grid-area: pie; flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: 0; margin: 0; }
+    .rsm-nums, .rsm-jcard > .rsm-nota { grid-area: nums; }
+    .rsm-nums { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .rsm-col { grid-column: 1; grid-row: 1; min-width: 0; }
+    .rsm-marcas { grid-area: marcas; }
+    .rsm-jpie label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .rsm-jpie label { position: relative; }
+    .rsm-tres { grid-template-columns: minmax(0, 1fr); gap: .25rem; text-align: left; }
+    .rsm-tres li { display: flex; align-items: baseline; gap: .4rem; }
+    .rsm-tres b { font-size: 1.35rem; min-width: 3.2rem; }
+  }
+  /* EL TELÉFONO: un jugador por renglón y bloques apretados. */
+  @media screen and (max-width: 480px) {
+    .rsm-card { padding: .35rem .45rem; }
+    .rsm-fila1, .rsm-fila2, .rsm-fila3 { gap: .4rem; margin-bottom: .4rem; }
+    .rsm-cab { margin-bottom: .1rem; }
+    .rsm-barra { margin-bottom: .4rem; }
+    .rsm-arriba, .rsm-abajo { height: 26px; }
+    .rsm-tres b { font-size: 1.3rem; }
+    .rsm-kpis { gap: .3rem; }
+    .rsm-kpi { flex-basis: calc(50% - .3rem); padding: .15rem .35rem; }
+    .rsm-kpi .rend-ficha-l { font-size: 10px; }
+    .rsm-reparto { margin-bottom: .15rem; }
+    .rsm-leyenda { margin-bottom: .2rem; }
+    .rsm-badge { padding: .15rem .3rem; }
+    .rsm-panel h5 { margin: .15rem 0 .1rem; }
+    .rsm-panel .barra-victoria { margin-top: .2rem; }
+    .rsm-panel .barra-victoria-b { height: .6rem; }
+    .rsm-cruces li { grid-template-columns: minmax(0, 1fr) 4.5rem 3.4rem; align-items: center; margin-bottom: .1rem; }
+    .rsm-cruces .dbar { grid-column: 2; grid-row: 1; }
+    .rsm-cruces b { grid-column: 3; grid-row: 1; text-align: right; }
+    .rsm-bajas { margin-bottom: .1rem; }
+    .rsm-jgrid { gap: .25rem; }
+    .rsm-jgrid > .rsm-jcard { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cab pie" "marcas pie" "nums nums"; column-gap: .3rem; padding: .2rem .3rem; }
+    .rsm-jcab { grid-area: cab; align-self: end; }
+    .rsm-jcard .rsm-avatar { width: 32px; height: 32px; }
+    .rsm-jpie { grid-area: pie; gap: .2rem; margin: 0; justify-content: flex-end; }
+    .rsm-jpie .rsm-juega > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .rsm-jcard .rsm-marcas { grid-area: marcas; margin: 0; padding-left: 38px; gap: .2rem; align-self: start; }
+    .rsm-jcard:not(:has(.rsm-marcas)) .rsm-jcab { grid-row: 1 / 3; align-self: center; }
+    .rsm-marcas .bento-chip, .rsm-marcas .rsm-pill { font-size: 10px; min-height: 16px; padding: 0 .3rem; line-height: 1.25; }
+    .rsm-largo { display: none; }
+    .rsm-jcard > .rsm-nums, .rsm-jcard > .rsm-nota { grid-area: nums; }
+    .rsm-nums { grid-template-columns: repeat(5, auto); justify-content: space-between; margin-top: 0; }
+    .rsm-nums > div { display: flex; justify-content: center; align-items: baseline; gap: .2rem; flex-wrap: wrap; line-height: 1.15; }
+    .rsm-nums dt { font-size: 10px; line-height: 1.15; }
+  }
+  /* 320: los chips usan todo el ancho bajo el nombre y los rivales van de a uno. */
+  @media screen and (max-width: 360px) {
+    .rsm-jcard .rsm-marcas { padding-left: 0; }
+    .rsm-nums > div { gap: .1rem; }
+    .rsm-nums dt { font-size: 9px; }
+    .rsm-nums dd { font-size: 12px; }
+    .rsm-rivales { grid-template-columns: minmax(0, 1fr); }
+    /* El texto queda para el lector de pantalla; a la vista, la flecha. */
+    .rsm-escenario .rsm-cambio { font-size: 10px; gap: .15rem; flex-wrap: nowrap; }
+    .rsm-cambio .rsm-boton { font-size: 0; min-width: 44px; padding: 0; }
+    .rsm-cambio .rsm-boton::before { content: '↺'; font-size: 18px; }
+  }
+  @media screen and (max-width: 639px) {
+    /* La cabecera del equipo: el botón del PDF baja de renglón. */
+    .equipo-cab { flex-wrap: wrap; }
+    .equipo-cab > button { width: 100%; min-height: 44px; }
+  }
+
+  /* EL PDF DE UNA HOJA (punto 195): mismo mecanismo que la ficha —contenedor
+     propio, clase de body y pie institucional—, A4 vertical y tinta oscura.
+     La grilla se fuerza: en el papel las media queries dan el ancho de A4. */
+  #resumenSalida { display: none; }
+  body.modo-resumen-print #resumenSalida { display: block; width: 190mm; }
+  body.modo-resumen-print #resumenSalida, body.modo-resumen-print #resumenSalida * { color: #111 !important; }
+  #resumenSalida .rsm-hoja h1 { font-size: 13pt; font-weight: 800; text-transform: uppercase; }
+  #resumenSalida .rsm-hoja header p { font-size: 8pt; margin-bottom: 1.5mm; }
+  #resumenSalida .rsm-sello { border: 2px solid #b91c1c; padding: 1mm 2mm; font-weight: 800; color: #b91c1c !important; }
+  #resumenSalida .rsm, #resumenSalida .rsm * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #resumenSalida .rsm-card, #resumenSalida .rsm-jcard, #resumenSalida .rsm-badge, #resumenSalida .rsm-rivchip { border-color: #bbb; break-inside: avoid; }
+  #resumenSalida .rsm-card { border-radius: 1.5mm; padding: 1.5mm 2mm; }
+  #resumenSalida .rsm-fila1, #resumenSalida .rsm-fila2, #resumenSalida .rsm-fila3 { gap: 1.5mm; margin-bottom: 1.5mm; }
+  #resumenSalida .rsm-panel { position: static; max-height: none; overflow: visible; }
+  #resumenSalida .rsm-fijada, #resumenSalida .rsm-reciente, #resumenSalida .rsm-en-rango { background: #eee; }
+  #resumenSalida .rsm-atenuada { opacity: 1; }
+  #resumenSalida .rsm-pill { min-height: 0; }
+  #resumenSalida .rsm-comp, #resumenSalida .rsm-juega, #resumenSalida .rsm-ir { min-height: 0; min-width: 0; }
+  #resumenSalida .rsm-jpie { display: none; }
+  /* El tablero propio va por renglones (ver `enRenglones`): no se parten,
+     salvo el que no entra en una hoja. */
+  #resumenSalida .rsm-tablero { display: block; }
+  #resumenSalida .rsm-renglon { display: flex; align-items: stretch; gap: 1.5mm; margin-bottom: 1.5mm; break-inside: avoid; }
+  #resumenSalida .rsm-w { flex: 0 0 calc((100% - 3mm) * var(--w, 6) / 12); }
+  #resumenSalida .rsm-renglon.rsm-alto, #resumenSalida .rsm-renglon.rsm-alto .rsm-card { break-inside: auto; }
+  #resumenSalida .rsm-renglon.rsm-alto { display: block; }
+  #resumenSalida .rsm-renglon.rsm-alto .rsm-wcont { display: block; }
+  #resumenSalida .rsm-wcat tr, #resumenSalida .rsm-wcat li, #resumenSalida .rsm-wcat svg, #resumenSalida .rsm-wcat .chart-box { break-inside: avoid; }
+  #resumenSalida .rsm-editando .rsm-wcont { max-height: none; -webkit-mask-image: none; mask-image: none; }
+  #resumenSalida .rsm-grafico { display: block; width: 100%; height: 100%; object-fit: contain; }
+  #resumenSalida .rsm-wcat .card, #resumenSalida .rsm-wcat [class*="bg-surface2"], #resumenSalida .rsm-wcat [class*="bg-accent/"] { background: transparent !important; }
+  #resumenSalida .rsm-wcat * { border-color: #bbb; }
+  /* Los tonos del diagnóstico también en papel: la regla de arriba pinta todo
+     de negro y el borde de gris. */
+  body.modo-resumen-print #resumenSalida .rend-raiz [class*="rend-t-"] .concl-eje-t,
+  body.modo-resumen-print #resumenSalida .rend-raiz [class*="rend-t-"] .concl-valor { color: var(--rt) !important; }
+  #resumenSalida .rsm-wcat .rend-raiz [class*="rend-t-"] { border-color: var(--rt); }
+  #resumenSalida .rsm-wcat [class*="text-[9px]"], #resumenSalida .rsm-wcat [class*="text-[10px]"] { font-size: 11px; }
+  #resumenSalida .rsm-wcat .scrollbox { overflow: visible; }
+  /* Nada por debajo de 8 px reales: las fichas traen letra de informe. */
+  #resumenSalida .rsm .rend-ficha-l, #resumenSalida .rsm .rend-ficha-s { font-size: 11px; }
+  #resumenSalida .rsm .rend-ficha-v { font-size: 14px; }
+  #resumenSalida .rsm .delta-chip, #resumenSalida .rsm .bento-chip { font-size: 11px; padding: 0 1.2mm; }
+  #resumenSalida .rsm .barra-victoria-t, #resumenSalida .rsm .barra-victoria-n { font-size: 11px; }
+  #resumenSalida .rsm .rsm-pill { font-size: 11px; }
+
+  #resumenSalida .rsm-barra-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.modo-resumen-print > *:not(#resumenSalida):not(.pie-motorstats) { display: none !important; }
+
   /* La ficha individual del jugador: mismo mecanismo, contenedor propio.
      Se queda con la @page VERTICAL por defecto —una ficha personal se
      imprime, se dobla y se lleva a la charla— mientras los dos informes
@@ -2825,13 +3232,20 @@
     body.modo-impresion #informeSalida [data-bloque]:not([data-bloque^="pbp"]) [data-subcard] {
       page-break-inside: avoid; break-inside: avoid;
     }
-    /* EL DIAGNÓSTICO (2026-10-26) mide más de una hoja: la portada que lo
-       trae y su sub-card SÍ se parten, entre sus piezas (ejes, dimensiones
-       y palancas), que siguen sin cortarse. Con `avoid`, saltaba entero y
-       dejaba la hoja 1 con el encabezado solo (medido: 17 → 20 hojas). */
-    body.modo-impresion #informeSalida [data-bloque="ficha"]:has([data-subcard="equipo.ficha.conclusiones"]),
-    body.modo-impresion #informeSalida [data-subcard="equipo.ficha.conclusiones"] {
-      page-break-inside: auto !important; break-inside: auto !important;
+    /* EL DIAGNÓSTICO ES SECCIÓN PROPIA (punto 195): cada pieza lleva su marco
+       —el de la card entera quedaba abierto en hojas vacías— y es la pieza la
+       que no se parte. */
+    body.modo-impresion #informeSalida .concl-card {
+      border: 0 !important; padding: 0 !important; margin: 0 !important; background: transparent !important;
+    }
+    body.modo-impresion #informeSalida [data-subcard^="equipo.diagnostico."]:not(.concl-eje) {
+      border: 1px solid #c9c9c9; border-radius: 2mm; padding: 2mm 3mm; margin: 0 0 2.5mm;
+    }
+    body.modo-impresion #informeSalida [data-subcard^="equipo.diagnostico."] > .concl-dims,
+    body.modo-impresion #informeSalida [data-subcard^="equipo.diagnostico."] > .concl-proy { margin-top: 0; }
+    /* Los ejes que queden se reparten el ancho, sean uno, dos o tres. */
+    body.modo-impresion #informeSalida .concl-ejes {
+      grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 2.5mm;
     }
     /* Los dos radares de 4 Factores van juntos: partidos, el defensivo
        quedaba solo en una hoja. Solo ese par: con la regla para todos los
@@ -2842,6 +3256,136 @@
     body.modo-impresion #informeSalida .informe-pregunta { page-break-after: avoid; break-after: avoid; }
     body.modo-impresion #informeSalida [data-bloque="partidos"] .scrollbox,
     body.modo-impresion #informeSalida [data-bloque="partidos"] table { page-break-inside: auto !important; break-inside: auto !important; }
+
+    /* EL INFORME PAGINADO (punto 195). Aire bajo el filete de la cabecera de
+       hoja: el título del primer bloque lo tocaba. */
+    body.modo-impresion #informeSalida td.cabecera-hoja-celda { padding-bottom: 3.5mm !important; }
+    /* Ningún título queda al pie sin su primer contenido. */
+    body.modo-impresion #informeSalida h2, body.modo-impresion #informeSalida h3,
+    body.modo-impresion #informeSalida h4, body.modo-impresion #informeSalida h5,
+    body.modo-impresion #informeSalida summary, body.modo-impresion #informeSalida .concl-eje-t,
+    body.modo-impresion #informeSalida .inf-vista {
+      break-after: avoid !important; page-break-after: avoid !important;
+    }
+    body.modo-impresion #informeSalida .inf-vista { font-size: 8pt; margin-bottom: 1mm; }
+    /* La nota del ajuste por muestra viaja con su mapa. */
+    body.modo-impresion #informeSalida [data-pbp-ajuste] { break-before: avoid; page-break-before: avoid; }
+    /* El Resumen en la hoja apaisada: doce columnas, con los anchos de la pantalla. */
+    body.modo-impresion #informeSalida .rsm-inf-periodo { font-size: 8pt; margin-bottom: 1.5mm; }
+    body.modo-impresion #informeSalida .rsm-inf-grilla {
+      display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2.5mm; align-items: start;
+    }
+    body.modo-impresion #informeSalida .rsm-inf-grilla > [data-subcard] {
+      grid-column: span var(--w, 6); min-width: 0; break-inside: avoid; page-break-inside: avoid;
+    }
+    body.modo-impresion #informeSalida .rsm-inf-grilla > [data-subcard]:only-child { grid-column: 1 / -1; }
+    body.modo-impresion #informeSalida .rsm-card { border: 1px solid #bbb; border-radius: 1.5mm; padding: 2mm 2.5mm; }
+    body.modo-impresion #informeSalida .rsm, body.modo-impresion #informeSalida .rsm * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body.modo-impresion #informeSalida .rsm-panel { position: static; max-height: none; overflow: visible; }
+    body.modo-impresion #informeSalida .rsm-atenuada { opacity: 1; }
+    body.modo-impresion #informeSalida .rsm-jpie { display: none; }
+    body.modo-impresion #informeSalida .rsm .rend-ficha-l, body.modo-impresion #informeSalida .rsm .rend-ficha-s,
+    body.modo-impresion #informeSalida .rsm .delta-chip, body.modo-impresion #informeSalida .rsm .bento-chip,
+    body.modo-impresion #informeSalida .rsm .barra-victoria-t, body.modo-impresion #informeSalida .rsm .barra-victoria-n { font-size: 11px; }
+    body.modo-impresion #informeSalida .rsm-sello { border: 2px solid #b91c1c; padding: 1mm 2mm; font-weight: 800; color: #b91c1c !important; }
+
+    /* COMPACTO Y SIN HOJAS A MEDIAS. Los gráficos de barras a 68 mm y los
+       mapas con tope de alto: cada franja entra con su diagnóstico y sin
+       achicar letra. El radar conserva su tamaño de lectura. */
+    body.modo-impresion #informeSalida .chart-box { height: 68mm !important; max-height: 68mm !important; margin-bottom: 2.5mm; }
+    body.modo-impresion #informeSalida .chart-box.is-radar { height: 74mm !important; max-height: 74mm !important; max-width: 120mm; }
+    /* 140 mm de cancha: por debajo, los números de las zonas bajan de 8 pt. */
+    body.modo-impresion #informeSalida .pbp-mapa-grid { grid-template-columns: minmax(0, 140mm) minmax(0, 1fr) !important; }
+    body.modo-impresion #informeSalida .pbp-rotaciones text { font-size: 11px !important; }
+    body.modo-impresion #informeSalida .uni-rf span { font-size: 8pt !important; }
+    /* Cada franja entera (mapa, tabla y diagnóstico) y el título del reloj
+       con lo que sigue. */
+    body.modo-impresion #informeSalida details.pbp-detalle[data-reloj-mapa-franja] { break-inside: avoid !important; page-break-inside: avoid !important; }
+    /* El reloj abre hoja: perfil, barras, tablas y origen entran juntos, y el
+       mapa de arriba se queda entero con su diagnóstico. */
+    body.modo-impresion #informeSalida [data-reloj-mapa-tiro] { break-before: page; page-break-before: always; }
+    body.modo-impresion #informeSalida [data-reloj-mapa-tiro] > p { break-after: avoid; page-break-after: avoid; }
+    /* Cada franja abre hoja: Chromium no respeta `avoid` adentro de un
+       <details> y el título quedaba al pie con el mapa en la hoja siguiente. */
+    /* El título de la sección de franjas viaja con la primera; las demás
+       abren la suya (`~`: las que tienen otra franja antes). */
+    body.modo-impresion #informeSalida [data-reloj-lugar] { break-before: page; page-break-before: always; }
+    body.modo-impresion #informeSalida [data-reloj-lugar] [data-subcard^="equipo.tiro.reloj-"] ~ [data-subcard^="equipo.tiro.reloj-"] {
+      break-before: page; page-break-before: always;
+    }
+    /* Los saltos de arriba solo si hay algo antes: con una sola card elegida
+       dejaban una hoja con el encabezado y nada más. */
+    body.modo-impresion #informeSalida [data-bloque="pbp-tiro"]:not(:has([data-subcard^="equipo.tiro.mapa"])) [data-reloj-mapa-tiro],
+    body.modo-impresion #informeSalida [data-bloque="pbp-tiro"]:not(:has([data-subcard^="equipo.tiro.mapa"], [data-subcard="equipo.tiro.reloj-perfil"], [data-subcard="equipo.tiro.reloj-barras"], [data-subcard="equipo.tiro.reloj-tablas"], [data-subcard="equipo.tiro.reloj-origen"])) [data-reloj-lugar] {
+      break-before: auto; page-break-before: auto;
+    }
+    body.modo-impresion #informeSalida .informe-cabecera + [data-bloque="personalidad"] [data-hoja] { break-before: auto; page-break-before: auto; }
+    body.modo-impresion #informeSalida [data-subcard="equipo.tiro.mapa-zonas"],
+    body.modo-impresion #informeSalida [data-subcard="equipo.tiro.mapa-diagnostico"] { break-inside: avoid; page-break-inside: avoid; }
+    body.modo-impresion #informeSalida [data-bloque^="pbp"] .pbp-montaje p:first-child,
+    body.modo-impresion #informeSalida [data-bloque^="pbp"] .pbp-bloque > p:first-child { break-after: avoid; page-break-after: avoid; }
+    body.modo-impresion #informeSalida [data-bloque="insight"] { page-break-inside: auto; break-inside: auto; }
+    body.modo-impresion #informeSalida [data-bloque="insight"] .border-t { break-inside: avoid; page-break-inside: avoid; }
+    body.modo-impresion #informeSalida details.pbp-detalle:not([data-pbp-seccion="clutch"]):not([data-pbp-seccion="tactico"]) { break-inside: auto !important; page-break-inside: auto !important; }
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.rotaciones"] { break-inside: avoid; page-break-inside: avoid; }
+    body.modo-impresion #informeSalida th, body.modo-impresion #informeSalida .fila-inicial { font-size: 8pt !important; }
+    /* CONTRASTE EN PAPEL (>= 4,5 sobre blanco): los verdes y rojos pastel y
+       las filas atenuadas de la pantalla no se leían. Lo atenuado sigue
+       distinguiéndose por un gris, sin transparencia. */
+    body.modo-impresion #informeSalida .mm-pos { color: #15803d !important; opacity: 1; }
+    body.modo-impresion #informeSalida .mm-neg { color: #b91c1c !important; opacity: 1; }
+    body.modo-impresion #informeSalida .dato-sec, body.modo-impresion #informeSalida .forma-raya { color: #475569 !important; opacity: 1; }
+    body.modo-impresion #informeSalida .uni-tenue td { opacity: 1; color: #4b5563 !important; }
+    body.modo-impresion #informeSalida .uni-tenue td * { color: #4b5563 !important; }
+    body.modo-impresion #informeSalida .uni-tenue td.uni-pos, body.modo-impresion #informeSalida td.uni-pos { color: #15803d !important; }
+    body.modo-impresion #informeSalida .uni-tenue td.uni-neg, body.modo-impresion #informeSalida td.uni-neg { color: #b91c1c !important; }
+    body.modo-impresion #informeSalida tr.fila-flojo .fila-inicial, body.modo-impresion #informeSalida .rsm-margen { opacity: 1; }
+    /* Las tablas de 4 Factores no abren hoja: entran debajo de sus radares. */
+    body.modo-impresion #informeSalida [data-bloque="4factores"] [data-hoja] { break-before: auto; page-break-before: auto; break-inside: avoid; }
+    body.modo-impresion #informeSalida [data-bloque="4factores"] .chart-box.is-radar,
+    body.modo-impresion #informeSalida [data-bloque="condicion"] .chart-box.is-radar { height: 62mm !important; max-height: 62mm !important; }
+    /* El plantel: el gráfico al lado de su tabla. */
+    body.modo-impresion #informeSalida [data-bloque="plantel"]:has([data-subcard="equipo.plantel.scatter"]):has([data-subcard="equipo.plantel.tabla"]) {
+      display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 4mm; align-items: start;
+    }
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > h2,
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > .informe-pregunta { grid-column: 1 / -1; }
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > * { min-width: 0; margin-top: 0 !important; }
+    /* El diagnóstico usa el ancho de la A3: palancas y trade-offs a cuatro. */
+    body.modo-impresion #informeSalida .concl-palancas { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .concl-palancas .rend-fichas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.modo-impresion #informeSalida .rend-detalle > summary { display: none; }
+    body.modo-impresion #informeSalida .rend-detalle ul { grid-template-columns: 1fr 1fr; column-gap: 8mm; }
+    /* El insight que no entra entero se parte con el marco cerrado en cada hoja. */
+    body.modo-impresion #informeSalida [data-bloque="insight"] > div { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    /* Quintetos: el marco va en cada pieza. Con uno solo para las dos, si la
+       tabla pasaba de hoja el marco bajaba hasta el pie sobre media hoja vacía. */
+    body.modo-impresion #informeSalida details[data-pbp-seccion="quintetos"] { border: 0 !important; padding: 0 !important; background: none !important; }
+    body.modo-impresion #informeSalida details[data-pbp-seccion="quintetos"] [data-subcard^="equipo.pbp.quintetos-"] {
+      border: 1px solid #d1d5db; border-radius: 2mm; padding: 0 2mm; margin-bottom: 0; }
+    /* Una sección del play-by-play arranca con su contenido, no sola al pie. */
+    body.modo-impresion #informeSalida [data-bloque="pbp-tiro"] { break-before: page; page-break-before: always; }
+    body.modo-impresion #informeSalida .informe-cabecera + [data-bloque="pbp-tiro"] { break-before: auto; page-break-before: auto; }
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.quintetos-destacados"],
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.tactico-fuga"],
+    body.modo-impresion #informeSalida [data-subcard="equipo.pbp.tactico-combinaciones"],
+    body.modo-impresion #informeSalida [data-pbp-seccion="tactico"],
+    body.modo-impresion #informeSalida [data-pbp-seccion="clutch"] { break-inside: avoid; page-break-inside: avoid; }
+
+    /* Nada por debajo de 8 pt. */
+    body.modo-impresion #informeSalida [class*="text-[9px]"], body.modo-impresion #informeSalida [class*="text-[10px]"],
+    body.modo-impresion #informeSalida [class*="text-[11px]"], body.modo-impresion #informeSalida .rend-ficha-l,
+    body.modo-impresion #informeSalida .rend-ficha-s, body.modo-impresion #informeSalida .rend-ficha-n,
+    body.modo-impresion #informeSalida .rend-pie-t, body.modo-impresion #informeSalida .rend-barra-t,
+    body.modo-impresion #informeSalida .rend-chip, body.modo-impresion #informeSalida .rend-alerta,
+    body.modo-impresion #informeSalida .rend-detalle li, body.modo-impresion #informeSalida .delta-chip,
+    body.modo-impresion #informeSalida .delta-nota, body.modo-impresion #informeSalida .concl-item-c,
+    body.modo-impresion #informeSalida .concl-texto, body.modo-impresion #informeSalida .concl-sub,
+    body.modo-impresion #informeSalida .concl-resumen, body.modo-impresion #informeSalida .concl-fuente,
+    body.modo-impresion #informeSalida .uni-card-k, body.modo-impresion #informeSalida .uni-card-k2,
+    body.modo-impresion #informeSalida .uni-met-k {
+      font-size: 8pt !important;
+    }
 
     /* =================================================================
        SCOUTING PRE-PARTIDO · export por cards
@@ -4060,6 +4604,65 @@
   .momentum-svg text.mo-pico { fill: #e2e8f0; font-size: 7px; font-weight: 700; }
   body.modo-partido-print .momentum-svg .mo-pico-f, body.modo-partido-print .momentum-svg .mo-pico-c { stroke: #fff; }
   body.modo-partido-print .momentum-svg text.mo-pico { fill: #111827; }
+  /* BACHES Y RÁFAGAS (punto 194): el carril numerado bajo el gráfico y sus
+     tarjetas. El color nunca va solo: el número y el texto dicen cuál es. */
+  .momentum-svg .mo-carril-b { fill: rgba(248,113,113,.55); }
+  .momentum-svg .mo-carril-r { fill: rgba(74,222,128,.55); }
+  .momentum-svg text.mo-carril-t { fill: #f8fafc; font-size: 5.5px; font-weight: 700; }
+  .pbp-detalle.bache-card { border: 1px solid var(--hairline, #2a2a2a); border-radius: .6rem; padding: 0 .65rem; background: rgba(255,255,255,.025); }
+  .pbp-detalle.bache-card[open] { padding-bottom: .65rem; }
+  .pbp-detalle.bache-card > summary { min-height: 2.75rem; }
+  .bache-num { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 999px; font-size: 10px; font-weight: 800; }
+  .bache-num-b { background: #f87171; color: #0b1121; }
+  .bache-num-r { background: #4ade80; color: #0b1121; }
+  .bache-chips, .bache-reloj { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .bache-chip, .bache-seg { font-size: 11px; border: 1px solid rgba(148,163,184,.3); border-radius: .375rem; padding: .1rem .4rem; color: #cbd5e1; }
+  .bache-seg { flex: 1 1 4.5rem; text-align: center; }
+  .bache-seg-on { background: rgba(148,163,184,.18); color: #f8fafc; }
+  .bache-seg-sin { border-style: dashed; }
+  .bache-pasos { list-style: none; margin: 0; padding: 0; }
+  .bache-paso { display: flex; gap: .5rem; padding: .15rem 0; line-height: 1.4; break-inside: avoid; }
+  .bache-hora { flex: none; width: 2.4rem; text-align: right; color: #a8b0bd; }
+  .bache-pasos-cruza .bache-hora { width: 4.4rem; white-space: nowrap; }
+  .bache-paso-t { min-width: 0; overflow-wrap: anywhere; }
+  .bache-acciones { list-style: none; margin: 0; padding: 0; }
+  .bache-accion { padding: .15rem 0 .15rem .6rem; border-left: 2px solid rgba(148,163,184,.3); margin-top: .2rem; line-height: 1.4; overflow-wrap: anywhere; break-inside: avoid; }
+  .bache-cancha { display: block; width: 100%; max-width: 15rem; margin-top: .5rem; }
+  body.modo-partido-print .momentum-svg text.mo-carril-t { fill: #111827; }
+  body.modo-partido-print .momentum-svg .mo-carril-b { fill: rgba(248,113,113,.4); }
+  body.modo-partido-print .momentum-svg .mo-carril-r { fill: rgba(74,222,128,.4); }
+  @media print {
+    /* La tarjeta se parte entre hojas; no se parten sus bloques chicos ni las
+       filas, y el título no queda solo al pie. */
+    .pbp-detalle.bache-card { background: transparent !important; border-color: #94a3b8; }
+    .bache-card > summary, .bache-card .bache-titulo, [data-baches] h6 { break-after: avoid; page-break-after: avoid; }
+    .bache-card .bache-sub, .bache-mas-grid > div { break-inside: avoid; page-break-inside: avoid; }
+    .bache-num { background: transparent !important; border: 1px solid #475569; color: #111 !important; }
+    .bache-chip, .bache-seg, .bache-chip *, .bache-seg * { font-size: 9px !important; }
+    .bache-chip, .bache-seg { background: transparent !important; border-color: #94a3b8; color: #111 !important; }
+    .bache-card .pbp-tiro-c { fill: rgba(21,128,61,.35); stroke: #15803d; stroke-width: .8; }
+    .bache-card .pbp-tiro-e { stroke: #b91c1c; stroke-width: .9; }
+    .bache-cancha { max-width: 34mm; margin-top: 0; }
+    .bache-accion { color: #111 !important; border-left-color: #94a3b8; }
+    .bache-accion b, [data-baches] h6 { color: #111 !important; }
+    /* Tarjetas bajas: el detalle y el resumen lado a lado, y las canchas en
+       una fila con «Contra el partido». Ningún texto baja de 9px. */
+    body.modo-partido-print #detallePartido .bache-card .mm-pos { color: #15803d !important; opacity: 1; }
+    body.modo-partido-print #detallePartido .bache-card .mm-neg { color: #b91c1c !important; opacity: 1; }
+    .bache-cuerpo { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0 4mm; align-items: start; }
+    .bache-mas-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 3mm !important; }
+    /* Con `body … #detallePartido` adelante: si no, las reglas `.text-[11px]` y
+       `.text-[10px]` del informe de partido le ganan y la letra sale en 7,7px. */
+    body.modo-partido-print #detallePartido [data-baches] p, body.modo-partido-print #detallePartido [data-baches] li,
+    body.modo-partido-print #detallePartido [data-baches] summary, body.modo-partido-print #detallePartido [data-baches] h5,
+    body.modo-partido-print #detallePartido [data-baches] h6, body.modo-partido-print #detallePartido [data-baches] [class*="text-["],
+    body.modo-partido-print #detallePartido [data-baches] .bache-paso-t, body.modo-partido-print #detallePartido [data-baches] .bache-hora { font-size: 9px !important; line-height: 1.25 !important; }
+    .bache-card .bache-titulo { margin-top: 1mm !important; }
+    .bache-accion, .bache-paso { padding-top: 0 !important; padding-bottom: 0 !important; }
+    .bache-accion { margin-top: .5mm !important; }
+    .bache-card > summary { min-height: 0 !important; padding: 1mm 0; }
+    .bache-card .mt-2 { margin-top: 1mm !important; }
+  }
   /* ROTACIONES DEL PARTIDO (punto 157): una barra por tramo continuo en cancha,
      con el +/- de su equipo adentro. El color nunca va solo: lleva el signo. */
   .rot-fila { display: flex; align-items: center; gap: 8px; height: 22px; }
@@ -4197,7 +4800,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=417" />
+<link rel="stylesheet" href="sgadd.css?v=422" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -4408,75 +5011,78 @@
 <!-- CARGA A DEMANDA: los <script type="text/plain" data-diferido="…"> de
      abajo no se bajan al arrancar; los trae `SGADD_DIFERIDOS` al entrar a su
      sección. Dejarlos acá conserva el orden en que dependen entre sí. -->
-<script src="js/sgadd-diferidos.js?v=417"></script>
-<script src="js/sgadd-medicion.js?v=417"></script>
-<script src="js/sgadd-club.js?v=417"></script>
+<script src="js/sgadd-diferidos.js?v=422"></script>
+<script src="js/sgadd-medicion.js?v=422"></script>
+<script src="js/sgadd-club.js?v=422"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=417"></script>
-<script src="js/sgadd-core.js?v=417"></script>
-<script src="js/sgadd-auth.js?v=417"></script>
+<script src="js/sgadd-config.js?v=422"></script>
+<script src="js/sgadd-core.js?v=422"></script>
+<script src="js/sgadd-auth.js?v=422"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=417"></script>
-<script src="js/sgadd-tour.js?v=417"></script>
-<script src="js/sgadd-glosario.js?v=417"></script>
-<script src="js/sgadd-glosarioui.js?v=417"></script>
-<script src="js/sgadd-comparativa.js?v=417"></script>
-<script src="js/sgadd-comparativaui.js?v=417"></script>
-<script src="js/sgadd-confirmar.js?v=417"></script>
-<script src="js/sgadd-landing.js?v=417"></script>
-<script src="js/sgadd-login.js?v=417"></script>
-<script src="js/sgadd-cortesia.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=417"></script>
-<script src="js/sgadd-data.js?v=417"></script>
-<script src="js/sgadd-clientes.js?v=417"></script>
-<script src="js/sgadd-ui.js?v=417"></script>
-<script src="js/sgadd-muestra.js?v=417"></script>
-<script src="js/sgadd-app.js?v=417"></script>
-<script src="js/sgadd-clasificacion.js?v=417"></script>
+<script src="js/sgadd-demo.js?v=422"></script>
+<script src="js/sgadd-tour.js?v=422"></script>
+<script src="js/sgadd-glosario.js?v=422"></script>
+<script src="js/sgadd-glosarioui.js?v=422"></script>
+<script src="js/sgadd-comparativa.js?v=422"></script>
+<script src="js/sgadd-comparativaui.js?v=422"></script>
+<script src="js/sgadd-confirmar.js?v=422"></script>
+<script src="js/sgadd-landing.js?v=422"></script>
+<script src="js/sgadd-login.js?v=422"></script>
+<script src="js/sgadd-cortesia.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=422"></script>
+<script src="js/sgadd-data.js?v=422"></script>
+<script src="js/sgadd-clientes.js?v=422"></script>
+<script src="js/sgadd-ui.js?v=422"></script>
+<script src="js/sgadd-muestra.js?v=422"></script>
+<script src="js/sgadd-app.js?v=422"></script>
+<script src="js/sgadd-clasificacion.js?v=422"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=417"></script>
-<script src="js/sgadd-inscriptos.js?v=417"></script>
-<script src="js/sgadd-fases.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=417"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=417"></script>
-<script src="js/sgadd-estados.js?v=417"></script>
-<script src="js/sgadd-buzon.js?v=417"></script>
-<script src="js/sgadd-charts.js?v=417"></script>
-<script src="js/sgadd-personalidad.js?v=417"></script>
-<script src="js/sgadd-rankings.js?v=417"></script>
-<script src="js/sgadd-partido.js?v=417"></script>
-<script src="js/sgadd-informe.js?v=417"></script>
-<script src="js/sgadd-ficha.js?v=417"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=417"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=417"></script>
-  <script src="js/sgadd-rankingpdf.js?v=417"></script>
-<script src="js/sgadd-equipos.js?v=417"></script>
+<script src="js/sgadd-fixture.js?v=422"></script>
+<script src="js/sgadd-inscriptos.js?v=422"></script>
+<script src="js/sgadd-fases.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=422"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=422"></script>
+<script src="js/sgadd-estados.js?v=422"></script>
+<script src="js/sgadd-buzon.js?v=422"></script>
+<script src="js/sgadd-charts.js?v=422"></script>
+<script src="js/sgadd-personalidad.js?v=422"></script>
+<script src="js/sgadd-rankings.js?v=422"></script>
+<script src="js/sgadd-partido.js?v=422"></script>
+<script src="js/sgadd-informe.js?v=422"></script>
+<script src="js/sgadd-ficha.js?v=422"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=422"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=422"></script>
+  <script src="js/sgadd-rankingpdf.js?v=422"></script>
+<script src="js/sgadd-equipos.js?v=422"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=417"></script>
-<script src="js/sgadd-rachas.js?v=417"></script>
-<script src="js/sgadd-jugadores.js?v=417"></script>
-<script src="js/sgadd-4factores.js?v=417"></script>
-<script src="js/sgadd-predicciones.js?v=417"></script>
-<script src="js/sgadd-forma.js?v=417"></script>
-<script src="js/sgadd-scouting.js?v=417"></script>
-<script src="js/sgadd-cancha.js?v=417"></script>
-<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=417"></script>
-<script src="js/sgadd-escalones.js?v=417"></script>
-<script src="js/sgadd-pwa.js?v=417"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=417"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=417"></script>
-<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=417"></script>
-<script src="js/sgadd-unidades.js?v=417"></script>
-<script src="js/sgadd-pbp.js?v=417"></script>
-<script src="js/sgadd-rendimiento.js?v=417"></script>
-<script src="js/sgadd-conclusiones.js?v=417"></script>
-<script src="js/sgadd-diagnostico.js?v=417"></script>
+<script src="js/sgadd-niveles.js?v=422"></script>
+<script src="js/sgadd-rachas.js?v=422"></script>
+<script src="js/sgadd-jugadores.js?v=422"></script>
+<script src="js/sgadd-4factores.js?v=422"></script>
+<script src="js/sgadd-predicciones.js?v=422"></script>
+<script src="js/sgadd-forma.js?v=422"></script>
+<script src="js/sgadd-scouting.js?v=422"></script>
+<!-- El Resumen del equipo (punto 195): motor puro y después su vista. -->
+<script src="js/sgadd-resumen.js?v=422"></script>
+<script src="js/sgadd-resumenui.js?v=422"></script>
+<script src="js/sgadd-cancha.js?v=422"></script>
+<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=422"></script>
+<script src="js/sgadd-escalones.js?v=422"></script>
+<script src="js/sgadd-pwa.js?v=422"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=422"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=422"></script>
+<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=422"></script>
+<script src="js/sgadd-unidades.js?v=422"></script>
+<script src="js/sgadd-pbp.js?v=422"></script>
+<script src="js/sgadd-rendimiento.js?v=422"></script>
+<script src="js/sgadd-conclusiones.js?v=422"></script>
+<script src="js/sgadd-diagnostico.js?v=422"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */
@@ -6887,6 +7493,7 @@ async function refreshData() {
   renderStatusBanner(errors);
   updateLastUpdatedLabel();
   if (label) label.textContent = 'Actualizar datos';
+  if (typeof SGADD_RESUMENUI !== 'undefined') SGADD_RESUMENUI.olvidarFixture();
   renderSection(currentSection);
 
 

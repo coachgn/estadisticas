@@ -11,8 +11,8 @@ I.SECCIONES.forEach(s => console.log('  ' + (s.pre ? '[x]' : '[ ]') + ' ' + s.la
 
 console.log('\nVERIFICACIONES');
 console.log('─'.repeat(70));
-/* Desde el 2026-10-19 son 12 y cada una con sus sub-cards (test-equipo-pdf.js). */
-check('hay 12 secciones seleccionables', I.SECCIONES.length === 12, String(I.SECCIONES.length));
+/* Desde el punto 195 son 14 (suman Resumen y Diagnóstico) y cada una con sus sub-cards (test-equipo-pdf.js). */
+check('hay 14 secciones seleccionables', I.SECCIONES.length === 14, String(I.SECCIONES.length));
 check('las claves para scouting vienen premarcadas',
   ['ficha', 'insight', 'personalidad', '4factores'].every(id => I.SECCIONES.find(s => s.id === id).pre));
 check('las secundarias vienen desmarcadas',
@@ -21,7 +21,7 @@ check('ficha e insight son virtuales (no son un tab entero)',
   I.SECCIONES.find(s => s.id === 'ficha').virtual === 'ficha' &&
   I.SECCIONES.find(s => s.id === 'insight').virtual === 'insight');
 check('el resto mapea a un tab real',
-  I.SECCIONES.filter(s => s.tab).every(s => ['general','personalidad','4factores','condicion','ofensiva','defensiva','plantel','pbp','pbp-tiro','partidos'].indexOf(s.tab) !== -1));
+  I.SECCIONES.filter(s => s.tab).every(s => ['general','personalidad','4factores','condicion','ofensiva','defensiva','plantel','pbp','pbp-tiro','partidos','diagnostico','resumen'].indexOf(s.tab) !== -1));
 check('no hay ids duplicados', new Set(I.SECCIONES.map(s => s.id)).size === I.SECCIONES.length);
 
 const sel = I.elegidas();

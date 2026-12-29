@@ -151,6 +151,11 @@ function crearApp(opciones) {
   const estados = require('./rutas/estados.js');
   app.get('/api/v1/estados/:clubId/:categoria', responder(estados.manejarEstados));
   app.post('/api/v1/estados/:clubId/:categoria', responder(estados.manejarEstadosEscribir));
+  /* El tablero del Resumen de cada persona, para que la siga entre
+     dispositivos. Fuera de la lista blanca de cortesía, a propósito. */
+  const tablero = require('./rutas/tablero.js');
+  app.get('/api/v1/tablero/:clubId', responder(tablero.manejarTablero));
+  app.post('/api/v1/tablero/:clubId', responder(tablero.manejarTableroEscribir));
   /* Los ciclos de 4 partidos sellados (Ciclos, fase 4). */
   const ciclos = require('./rutas/ciclos.js');
   app.get('/api/v1/ciclos/:clubId/:categoria', responder(ciclos.manejarCiclos));

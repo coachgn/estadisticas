@@ -1841,3 +1841,45 @@ Rediseño de la card de **Quintetos** de Equipos sobre la página de referencia 
 - Sin tramos, quedan las tablas de siempre.
 
 **Verificación.** Se verificó en el navegador con el paquete regenerado de Jujuy, en una página de prueba local. NO se verificó dentro de la app con login ni en el PDF.
+
+## 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27)
+
+El Momentum del post-partido lista los parciales del partido: **ráfagas nuestras** («Lo que nos hizo despegar») y **baches y ráfagas del rival** («Lo que nos frenó»), con la consecuencia directa de cada acción. Rige la regla madre del punto 4 (`datos-y-motor.md`).
+
+**Definición.** El tramo va desde el último punto propio (o el inicio) hasta el siguiente (o el final); los libres cuentan; se recorre `seg.acciones` por ORDEN. Entra todo parcial de 8 puntos o más sin respuesta, **sin piso de tiempo**; fuerte, 10 o más. El de 180 s o más es **Bache** (`largo` 1); el corto, «Ráfaga del rival».
+
+**Lo medido** (826 lados de LAB Norte, Conferencia Norte y Jujuy): 1.060 tramos largos (mismos límites que antes) y 1.120 cortos; 2,6 tramos por partido entre los dos lados. El 24,8 % de los puntos queda en `suelto`: 13,8 % responde a una canasta propia, 3,9 % es otra anotación seguida, 3,5 % sin acción atribuible, 2 % arranque de cuarto, 0,9 % un último libre errado, 0,4 % técnicas y 0,3 % arranque del partido.
+
+**Lo medido sobre 601 partidos con el corte de 3 minutos** (sigue valiendo para el bache): 0,61 a 0,77 por equipo y partido; la mayoría aparece también por azar; no es un rasgo estable del equipo. **Sin ranking, sin etiqueta y sin alerta en Scouting.**
+
+**Contrato** · `partidosPbp[].baches` (`motorstats-ingestion/src/pbp/baches.js`), opcional; sin él o roto, el panel no muestra nada:
+
+```
+{ v:1, cons:1, corte:{seg:180, pts:8, ptsFuerte:10},
+  partido:{ favor:{pp,t3,t2,tt,tl}, contra:{...} },
+  lista:[{ lado:'propio'|'rival', t0, t1, pts, fuerte, largo:1|0,
+    fin:[[PP|T3|T2|TT|TL, k, franja, cons]],
+    puntos:[[k, pts, origen, kAst, s]]  // libre: [k, 1, 'TL', -1, null, origenDeLaPosesión|null]
+    suelto:[[i, motivo, finalesAntes]]  // CANASTA suma [.., k, '1P'|'2P'|'3P', reboteOfensivoRival 0|1]; LIBRE suma [.., k]
+    tiros:{favor:[i], contra:[i]} | null,
+    tm:[{ t, propio:1|0, pts, salida, sin, ptsDesp }],
+    corte:{ k, pts, t, tipo:1P|2P|3P, origen, s, fam, kAst } | null }] }
+cons = { p:[índices de puntos], sig:'PTS'|'RO'|'SIN'|'FIN'|null, r, tap:0|1, r2 (solo con tap), s, vivo (solo PP) }
+origen = ROBO|RD|RO|SAQUE|MUERTA|FALTA|PERIODO|TL|null
+motivo = CANASTA|LIBRE|TECNICA|CUARTO|ARRANQUE|SEGUIDA|SIN
+```
+
+- `lado` es quién NO anotó. `k`/`kAst`/`r`/`r2` indexan `ids` (-1 sin dato), `franja` 0..2 o -1.
+- **Invariante** (con test): cada índice de `puntos` está exactamente una vez, en un `cons.p` o en `suelto`, y la suma es `pts`.
+- **Formato:** el panel decide por `cons:1` en la raíz, también con la lista vacía.
+- **Tiro tapado (`TT`).** La fuente casi siempre carga TAPON-COMETIDO/RECIBIDO sin el errado: se suma como final si el jugador de TAPON-RECIBIDO no tiene un errado a 3 s o menos. Con un errado de OTRO a 3 s: si hubo rebote ofensivo en el medio son dos tiros; si no, es el mismo mal cargado y no se suma ni se marca. Si la jugada con pelota de justo antes de la tapa es un errado del MISMO jugador a 10 s o menos (tapa cargada tarde), es ese tiro: se marca ahí y no suma. COMETIDO y RECIBIDO a 5 s o menos sin otra tapa en el medio son una sola. Solo COMETIDO: `k` -1. Cuenta en `partido.tt` con la misma regla. El reloj de posesión no lo ve: franja -1. Los límites de los tramos no cambian.
+- **Consecuencia directa:** los puntos del otro equipo en la PRIMERA posesión suya que sigue (con sus rebotes ofensivos y sus libres). Corta otro final nuestro, una recuperación o rebote nuestro, o el cambio de cuarto. Después de una canasta suya solo entra el libre adicional (mismo tirador, un solo viaje, un solo libre). Los 27 s corren desde que ellos tienen la pelota (rebote, recuperación o falta recibida); si el tope corta, `sig` es null, nunca `SIN`. Los libres de una técnica (TECNICA, TECNICA-E, TBANQUILLO) van a `suelto`: son los del otro equipo en ese segundo, sin los que el marcador de viaje del crudo declara de 2 o 3 (`2-TIROS-LIBRES`, falta común) y nunca más que las técnicas cobradas.
+- **Motivo de un suelto:** `CANASTA` = lo último fue una anotación nuestra (con la marca de rebote ofensivo del rival en el medio); `LIBRE` = erramos el último libre de un viaje que sí tuvo puntos (no es un final). En los dos, a más de 27 s del punto es `SIN`.
+- `sig`: `RO` = seguimos atacando; `SIN` = el rival atacó y no anotó; `FIN` = terminó el cuarto o el partido antes; `null` = no se puede saber («sin dato»).
+- `vivo` = hubo recuperación del rival a 3 s o menos, cargada antes o después de la pérdida; o si la próxima jugada con pelota es esa recuperación, o si lo que siguió salió «tras robo»; si no, «pelota muerta».
+- **«Final sin puntos»** = pérdida, tiro de campo errado o tapado, o viaje a la línea sin ningún libre; un rebote ofensivo propio suma otro final. **El libre adicional errado no es un final** (mismo segundo que la canasta, o un solo libre del mismo jugador a 6 s o menos sin ataque del rival en el medio). La autoasistencia va con `kAst` -1.
+- **Cómo se destrabó:** cada minuto pedido con la salida (primer final del equipo seco después), lo que siguió y la canasta que lo cortó. `dir` 1 solo si entre el minuto y ese final el otro no tuvo final ni puntos y no cambió el período. **No se dice que el minuto funcionó o no.** Caso de control en `test-baches.js`: `2026-12-17T2130_112674-114853` (LAB Norte), tramo 5:40 → 2:39 del 2.º cuarto.
+
+**Panel** (`sgadd-pbp.js`: `bachesDe`, `bachesHtml`, `carrilBaches`). Resumen en una línea (cada parcial, sin sumarlos) y debajo lo accionable por regla fija («De nuestros errores, los que más nos costaron» (tipo de final, sin juntar los tiros errados) y «De lo que hicimos bien, lo que más nos dio» (vía), con sus puntos sobre el total de ese lado; de dos empatados se nombran los dos, con tres o más o con 0 no se dice), dos grupos (abierta la primera tarjeta de cada uno) y la tira numerada bajo el gráfico con los mismos números. Bache o ráfaga del rival: «Qué hicimos y qué nos costó» (por tipo de final, acción por acción, con la suma), «De dónde salieron sus puntos» y «Por jugador» (con 2 o más finales; la nota: también depende de cómo se defendió). Ráfaga nuestra: «Cómo la construimos» y «Quiénes la hicieron». Las filas van en el orden en que pasó, con cada punto suelto y su motivo. Canchas y «Contra el partido», plegadas y en la misma fila. En papel: dos columnas, se parte entre sub-bloques y filas (el 17/12 entra en 3 hojas, letra mínima de 9 px medida en la app; los selectores llevan `body.modo-partido-print #detallePartido` porque si no les ganan las reglas `.text-[11px]` del informe). Un paquete sin `cons` se muestra como antes.
+
+**Falta subir los paquetes** (requiere OK): hasta que la ingesta los regenere y se suban a KV, ningún cliente ve el bloque. La card del informe de ciclo es la segunda entrega.

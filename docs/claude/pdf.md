@@ -2075,6 +2075,13 @@ sus 8 ejes; pegado a la portada fluye sin salto, y el radar no se parte por la
 regla general de `[data-subcard]`. Cubierto en `test-equipo-pdf.js` (7 y 8).
 ---
 
+### El informe completo y paginado (punto 195, vuelta 7)
+
+- **Cobertura:** todo bloque con título propio en pantalla tiene su tilde. «Resumen» (8 widgets), «Diagnóstico» (sección propia, ya no va en la ficha general) y «Partidos»; las cards que juntaban dos bloques se partieron. Un tablero guardado con un id viejo se convierte en sus piezas (`IDS_VIEJOS` en `sgadd-resumen.js`; `MAX_WIDGETS` 64). Chequeo automático: `titulosSueltos` en `test-resumen.js` y `test-pbp.js`, con lista explícita de permitidos.
+- **Modal:** árbol propio con casilla de tres estados, secciones plegadas («3 de 6»), atajos «Diagnóstico» y «Resumen», «Generar» apagado sin cards y motivo en lo que este equipo no tiene (se sondea armando todo oculto). La selección vive en memoria, no se guarda.
+- **Papel:** contraste >= 4,5 (los pasteles y lo atenuado se oscurecen), sin controles ni ayudas de pantalla (`paraPapel`, `sinAyudas`), piezas con su marco, cada franja del mapa en su hoja. Los saltos de hoja llevan `:has()` para no dejar hojas vacías con una sola card elegida. Todo `<details>` se abre antes de imprimir: uno cerrado mide cero y su texto desbordaba a una hoja en blanco.
+- **No alcanzado:** el informe completo con la capa de play-by-play queda en 26 hojas A3 (el pedido era 22 o menos). Lo que lo estira son los tres mapas por franja a >= 8 pt, el Resumen y el Diagnóstico con la matriz.
+
 ## 141. CONCLUSIONES CLÍNICAS, EQUIPOS EN BENTO Y LA TERNA DEL PDF (2026-10-26)
 
 Assets en `?v=308`. `test-conclusiones.js` fija todo.
