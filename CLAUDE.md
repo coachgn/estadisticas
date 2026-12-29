@@ -115,10 +115,10 @@ node test-ciclosadmin.js   #  58 tests · la gestión de ciclos (Ciclos, fase 5)
 node test-ciclospublicar.js #  73 tests · publicar y enviar el ciclo (Ciclos, fase 6): el mail MIME con el PDF adjunto, el informe HTML autónomo,
                            #             /api/v1/ciclos/.../publicar solo ADMIN (ensayo, HSETNX, reintento de fallidos, el PDF que no compila) y el paquete de ciclos del cliente ORO sin la capa pbp
 
-node test-cicloinforme.js  #  72 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
+node test-cicloinforme.js  #  106 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
                            #             y las 6 secciones sobre el paquete REAL de LAB 2026-27 si está en la máquina (punto 165)
 
-node test-pbp.js           # 437 tests · la capa de laboratorio de play-by-play: el catálogo,
+node test-pbp.js           # 445 tests · la capa de laboratorio de play-by-play: el catálogo,
                            #             /api/v1/pbp, la pestaña y la card que no aparecen sin ella,
                            #             la geometría de zonas, los diagnósticos sobre la cancha y el cruce
                            #             · el bloque opcional de secciones del paquete (punto 83)
@@ -422,7 +422,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=422`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=423`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

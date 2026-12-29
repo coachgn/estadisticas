@@ -1983,11 +1983,14 @@ const SGADD_PBP = (function () {
     return b.lista.every(sano) ? b : null;
   }
 
+  /** Primero los baches, después los fuertes, después por puntos (paquete con `cons`). */
+  const ordenTramos = (a, c) => (c.largo - a.largo) || (c.fuerte - a.fuerte) || (c.pts - a.pts);
+
   /** El orden de las tarjetas y sus números. Con `cons`: primero las ráfagas nuestras y
       después lo que nos frenó (los baches antes); sin él, baches antes que ráfagas. */
   function bachesOrdenados(b) {
     const nuevo = bachesNuevo(b);
-    const orden = (a, c) => (nuevo ? c.largo - a.largo : 0) || (c.fuerte - a.fuerte) || (c.pts - a.pts) || (a.t0 - c.t0);
+    const orden = (a, c) => (nuevo ? ordenTramos(a, c) : (c.fuerte - a.fuerte) || (c.pts - a.pts)) || (a.t0 - c.t0);
     const de = (lado) => b.lista.filter((x) => x.lado === lado).sort(orden);
     return nuevo ? de('rival').concat(de('propio')) : de('propio').concat(de('rival'));
   }
@@ -2022,6 +2025,102 @@ const SGADD_PBP = (function () {
   function instante(t, esFin) {
     const q = periodoDeT(esFin ? Math.max(0, t - 0.001) : t);
     return { rot: q.rot, reloj: mmss(esFin ? q.resta - 0.001 : q.resta) };
+  }
+
+  /* ---- LOS NÚMEROS DE LOS PARCIALES · una sola cuenta para el post-partido y
+     para la card del informe de ciclo (SGADD_CICLOINFORME). Todo lo de acá
+     pide un paquete con `cons`. */
+  const nPts = (n) => n + (n === 1 ? ' punto' : ' puntos');
+  const unidos = (x) => (x.length > 1 ? x.slice(0, -1).join(', ') + ' y ' + x[x.length - 1] : x.join(''));
+  const puntosDe = (t, indices) => indices.reduce((a, x) => a + t.puntos[x][1], 0);
+  /* Por dónde llegó lo que hicimos en una ráfaga nuestra. */
+  const VIAS = [
+    ['robo', 'robo', 'robos', (f) => f[0] === 'PP' && f[3].vivo],
+    ['rebote', 'rebote defensivo', 'rebotes defensivos', (f) => f[0] !== 'PP' && f[3].r >= 0],
+    ['muerta', 'pérdida suya sin robo', 'pérdidas suyas sin robo', (f) => f[0] === 'PP' && !f[3].vivo],
+    ['ro', 'rebote ofensivo de ellos', 'rebotes ofensivos de ellos', (f) => f[0] !== 'PP' && f[3].r < 0 && f[3].sig === 'RO'],
+    ['otro', 'error suyo sin rebote cargado', 'errores suyos sin rebote cargado', (f) => f[0] !== 'PP' && f[3].r < 0 && f[3].sig !== 'RO'],
+  ];
+
+  /** Cómo terminó el lado seco del tramo: por tipo de final (bache o ráfaga del rival) o por vía
+      (ráfaga nuestra), en el orden de la tabla, con cuántos fueron y los puntos que siguieron. PURA. */
+  function causasDe(t) {
+    const grupos = t.lado === 'rival' ? VIAS.map(([, uno, varios, sirve]) => [uno, varios, sirve])
+      : FIN_BACHE.map(([tipo, , uno, varios]) => [uno, varios, (f) => f[0] === tipo]);
+    return grupos.map(([uno, varios, sirve]) => {
+      const de = t.fin.filter(sirve);
+      return { uno, varios, n: de.length, pts: de.reduce((a, f) => a + puntosDe(t, f[3].p), 0) };
+    }).filter((x) => x.n);
+  }
+
+  /** Las dos frases por regla fija sobre una lista de tramos (de un partido o de varios): el error
+      que más nos costó y lo que hicimos bien que más nos dio. De dos empatados se nombran los dos;
+      tres o más empatados, o sin puntos, no se dice nada. PURA. */
+  function clavesDeParciales(tramos) {
+    const nuestras = tramos.filter((t) => t.lado === 'rival');
+    const baches = tramos.filter((t) => t.lado === 'propio' && t.largo);
+    const cortas = tramos.filter((t) => t.lado === 'propio' && !t.largo);
+    const frenos = baches.concat(cortas);
+    const elMayor = (de, opciones) => {
+      const v = opciones.map(([nombre, sirve]) => ({ nombre, pts: de.reduce((a, t) => a + t.fin.filter(sirve).reduce((s, f) => s + puntosDe(t, f[3].p), 0), 0) }))
+        .sort((x, y) => y.pts - x.pts);
+      const arriba = v.length && v[0].pts > 0 ? v.filter((x) => x.pts === v[0].pts) : [];
+      return arriba.length === 1 || arriba.length === 2 ? { nombre: unidos(arriba.map((x) => x.nombre)), pts: arriba[0].pts, dos: arriba.length === 2 } : null;
+    };
+    const cuanto = (x, de, rival) => {
+      const total = de.reduce((a, t) => a + t.pts, 0);
+      return x.dos ? `${nPts(x.pts)} cada uno de los ${total}${rival}` : `${x.pts} de los ${total} ${total === 1 ? 'punto' : 'puntos'}${rival}`;
+    };
+    const en = (n, uno, varios) => (n === 1 ? 'en ' + uno : 'en ' + varios.replace('#', n));
+    const costo = elMayor(frenos, FIN_BACHE.map(([tipo, , , varios]) => [varios, (f) => f[0] === tipo]));
+    const dio = elMayor(nuestras, VIAS.map(([, , varios, sirve]) => [varios, sirve]));
+    const donde = !cortas.length ? en(baches.length, 'el bache', 'los # baches')
+      : (!baches.length ? en(cortas.length, 'la ráfaga del rival', 'las # ráfagas del rival') : en(frenos.length, '', 'los # parciales del rival'));
+    return [costo ? `De nuestros errores, los que más nos costaron: ${costo.nombre}, ${cuanto(costo, frenos, ' del rival')} ${donde}.` : '',
+      dio ? `De lo que hicimos bien, lo que más nos dio: ${dio.nombre}, ${cuanto(dio, nuestras, '')}${dio.dos ? ',' : ''} ${en(nuestras.length, 'la ráfaga', 'las # ráfagas')}.` : ''].filter(Boolean);
+  }
+
+  /** NUESTRO quinteto con más tiempo dentro de la ventana (el rival puede haber cambiado). PURA. */
+  function quintetoNuestro(pp, t0, t1) {
+    if (!hayTramos(pp)) return null;
+    const acc = new Map();
+    pp.tramos.forEach((x) => {
+      const seg = Math.min(x[1], t1) - Math.max(x[0], t0);
+      if (seg <= 0 || !Array.isArray(x[2]) || x[2].length !== 5) return;
+      const ks = x[2].slice().sort((a, b) => a - b), key = ks.join(',');
+      const q = acc.get(key) || { ks, seg: 0 };
+      q.seg += seg; acc.set(key, q);
+    });
+    let mejor = null;
+    acc.forEach((q) => { if (!mejor || q.seg > mejor.seg) mejor = q; });
+    return mejor;
+  }
+
+  /** Los parciales de un partido ya armados, con nombres, en el orden de las tarjetas. Sin el campo,
+      roto o de un paquete viejo → null (sin dato, que no es lo mismo que cero). PURA. */
+  function parcialesDeBaches(paq, pp) {
+    const b = bachesDe(pp);
+    if (!b || !bachesNuevo(b)) return null;
+    const quien = (k) => (k >= 0 && (pp.ids || [])[k] != null ? etiquetaJ(paq, pp, k) : 'sin jugador');
+    const lista = bachesOrdenados(b).map((t) => {
+      const porMotivo = new Map();
+      t.suelto.forEach((v) => porMotivo.set(v[1], (porMotivo.get(v[1]) || 0) + t.puntos[v[0]][1]));
+      const q = quintetoNuestro(pp, t.t0, t.t1);
+      return {
+        tramo: t,
+        tipo: t.lado === 'rival' ? 'nuestra' : (t.largo ? 'bache' : 'rival'),
+        nombre: nombreTramo(t),
+        fuerte: t.fuerte, pts: t.pts, t0: t.t0, t1: t.t1,
+        parcial: t.lado === 'rival' ? t.pts + '-0' : '0-' + t.pts,
+        inicio: instante(t.t0, false), fin: instante(t.t1, true), dura: mmss(t.t1 - t.t0),
+        causas: causasDe(t).sort((x, y) => y.pts - x.pts),
+        sueltos: Array.from(porMotivo, ([motivo, pts]) => ({ motivo, pts })).sort((x, y) => y.pts - x.pts),
+        quinteto: q ? { nombres: q.ks.map(quien), tiempo: mmss(q.seg) } : null,
+        /* `quien` null = la fuente no dice quién; lo redacta quien lo muestra. */
+        corte: t.corte ? { quien: t.corte.k >= 0 && (pp.ids || [])[t.corte.k] != null ? quien(t.corte.k) : null, tipo: t.corte.tipo } : null,
+      };
+    });
+    return { corte: b.corte, lista };
   }
 
   function canchaTramo(pp, indices, clave, rotulo) {
@@ -2146,8 +2245,6 @@ const SGADD_PBP = (function () {
     };
 
     /* ---- La consecuencia directa de cada acción (paquete con `largo`) ---- */
-    const nPts = (n) => n + (n === 1 ? ' punto' : ' puntos');
-    const sumaDe = (t, indices) => indices.reduce((a, x) => a + t.puntos[x][1], 0);
     /* «doble de X, con pase de Y y 1 libre de X». */
     const loAnotado = (t, indices) => {
       const partes = [], libres = new Map();
@@ -2226,33 +2323,15 @@ const SGADD_PBP = (function () {
       return `<ul class="bache-acciones mt-1">${filas.join('')}</ul>`;
     };
     const laSuma = (t) => {
-      const suma = t.fin.reduce((a, f) => a + sumaDe(t, f[3].p), 0) + sumaDe(t, t.suelto.map((v) => v[0]));
+      const suma = t.fin.reduce((a, f) => a + puntosDe(t, f[3].p), 0) + puntosDe(t, t.suelto.map((v) => v[0]));
       return `<p class="text-[11px] dato-sec mt-1" data-suma="1">Suma: <span class="font-mono">${suma}</span> de <span class="font-mono">${t.pts}</span> puntos.</p>`;
     };
     const subtitulo = (x) => `<p class="bache-titulo text-[10px] uppercase tracking-wider text-muted mt-2">${x}</p>`;
     const total = (de, uno, varios, pts, sufijo) => `<li class="text-xs text-white"><b>${de} ${de === 1 ? uno : varios} → ${nPts(pts)}${sufijo}</b></li>`;
 
-    const VIAS = [
-      ['robo', 'robo', 'robos', (f) => f[0] === 'PP' && f[3].vivo],
-      ['rebote', 'rebote defensivo', 'rebotes defensivos', (f) => f[0] !== 'PP' && f[3].r >= 0],
-      ['muerta', 'pérdida suya sin robo', 'pérdidas suyas sin robo', (f) => f[0] === 'PP' && !f[3].vivo],
-      ['ro', 'rebote ofensivo de ellos', 'rebotes ofensivos de ellos', (f) => f[0] !== 'PP' && f[3].r < 0 && f[3].sig === 'RO'],
-      ['otro', 'error suyo sin rebote cargado', 'errores suyos sin rebote cargado', (f) => f[0] !== 'PP' && f[3].r < 0 && f[3].sig !== 'RO'],
-    ];
-    const queNosCosto = (t) => {
-      const totales = FIN_BACHE.map(([tipo, , uno, varios]) => {
-        const de = t.fin.filter((f) => f[0] === tipo);
-        return de.length ? total(de.length, uno, varios, de.reduce((a, f) => a + sumaDe(t, f[3].p), 0), ' del rival') : '';
-      }).join('');
-      return `<div data-bache-costo="1">${subtitulo('Qué hicimos y qué nos costó')}<ul>${totales}</ul>${enOrden(t, accionNuestra)}${laSuma(t)}</div>`;
-    };
-    const comoLaConstruimos = (t) => {
-      const totales = VIAS.map(([, uno, varios, sirve]) => {
-        const de = t.fin.filter(sirve);
-        return de.length ? total(de.length, uno, varios, de.reduce((a, f) => a + sumaDe(t, f[3].p), 0), '') : '';
-      }).join('');
-      return `<div data-bache-construccion="1">${subtitulo('Cómo la construimos')}<ul>${totales}</ul>${enOrden(t, accionSuya)}${laSuma(t)}</div>`;
-    };
+    const porTotales = (t, sufijo) => causasDe(t).map((c) => total(c.n, c.uno, c.varios, c.pts, sufijo)).join('');
+    const queNosCosto = (t) => `<div data-bache-costo="1">${subtitulo('Qué hicimos y qué nos costó')}<ul>${porTotales(t, ' del rival')}</ul>${enOrden(t, accionNuestra)}${laSuma(t)}</div>`;
+    const comoLaConstruimos = (t) => `<div data-bache-construccion="1">${subtitulo('Cómo la construimos')}<ul>${porTotales(t, '')}</ul>${enOrden(t, accionSuya)}${laSuma(t)}</div>`;
 
     const deDonde = (t, nuestros, conGenero) => {
       const suma = (de) => de.reduce((a, q) => a + q[1], 0);
@@ -2282,7 +2361,7 @@ const SGADD_PBP = (function () {
       const m = new Map();
       t.fin.forEach((f) => {
         const x = m.get(f[1]) || { k: f[1], n: 0, pts: 0 };
-        x.n++; x.pts += sumaDe(t, f[3].p); m.set(f[1], x);
+        x.n++; x.pts += puntosDe(t, f[3].p); m.set(f[1], x);
       });
       const filas = Array.from(m.values()).sort((a, c) => (c.n - a.n) || (c.pts - a.pts))
         .map((x) => renglon(`<b>${quien(x.k)}</b>: ${x.n} ${x.n === 1 ? 'final' : 'finales'} · ${nPts(x.pts)} del rival después`)).join('');
@@ -2348,29 +2427,10 @@ const SGADD_PBP = (function () {
       const nuestras = lista.filter((t) => t.lado === 'rival');
       const baches = lista.filter((t) => t.lado === 'propio' && t.largo);
       const cortas = lista.filter((t) => t.lado === 'propio' && !t.largo);
-      const unidos = (x) => (x.length > 1 ? x.slice(0, -1).join(', ') + ' y ' + x[x.length - 1] : x.join(''));
       const parcial = (de, propio) => de.length + (de.length ? ' (' + unidos(de.map((t) => (propio ? t.pts + '-0' : '0-' + t.pts))) + ')' : '');
-      /* Lo accionable, por regla fija: lo que más puntos suma entre los
-         tramos de un lado. De a dos empatados se nombran los dos; tres o más
-         empatados, o sin puntos, no se dice nada. */
       const frenos = baches.concat(cortas);
-      const elMayor = (tramos, opciones) => {
-        const v = opciones.map(([nombre, sirve]) => ({ nombre, pts: tramos.reduce((a, t) => a + t.fin.filter(sirve).reduce((s, f) => s + sumaDe(t, f[3].p), 0), 0) }))
-          .sort((x, y) => y.pts - x.pts);
-        const arriba = v.length && v[0].pts > 0 ? v.filter((x) => x.pts === v[0].pts) : [];
-        return arriba.length === 1 || arriba.length === 2 ? { nombre: unidos(arriba.map((x) => x.nombre)), pts: arriba[0].pts, dos: arriba.length === 2 } : null;
-      };
-      const cuanto = (x, tramos, rival) => {
-        const total = tramos.reduce((a, t) => a + t.pts, 0);
-        return x.dos ? `${nPts(x.pts)} cada uno de los ${total}${rival}` : `${x.pts} de los ${total} ${total === 1 ? 'punto' : 'puntos'}${rival}`;
-      };
-      const en = (n, uno, varios) => (n === 1 ? 'en ' + uno : 'en ' + varios.replace('#', n));
-      const costo = elMayor(frenos, FIN_BACHE.map(([tipo, , , varios]) => [varios, (f) => f[0] === tipo]));
-      const dio = elMayor(nuestras, VIAS.map(([, , varios, sirve]) => [varios, sirve]));
-      const donde = !cortas.length ? en(baches.length, 'el bache', 'los # baches')
-        : (!baches.length ? en(cortas.length, 'la ráfaga del rival', 'las # ráfagas del rival') : en(frenos.length, '', 'los # parciales del rival'));
-      const accionable = [costo ? `De nuestros errores, los que más nos costaron: ${costo.nombre}, ${cuanto(costo, frenos, ' del rival')} ${donde}.` : '',
-        dio ? `De lo que hicimos bien, lo que más nos dio: ${dio.nombre}, ${cuanto(dio, nuestras, '')}${dio.dos ? ',' : ''} ${en(nuestras.length, 'la ráfaga', 'las # ráfagas')}.` : ''].filter(Boolean)
+      /* Lo accionable, por regla fija. */
+      const accionable = clavesDeParciales(lista)
         .map((x) => `<p class="text-xs text-white" data-bache-clave="1">${x}</p>`).join('');
       const grupo = (clave, titulo, lados, vacio) => `<div class="mt-3" data-bache-grupo="${clave}">
         <h6 class="text-xs font-bold text-white">${titulo}</h6>
@@ -4498,7 +4558,7 @@ const SGADD_PBP = (function () {
   if (typeof window !== 'undefined' && window.addEventListener && typeof document !== 'undefined') {
     let cerradas = [];
     window.addEventListener('beforeprint', () => {
-      cerradas = Array.prototype.slice.call(document.querySelectorAll('.pbp-bloque details:not([open]), details.bache-card:not([open]), details.bache-card details:not([open])'));
+      cerradas = Array.prototype.slice.call(document.querySelectorAll('.pbp-bloque details:not([open]), details.bache-card:not([open]), details.bache-card details:not([open]), details.ci-bvm:not([open])'));
       cerradas.forEach(d => d.setAttribute('open', ''));
     });
     window.addEventListener('afterprint', () => { cerradas.forEach(d => d.removeAttribute('open')); cerradas = []; });
@@ -4510,7 +4570,7 @@ const SGADD_PBP = (function () {
     rotacionesCard, diagnosticoZonas, diagnosticoJugador, cruceZonas, diagnosticoRival, rivalFriasHtml, espacioRival, fodaPbp, cuartosPatrones, juegoPorCuartoHtml, cuartosCruzadoHtml, espacioCuartos, marcasDiagnostico, lecturaTactica, colorDelta, varaHex,
     activa, espacio, espacioJugador, espacioQuintetosJugador, quintetosJugador, onOffDe, avisoSinCapa, espacioRendimiento, espacioConclusiones, montarPendientes, activar, apellido, pedir, _cache: cache,
     partidoDe, mapaPartido, momentumPartido, quintetosPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
-    quiebres, quiebresHtml, bachesDe, bachesHtml, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
+    quiebres, quiebresHtml, bachesDe, bachesHtml, parcialesDeBaches, clavesDeParciales, causasDe, quintetoNuestro, ordenTramos, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
     relojTabla, relojIdentidad, relojPerfilJugador, relojEquipo, relojJugador, relojPartido, relojReparto, FRANJAS_RELOJ,
     relojScouting, relojQuienes, relojMetodologiaHtml, relojAyuda, METODOLOGIA_RELOJ, RELOJ_MINIMOS, FUERA_DE_FRANJA,
     relojSintesis, relojBarras, relojMapaTiro, relojCeldas, relojMapas, relojTendencias, relojTendenciasHtml, paqFranja,

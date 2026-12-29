@@ -1371,6 +1371,10 @@ function paquete(equipo) {
     }
   }
 
+  /* La huella del post-partido, tomada de la versión publicada antes de la card del ciclo. Si el
+     cambio del bloque es a propósito, se actualiza acá. */
+  const huella = (x) => require('crypto').createHash('sha256').update(x).digest('hex').slice(0, 16);
+
   /* ===== Baches y ráfagas en el momentum (punto 194) */
   {
     console.log('\n── Baches y ráfagas del post-partido');
@@ -1456,6 +1460,9 @@ function paquete(equipo) {
     const malo = Object.assign({}, nombres, { 100: ['<img src=x onerror=1>, Z', '9'] });
     const hm = P.bachesHtml({ equipo: '<b>P</b>', jugadores: {}, liga: {} }, Object.assign({}, pp, { nombres: malo, rival: '<i>R</i>' }), null);
     check('todo texto del paquete va escapado', !/<img src=x|<b>P<\/b>|<i>R<\/i>/i.test(hm) && /&lt;img/i.test(hm) && /&lt;i&gt;R/.test(hm));
+
+    check('post-partido (paquete sin cons): el HTML no cambió un byte al sacar las cuentas afuera', huella(h + soloR) === '4bb8b27b2416b346', huella(h + soloR));
+    check('sin cons no hay parciales para el ciclo (sin dato, no cero)', P.parcialesDeBaches(paq, pp) === null && P.parcialesDeBaches(paq, sinCampo) === null);
 
     const sinId = (x) => x.replace(/mo-\d+/g, 'mo-N');
     const m0 = sinId(P.momentumPartido(paq, sinCampo, null));
@@ -1592,6 +1599,15 @@ function paquete(equipo) {
       rotos.map(t => P.bachesDe(Object.assign({}, pp, { baches: campo([t, corta]) })) === null));
     const malo = Object.assign({}, nombres, { 107: ['<img src=x onerror=1>, Z', '9'] });
     const hm = P.bachesHtml({ equipo: '<b>P</b>', jugadores: {}, liga: {} }, Object.assign({}, x, { nombres: malo, rival: '<i>R</i>' }), null);
+    check('post-partido (paquete con cons): el HTML no cambió un byte al sacar las cuentas afuera', huella(h + solo + r + vacio + clave(dosBaches).join()) === '639f2bbfbd901dd5', huella(h + solo + r + vacio + clave(dosBaches).join()));
+    const pt = Object.assign({}, x, { tramos: [[0, 300, [0, 1, 2, 3, 4], [6, 7, 8, 9, 10], 0, 0, 1], [300, 2400, [0, 1, 2, 3, 5], [6, 7, 8, 9, 11], 0, 0, 1]] });
+    const pz = P.parcialesDeBaches(paq, pt);
+    check('parciales para el ciclo: mismo orden que las tarjetas, con tipo y parcial', pz && pz.lista.map(q => q.tipo + ' ' + q.parcial).join() === 'nuestra 9-0,bache 0-10,rival 0-8' && pz.corte.pts === 8, pz && pz.lista.map(q => q.tipo + ' ' + q.parcial));
+    const b0 = pz.lista[1];
+    check('causas ordenadas por puntos, con las cuentas de «qué nos costó»', b0.causas.map(c => c.n + ' ' + c.varios + ' ' + c.pts).join() === '2 pérdidas 3,1 triples errados 3,1 dobles errados 0,2 tiros tapados 0,1 viajes de libres errados 0', b0.causas);
+    check('sueltos sumados por motivo y la suma cierra', b0.sueltos.map(v => v.motivo + ' ' + v.pts).join() === 'CANASTA 2,TECNICA 2' && b0.causas.reduce((a, c) => a + c.pts, 0) + b0.sueltos.reduce((a, v) => a + v.pts, 0) === b0.pts, b0.sueltos);
+    check('nuestro quinteto con más tiempo en el tramo, con su tiempo', b0.quinteto.tiempo === '2:32' && b0.quinteto.nombres.join() === '#4 Propio0,#5 Propio1,#6 Propio2,#7 Propio3,#9 Propio5' && P.quintetoNuestro(pp, 0, 0) === null, b0.quinteto);
+    check('las dos frases del ciclo son las del post-partido', P.clavesDeParciales(P.bachesDe(x).lista).join(' | ') === clave(h).join(' | '), P.clavesDeParciales(P.bachesDe(x).lista));
     check('escapado, sin undefined ni NaN ni porcentajes', !/<img src=x|<b>P<\/b>|<i>R<\/i>/i.test(hm) && !/undefined|NaN|%/.test(h));
   }
 

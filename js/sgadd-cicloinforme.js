@@ -390,7 +390,7 @@ const SGADD_CICLOINFORME = (function () {
     out.contexto = X;
     out.secciones = {
       principal: [cardResumen, cardMotor, cardCombustion, cardBalance, card4Factores, cardPartidos, cardProceso, cardTecho, cardMantener, cardFuga1, cardFuga2, cardFuga3],
-      equipos: [cardGeneral, cardHojaRuta, cardPersonalidad, cardReloj, cardMapa, cardRotacion, cardCuartos],
+      equipos: [cardGeneral, cardHojaRuta, cardPersonalidad, cardReloj, cardMapa, cardRotacion, cardCuartos, cardBaches],
       jugadores: [cardMatriz, cardCuadrantes, cardMinutos, cardDesempeno, cardMapasJugador, cardConsolidado, cardReestructura],
       clasificacion: [cardPosicion, cardEscenarios],
       fixture: [cardCalendario, cardSOS, cardDisponibilidad, cardProximo, cardVentanas],
@@ -1242,6 +1242,155 @@ const SGADD_CICLOINFORME = (function () {
       ${nota('Esperados = puntos que rendirían esos mismos tiros a la media de la liga en cada zona. La diferencia aísla la ejecución de la selección: la selección es buena cuando los esperados son altos y mala cuando son bajos. Los parciales salen del play-by-play (el suplementario va aparte); los tiros del 4.º incluyen los del suplementario.')}${preguntas}
       ${sostener || corregir ? `<div class="ci-rutas">${sostener}${corregir}</div>` : ''}`);
   }
+  /* ---- § Baches y ráfagas del ciclo (punto 194): qué parciales nos hicieron despegar y cuáles
+     nos frenaron. Los NÚMEROS son los del post-partido (SGADD_PBP.parcialesDeBaches): acá solo se
+     listan y se suman los tramos de los partidos del ciclo. Sin promedios, ranking ni metas. */
+  const PBP = () => {
+    if (typeof SGADD_PBP !== 'undefined') return SGADD_PBP;
+    try { return typeof require === 'function' ? require('./sgadd-pbp.js') : null; } catch (e) { return null; }
+  };
+  const VISIBLES_BACHES = 3;
+  const MOTIVO_SUELTO = {
+    propio: { CANASTA: 'después de canasta nuestra', LIBRE: 'tras errar el último libre', SEGUIDA: 'de otra anotación seguida de ellos' },
+    rival: { CANASTA: 'después de canasta de ellos', LIBRE: 'tras errar ellos el último libre', SEGUIDA: 'de otra anotación seguida nuestra' },
+    comun: { TECNICA: 'de técnica', CUARTO: 'al arrancar el cuarto', ARRANQUE: 'al arrancar el partido', SIN: 'sin acción atribuible' },
+  };
+  const puntos = (v) => v + (v === 1 ? ' punto' : ' puntos');
+  const listado = (x) => (x.length > 1 ? x.slice(0, -1).join(', ') + ' y ' + x[x.length - 1] : x.join(''));
+
+  /* El «·» se queda pegado a lo que le sigue: nunca cuelga al final de un renglón. */
+  const SEP = ' ·\u00a0';
+
+  /** La causa del tramo con su consecuencia. La que más puntos dio se dice SIEMPRE, con el total
+      del parcial a la vista; si un motivo suelto suma más que ella, va después. Sin ninguna con
+      puntos, los sueltos con su motivo. PURA. */
+  function causaDeParcial(x) {
+    const nuestra = x.tipo === 'nuestra', de = nuestra ? '' : ' del rival';
+    const lado = nuestra ? MOTIVO_SUELTO.rival : MOTIVO_SUELTO.propio;
+    const motivo = (v) => lado[v.motivo] || MOTIVO_SUELTO.comun[v.motivo];
+    const conPts = x.causas.filter((c) => c.pts > 0);
+    if (!conPts.length) return x.sueltos.map((v) => `${v.pts} de los ${x.pts} ${motivo(v)}`).join(SEP) || 'Sin una acción atribuible';
+    const max = conPts[0].pts;
+    const top = conPts.filter((c) => c.pts === max);
+    const cuantas = top.map((c) => `${c.n} ${c.n === 1 ? c.uno : c.varios}`);
+    const cuanto = `${max} de los ${x.pts} puntos${de}`;
+    const causa = top.length === 1 ? `${cuantas[0]} → ${cuanto}`
+      : top.length <= 3 ? `${listado(cuantas)} → ${cuanto} cada uno`
+        : `${cuanto} cada uno: ${listado(top.map((c) => c.varios))}`;
+    const suelto = x.sueltos[0];
+    return suelto && suelto.pts > max ? causa + SEP + suelto.pts + ' ' + motivo(suelto) : causa;
+  }
+
+  const rotuloPartido = (p) => dia(p.fecha) + ' ' + p.rival;
+  const cuartoCorto = (rot) => rot.replace('cuarto', 'c.').replace('suplementario', 'supl.');
+  const relojDe = (x) => `${cuartoCorto(x.inicio.rot)} ${x.inicio.reloj} → ${x.fin.rot === x.inicio.rot ? '' : cuartoCorto(x.fin.rot) + ' '}${x.fin.reloj}`;
+  /** El quinteto por apellido: el dorsal queda solo si dos se llaman igual (si no, son tres líneas en el celular). */
+  const cortos = (nombres) => {
+    const sin = nombres.map((x) => x.replace(/^#\S+ /, ''));
+    return sin.map((a, i) => (sin.indexOf(a) !== sin.lastIndexOf(a) ? nombres[i] : a));
+  };
+
+  function fichaBache(x) {
+    const nuestra = x.tipo === 'nuestra';
+    const verbo = nuestra || x.tipo === 'rival' ? ['lo cortó', 'cortarlo'] : ['lo destrabó', 'destrabarlo'];
+    const q = x.quinteto ? `${cortos(x.quinteto.nombres).map(esc).join(', ')} (${x.quinteto.tiempo})` : '';
+    const c = x.corte ? `${verbo[0]} ${x.corte.quien === null ? 'un jugador sin identificar' : esc(x.corte.quien)}` : `terminó el partido sin ${verbo[1]}`;
+    return `<div class="ci-bf ${x.tipo}"><p class="ci-bfa"><b class="${nuestra ? 'pos' : 'neg'}">${esc(x.nombre)} ${x.parcial}</b>${SEP}${esc(rotuloPartido(x.partido))}, <span>${relojDe(x)} (${x.dura})</span></p>
+      <p class="ci-bfb">${esc(causaDeParcial(x))}</p><p class="ci-bfc">${q ? q + '; ' + c : c.charAt(0).toUpperCase() + c.slice(1)}</p></div>`;
+  }
+
+  function columnaBaches(titulo, cls, lista, vacia) {
+    const fichas = lista.map(fichaBache), resto = fichas.slice(VISIBLES_BACHES);
+    /* El título va pegado a la primera ficha: en papel no puede quedar solo al pie de una hoja. */
+    return `<div class="ci-bcol"><div class="ci-bcab"><h5 class="${cls}">${titulo}</h5>${fichas[0] || `<p class="ci-vacio">${vacia}</p>`}</div>${fichas.slice(1, VISIBLES_BACHES).join('')}${resto.length
+      ? `<details class="ci-bvm"><summary>Ver ${resto.length === 1 ? 'el otro' : 'los otros ' + resto.length}</summary><div class="ci-bcol">${resto.join('')}</div></details>` : ''}</div>`;
+  }
+
+  /** La etiqueta de cada parcial va arriba (nuestro) o abajo (de ellos) de la tira; si dos caen
+      juntas, la segunda baja un renglón. 9 % es el ancho de «0-11» en una pantalla de 375 px. */
+  function carriles(lista, total) {
+    const ultimos = [];
+    const items = lista.slice().sort((a, b) => a.t0 - b.t0).map((x) => {
+      const c = Math.max(4.5, Math.min(95.5, 100 * (x.t0 + x.t1) / 2 / total));
+      let f = ultimos.findIndex((u) => c - u >= 9);
+      if (f < 0) f = ultimos.length;
+      ultimos[f] = c;
+      return { x, c, f };
+    });
+    return { items, n: ultimos.length };
+  }
+  const duracionDe = (pp, lista) => {
+    const q = Math.max(4, ...(pp.periodos || []).map((p) => p[0]), ...lista.map((x) => 4 + Math.ceil(Math.max(0, x.t1 - 2400) / 300)));
+    return 2400 + (q - 4) * 300;
+  };
+  const cortesDe = (total) => [600, 1200, 1800, 2400, 2700, 3000, 3300, 3600].filter((t) => t < total);
+  const pos = (v) => v.toFixed(2) + '%';
+
+  function tiraBaches(d, total, umbral) {
+    const p = d.p, res = p.resultado === 'G' ? 'ganado' : 'perdido';
+    const lista = d.lista.slice().sort((a, b) => a.t0 - b.t0);
+    const texto = `${rotuloPartido(p)}, ${res} ${p.final[0]}-${p.final[1]}: ` + (lista.length
+      ? lista.map((x) => `${x.nombre.toLowerCase()} ${x.parcial}, ${relojDe(x)}`).join('; ') : `sin parciales de ${umbral}-0`);
+    const etiquetas = (nuestras) => {
+      const c = carriles(lista.filter((x) => (x.tipo === 'nuestra') === nuestras), total);
+      return c.n ? `<div class="ci-bet ${nuestras ? 'arriba' : 'abajo'}" style="--n:${c.n}">${c.items.map((i) =>
+        `<span class="${nuestras ? 'pos' : 'neg'}" style="--x:${pos(i.c)};--f:${i.f}">${i.x.parcial}</span>`).join('')}</div>` : '';
+    };
+    /* Adentro de la tira se divide por la duración del partido: la tira YA mide dur/total. */
+    const cortes = cortesDe(d.dur).map((t) => `<i class="ci-bq" style="--x:${pos(100 * t / d.dur)}"></i>`).join('');
+    /* El filo izquierdo del color de la card separa dos parciales pegados: sin él se leían como uno solo. */
+    const bloques = lista.map((x) => `<i class="ci-bb ${x.tipo}" style="--a:${pos(100 * x.t0 / d.dur)};--w:${pos(100 * (x.t1 - x.t0) / d.dur)}"></i>`).join('');
+    return `<div class="ci-bp"><p class="ci-bph"><b>${esc(rotuloPartido(p))}</b> <span class="${p.resultado === 'G' ? 'pos' : 'neg'}">${esc(p.resultado)} ${p.final[0]}-${p.final[1]}</span>${lista.length ? '' : ` <span class="ci-mut">·\u00a0Sin parciales de ${umbral}-0</span>`}</p>
+      <div role="img" aria-label="${esc(texto)}">${etiquetas(true)}<div class="ci-bpst" style="--d:${pos(100 * d.dur / total)}">${cortes}${bloques}</div>${etiquetas(false)}</div></div>`;
+  }
+
+  function cardBaches(X) {
+    const P = PBP();
+    if (!P || !P.parcialesDeBaches) return '';
+    const pbp = new Map((X.g8 || []).map((g) => [String(g.id), g]));
+    const con = [], sin = [];
+    let corte = null;
+    (X.c.resultados.partidos || []).forEach((p) => {
+      const pp = pbp.get(String(p.id));
+      const r = pp ? P.parcialesDeBaches(X.paqC || X.paq, pp) : null;
+      if (!r) { sin.push(p); return; }
+      corte = corte || r.corte;
+      const lista = r.lista.map((x) => Object.assign({ partido: p }, x));
+      con.push({ p, lista, dur: duracionDe(pp, lista) });
+    });
+    if (!con.length) return '';
+    const todos = con.reduce((a, d) => a.concat(d.lista), []);
+    const de = (tipo) => todos.filter((x) => x.tipo === tipo);
+    /* Con partidos sin dato, todo lo que se afirma es sobre los que lo tienen. */
+    const falta = sin.length > 0;
+    const cuantos = falta ? SEP + con.length + ' de ' + (con.length + sin.length) + ' partidos' : '';
+    const conDato = con.length === 1 ? 'En el partido con dato' : 'En los ' + con.length + ' partidos con dato';
+    const vacia = (que) => (falta ? `${conDato} no hubo parciales de ${que}.` : `No hubo parciales de ${que}.`);
+    const tileDe = (rotulo, l, tonoCon) => tile(rotulo, String(l.length), puntos(sum(l, (x) => x.pts)) + cuantos, l.length ? tonoCon : 'info');
+    const total = Math.max(...con.map((d) => d.dur));
+    const eje = cortesDe(total).concat(total).map((t, i, l) => {
+      const a = i ? l[i - 1] : 0;
+      return `<span style="--x:${pos(100 * (a + t) / 2 / total)}">${i < 4 ? (i + 1) + '.º' : 'S' + (i - 3)}</span>`;
+    }).join('');
+    const orden = (l) => l.slice().sort((a, b) => P.ordenTramos(a.tramo, b.tramo));
+    /* Lo que nos hizo despegar: fuerte, después puntos, después el orden en que pasó. */
+    const despegue = de('nuestra').sort((a, b) => (b.fuerte - a.fuerte) || (b.pts - a.pts)
+      || String(a.partido.fecha).localeCompare(String(b.partido.fecha)) || (a.t0 - b.t0));
+    const claves = P.clavesDeParciales(todos.map((x) => x.tramo)).map((f) => `<p class="ci-lee">${f}</p>`).join('');
+    const video = todos.length ? `<h4 class="ci-bvideo">Para el video</h4><div class="ci-bcols">
+      ${columnaBaches('Lo que nos frenó', 'neg', orden(todos.filter((x) => x.tipo !== 'nuestra')), vacia(`0-${corte.pts} del rival`))}
+      ${columnaBaches('Lo que nos hizo despegar', 'pos', despegue, vacia(`${corte.pts}-0 nuestros`))}</div>` : '';
+    const minutos = n(corte.seg / 60, corte.seg % 60 ? 1 : 0);
+    return card('Baches y ráfagas del ciclo', `<div class="ci-tiles ci-b3">${tileDe('Ráfagas nuestras', de('nuestra'), 'pos')}${tileDe('Baches', de('bache'), 'neg')}${tileDe('Ráfagas del rival', de('rival'), 'neg')}</div>
+      <div class="ci-bley"><span><i class="ci-lg pos"></i>Arriba: nuestra</span><span><i class="ci-lg neg"></i>Abajo: bache</span><span><i class="ci-lg hueco"></i>Abajo hueco: ráfaga del rival</span></div>
+      <div class="ci-bpartidos">${con.map((d) => tiraBaches(d, total, corte.pts)).join('')}<div class="ci-beje" aria-hidden="true">${eje}</div></div>
+      ${sin.length ? nota(`Sin dato de ${esc(listado(sin.map(rotuloPartido)))}: no cuenta${sin.length === 1 ? '' : 'n'} como cero.`) : ''}
+      ${claves}${video}
+      ${nota(`Ráfaga: ${corte.pts} puntos o más sin respuesta, dure lo que dure; fuerte, ${corte.ptsFuerte} o más. Bache: el parcial del rival que además dura ${minutos} minutos o más. Es lo que pasó en ${con.length === 1 ? (falta ? 'el partido con dato' : 'este partido') : (falta ? 'los ' + con.length + ' partidos con dato' : 'estos ' + con.length + ' partidos')}, no un rasgo del equipo.`)}`,
+      /* Hasta 8 parciales entra en una hoja: en papel no se parte. */
+      'ci-bcard' + (todos.length <= 8 ? ' ci-bchica' : ''));
+  }
+
   const CIC = () => (typeof SGADD_CICLOS !== 'undefined' ? SGADD_CICLOS : { partidosDe: () => [] });
 
   /* ============================================================ JUGADORES */
@@ -1991,14 +2140,26 @@ const SGADD_CICLOINFORME = (function () {
 .ci-brot{position:absolute;left:min(max(var(--x),7%),93%);transform:translateX(-50%);font-size:10px;line-height:1;color:var(--ci-mut)}.ci-brm{top:0}.ci-brb{bottom:0}
 .ci-evok{margin:10px 0}.ci-evok>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--ci-pos);padding:6px 0}.ci-evok[open]>summary{margin-bottom:6px}
 .ci-evd{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11.5px}
+.ci-tiles.ci-b3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ci-bley .ci-lg.pos{background:var(--ci-pos)}.ci-bley .ci-lg.neg{background:var(--ci-neg)}.ci-bley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--ci-mut);margin:4px 0}.ci-bley span{display:inline-flex;align-items:center;gap:5px}.ci-lg.hueco{box-sizing:border-box;border:2px solid var(--ci-neg);background:var(--ci-negbg)}
+.ci-bp{margin:10px 0 0}.ci-bph{font-size:12.5px;margin:0 0 3px}
+.ci-bpst{position:relative;height:24px;width:var(--d);background:linear-gradient(var(--ci-card),var(--ci-card)) center/100% 2px no-repeat,var(--ci-line)}
+.ci-bq{position:absolute;left:var(--x);top:0;bottom:0;width:1px;background:var(--ci-mut)}
+.ci-bb{position:absolute;left:var(--a);width:var(--w);min-width:3px;height:11px;box-sizing:border-box}.ci-bb.nuestra,.ci-bb.bache{min-width:5px;border-left:2px solid var(--ci-card)}.ci-bb.nuestra{top:0;background:var(--ci-pos)}.ci-bb.bache{bottom:0;background:var(--ci-neg)}.ci-bb.rival{bottom:0;background:var(--ci-negbg);border:2px solid var(--ci-neg)}
+.ci-bet,.ci-beje{position:relative;height:calc(var(--n,1) * 13px)}.ci-bet span,.ci-beje span{position:absolute;left:var(--x);transform:translateX(-50%);font:700 11.5px/13px 'Barlow Condensed',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}.ci-bet.arriba span{bottom:calc(var(--f) * 13px)}.ci-bet.abajo span{top:calc(var(--f) * 13px)}
+.ci-beje{margin-top:4px}.ci-beje span{color:var(--ci-mut);font-weight:600}
+.ci-bcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}.ci-bcol,.ci-bcab{display:grid;gap:8px;min-width:0;align-content:start}
+.ci-bf{border:1px solid var(--ci-line);border-left:4px solid var(--ci-neg);padding:6px 9px;min-width:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere;break-inside:avoid}.ci-bf.nuestra{border-left-color:var(--ci-pos)}.ci-bf p{margin:0}.ci-bfa{color:var(--ci-mut)}.ci-bfa span{white-space:nowrap}.ci-bfb{color:var(--ci-fg);font-weight:600}.ci-bfc{color:var(--ci-mut)}
+.ci-bvm>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--ci-info);padding:4px 0}.ci-bvm[open]>summary{margin-bottom:6px}.ci-bvm{min-width:0}
+@media screen and (max-width:560px){.ci-card.ci-bcard{padding:12px 10px}.ci-bf{padding:5px 7px}.ci-bcard .ci-tiles{gap:5px}.ci-bcard .ci-tile{padding:6px 7px}}
 @media screen and (max-width:560px){.ci-pr{grid-template-columns:104px 52px 1fr}.ci-mv .ci-mvr{grid-template-columns:1fr}.ci-resp{flex-direction:column}.ci-rA,.ci-rD{flex:none}}
-@media print{.ci{--ci-card:#fff;--ci-line:#cbd5e1;--ci-fg:#0f1b2e;--ci-mut:#475569;--ci-pos:#0e7a4f;--ci-posbg:#dff3ea;--ci-neg:#b4232c;--ci-negbg:#fbe4e4;--ci-info:#1d5fb4;--ci-infobg:#e1ecfa;--ci-warn:#8a5a06;--ci-warnbg:#fbf0d5}.ci *{print-color-adjust:exact;-webkit-print-color-adjust:exact}.ci-card{break-inside:avoid}}`;
+@media print{.ci{--ci-card:#fff;--ci-line:#cbd5e1;--ci-fg:#0f1b2e;--ci-mut:#475569;--ci-pos:#0e7a4f;--ci-posbg:#dff3ea;--ci-neg:#b4232c;--ci-negbg:#fbe4e4;--ci-info:#1d5fb4;--ci-infobg:#e1ecfa;--ci-warn:#8a5a06;--ci-warnbg:#fbf0d5}.ci *{print-color-adjust:exact;-webkit-print-color-adjust:exact}.ci-card{break-inside:avoid}.ci-card.ci-bcard{break-inside:auto}.ci-bcard h3,.ci-bcard h4,.ci-bcard h5{break-after:avoid}.ci-bp,.ci-bcab,.ci-bf{break-inside:avoid}.ci-bvm[open]>summary{display:none}.ci-card.ci-bcard.ci-bchica{break-inside:avoid}.ci-bcard.ci-card{padding:9px 11px}.ci-bcard h3{margin:0 0 4px;font-size:15px}.ci-bcard h4{margin:6px 0 2px;font-size:13px}.ci-bcard h5{margin:0;font-size:12px}.ci-bcard .ci-tiles{margin:2px 0;gap:6px}.ci-bcard .ci-tile{padding:3px 8px}.ci-bcard .ci-tv{font-size:18px}.ci-bcard .ci-ts{margin:0}.ci-bcard .ci-bley{margin:1px 0}.ci-bcard .ci-bp{margin-top:3px}.ci-bcard .ci-bph{margin:0;font-size:11.5px;line-height:1.3}.ci-bcard .ci-bpst{height:17px}.ci-bcard .ci-bb{height:8px}.ci-bcard .ci-bet{height:calc(var(--n,1) * 12px)}.ci-bcard .ci-bet span{font-size:11px;line-height:12px}.ci-bcard .ci-bet.arriba span{bottom:calc(var(--f) * 12px)}.ci-bcard .ci-bet.abajo span{top:calc(var(--f) * 12px)}.ci-bcard .ci-beje{height:12px;margin-top:0}.ci-bcard .ci-lee{margin-top:4px;padding:0 0 0 8px;font-size:12px;line-height:1.3}.ci-bcard .ci-bcols{gap:8px}.ci-bcard .ci-bcol,.ci-bcard .ci-bcab{gap:4px}.ci-bcard .ci-bf{padding:2px 6px;font-size:11.5px;line-height:1.22}.ci-bcard .ci-bvm>.ci-bcol{margin-top:4px}.ci-bcard .ci-nota{margin-top:4px;font-size:11.5px;line-height:1.25}}`;
   function asegurarEstilo() {
     if (typeof document === 'undefined' || document.getElementById('ci-estilo')) return;
     const s = document.createElement('style'); s.id = 'ci-estilo'; s.textContent = CSS; document.head.appendChild(s);
   }
 
-  return { armar, html, metasDelCiclo, evaluar, lecturaMeta, brechaTexto, cardEvolucion, valorIndicador, ubicar, rotacion, porPeriodo, relojDelCiclo, jugadoresDelCiclo, semaforo, metas, corto, puntosEntre, detalleDe, ritmoCuarto, CSS };
+  return { armar, html, metasDelCiclo, evaluar, lecturaMeta, brechaTexto, cardEvolucion, valorIndicador, ubicar, rotacion, porPeriodo, relojDelCiclo, jugadoresDelCiclo, semaforo, metas, corto, puntosEntre, detalleDe, ritmoCuarto, cardBaches, causaDeParcial, CSS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SGADD_CICLOINFORME;
