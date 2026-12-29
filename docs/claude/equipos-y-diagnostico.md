@@ -661,7 +661,7 @@ La Fase 4 era «corregir el Simulador por forma». **Se midió antes y no entra*
 
 ## 195. EL RESUMEN DEL EQUIPO · cómo llega y qué se le viene (2026-12-27)
 
-Assets en `?v=420`. `js/sgadd-resumen.js` (motor PURO), `js/sgadd-resumenui.js` (vista, estado y PDF). `test-resumen.js` fija todo.
+Assets en `?v=421`. `js/sgadd-resumen.js` (motor PURO), `js/sgadd-resumenui.js` (vista, estado y PDF). `test-resumen.js` fija todo.
 
 Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada nueva en el menú. El equipo PROPIO sin pestaña en la ruta abre Resumen, los demás General (`equiposResolverTab`); una ruta con pestaña no cambia.
 
@@ -680,7 +680,7 @@ Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada 
 - **Teléfono** (≤ 480 px): un jugador por renglón (71 px con el plantel real), los cinco números en una línea.
 - **Permisos**: `equipos.resumen-escenario` (ORO: % y interruptores) y `equipos.resumen-cruce` (PLATA: cruces). Pase de cortesía: calendario, sede, historial y bajas; nada proyectado.
 - **Partidos a mano** cuentan en márgenes e historial. **Suspendidos** quedan fuera y se avisan solo de hoy en adelante; **años atípicos**, siempre.
-- **PDF de una hoja** (`body.modo-resumen-print`, `#resumenSalida`): el mismo tablero sin controles, escalado a una A4, con el sello «ESCENARIO SIMULADO». No está en el informe a elección (punto 131).
+- **Exportar PDF**, una hoja (`body.modo-resumen-print`, `#resumenSalida`): el mismo tablero sin controles, escalado a una A4, con el sello «ESCENARIO SIMULADO». No está en el informe a elección (punto 131).
 - **Fixture**: un fallo de la fuente se vuelve a pedir («Actualizar» olvida lo leído) y una respuesta de otra categoría no pisa la abierta.
 
 **Vuelta 4 · «% de aciertos» y tablero personalizable.**
@@ -695,3 +695,10 @@ Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada 
 - **Play-by-play**: solo quintetos, clutch y mapa de tiro. Se monta la card entera y se sacan los hermanos (así sus manejadores siguen). Las rotaciones no: sus controles viven en el bloque de quintetos.
 - **Cada repintado** hace `SGADD_CHARTS.limpiar()` y `dibujarPendientes()`; la primera pintada la hace `equiposPintar`.
 - **PDF** del tablero propio: canvas → imagen, paleta de papel (`modo-resumen-papel`), renglones armados a mano (una grilla superpone al partirse entre hojas) y piso de zoom 0,73 (nada bajo 8 px).
+
+**Vuelta 6 · arrastre en vivo, enlaces y barra.**
+
+- **Arrastre**: una copia inerte (sin ids ni `name`, canvas copiados) sigue al puntero y el widget real queda como hueco. Se mueven los OTROS nodos (sacar el que se lleva del DOM le corta los eventos al dedo), sin `innerHTML`: al soltar no se repinta, se guarda una vez y los gráficos siguen. El destino se mide contra el layout (`offsetLeft`), con histéresis (`destinoArrastre`, `colocar`, `debeReacomodar`, puros). Esc, `pointercancel`, `blur` y `hashchange` vuelven al orden original. El fantasma sigue al puntero por rAF y el destino sale del puntero real; se reacomoda tras 75 ms sobre el mismo destino (300 ms, interrumpible) y al soltar se evalúa el último punto sin esa demora. El hueco oculta su contenido con `opacity`, no `visibility`, para que la manija reciba el foco. FLIP cancela solo su propia animación. Con movimiento reducido no hay nada de eso. Un repintado asíncrono espera a que se suelte.
+- **Títulos que llevan**: un solo mapa (`DESTINOS`, `destinoDe`, `SIN_DESTINO`) en el motor; la vista decide si hay enlace (`destinoVisible`: plan, pase, capa y rival). Navegan con `pushState` (`equiposSaltar`, sin tocar `equiposVerTab`) para que «Atrás» vuelva a Resumen.
+- **Barra**: período a la izquierda; Personalizar (o Listo) y «Exportar PDF» contra el margen derecho.
+- **En los tests** (`vm`), un `typeof SGADD_INFORME` evaluado antes de cargar el módulo queda `undefined` en esa función: el título de un widget propio no arma el catálogo.

@@ -608,7 +608,64 @@ const SGADD_RESUMEN = (function () {
     return '';
   }
 
+  /* ---------- a dónde lleva cada widget ---------- */
+
+  /* UN SOLO MAPA. Lo traído de Equipos no está acá: su destino es su pestaña
+     y su sub-card (`destinoDe`). `SIN_DESTINO` declara los que a propósito no
+     llevan a ningún lado, para que el test distinga eso de un olvido. */
+  const DESTINOS = {
+    forma: { tab: 'general', sub: 'equipo.general.termometro' },
+    sostener: { tab: 'diagnostico', sub: null },
+    tiro: { tab: 'ofensiva', sub: 'equipo.ofensiva.lanzamientos' },
+    aciertos: { tab: 'ofensiva', sub: 'equipo.ofensiva.tablas' },
+    plantel: { tab: 'plantel', sub: 'equipo.plantel.tabla' },
+    proximos: { seccion: 'fixture' },
+    descanso: { seccion: 'fixture' },
+    cruce: { seccion: 'scouting' },
+  };
+  const SIN_DESTINO = [];
+  /* Son la pestaña entera: no tienen marca `data-subcard` a la que bajar. */
+  const PESTANA_ENTERA = ['equipo.ficha.conclusiones', 'equipo.partidos'];
+  function destinoDe(item) {
+    if (!item || SIN_DESTINO.indexOf(item.id) !== -1) return null;
+    if (DESTINOS[item.id]) return DESTINOS[item.id];
+    return item.tab ? { tab: item.tab, sub: PESTANA_ENTERA.indexOf(item.id) !== -1 ? null : item.id } : null;
+  }
+
+  /* ---------- arrastrar: a dónde iría ---------- */
+
+  /** Sobre qué widget está el puntero y de qué lado. `cajas` es el LAYOUT (sin
+      transformaciones). Null sobre el propio hueco o fuera de todo widget:
+      queda el último destino válido. */
+  function destinoArrastre(cajas, x, y, id, anchoGrilla) {
+    const c = cajas.filter(k => x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h)[0];
+    if (!c || c.id === id) return null;
+    /* A todo el ancho se decide por arriba o abajo; si no, por el costado. */
+    const entero = c.w > 0.75 * anchoGrilla;
+    return { sobre: c.id, despues: entero ? y > c.y + c.h / 2 : x > c.x + c.w / 2 };
+  }
+
+  /** La lista de ids con `id` antes (o después) de `sobre`. */
+  function colocar(ids, id, sobre, despues) {
+    const resto = ids.filter(x => x !== id);
+    const j = resto.indexOf(sobre);
+    if (j === -1 || resto.length === ids.length) return ids;
+    resto.splice(despues ? j + 1 : j, 0, id);
+    return resto;
+  }
+
+  /* Histéresis: al reacomodar, el widget de abajo del puntero cambia solo. Sin
+     pedir recorrido desde el último cambio, el orden iba y venía. Volver sobre
+     el mismo destino pide más. */
+  const RECORRIDO_NUEVO = 12, RECORRIDO_MISMO = 32;
+  function debeReacomodar(previo, destino, x, y) {
+    if (!destino) return false;
+    if (!previo) return true;
+    return Math.hypot(x - previo.x, y - previo.y) >= (previo.sobre === destino.sobre ? RECORRIDO_MISMO : RECORRIDO_NUEVO);
+  }
+
   return {
+    DESTINOS, SIN_DESTINO, destinoDe, destinoArrastre, colocar, debeReacomodar,
     TIROS, puntosPorPunteria, aciertos, UMBRAL_PUNTOS, lecturaPuntos, sinTitulo,
     MAX_WIDGETS, paraGuardar, VERSION_TABLERO, ANCHOS, COLUMNAS, WIDGETS, tableroInicial, normalizarTablero, mover, moverA, agregar, quitar,
     cambiarAncho, widgetsNuevos, DE_TEMPORADA, PBP_SUELTAS, catalogo, extraerSubcard,

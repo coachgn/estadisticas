@@ -164,7 +164,7 @@ titulo('6 · El tablero: un selector, números iguales y sin párrafos');
   check('las bajas dicen que son de carga manual', /Carga manual del buzón/.test(h));
   en('SGADD_RESUMENUI.ventana("u4")');
   const h4 = vista();
-  check('con Últimos 4 cambian Plantel y Tiro', /Plantel · Últimos 4/.test(h4) && /data-rsm="tiro"><div class="rsm-cab"><h4 class="rsm-titulo">De dónde tira · % de las plays<\/h4><span class="bento-chip">Últimos 4</.test(h4) && limpio(h4));
+  check('con Últimos 4 cambian Plantel y Tiro', /Plantel · Últimos 4/.test(h4) && /data-rsm="tiro"><div class="rsm-cab"><h4 class="rsm-titulo">(?:(?!<\/h4>)[\s\S])*?De dónde tira · % de las plays(?:(?!<\/h4>)[\s\S])*?<\/h4><span class="bento-chip">Últimos 4</.test(h4) && limpio(h4));
   en('SGADD_RESUMENUI.ventana("temporada")');
 }
 
@@ -336,7 +336,7 @@ titulo('14 · Eliminación: año completo, reemplazo y rótulo');
   check('aparece el tercer período', /id="rsmVent_anio"/.test(h) && />Año completo</.test(h) && />Cuartos</.test(h));
   check('también el administrador toma el reemplazo de la regular', en('!!SGADD_RESUMENUI.estado.modelo.reemplazo'));
   en('SGADD_RESUMENUI.ventana("anio")');
-  check('y responde Plantel y Tiro', /Plantel · Año completo/.test(vista()) && /De dónde tira · % de las plays<\/h4><span class="bento-chip">Año completo</.test(vista()));
+  check('y responde Plantel y Tiro', /Plantel · Año completo/.test(vista()) && /De dónde tira · % de las plays(?:(?!<\/h4>)[\s\S])*?<\/h4><span class="bento-chip">Año completo</.test(vista()));
   en(`SGADD_RESUMENUI.ventana("temporada"); SGADD_APP.estado.alcance = { hojasRecortadas: ['Base Datos J'] }; SGADD_APP.idxRegular = function () { return null; }`);
   h = vista();
   check('recortado y sin índice regular: sin interruptores y diciéndolo', !/role="switch"/.test(h) && /no se simulan bajas/.test(h) && limpio(h));
@@ -733,7 +733,7 @@ titulo('31 · El tablero en la vista');
   check('sin herramientas fuera de la edición', !/rsm-herr|inert/.test(h));
   en('SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "cruce", ancho: 12 }, { id: "equipo.general.termometro", ancho: 6 }, { id: "equipo.ofensiva.kpis", ancho: 4 }] }); SGADD_RESUMENUI.ventana("u4")');
   h = vista();
-  check('el selector manda; lo que se calcula contra la temporada lo dice', /Evolución de forma[^<]*<\/h4><span class="bento-chip">Temporada</.test(h) && /Indicadores · PPP[^<]*<\/h4><span class="bento-chip">Últimos 4</.test(h) && /style="--w:12"/.test(h));
+  check('el selector manda; lo que se calcula contra la temporada lo dice', /Evolución de forma(?:(?!<\/h4>)[\s\S])*?<\/h4><span class="bento-chip">Temporada</.test(h) && /Indicadores · PPP(?:(?!<\/h4>)[\s\S])*?<\/h4><span class="bento-chip">Últimos 4</.test(h) && /style="--w:12"/.test(h));
   check('sin plantel en el tablero no hay barra del teléfono', !/rsmMovil/.test(h));
   en('SGADD_RESUMENUI.ventana("temporada"); SGADD_RESUMENUI.personalizar()');
   h = vista();
@@ -764,6 +764,171 @@ titulo('31 · El tablero en la vista');
   h = vista();
   check('con pase de cortesía no se ofrece nada proyectado', !/data-w="equipo\.general\.termometro"/.test(h) && /data-w="equipo\.general\.kpis"/.test(h));
   en('SGADD_CORTESIA = undefined; SGADD_RESUMENUI.original(true)');
+}
+
+titulo('32 · Cada widget tiene a dónde llevar');
+{
+  const I = require('./js/sgadd-informe.js');
+  const todos = R.catalogo(I.estructura()).reduce((a, g) => a.concat(g.items), []).concat(R.WIDGETS);
+  const sin = todos.filter(x => !R.destinoDe(x) && R.SIN_DESTINO.indexOf(x.id) === -1).map(x => x.id);
+  check('toda entrada del catálogo tiene destino o está declarada sin destino', todos.length > 20 && sin.length === 0, sin);
+  check('los propios, cada uno al suyo', R.destinoDe({ id: 'forma' }).sub === 'equipo.general.termometro' && R.destinoDe({ id: 'sostener' }).tab === 'diagnostico'
+    && R.destinoDe({ id: 'tiro' }).sub === 'equipo.ofensiva.lanzamientos' && R.destinoDe({ id: 'aciertos' }).sub === 'equipo.ofensiva.tablas'
+    && R.destinoDe({ id: 'plantel' }).sub === 'equipo.plantel.tabla' && R.destinoDe({ id: 'proximos' }).seccion === 'fixture'
+    && R.destinoDe({ id: 'descanso' }).seccion === 'fixture' && R.destinoDe({ id: 'cruce' }).seccion === 'scouting');
+  check('lo traído de Equipos va a su sub-card; Diagnóstico y Partidos, a la pestaña', R.destinoDe({ id: 'equipo.ofensiva.ppt', tab: 'ofensiva' }).sub === 'equipo.ofensiva.ppt'
+    && R.destinoDe({ id: 'equipo.partidos', tab: 'partidos' }).sub === null && R.destinoDe({ id: 'viejo' }) === null);
+}
+
+titulo('33 · El arrastre: a dónde iría');
+{
+  const cajas = [{ id: 'a', x: 0, y: 0, w: 400, h: 100 }, { id: 'b', x: 410, y: 0, w: 400, h: 60 }, { id: 'c', x: 0, y: 110, w: 1000, h: 100 }];
+  const d = (x, y) => R.destinoArrastre(cajas, x, y, 'a', 1000);
+  check('por el costado en los angostos', d(450, 30).sobre === 'b' && !d(450, 30).despues && d(700, 30).despues);
+  check('por arriba o abajo en el de todo el ancho', !d(900, 130).despues && d(100, 200).despues);
+  check('sobre el hueco, en el hueco de fila o afuera: nada', d(50, 50) === null && d(500, 90) === null && d(1200, 30) === null);
+  check('colocar antes y después', R.colocar(['a', 'b', 'c'], 'a', 'c', true).join() === 'b,c,a' && R.colocar(['a', 'b', 'c'], 'c', 'a', false).join() === 'c,a,b'
+    && R.colocar(['a', 'b'], 'x', 'a', true).join() === 'a,b' && R.colocar(['a', 'b'], 'a', 'x', true).join() === 'a,b');
+  const previo = { sobre: 'b', x: 500, y: 30 };
+  check('histéresis: sin recorrido no vuelve atrás', R.debeReacomodar(null, { sobre: 'b' }, 0, 0) && !R.debeReacomodar(previo, null, 900, 900)
+    && !R.debeReacomodar(previo, { sobre: 'b' }, 520, 30) && R.debeReacomodar(previo, { sobre: 'b' }, 540, 30)
+    && !R.debeReacomodar(previo, { sobre: 'c' }, 505, 30) && R.debeReacomodar(previo, { sobre: 'c' }, 515, 30));
+}
+
+titulo('34 · La barra y los títulos que llevan');
+{
+  const titulos = (h) => (h.match(/SGADD_RESUMENUI\.ir\('[^']+'\)/g) || []).map(x => x.split("'")[1]).join();
+  sesion('ORO');
+  en('SGADD_RESUMENUI.original(true)');
+  let h = vista();
+  check('«Exportar PDF», después de Personalizar y contra la derecha', /class="rsm-acciones"><button[^>]*id="rsmPersonalizar"[\s\S]*?<button[^>]*id="rsmPdf"[^>]*>Exportar PDF<\/button><\/div><\/div>/.test(h)
+    && !/PDF de una hoja/.test(h) && /\.rsm-acciones \{[^}]*margin-left: auto/.test(fs.readFileSync('./index.html', 'utf8')));
+  check('cada título lleva a su subsección, con «›» y a dónde dice', ['forma', 'sostener', 'tiro', 'aciertos', 'plantel'].every(w => titulos(h).split(',').indexOf(w) !== -1)
+    && /title="Ver en Ofensiva" aria-label="[^"]*Ver en Ofensiva"/.test(h) && /class="rsm-ir-f rsm-noprint"[^>]*>›</.test(h), titulos(h));
+  check('el cruce va a Scouting con su rival, y el calendario a Fixture', ['cruce', 'proximos', 'descanso'].every(w => titulos(h).split(',').indexOf(w) !== -1) && /Ver en Scouting/.test(h) && /Ver en Fixture/.test(h), titulos(h));
+  sesion('BRONCE');
+  h = vista();
+  check('sin permiso de Scouting el título es texto', titulos(h).split(',').indexOf('cruce') === -1 && /<h4 class="rsm-titulo">Próximo partido<\/h4>/.test(h), titulos(h));
+  sesion('ORO');
+  en('var SGADD_CORTESIA = { activa: function () { return true; } }');
+  h = vista();
+  check('con pase de cortesía no se enlaza lo proyectado ni el Scouting', !/(forma|sostener|cruce)/.test(titulos(h)), titulos(h));
+  en('SGADD_CORTESIA = undefined; SGADD_RESUMENUI.personalizar()');
+  h = vista();
+  check('editando no hay enlaces y «Listo» queda en el lugar de Personalizar', titulos(h) === '' && />Listo<\/button><\/div>/.test(h));
+  en('SGADD_RESUMENUI.personalizar(); SGADD_RESUMENUI.original(true)');
+}
+
+titulo('35 · El arrastre, contra un DOM de mentira');
+{
+  /* Grilla de dos columnas: la caja de cada widget sale de su posición. */
+  const clases = () => { const s = new Set(); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; };
+  const escuchas = {};
+  const cuerpoDoc = [];
+  let repintados = 0;
+  const grilla = { isConnected: true, children: [], getBoundingClientRect: () => ({ left: 0, top: 0, width: 810 }),
+    insertBefore(n, ref) { if (n === ref) return; this.children.splice(this.children.indexOf(n), 1); const j = ref ? this.children.indexOf(ref) : this.children.length; this.children.splice(j, 0, n); },
+    appendChild(n) { this.insertBefore(n, null); } };
+  const widget = (id) => {
+    const n = { classList: clases(), parentNode: grilla, offsetWidth: 400, offsetHeight: 100,
+      getAttribute: () => id, querySelectorAll: () => [], closest: () => n,
+      cloneNode: () => ({ removeAttribute: () => {}, querySelectorAll: () => [] }),
+      getBoundingClientRect: () => ({ left: n.offsetLeft, top: n.offsetTop, width: 400, height: 100 }),
+      get offsetLeft() { return (grilla.children.indexOf(n) % 2) * 410; },
+      get offsetTop() { return Math.floor(grilla.children.indexOf(n) / 2) * 110; },
+      get nextSibling() { return grilla.children[grilla.children.indexOf(n) + 1] || null; } };
+    return n;
+  };
+  const foco = [];
+  const raiz = { querySelectorAll: () => [], contains: () => false, set innerHTML(v) { repintados++; } };
+  const antes = { window: ctx.window, document: ctx.document, setTimeout: ctx.setTimeout, clearTimeout: ctx.clearTimeout };
+  /* Temporizadores a mano: «quieto» es dejarlos correr antes de soltar. */
+  const cola = new Map(); let turno = 0;
+  ctx.setTimeout = (f, ms) => { cola.set(++turno, { f: f, ms: ms }); return turno; };
+  ctx.clearTimeout = (id) => { cola.delete(id); };
+  const quietar = () => { const l = Array.from(cola.values()).filter(t => t.ms > 0 && t.ms < 200); cola.clear(); l.forEach(t => t.f()); };
+  ctx.window = { location: { hash: '' }, scrollX: 0, scrollY: 0, innerHeight: 900, scrollTo: () => {}, scrollBy: () => {},
+    requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    addEventListener: (t, f) => { (escuchas[t] = escuchas[t] || new Set()).add(f); },
+    removeEventListener: (t, f) => { if (escuchas[t]) escuchas[t].delete(f); } };
+  ctx.document = { activeElement: null,
+    body: { classList: clases(), appendChild: (n) => cuerpoDoc.push(n) },
+    createElement: () => { const f = { style: {}, classList: clases(), setAttribute: () => {}, appendChild: () => {}, remove: () => cuerpoDoc.splice(cuerpoDoc.indexOf(f), 1) }; return f; },
+    querySelector: () => null, querySelectorAll: () => [],
+    getElementById: (id) => id === 'resumenRoot' ? raiz : /_manija$/.test(id) ? { focus: () => foco.push(id) } : null };
+  const oyentes = () => Object.keys(escuchas).reduce((a, k) => a + escuchas[k].size, 0);
+  const disparar = (t, ev) => Array.from(escuchas[t] || []).forEach(f => f(ev));
+  const punto = (x, y) => ({ pointerId: 1, clientX: x, clientY: y, key: 'Escape', preventDefault: () => {} });
+  const orden = () => grilla.children.map(n => n.getAttribute()).join();
+  const armar = () => { grilla.children = ['forma', 'proximos', 'descanso', 'sostener'].map(widget); };
+  const tomar = () => { ctx.EV = { pointerId: 1, clientX: 20, clientY: 20, preventDefault: () => {}, target: grilla.children[0] }; en('SGADD_RESUMENUI.tomar(EV, "forma")'); };
+
+  sesion('ORO');
+  en('SGADD_RESUMENUI.original(true)');
+  vista();
+  en('var ESCRITOS = []; var ESCRIBIR0 = SGADD_RESUMENUI.almacen.escribir; SGADD_RESUMENUI.almacen.escribir = function (t) { ESCRITOS.push(t.orden.map(function (x) { return x.id; }).join()); }');
+
+  armar(); tomar();
+  check('al tomar hay un fantasma, un hueco y oyentes', cuerpoDoc.length === 1 && grilla.children[0].classList.contains('rsm-hueco') && oyentes() > 0);
+  disparar('pointermove', punto(700, 20));
+  check('sin detenerse sobre el destino, todavía no reacomoda', orden() === 'forma,proximos,descanso,sostener', orden());
+  quietar();
+  check('y detenido, el orden se ve en vivo', orden() === 'proximos,forma,descanso,sostener', orden());
+  disparar('keydown', punto(0, 0));
+  check('Esc vuelve al orden original y no escribe', orden() === 'forma,proximos,descanso,sostener' && en('ESCRITOS.length') === 0, orden());
+  check('sin fantasma, sin hueco y sin oyentes', cuerpoDoc.length === 0 && !grilla.children.some(n => n.classList.contains('rsm-hueco')) && oyentes() === 0);
+
+  armar(); tomar();
+  foco.length = 0;
+  disparar('pointermove', punto(700, 20));
+  disparar('pointerup', punto(700, 20));
+  check('soltar escribe UNA vez y deja el foco en la manija', en('ESCRITOS.length') === 1 && foco.join() === 'rsmW_forma_manija' && oyentes() === 0 && cuerpoDoc.length === 0, [en('ESCRITOS'), foco]);
+
+  /* Dos puntos seguidos: soltar enseguida contra quedarse quieto. */
+  const gesto = (quieto) => {
+    armar(); tomar(); en('ESCRITOS = []');
+    disparar('pointermove', punto(700, 20)); quietar();
+    disparar('pointermove', punto(300, 180));
+    if (quieto) quietar();
+    disparar('pointerup', punto(300, 180));
+    return orden() + '|' + en('ESCRITOS.length');
+  };
+  const rapido = gesto(false), lento = gesto(true);
+  check('soltar rápido evalúa el último punto, igual que quieto', rapido === lento && rapido === 'proximos,descanso,forma,sostener|1', [rapido, lento]);
+
+  repintados = 0;
+  armar(); tomar();
+  en('SGADD_RESUMENUI.repintar()');
+  check('un repintado en el medio queda pendiente', repintados === 0);
+  disparar('pointercancel', punto(20, 20));
+  check('y se hace al soltar', repintados === 1 && cuerpoDoc.length === 0 && oyentes() === 0, repintados);
+
+  repintados = 0;
+  armar(); tomar();
+  en('SGADD_RESUMENUI.repintar()');
+  vista();
+  check('pintar la sección entera limpia sin repintar adentro', repintados === 0 && cuerpoDoc.length === 0 && oyentes() === 0, repintados);
+
+  en('SGADD_RESUMENUI.almacen.escribir = ESCRIBIR0');
+  ctx.window = antes.window; ctx.document = antes.document; ctx.setTimeout = antes.setTimeout; ctx.clearTimeout = antes.clearTimeout;
+  const css = fs.readFileSync('./index.html', 'utf8');
+  check('el hueco se oculta sin sacarle el foco a la manija', /\.rsm-hueco > \* \{ opacity: 0;/.test(css));
+  check('con movimiento reducido no hay transiciones en el fantasma ni en el hueco', /prefers-reduced-motion: reduce\) \{\s*\.rsm-hueco::before \{ animation: none; \}/.test(css));
+  check('en el PDF el título no arrastra el alto táctil', /#resumenSalida \.rsm-ir \{ min-height: 0/.test(css));
+}
+
+titulo('36 · Saltar a una pestaña deja vuelta');
+{
+  const pasos = [];
+  const antes = { window: ctx.window, document: ctx.document };
+  ctx.window = { location: { hash: '' }, scrollY: 0, scrollTo: () => {} };
+  ctx.document = { getElementById: () => null };
+  ctx.history = { replaceState: (s, t, h) => pasos.push('replace ' + h), pushState: (s, t, h) => pasos.push('push ' + h) };
+  en('equiposEscribirRuta = equiposEscribirRuta2');   // una sección de arriba la apagó
+  en('EQUIPOS.equipo = "uno"; EQUIPOS.tab = "resumen"; EQUIPOS.partido = null; equiposSaltar("ofensiva", null)');
+  check('primero se escribe la actual y después se apila el destino', pasos.length === 2 && /^replace .*uno\/resumen/.test(pasos[0]) && /^push .*uno\/ofensiva/.test(pasos[1]), pasos);
+  ctx.window = antes.window; ctx.document = antes.document; ctx.history = undefined;
+  en('EQUIPOS.equipo = null; EQUIPOS.tab = null');
 }
 
 console.log('\n' + '═'.repeat(70));

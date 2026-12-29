@@ -111,6 +111,41 @@ function equiposVerTab(id) {
 
 function equiposVolver() { equiposIrA(null); }
 
+/** Como `equiposVerTab` pero dejando historial: «Atrás» vuelve a la pestaña
+    de donde se salió (los widgets de Resumen, punto 195). `sub` es la
+    sub-card a la que bajar. */
+function equiposSaltar(tab, sub) {
+  equiposEscribirRuta(true);   // la entrada actual queda con su pestaña
+  EQUIPOS.tab = tab;
+  EQUIPOS.partido = null;
+  equiposEscribirRuta(false);
+  equiposPintar();
+  /* `instant`: con desplazamiento suave, la posición de partida no sería 0. */
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (sub) equiposSenalar(tab, sub, 40);
+}
+
+/** Baja a la sub-card y la resalta. El play-by-play llega después: se espera,
+    con tope (40 × 200 ms), y se abandona si el DT ya se fue de la pestaña, del
+    equipo o de la categoría, o si se puso a desplazarse: no se lo arrastra. */
+function equiposSenalar(tab, sub, intentos, desde) {
+  const aca = { equipo: EQUIPOS.equipo, planilla: SGADD_APP.estado.planillaId, y: window.scrollY };
+  const de = desde || aca;
+  if (EQUIPOS.tab !== tab || aca.equipo !== de.equipo || aca.planilla !== de.planilla || Math.abs(aca.y - de.y) > 4) return;
+  const root = document.getElementById('equiposRoot');
+  const n = root && root.querySelector('[data-subcard="' + sub + '"]');
+  if (!n) {
+    if (intentos > 0) setTimeout(() => equiposSenalar(tab, sub, intentos - 1, de), 200);
+    return;
+  }
+  if (n.tagName === 'DETAILS') n.open = true;
+  const cabecera = document.querySelector('header.sticky');
+  n.style.scrollMarginTop = ((cabecera ? cabecera.offsetHeight : 0) + 8) + 'px';
+  n.scrollIntoView({ block: 'start' });
+  n.classList.add('rsm-recien');
+  setTimeout(() => n.classList.remove('rsm-recien'), 2500);
+}
+
 
 /** La pestaña de entrada: Resumen en el equipo propio, General en el resto.
     Una pestaña ya elegida (o escrita en la ruta) no se toca. */

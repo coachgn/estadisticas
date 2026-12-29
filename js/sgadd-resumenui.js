@@ -83,8 +83,8 @@ const SGADD_RESUMENUI = (function () {
   /* El `?` de la casa (popover de la forma): ahí van las aclaraciones. */
   const ayuda = (titulo, items) => (typeof SGADD_FORMA !== 'undefined' && SGADD_FORMA.botonAyudaHtml)
     ? SGADD_FORMA.botonAyudaHtml(titulo, items) : '';
-  const tarjeta = (clase, titulo, cuerpo, extra, ayudaHtml, chipsCab) => '<section class="rsm-card ' + clase + '"' + (extra || '') + '>'
-    + '<div class="rsm-cab"><h4 class="rsm-titulo">' + esc(titulo) + '</h4>' + (chipsCab || '') + (ayudaHtml || '') + '</div>' + cuerpo + '</section>';
+  const tarjeta = (clase, titulo, cuerpo, extra, ayudaHtml, chipsCab, widget) => '<section class="rsm-card ' + clase + '"' + (extra || '') + '>'
+    + '<div class="rsm-cab"><h4 class="rsm-titulo">' + tituloDe(widget, titulo) + '</h4>' + (chipsCab || '') + (ayudaHtml || '') + '</div>' + cuerpo + '</section>';
   const chip = (txt, tono) => '<span class="bento-chip' + (tono ? ' ' + tono : '') + '">' + txt + '</span>';
   /* El cambio de 4 partidos: chip solo cuando hay cambio; sin cambio, un «=»
      que dice el valor al apoyar el puntero. Nunca solo color. */
@@ -502,6 +502,56 @@ const SGADD_RESUMENUI = (function () {
 
   const TEXTO_SIN_COSTO = 'el box score no le mide un costo a su ausencia: no se ajusta';
 
+  /* ===================== A DÓNDE LLEVA CADA WIDGET ===================== */
+
+  /* Solo lo que esta sesión puede abrir y hoy tiene algo para mostrar. */
+  function destinoVisible(M, id) {
+    if (!M || estado.editando) return null;
+    /* Los propios no necesitan armar el catálogo: se resuelven por su id. */
+    const d = R.destinoDe(R.DESTINOS[id] ? { id: id } : porId().get(id));
+    if (!d) return null;
+    const entra = (s) => typeof SGADD_AUTH === 'undefined' || !SGADD_AUTH.puedoAcceder || SGADD_AUTH.puedoAcceder(s).ok;
+    if (d.seccion === 'scouting') {
+      const p = M.proximos[0];
+      return !M.pase && p && M.idxSim.get(p.rivalClave) && entra('scouting') ? { seccion: d.seccion, rotulo: 'Scouting' } : null;
+    }
+    if (d.seccion === 'fixture') return M.agendaEstado !== 'sin' && entra('fixture') ? { seccion: d.seccion, rotulo: 'Fixture' } : null;
+    const marca = d.sub || (d.tab === 'diagnostico' ? 'equipo.ficha.conclusiones' : id);
+    if (!permitido(M, { id: marca, tab: d.tab, pbp: /^pbp/.test(d.tab), temporada: R.DE_TEMPORADA.indexOf(marca) !== -1 })) return null;
+    const t = (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []).filter(x => x.id === d.tab)[0];
+    return t ? { tab: d.tab, sub: d.sub, rotulo: t.label } : null;
+  }
+
+  /* El título es el enlace, no la card: adentro hay controles. Sin destino,
+     texto pelado. La flecha no va al papel. */
+  function tituloDe(widget, titulo) {
+    const d = widget ? destinoVisible(estado.modelo, widget) : null;
+    if (!d) return esc(titulo);
+    const ver = 'Ver en ' + d.rotulo;
+    return '<button type="button" class="rsm-ir" id="' + fichaId(widget) + '_ir" title="' + esc(ver) + '" aria-label="' + esc(titulo + '. ' + ver)
+      + '" onclick="SGADD_RESUMENUI.ir(\'' + escJs(widget) + '\')"><span>' + esc(titulo) + '</span><span class="rsm-ir-f rsm-noprint" aria-hidden="true">›</span></button>';
+  }
+
+  /* La entrada actual queda escrita con su pestaña y el destino entra con
+     `push`: «Atrás» vuelve a Resumen. */
+  function dejarVuelta(hash) {
+    if (typeof equiposEscribirRuta !== 'function' || typeof history === 'undefined') return;
+    equiposEscribirRuta(true);
+    history.pushState(null, '', hash);
+  }
+
+  function ir(id) {
+    const d = destinoVisible(estado.modelo, id);
+    if (!d) return;
+    if (d.seccion === 'scouting') {
+      const p = estado.modelo.proximos[0];
+      scouting(p.rivalClave, p.esLocal);
+    } else if (d.seccion) {
+      dejarVuelta('#' + d.seccion);
+      if (typeof navigate === 'function') navigate(d.seccion);
+    } else if (typeof equiposSaltar === 'function') equiposSaltar(d.tab, d.sub);
+  }
+
   /* ===================== BLOQUES ===================== */
 
   function selector(M) {
@@ -511,9 +561,10 @@ const SGADD_RESUMENUI = (function () {
     return '<div class="rsm-barra rsm-noprint">'
       + '<div role="group" aria-label="Período de la pestaña" class="rsm-vents">' + btn('temporada', esc(M.rotTemp)) + btn('u4', 'Últimos 4', !M.idx4)
       + (M.idxAnio ? btn('anio', 'Año completo') : '') + '</div>'
-      + (estado.editando ? '' : '<button type="button" class="rsm-boton" id="rsmPdf" onclick="SGADD_RESUMENUI.pdf()">PDF de una hoja</button>')
-      + '<button type="button" class="rsm-boton" id="rsmPersonalizar" aria-pressed="' + estado.editando + '" onclick="SGADD_RESUMENUI.personalizar()">'
-      + (estado.editando ? 'Listo' : 'Personalizar') + '</button></div>' + avisoConflicto();
+      + '<div class="rsm-acciones"><button type="button" class="rsm-boton" id="rsmPersonalizar" aria-pressed="' + estado.editando + '" onclick="SGADD_RESUMENUI.personalizar()">'
+      + (estado.editando ? 'Listo' : 'Personalizar') + '</button>'
+      + (estado.editando ? '' : '<button type="button" class="rsm-boton" id="rsmPdf" onclick="SGADD_RESUMENUI.pdf()">Exportar PDF</button>')
+      + '</div></div>' + avisoConflicto();
   }
 
   /* ---------- fila 1 · el pulso ---------- */
@@ -566,7 +617,7 @@ const SGADD_RESUMENUI = (function () {
       + (x.u4 ? esc(x.u4.formateado) : '—') + '</b> ' + flecha(x.cambio, x.u4 && x.u4.formateado) + '</span>').join('') + '</div>' : '';
     return tarjeta('rsm-forma', 'Forma', '<div class="rsm-forma-fila">' + margenes(M) + '<div class="rsm-net">' + grande + '</div></div>' + par,
       ' data-rsm="forma"', ayuda('Forma', [{ t: 'Barras', d: 'Margen de los últimos 10 partidos: arriba ganados, abajo perdidos. Resaltados, los últimos 4.' },
-        { t: 'Flechas', d: 'Solo marcan cambio cuando los últimos 4 se separan de la temporada más que el vaivén habitual del equipo (hacen falta 8 partidos). En DRTG, bajar es mejor.' }]), chips);
+        { t: 'Flechas', d: 'Solo marcan cambio cuando los últimos 4 se separan de la temporada más que el vaivén habitual del equipo (hacen falta 8 partidos). En DRTG, bajar es mejor.' }]), chips, 'forma');
   }
 
   function bloqueProximos(M) {
@@ -575,10 +626,10 @@ const SGADD_RESUMENUI = (function () {
     const ayudaProx = M.pase ? '' : ayuda(t, [{ t: 'El récord', d: 'El resultado más probable de los próximos partidos; la barra de cada número es su probabilidad y lo sombreado, lo normal.' },
       { t: 'Cómo se proyecta', d: 'Con el Simulador, partido por partido.' + (M.conTemporada ? ' En una fase de eliminación usa la temporada completa.' : '') }]);
     const espera = sinCalendario(M);
-    if (espera) return tarjeta('rsm-prox rsm-espera', t, espera, extra, ayudaProx);
+    if (espera) return tarjeta('rsm-prox rsm-espera', t, espera, extra, ayudaProx, '', 'proximos');
     const sacados = M.sacados ? '<p class="rsm-nota">' + M.sacados + (M.sacados === 1 ? ' partido suspendido o con la fecha mal cargada, afuera.'
       : ' partidos suspendidos o con la fecha mal cargada, afuera.') + '</p>' : '';
-    if (!M.proximos.length) return tarjeta('rsm-prox', t, vacio('Sin próximos partidos publicados en el fixture.') + sacados, extra, ayudaProx);
+    if (!M.proximos.length) return tarjeta('rsm-prox', t, vacio('Sin próximos partidos publicados en el fixture.') + sacados, extra, ayudaProx, '', 'proximos');
     const verEsc = puede('equipos.resumen-escenario');
     const s = (M.simEsc && !M.costo.nulo) ? M.simEsc : M.sim;
     let cab = '';
@@ -602,7 +653,7 @@ const SGADD_RESUMENUI = (function () {
         + (p.esLocal ? 'L' : 'V') + '</span>' + pct + '</span></li>';
     }).join('');
     const plan = (M.pase || !planSinEscenario()) ? '' : '<p class="rsm-nota">% por partido y bajas: Plan Oro.</p>';
-    return tarjeta('rsm-prox', t, cab + '<ul class="rsm-rivales">' + filas + '</ul>' + sacados + plan, extra, ayudaProx);
+    return tarjeta('rsm-prox', t, cab + '<ul class="rsm-rivales">' + filas + '</ul>' + sacados + plan, extra, ayudaProx, '', 'proximos');
   }
 
   function bloqueDescanso(M) {
@@ -610,14 +661,14 @@ const SGADD_RESUMENUI = (function () {
     const dato = (valor, rotulo) => '<li><b>' + valor + '</b><span>' + rotulo + '</span></li>';
     const dias = (n) => n === null ? '—' : n + ' d';
     const espera = sinCalendario(M);
-    if (espera) return tarjeta('rsm-desc rsm-espera', 'Descanso', espera, ' data-rsm="descanso" id="rsmDesc"');
+    if (espera) return tarjeta('rsm-desc rsm-espera', 'Descanso', espera, ' data-rsm="descanso" id="rsmDesc"', '', '', 'descanso');
     return tarjeta('rsm-desc', 'Descanso', '<ul class="rsm-tres">'
       + dato(dias(c.diasDesde), c.diasDesde === null ? 'sin partidos' : 'desde el último')
       + dato(dias(c.diasHasta), c.diasHasta === null ? 'sin fecha próxima' : 'hasta el próximo')
       + dato(M.concentracion ? coma(M.concentracion.pct, 0) + '%' : '—', 'minutos de los 5') + '</ul>'
       + (c.visitasSeguidas >= 2 ? '<div class="rsm-chips">' + chip('Gira: ' + c.visitasSeguidas + '.ª visita seguida') + '</div>' : ''),
       ' data-rsm="descanso" id="rsmDesc"', ayuda('Descanso', [{ t: 'Minutos', d: 'Minutos de partido, no carga física: cuánto del total juegan los 5 de más minutos (' + M.ventanaTxt + ').' },
-        { t: 'Es contexto', d: 'No suma ni resta puntos a la proyección.' }]));
+        { t: 'Es contexto', d: 'No suma ni resta puntos a la proyección.' }]), '', 'descanso');
   }
 
   /* ---------- fila 2 · sostener, corregir y tiro ---------- */
@@ -643,7 +694,7 @@ const SGADD_RESUMENUI = (function () {
       fila('▲ Sostener', p.sostener, true, 'Nada se separa de la liga para sostener.')
       + fila('▼ Corregir', p.corregir, false, 'Nada se separa de la liga para corregir.'), ' data-rsm="sostener"',
       ayuda('Sostener · Corregir', [{ t: 'Qué entra', d: 'El criterio de Diagnóstico, sin repetir las cuatro de la cabecera y solo lo que se separa de la liga más que el error de la temporada.' },
-        { t: 'La barra', d: 'El equipo contra la liga: la marca blanca es el promedio de liga. La flecha compara los últimos 4 con la temporada.' }]));
+        { t: 'La barra', d: 'El equipo contra la liga: la marca blanca es el promedio de liga. La flecha compara los últimos 4 con la temporada.' }]), '', 'sostener');
   }
 
   /* El signo sale del número YA formateado: un +0,0 es «igual». */
@@ -672,7 +723,7 @@ const SGADD_RESUMENUI = (function () {
     const badges = '<div class="rsm-badges">' + TIRO.map(([k, l]) => { const r = lee(k); return '<div class="rsm-badge"><span>' + l + '</span><b>' + (r ? esc(r.formateado) : '—') + '</b>' + difLiga(k, r, ref(k)) + '</div>'; }).join('') + '</div>';
     return tarjeta('rsm-tiro', 'De dónde tira · % de las plays', barra(M.e.nombre, eq) + barra('Liga', lg) + leyenda + badges, ' data-rsm="tiro"',
       ayuda('De dónde tira', [{ t: 'Reparto', d: 'En qué terminan las plays: 2 puntos, 3 puntos, libres y pérdidas. La barra de la liga usa la mediana de cada parte, llevada a 100.' },
-        { t: 'Contra la liga', d: 'eFG%, TS% y PPP, con la diferencia contra la mediana de la liga.' }]), chip(esc(M.ventanaTxt)));
+        { t: 'Contra la liga', d: 'eFG%, TS% y PPP, con la diferencia contra la mediana de la liga.' }]), chip(esc(M.ventanaTxt)), 'tiro');
   }
 
   /* Cuánto de lo que tira entra, y cuántos puntos es eso contra acertar
@@ -705,7 +756,7 @@ const SGADD_RESUMENUI = (function () {
       + fila(a.campo, '#cbd5e1') + '</ul>';
     return tarjeta('rsm-acierto', '% de aciertos', cuerpoA, ' data-rsm="aciertos"',
       ayuda('% de aciertos', [{ t: 'Qué mide', d: 'T2%, T3%, T1% (libres) y TC%, con convertidos e intentados por partido. La marca blanca es la mediana de la liga.' },
-        { t: 'Los puntos', d: '(Acierto − liga) × intentos por partido × valor del tiro: lo que suma o cuesta esa puntería, con el mismo volumen. El de TC suma 2P y 3P.' }]), chip(esc(M.ventanaTxt)));
+        { t: 'Los puntos', d: '(Acierto − liga) × intentos por partido × valor del tiro: lo que suma o cuesta esa puntería, con el mismo volumen. El de TC suma 2P y 3P.' }]), chip(esc(M.ventanaTxt)), 'aciertos');
   }
 
   /* ---------- fila 3 · plantel y próximo partido ---------- */
@@ -737,7 +788,7 @@ const SGADD_RESUMENUI = (function () {
     const extra = ' data-rsm="plantel" id="rsmPlantel"';
     const base = (M.idx.liga.jugadoresPorEquipo.get(e.clave) || e.jugadores || []).slice()
       .sort((a, b) => (b['MIN'] || 0) - (a['MIN'] || 0));
-    if (!base.length) return tarjeta('rsm-plantelc', 'Plantel', vacio('No hay estadísticas de jugadores cargadas para este equipo.'), extra);
+    if (!base.length) return tarjeta('rsm-plantelc', 'Plantel', vacio('No hay estadísticas de jugadores cargadas para este equipo.'), extra, '', '', 'plantel');
     const sel = new Map((M.idxSel.liga.jugadoresPorEquipo.get(e.clave) || []).map(j => [j.__clave, j]));
     const formato = (v, c) => (typeof plantelTexto === 'function') ? plantelTexto(v, c, 'promedio') : SGADD.formatear(c, v[c]);
     const fuera = new Set(M.bajasEf.map(b => R.normNombre(b.nombre)));
@@ -787,7 +838,7 @@ const SGADD_RESUMENUI = (function () {
       ayuda('Plantel', [{ t: '▲ En alza', d: 'En los últimos 4 sube en minutos, TS% o USG% por encima de su vaivén habitual, y en ninguna de las otras cae. Hacen falta 8 partidos; el TS% además pide ' + R.MIN_TIROS_TS + ' tiros en la ventana. Puede ser una racha: miralo en su ficha.' },
         { t: 'Comparar', d: 'De 2 a 4: quedan arriba y el resto atenuado.' },
         { t: 'Juega', d: 'Apagarlo recalcula la proyección. No escribe nada en el buzón.' },
-        { t: '+N min', d: 'A dónde van los minutos de quien no juega: todos los que suman 1 o más, y el total cierra con lo que se libera.' }]), aviso);
+        { t: '+N min', d: 'A dónde van los minutos de quien no juega: todos los que suman 1 o más, y el total cierra con lo que se libera.' }]), aviso, 'plantel');
   }
 
   /* ---------- el próximo partido ---------- */
@@ -849,14 +900,14 @@ const SGADD_RESUMENUI = (function () {
     const extra = ' data-rsm="cruce" id="rsmPanel"';
     const p = M.proximos[0];
     const espera = sinCalendario(M);
-    if (espera) return tarjeta('rsm-panel rsm-espera', t, espera, extra);
-    if (!p) return tarjeta('rsm-panel', t, vacio('Sin próximo partido publicado.'), extra);
+    if (espera) return tarjeta('rsm-panel rsm-espera', t, espera, extra, '', '', 'cruce');
+    if (!p) return tarjeta('rsm-panel', t, vacio('Sin próximo partido publicado.'), extra, '', '', 'cruce');
     const hist = historialCon(M, p);
     const cuando = fechaCorta(p.fecha) + (p.hora ? ' · ' + p.hora : '') + ' · ' + (p.esLocal ? 'Local' : 'Visitante') + (p.sede ? ' · ' + p.sede : '');
     const cab = '<p class="rsm-rivalg">' + logo(p.rival) + '<span>' + esc(p.rival) + '</span></p>'
       + '<p class="rsm-nota rsm-linea1" title="' + esc(cuando) + '">' + esc(cuando) + '</p>'
       + '<p class="rsm-nota">' + (hist.length ? esc(hist.join(' · ')) + ' en la temporada' : 'Sin cruces previos en la temporada') + '</p>';
-    if (M.pase) return tarjeta('rsm-panel', t, cab + bajasHtml(M, p), extra);
+    if (M.pase) return tarjeta('rsm-panel', t, cab + bajasHtml(M, p), extra, '', '', 'cruce');
 
     const f = probabilidad(M);
     const col = (typeof equiposColoresCruce === 'function') ? equiposColoresCruce(M.e.nombre, p.rival) : { propio: '#f7941e', rival: '#60a5fa' };
@@ -888,7 +939,7 @@ const SGADD_RESUMENUI = (function () {
     return tarjeta('rsm-panel', t, cab + barra + cambioEscenario(M) + '<h5>Cruces clave</h5>' + cruces + bajasHtml(M, p) + notas + boton, extra,
       ayuda(t, [{ t: 'Margen', d: 'Es el del modelo; en un cruce casi empatado puede diferir algo del marcador del Simulador o del Scouting.' + (M.conTemporada ? ' En una fase de eliminación usa la temporada completa, igual que Scouting, que es a donde lleva el botón.' : '') },
         { t: 'Cruces clave', d: '◀ a favor, ▶ del rival, en puntos. Salen del cruce con los planteles completos: apagar un jugador mueve el margen y la probabilidad, no estos tres.' },
-        { t: 'Bajas', d: 'Carga manual del buzón: no salen de la planilla.' }]));
+        { t: 'Bajas', d: 'Carga manual del buzón: no salen de la planilla.' }]), '', 'cruce');
   }
 
   function bajasHtml(M, p) {
@@ -1258,7 +1309,7 @@ const SGADD_RESUMENUI = (function () {
       case 'forma': return bloqueForma(M);
       case 'proximos': return bloqueProximos(M);
       case 'descanso': return bloqueDescanso(M);
-      case 'sostener': return bloquePuntos(M) || tarjeta('rsm-puntos', item.label, vacio('Sin criterio para este equipo.'));
+      case 'sostener': return bloquePuntos(M) || tarjeta('rsm-puntos', item.label, vacio('Sin criterio para este equipo.'), '', '', '', item.id);
       case 'tiro': return bloqueTiro(M);
       case 'aciertos': return bloqueAciertos(M);
       case 'plantel': return bloquePlantel(M) + barraMovil(M);
@@ -1271,7 +1322,7 @@ const SGADD_RESUMENUI = (function () {
       : (subcardDe(M, item, hechas) || vacio('Sin dato para este equipo en este período.'));
     /* En «convertidos» los encabezados separan equipo de liga: se quedan. */
     const c = item.id === 'equipo.ofensiva.convertidos' ? { html: dentro, ayuda: '' } : R.sinTitulo(dentro);
-    return tarjeta('rsm-wcat', item.label, c.html, '', c.ayuda, periodo);
+    return tarjeta('rsm-wcat', item.label, c.html, '', c.ayuda, periodo, item.id);
   }
 
   /* El chip dice lo que la card muestra: en una eliminación la forma contra
@@ -1404,7 +1455,8 @@ const SGADD_RESUMENUI = (function () {
   function guardarTablero(t, foco, aviso) {
     almacen.escribir(t);
     estado.confirmando = false;
-    repintar(foco);
+    /* Con la misma animación del arrastre: se ve qué se corrió. */
+    flip(widgetsPintados, () => repintar(foco), true);
     /* La posición se conoce recién con lo repintado. */
     decir(typeof aviso === 'function' ? aviso() : aviso);
   }
@@ -1468,26 +1520,123 @@ const SGADD_RESUMENUI = (function () {
   /* ---------- arrastrar (Pointer Events: mouse y dedo) ---------- */
 
   let arrastre = null;
-  const BORDE = 80;   // px desde el borde donde la página se desplaza sola
+  const BORDE = 80;    // px desde el borde donde la página se desplaza sola
+  const ANIMA = 300;   // ms del reacomodo
+  const CURVA = 'cubic-bezier(.22,1,.36,1)';   // llega frenando
+  const ATERRIZA = 240;  // ms del fantasma hasta su hueco
+  const FUNDE = 120;     // ms en los que se va sobre el widget ya visible
+  /* Sobre un mismo destino antes de reacomodar: pasar de largo no sacude. */
+  const DEMORA = 75;
+  const SUAVE = 30;      // constante del seguimiento: alcanza al puntero en ~90 ms
 
-  function limpiarMarcas() {
-    document.querySelectorAll('.rsm-dest-antes, .rsm-dest-desp').forEach(n => n.classList.remove('rsm-dest-antes', 'rsm-dest-desp'));
+  const quieto = () => !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const widgetsPintados = () => (typeof document !== 'undefined' && document.querySelectorAll)
+    ? Array.from(document.querySelectorAll('#resumenRoot .rsm-w')) : [];
+
+  /* FLIP: se mide lo que SE VE (con la animación en curso, así un cambio a
+     mitad de camino sigue desde ahí), se cambia el DOM y cada widget viaja al
+     lugar nuevo. Con `entran`, el que recién aparece se funde. */
+  function flip(nodos, mutar, entran) {
+    if (quieto()) { mutar(); return; }
+    const antes = new Map(nodos().map(n => [n.getAttribute('data-w'), n.getBoundingClientRect()]));
+    mutar();
+    nodos().forEach((n) => {
+      const a = antes.get(n.getAttribute('data-w'));
+      if (!n.animate) return;
+      if (!a) {
+        if (entran && antes.size) n.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: ANIMA, easing: CURVA });
+        return;
+      }
+      /* Solo la del FLIP: cancelar todas dejaba fijo el contorno de «recién
+         agregado», que es una animación CSS. */
+      if (n.__flip) n.__flip.cancel();
+      const d = n.getBoundingClientRect();
+      const dx = a.left - d.left, dy = a.top - d.top;
+      if (dx || dy) n.__flip = n.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }], { duration: ANIMA, easing: CURVA });
+    });
   }
 
+  /* La copia que sigue al puntero: inerte, sin ids ni `name` (un radio clonado
+     con el mismo nombre desmarcaría al original) y con los gráficos pintados. */
+  function crearFantasma(w, r) {
+    const copia = w.cloneNode(true);
+    copia.className = 'rsm-fantasma-w';
+    copia.removeAttribute('data-w');
+    Array.from(copia.querySelectorAll('[id], [name]')).forEach((n) => { n.removeAttribute('id'); n.removeAttribute('name'); });
+    const originales = w.querySelectorAll('canvas');
+    Array.from(copia.querySelectorAll('canvas')).forEach((c, i) => {
+      try { c.getContext('2d').drawImage(originales[i], 0, 0); } catch (e) { /* un gráfico sin dibujar queda en blanco */ }
+    });
+    const f = document.createElement('div');
+    f.className = 'rsm-fantasma rsm-personal rsm-editando';
+    f.setAttribute('aria-hidden', 'true');
+    f.setAttribute('inert', '');
+    f.style.width = r.width + 'px';
+    f.style.height = Math.min(r.height, Math.max(140, window.innerHeight * 0.6)) + 'px';
+    /* La posición va en `f` (un cuadro a la vez); la escala, la sombra y la
+       opacidad en los de adentro, que transicionan por CSS. */
+    const marco = document.createElement('div');
+    marco.className = 'rsm-fantasma-marco';
+    const sombra = document.createElement('div');
+    sombra.className = 'rsm-fantasma-sombra';
+    const caja = document.createElement('div');
+    caja.className = 'rsm-fantasma-caja';
+    caja.appendChild(copia);
+    marco.appendChild(sombra);
+    marco.appendChild(caja);
+    f.appendChild(marco);
+    document.body.appendChild(f);
+    return f;
+  }
+
+  const posFantasma = (x, y) => 'translate3d(' + x + 'px,' + y + 'px,0)';
+  /* Dónde queda un widget según el layout, sin la animación en curso. */
+  function cajaDe(grilla, n) {
+    const g = grilla.getBoundingClientRect();
+    return { id: n.getAttribute('data-w'), x: g.left + n.offsetLeft, y: g.top + n.offsetTop, w: n.offsetWidth, h: n.offsetHeight };
+  }
+
+  /* Se mueven los OTROS alrededor del que se lleva: sacarlo del DOM con el
+     dedo apoyado le corta los eventos. */
+  function ordenarDom(a, ids) {
+    const nodo = new Map(Array.from(a.grilla.children).map(n => [n.getAttribute('data-w'), n]));
+    const i = ids.indexOf(a.id);
+    for (let k = 0; k < i; k++) a.grilla.insertBefore(nodo.get(ids[k]), a.nodo);
+    for (let k = ids.length - 1; k > i; k--) a.grilla.insertBefore(nodo.get(ids[k]), a.nodo.nextSibling);
+  }
+
+  /* Contra el LAYOUT, así vale también con una animación en curso. `ya` salta
+     la demora: la usan el propio temporizador y el soltar, que tiene que dar
+     lo mismo que haberse quedado quieto. */
+  function evaluar(a, ya) {
+    const cajas = Array.from(a.grilla.children).map(n => cajaDe(a.grilla, n));
+    const d = R.destinoArrastre(cajas, a.x, a.y, a.id, a.grilla.getBoundingClientRect().width);
+    /* En coordenadas de página: el desplazamiento solo no cuenta como gesto. */
+    const px = a.x + window.scrollX, py = a.y + window.scrollY;
+    const ids = cajas.map(c => c.id);
+    const nuevos = R.debeReacomodar(a.previo, d, px, py) ? R.colocar(ids, a.id, d.sobre, d.despues) : ids;
+    const clave = nuevos.join() === ids.join() ? null : d.sobre + (d.despues ? '>' : '<');
+    if (clave && !ya && !quieto()) {
+      if (a.clave === clave) return;
+      clearTimeout(a.espera);
+      a.clave = clave;
+      a.espera = setTimeout(() => { if (arrastre === a && a.grilla.isConnected) evaluar(a, true); }, DEMORA);
+      return;
+    }
+    clearTimeout(a.espera);
+    a.clave = null;
+    if (!clave) return;
+    a.previo = { sobre: d.sobre, x: px, y: py };
+    flip(() => Array.from(a.grilla.children), () => ordenarDom(a, nuevos));
+  }
+
+  /* El puntero se movió: el destino sale SIEMPRE del puntero real; el
+     fantasma lo alcanza en el cuadro siguiente. */
   function ubicar() {
     const a = arrastre;
     if (!a) return;
-    limpiarMarcas();
-    a.destino = null;
-    const el = document.elementFromPoint(a.x, a.y);
-    const w = el && el.closest ? el.closest('.rsm-w') : null;
-    if (!w || w.getAttribute('data-w') === a.id) return;
-    const r = w.getBoundingClientRect();
-    /* A todo el ancho se decide por arriba o abajo; si no, por el costado. */
-    const entero = r.width > 0.75 * w.parentNode.getBoundingClientRect().width;
-    a.despues = entero ? a.y > r.top + r.height / 2 : a.x > r.left + r.width / 2;
-    a.destino = w.getAttribute('data-w');
-    w.classList.add(a.despues ? 'rsm-dest-desp' : 'rsm-dest-antes');
+    if (quieto()) a.fantasma.style.transform = posFantasma(a.x - a.dx, a.y - a.dy);
+    if (a.grilla.isConnected) evaluar(a, false);
   }
 
   function alMover(ev) {
@@ -1495,12 +1644,38 @@ const SGADD_RESUMENUI = (function () {
     arrastre.x = ev.clientX; arrastre.y = ev.clientY;
     ubicar();
   }
-  function alSoltar(ev) { if (arrastre && ev.pointerId === arrastre.puntero) soltar(true); }
+  function alSoltar(ev) {
+    if (!arrastre || ev.pointerId !== arrastre.puntero) return;
+    arrastre.x = ev.clientX; arrastre.y = ev.clientY;
+    soltar(true);
+  }
   function alCancelar(ev) { if (arrastre && ev.pointerId === arrastre.puntero) soltar(false); }
   function alEsc(ev) { if (ev.key === 'Escape') { ev.preventDefault(); soltar(false); } }
+  /* Perder la ventana o cambiar de ruta en el medio: no se guarda. */
+  function alSalir() { soltar(false); }
 
-  function desplazar() {
+  function escuchar(accion) {
+    window[accion]('pointermove', alMover);
+    window[accion]('pointerup', alSoltar);
+    window[accion]('pointercancel', alCancelar);
+    window[accion]('keydown', alEsc, true);
+    window[accion]('blur', alSalir);
+    window[accion]('hashchange', alSalir);
+  }
+
+  /* Interpolación hacia el puntero, independiente de los cuadros por segundo. */
+  function seguir(a, ahora) {
+    const paso = a.t ? Math.min(64, ahora - a.t) : 16;
+    a.t = ahora;
+    const k = quieto() ? 1 : 1 - Math.exp(-paso / SUAVE);
+    a.fx += (a.x - a.dx - a.fx) * k;
+    a.fy += (a.y - a.dy - a.fy) * k;
+    a.fantasma.style.transform = posFantasma(a.fx, a.fy);
+  }
+
+  function desplazar(ahora) {
     if (!arrastre) return;
+    seguir(arrastre, ahora || 0);
     const paso = arrastre.y < BORDE ? -14 : arrastre.y > window.innerHeight - BORDE ? 14 : 0;
     if (paso) { window.scrollBy(0, paso); ubicar(); }
     arrastre.cuadro = window.requestAnimationFrame(desplazar);
@@ -1508,29 +1683,102 @@ const SGADD_RESUMENUI = (function () {
 
   function tomar(ev, id) {
     if (arrastre || (ev.button !== undefined && ev.button > 0)) return;
-    ev.preventDefault();
-    arrastre = { id: id, puntero: ev.pointerId, x: ev.clientX, y: ev.clientY, destino: null, despues: false };
-    window.addEventListener('pointermove', alMover);
-    window.addEventListener('pointerup', alSoltar);
-    window.addEventListener('pointercancel', alCancelar);
-    window.addEventListener('keydown', alEsc, true);
     const w = ev.target && ev.target.closest ? ev.target.closest('.rsm-w') : null;
-    if (w) w.classList.add('rsm-llevado');
+    if (!w) return;
+    ev.preventDefault();
+    Array.from(document.querySelectorAll('.rsm-fantasma')).forEach(n => n.remove());
+    Array.from(document.querySelectorAll('.rsm-hueco')).forEach(n => n.classList.remove('rsm-hueco'));
+    Array.from(document.querySelectorAll('.rsm-recien')).forEach(n => n.classList.remove('rsm-recien'));
+    const r = w.getBoundingClientRect();
+    const f = crearFantasma(w, r);
+    arrastre = { id: id, puntero: ev.pointerId, x: ev.clientX, y: ev.clientY, nodo: w, grilla: w.parentNode,
+      inicio: Array.from(w.parentNode.children), fantasma: f, previo: null, clave: null, pendiente: false, fx: r.left, fy: r.top, t: 0,
+      /* Tomada del punto donde se agarró. */
+      dx: ev.clientX - r.left, dy: Math.min(ev.clientY - r.top, parseFloat(f.style.height) - 10) };
+    /* Nace sobre el widget y se levanta: leer el ancho fija el estado de
+       partida para que la transición ocurra. */
+    f.style.transform = posFantasma(r.left, r.top);
+    void f.offsetWidth;
+    f.classList.add('rsm-alzado');
+    w.classList.add('rsm-hueco');
+    escuchar('addEventListener');
     arrastre.cuadro = window.requestAnimationFrame(desplazar);
   }
 
-  function soltar(aplicar) {
+  /* El fantasma se desliza a su hueco, aparece el widget real debajo y el
+     fantasma se funde encima: no hay cuadro sin ninguno de los dos. Los
+     temporizadores limpian aunque la animación no avise. */
+  function aterrizar(a) {
+    const f = a.fantasma;
+    const mostrar = () => { if (!arrastre || arrastre.nodo !== a.nodo) a.nodo.classList.remove('rsm-hueco'); };
+    if (quieto() || !f.animate || !a.grilla.isConnected) { mostrar(); f.remove(); return; }
+    const c = cajaDe(a.grilla, a.nodo);
+    f.classList.remove('rsm-alzado');
+    f.animate([{ transform: f.style.transform }, { transform: posFantasma(c.x, c.y) }], { duration: ATERRIZA, easing: CURVA, fill: 'forwards' });
+    setTimeout(() => {
+      mostrar();
+      f.classList.add('rsm-fundido');
+      setTimeout(() => f.remove(), FUNDE);
+    }, ATERRIZA);
+  }
+
+  /* Sin repintar la grilla: el DOM ya está en el orden final y así los
+     gráficos y el play-by-play no se rehacen. Las flechas se ponen al día en el
+     lugar; el panel de edición (sin gráficos) se rehace entero, para que no
+     quede una pregunta de «Volver al original» de antes del cambio. */
+  function sincronizarOrden(nodos) {
+    estado.visibles = nodos.map(n => n.getAttribute('data-w'));
+    nodos.forEach((n, i) => {
+      const id = fichaId(n.getAttribute('data-w'));
+      [['_antes', i === 0], ['_desp', i === nodos.length - 1]].forEach(([s, tope]) => {
+        const b = document.getElementById(id + s);
+        if (!b) return;
+        if (tope) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      });
+    });
+    const panel = document.querySelector('#resumenRoot .rsm-edicion');
+    if (panel && estado.modelo) {
+      const enCatalogo = (document.getElementById('rsmCatalogo') || {}).scrollTop || 0;
+      panel.outerHTML = panelEdicion(estado.modelo, tableroActual());
+      const cat = document.getElementById('rsmCatalogo');
+      if (cat) cat.scrollTop = enCatalogo;
+    }
+    /* El aviso de otro dispositivo se va si el cambio ya lo resolvió. */
+    const aviso = document.querySelector('#resumenRoot .rsm-conflicto');
+    if (aviso && !almacen.conflicto()) aviso.remove();
+  }
+
+  /** `sinRepintar`: la sección entera se está pintando; solo se limpia. */
+  function soltar(aplicar, sinRepintar) {
     const a = arrastre;
     if (!a) return;
+    /* El último punto se evalúa siempre, sin la demora. */
+    if (aplicar && a.grilla.isConnected) evaluar(a, true);
     arrastre = null;
     window.cancelAnimationFrame(a.cuadro);
-    window.removeEventListener('pointermove', alMover);
-    window.removeEventListener('pointerup', alSoltar);
-    window.removeEventListener('pointercancel', alCancelar);
-    window.removeEventListener('keydown', alEsc, true);
-    limpiarMarcas();
-    document.querySelectorAll('.rsm-llevado').forEach(n => n.classList.remove('rsm-llevado'));
-    if (aplicar && a.destino) guardarTablero(R.moverA(tableroActual(), a.id, a.destino, a.despues), fichaId(a.id) + '_manija', () => posicion(a.id));
+    clearTimeout(a.espera);
+    escuchar('removeEventListener');
+    if (sinRepintar) { a.fantasma.remove(); return; }
+    const viva = a.grilla.isConnected;
+    if (viva && !aplicar) flip(() => Array.from(a.grilla.children), () => a.inicio.forEach(n => a.grilla.appendChild(n)));
+    const nodos = viva ? Array.from(a.grilla.children) : [];
+    const cambio = aplicar && viva && nodos.some((n, i) => n !== a.inicio[i]);
+    aterrizar(a);
+    if (cambio) {
+      const ids = nodos.map(n => n.getAttribute('data-w'));
+      const i = ids.indexOf(a.id);
+      const t = tableroActual();
+      almacen.escribir(i < ids.length - 1 ? R.moverA(t, a.id, ids[i + 1], false) : R.moverA(t, a.id, ids[i - 1], true));
+      estado.confirmando = false;
+      sincronizarOrden(nodos);
+    }
+    const manija = fichaId(a.id) + '_manija';
+    if (a.pendiente) repintar(manija);
+    else {
+      const m = document.getElementById(manija);
+      if (m && m.focus) m.focus({ preventScroll: true });
+    }
+    if (cambio) decir(posicion(a.id));
   }
 
   function cuerpo() {
@@ -1558,6 +1806,8 @@ const SGADD_RESUMENUI = (function () {
   /* ===================== EVENTOS ===================== */
 
   function html(idx, e) {
+    /* Un repintado de la sección entera deja sin piso al arrastre. */
+    soltar(false, true);
     sincronizarAmbito(e);
     estado.args = { idx: idx, e: e };
     soltarFallidos();
@@ -1624,6 +1874,8 @@ const SGADD_RESUMENUI = (function () {
     /* Con el informe del equipo armándose, soltar los gráficos le vaciaría
        las hojas: al cerrar la impresión `equiposPintar` repinta todo. */
     if (document.body && document.body.classList && document.body.classList.contains('modo-impresion')) return;
+    /* Con un widget en la mano no se cambia el piso: se hace al soltar. */
+    if (arrastre) { arrastre.pendiente = true; return; }
     /* Reemplazar el contenido no puede mover la lectura. */
     const x = window.scrollX, y = window.scrollY;
     const lados = Array.from(n.querySelectorAll ? n.querySelectorAll('.scrollbox') : []).map(s => s.scrollLeft);
@@ -1704,6 +1956,7 @@ const SGADD_RESUMENUI = (function () {
     SCOUT_UI.visitante = esLocal ? rivalClave : estado.args.e.clave;
     SCOUT_UI.claveRival = rivalClave;
     SCOUT_UI.forzado = null;
+    dejarVuelta('#scouting');
     if (typeof navigate === 'function') navigate('scouting');
   }
 
@@ -1843,7 +2096,7 @@ const SGADD_RESUMENUI = (function () {
   return {
     RATINGS, EN_CABECERA, estado, html, repintar, modelo, cuerpo, selloPdf, textoEscenarioActivo,
     ventana, juega, restablecer, comparar, scouting, pdf, olvidarFixture, reintentar, textoVivo, pedirOnOff,
-    almacen, catalogo, elegir, antesDeSalir: () => almacen.subirYa(), sinControlesDeUnidades, personalizar, mover, ancho, quitar, agregar, abrirCatalogo, original, tecla, tomar, montarPbp,
+    almacen, catalogo, elegir, antesDeSalir: () => almacen.subirYa(), sinControlesDeUnidades, personalizar, mover, ancho, quitar, agregar, abrirCatalogo, original, tecla, tomar, montarPbp, ir,
   };
 })();
 
