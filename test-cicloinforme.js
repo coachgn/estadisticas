@@ -193,5 +193,147 @@ t(/CIN\.armar\(/.test(ui) && /CIN\.html\(/.test(ui),'la sección Ciclos pinta co
   t(reglasJug.length >= 3 && reglasJug.every(r => /ol\.jug/.test(r)), 'index.html: toda regla .jug de la landing va acotada a ol.jug');
 }
 
+/* 6 · Baches y ráfagas del ciclo (punto 194): los números son los del post-partido; la card
+   solo lista y suma. Nombres inventados. */
+{
+  const P = require('./js/sgadd-pbp.js');
+  const ids = [], nombres = {};
+  for (let i = 0; i < 12; i++) { ids.push(String(100 + i)); nombres[String(100 + i)] = [(i < 6 ? 'PROPIO' : 'AJENO') + i + ', X', String(i + 4)]; }
+  const paq = { equipo: 'PROPIO', jugadores: {}, liga: {} };
+  const cons = (p, o) => Object.assign({ p, sig: p.length ? 'PTS' : 'SIN', r: -1, tap: 0, s: p.length ? 4 : null }, o);
+  /* un tramo: finales [tipo, puntos que siguieron, extra] y sueltos [motivo, puntos] */
+  const tramo = (lado, t0, dur, finales, sueltos, o) => {
+    const puntos = [], fin = [], suelto = [];
+    finales.forEach(([tipo, pts, extra]) => {
+      const p = []; if (pts) { p.push(puntos.length); puntos.push([lado === 'propio' ? 6 : 0, pts, null, -1, null]); }
+      fin.push([tipo, lado === 'propio' ? 0 : 6, -1, cons(p, extra)]);
+    });
+    (sueltos || []).forEach(([motivo, pts]) => {
+      suelto.push(motivo === 'CANASTA' ? [puntos.length, motivo, fin.length, 0, '2P'] : [puntos.length, motivo, fin.length]);
+      puntos.push([lado === 'propio' ? 6 : 0, pts, null, -1, null]);
+    });
+    const pts = puntos.reduce((a, q) => a + q[1], 0);
+    return Object.assign({ lado, t0, t1: t0 + dur, pts, fuerte: pts >= 10, largo: dur >= 180 ? 1 : 0, fin, puntos, suelto, tiros: null, tm: [],
+      corte: { k: 1, pts: 2, t: t0 + dur, tipo: '2P', origen: 'RD', s: 3, fam: null, kAst: -1 } }, o);
+  };
+  const campo = (lista) => ({ v: 1, cons: 1, corte: { seg: 180, pts: 8, ptsFuerte: 10 },
+    partido: { favor: { pp: 9, t3: 9, t2: 9, tt: 0, tl: 0 }, contra: { pp: 9, t3: 9, t2: 9, tt: 0, tl: 0 } }, lista });
+  const juego = (id, lista, o) => Object.assign({ id, ids, nombres, rival: 'R' + id, periodos: [[1, 0], [4, 1800]], linea: [[0, 0, 0]], tiros: { favor: [], contra: [] },
+    tramos: [[0, 2400, [0, 1, 2, 3, 4], [6, 7, 8, 9, 10], 0, 0, 1]], baches: campo(lista) }, o);
+  const partido = (id, n) => ({ id, fecha: '2026-03-0' + n, rival: 'R' + id, condicion: 'LOCAL', final: [70, 60], resultado: 'G', dif: 10 });
+  const X = (juegos, partidos) => ({ paq, g8: juegos, c: { resultados: { partidos: partidos || juegos.map((g, i) => partido(g.id, i + 1)) } } });
+  const cuatroPartidos = (cuantos) => CI.cardBaches(X([juego('q', Array.from({ length: cuantos }, (v, i) => tramo('propio', 100 + 200 * i, 60, [['PP', 9]])))]));
+  const plano = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const fichas = (h) => (h.match(/<div class="ci-bf [a-z]+">[\s\S]*?<\/div>/g) || []).map(plano);
+
+  const a = juego('a', [
+    tramo('propio', 100, 200, [['PP', 3], ['PP', 3], ['PP', 0], ['T3', 3]]),                        // bache 0-9
+    tramo('propio', 700, 60, [['T2', 2], ['T3', 2]], [['SIN', 4]]),                                  // ráfaga rival: el suelto pesa más
+    tramo('rival', 900, 100, [['PP', 3, { vivo: 1, r: 1 }], ['PP', 3, { vivo: 1, r: 1 }], ['T2', 2, { r: 2 }]], [['CANASTA', 2]])]); // nuestra 10-0
+  const b = juego('b', [
+    tramo('propio', 300, 240, [['PP', 4], ['T3', 4]], [['TECNICA', 2]]),                             // bache fuerte 0-10, empate arriba
+    tramo('propio', 800, 50, [['PP', 3], ['T3', 3], ['T2', 3]]),                                     // tres empatados
+    tramo('propio', 1500, 40, [['PP', 9]]),
+    tramo('propio', 2300, 250, [['T2', 8]])], { periodos: [[1, 0], [5, 2400]] });                    // cruza al suplementario
+  const x = X([a, b]);
+  const h = CI.cardBaches(x);
+  const todos = [a, b].reduce((l, g) => l.concat(P.parcialesDeBaches(paq, g).lista), []);
+  const tileDe = (rotulo) => { const m = new RegExp(rotulo + '<\\/div>[\\s\\S]*?<\\/span>(\\d+)<\\/div><div class="ci-ts">(\\d+) punto').exec(h); return m && m.slice(1).map(Number); };
+  const esperado = (tipo) => { const l = todos.filter(q => q.tipo === tipo); return [l.length, l.reduce((s, q) => s + q.pts, 0)]; };
+  t(JSON.stringify([tileDe('Ráfagas nuestras'), tileDe('Baches'), tileDe('Ráfagas del rival')]) === JSON.stringify([esperado('nuestra'), esperado('bache'), esperado('rival')])
+    && esperado('bache')[0] === 3, 'los tiles suman los parciales del post-partido de cada partido · ' + JSON.stringify([tileDe('Ráfagas nuestras'), tileDe('Baches'), tileDe('Ráfagas del rival')]));
+  const claves = P.clavesDeParciales(todos.map(q => q.tramo));
+  t(claves.length === 2 && claves.every(f => h.includes('<p class="ci-lee">' + f + '</p>')) && /en los 6 parciales del rival/.test(claves[0]), 'las dos frases suman todo el ciclo con la regla del post-partido · ' + claves.join(' | '));
+  const F = fichas(h);
+  t(F.map(f => f.split(' · ')[0]).join() === 'Bache fuerte 0-10,Bache 0-9,Bache 0-8,Ráfaga del rival 0-9,Ráfaga del rival 0-9,Ráfaga del rival 0-8,Ráfaga nuestra fuerte 10-0', 'orden: baches, después fuertes, después puntos; y lo que nos frenó antes · ' + F.map(f => f.split(' · ')[0]).join());
+  t(/<summary>Ver los otros 3<\/summary>/.test(h) && (h.split('<details')[0].match(/class="ci-bf /g) || []).length === 3, 'tres a la vista y el resto plegado');
+  const de = (arranque) => F.find(f => f.startsWith(arranque));
+  t(/1 pérdida y 1 triple errado → 4 de los 10 puntos del rival cada uno Propio0/.test(de('Bache fuerte 0-10')), 'causa principal con empate de dos: se nombran las dos · ' + de('Bache fuerte 0-10'));
+  t(/3 pérdidas → 6 de los 9 puntos del rival/.test(de('Bache 0-9')), 'causa principal con su consecuencia y el total del parcial · ' + de('Bache 0-9'));
+  t(/1 pérdida, 1 triple errado y 1 doble errado → 3 de los 9 puntos del rival cada uno/.test(h), 'tres empatados: las tres');
+  t(/1 triple errado y 1 doble errado → 2 de los 8 puntos del rival cada uno ·\s4 sin acción atribuible/.test(h), 'un motivo suelto que suma más que la causa va después, sin taparla');
+  t(/2 robos → 6 de los 10 puntos Propio0/.test(de('Ráfaga nuestra')) && !/del rival|canasta/.test(de('Ráfaga nuestra')) && /lo cortó #5 Propio1/.test(de('Ráfaga nuestra')), 'ráfaga nuestra: la vía con sus puntos; un suelto menor no se agrega · ' + de('Ráfaga nuestra'));
+  t(/Propio0, Propio1, Propio2, Propio3, Propio4 \(3:20\); lo destrabó #5 Propio1/.test(de('Bache 0-9')), 'quinteto con su tiempo y quién lo destrabó · ' + de('Bache 0-9'));
+  {
+    const de_ = (finales, sueltos) => CI.causaDeParcial(P.parcialesDeBaches(paq, juego('k', [tramo('propio', 100, 200, finales, sueltos)])).lista[0]);
+    const cuatro = de_([['PP', 2], ['T3', 2], ['T2', 2], ['TL', 2]]);
+    t(cuatro === '2 de los 8 puntos del rival cada uno: pérdidas, triples errados, dobles errados y viajes de libres errados', 'más de tres empatadas: las que son, corto · ' + cuatro);
+    const solos = de_([['PP', 0]], [['CANASTA', 6], ['TECNICA', 2]]);
+    t(solos === '6 de los 8 después de canasta nuestra ·\u00a02 de los 8 de técnica', 'solo sueltos: cada motivo con su «N de los M» · ' + solos);
+    const chica = de_([['PP', 2]], [['CANASTA', 6]]);
+    t(chica === '1 pérdida → 2 de los 8 puntos del rival ·\u00a06 después de canasta nuestra', 'la causa con puntos se dice siempre · ' + chica);
+  }
+  /* despegar: fuerte, después puntos, después el orden en que pasó (un largo no se adelanta) */
+  const nuestra = (t0, dur, pts) => tramo('rival', t0, dur, [['PP', pts, { vivo: 1 }]]);
+  const hn = CI.cardBaches(X([juego('n', [nuestra(100, 200, 8), nuestra(500, 60, 9)]), juego('m', [nuestra(50, 60, 12), nuestra(900, 60, 9)])]));
+  const orden = fichas(hn).map(f => f.split(' · ')[0].split(' ').pop() + ' ' + f.split(' · ')[1].split(',')[0]);
+  t(orden.join(' | ') === '12-0 02/03 Rm | 9-0 01/03 Rn | 9-0 02/03 Rm | 8-0 01/03 Rn', 'despegar: fuerte, puntos y orden cronológico · ' + orden.join(' | '));
+  t(/En los 2 partidos|No hubo parciales de 0-8 del rival\./.test(hn) && !/con dato/.test(hn), 'con todos los partidos, la columna vacía se dice a secas');
+  const anon = CI.cardBaches(X([juego('s', [tramo('propio', 100, 200, [['PP', 9]], [], { corte: { k: -1, pts: 2, t: 300, tipo: '2P', origen: 'RD', s: 3, fam: null, kAst: -1 } }),
+    tramo('rival', 900, 60, [['PP', 9, { vivo: 1 }]], [], { corte: { k: -1, pts: 2, t: 960, tipo: '2P', origen: 'RD', s: 3, fam: null, kAst: -1 } })])]));
+  t(/; lo destrabó un jugador sin identificar/.test(anon) && /; lo cortó un jugador sin identificar/.test(anon) && !/sin jugador/.test(anon), 'sin el jugador que cortó: «un jugador sin identificar»');
+  t(!/ ·<\/|· <span/.test(h), 'ningún «·» queda antes de un corte de renglón posible');
+  t(/\.ci-bley \.ci-lg\.pos\{background:var\(--ci-pos\)\}\.ci-bley \.ci-lg\.neg\{background:var\(--ci-neg\)\}/.test(CI.CSS), 'la leyenda usa los mismos colores que los bloques');
+  t(/\.ci-bb\.nuestra,\.ci-bb\.bache\{[^}]*border-left:2px solid var\(--ci-card\)/.test(CI.CSS), 'dos parciales pegados se ven como dos bloques');
+  t(/ci-bcard ci-bchica/.test(cuatroPartidos(8)) && !/ci-bchica/.test(cuatroPartidos(9)) && /\.ci-card\.ci-bcard\.ci-bchica\{break-inside:avoid\}/.test(CI.CSS), 'hasta 8 parciales la card no se parte en papel');
+  t(/4\.º c\. 1:40 → supl\. 2:30 \(4:10\)/.test(h) && />S1</.test(h) && /class="ci-bpst" style="--d:88\.89%"/.test(h) && /class="ci-bpst" style="--d:100\.00%"/.test(h), 'suplementario: entra en la tira y los 40 minutos de los demás quedan a la misma escala');
+  {
+    /* La tira del partido de 40 minutos ya mide 88,89 %: el bloque va en % de SU partido y el número en % de la fila.
+       Dividir los dos por el total del ciclo corría el bloque (el número quedaba al lado). */
+    const tira = h.split('class="ci-bpst"')[1].split('</div>')[0], cab = h.split('class="ci-bpst"')[0];
+    const b0 = /--a:([\d.]+)%;--w:([\d.]+)%/.exec(tira.split('ci-bb nuestra')[1]);
+    const centro = (Number(b0[1]) + Number(b0[2]) / 2) * 2400 / 2700;
+    const rotulo = Number(/class="pos" style="--x:([\d.]+)%;--f:0">10-0/.exec(cab)[1]);
+    t(Math.abs(centro - rotulo) < 0.1 && /ci-bq" style="--x:25\.00%/.test(tira), 'con un suplementario en el ciclo, el número cae sobre su bloque y el 1.º cuarto mide un cuarto de la tira · ' + centro.toFixed(2) + ' = ' + rotulo);
+  }
+  t(/aria-label="01\/03 Ra, ganado 70-60: bache 0-9, 1\.º c\. 8:20 → 5:00; /.test(h), 'la tira dice lo mismo en texto para el lector de pantalla');
+  const clases = new Set([].concat(...(h.match(/class="[^"]*"/g) || []).map(c => c.slice(7, -1).split(' '))).filter(Boolean));
+  const sueltas = [...clases].filter(c => !/^ci(-|$)/.test(c) && !['pos', 'neg', 'info', 'nuestra', 'bache', 'rival', 'arriba', 'abajo', 'hueco'].includes(c));
+  t(!sueltas.length && !/onclick|<script/.test(h) && !/undefined|NaN/.test(h), 'solo clases .ci-, sin scripts ni onclick · ' + sueltas.join());
+  t(/ci-card ci-bcard/.test(h) && /\.ci-bf\{[^}]*break-inside:avoid/.test(CI.CSS) && /\.ci-card\.ci-bcard\{break-inside:auto\}/.test(CI.CSS), 'en papel la card se parte entre fichas, nunca adentro de una');
+  const foto = require('./server/lib/ciclos-foto.js').documento({ titulo: 'x', estilo: CI.CSS, secciones: { principal: h } }, {});
+  t(/<details open class="ci-bvm">/.test(foto), 'en el PDF del mail el «Ver los otros» sale abierto');
+
+  const viejo = juego('v', []); delete viejo.baches.cons;
+  const h2 = CI.cardBaches(X([a, viejo], [partido('a', 1), partido('v', 2), partido('z', 3)]));
+  t(/Sin dato de 02\/03 Rv y 03\/03 Rz: no cuentan como cero\./.test(h2) && /en el partido con dato, no un rasgo/.test(h2), 'paquete viejo o sin play-by-play: el partido se nombra');
+  const h5 = CI.cardBaches(X([juego('e', [tramo('propio', 100, 200, [['PP', 9]])]), viejo], [partido('e', 1), partido('v', 2), partido('z', 3)]));
+  t((h2.match(/puntos? ·\s1 de 3 partidos/g) || []).length === 3 && /En el partido con dato no hubo parciales de 8-0 nuestros\./.test(h5) && !/>No hubo parciales/.test(h5), 'con partidos faltantes, los tiles y la columna vacía hablan solo de los que tienen dato');
+  const h3 = CI.cardBaches(X([a, b, viejo], [partido('a', 1), partido('b', 2), partido('v', 3)]));
+  const h4 = CI.cardBaches(X([juego('c', []), juego('d', [])], [partido('c', 1), partido('d', 2), partido('z', 3)]));
+  t(/En los 2 partidos con dato no hubo|En los 2 partidos con dato, no un rasgo|en los 2 partidos con dato, no un rasgo/.test(h3) && /2 de 3 partidos/.test(h4), 'en plural: «los 2 partidos con dato»');
+  t(CI.cardBaches(X([viejo, juego('r', [], { baches: { v: 1, cons: 1 } })])) === '' && CI.cardBaches(X([], [partido('z', 1)])) === '', 'sin ningún partido con dato (viejo, roto o sin pbp) no hay card');
+  const cero = CI.cardBaches(X([juego('c', [])]));
+  t((cero.match(/class="ci-tile info"/g) || []).length === 3 && /Sin parciales de 8-0/.test(cero) && !/Para el video|ci-bcols|ci-lee/.test(cero), 'todo en cero: tiles neutros y la línea, sin columnas vacías');
+  const malo = Object.assign({}, nombres, { 101: ['<img src=x onerror=1>, Z', '9'] });
+  const hm = CI.cardBaches(X([juego('a', a.baches.lista, { nombres: malo })], [Object.assign(partido('a', 1), { rival: '"><b>R</b>' })]));
+  t(!/<img src=x|<b>R<\/b>/i.test(hm) && /&lt;img/i.test(hm), 'todo texto del paquete va escapado');
+
+  /* Ciclos reales de LAB Norte y Sur (si la ingesta está en la máquina). */
+  ['norte', 'sur'].forEach((zona) => {
+    const dir = path.join(__dirname, '..', 'motorstats-ingestion', 'salida', 'lab-2026-27-' + zona, 'web');
+    if (!fs.existsSync(dir)) { console.log('  (sin LAB ' + zona + ': se saltean los ciclos reales de baches)'); return; }
+    let cards = 0, mal = 0;
+    fs.readdirSync(dir).filter(n => n.endsWith('.json') && n !== 'indice.json').forEach((nombre) => {
+      const p = JSON.parse(fs.readFileSync(path.join(dir, nombre), 'utf8'));
+      for (let n = 0; ; n++) {
+        const c = SGADD_CICLOS.armarCiclo(p, n); if (!c) break;
+        const g8 = c.resultados.partidos.map(q => (p.partidosPbp || []).find(g => String(g.id) === String(q.id))).filter(Boolean);
+        const hc = CI.cardBaches({ paq: p, g8, c });
+        if (!hc) continue;
+        cards++;
+        const tramos = g8.reduce((s, g) => s + ((P.parcialesDeBaches(p, g) || {}).lista || []).length, 0);
+        if (/undefined|NaN/.test(hc) || (hc.match(/class="ci-bf /g) || []).length !== tramos || (hc.match(/class="ci-bb /g) || []).length !== tramos) mal++;
+        /* La causa que más puntos dio nunca se omite. */
+        g8.forEach(g => ((P.parcialesDeBaches(p, g) || {}).lista || []).forEach((q) => {
+          const max = Math.max(0, ...q.causas.map(k => k.pts)), linea = CI.causaDeParcial(q);
+          if (max && (!linea.includes(max + ' de los ' + q.pts + ' puntos') || !q.causas.filter(k => k.pts === max).every(k => linea.includes(k.uno) || linea.includes(k.varios)))) mal++;
+        }));
+      }
+    });
+    t(cards > 0 && !mal, 'LAB ' + zona + ': una ficha y un bloque por cada parcial del post-partido, sin undefined ni NaN (' + cards + ' ciclos, ' + mal + ' mal)');
+  });
+}
+
 console.log(`\n${ok} pasan · ${fail} fallan`);
 process.exit(fail ? 1 : 0);

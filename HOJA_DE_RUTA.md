@@ -80,57 +80,37 @@ existe sin poder entrar a una vista vacía.
 
 ### Pendiente · pedidos del cuerpo técnico
 
-Están detallados en el punto 10 bis de `CLAUDE.md`. Los que siguen abiertos:
-
 | | Pedido | Estado |
 |---|---|---|
-| **B-1** | Comparativa por períodos o ciclos, para equipos y jugadores | El dato está. Falta definir el corte con el club |
 | **B-4** | Por qué esta marca defensiva y no otra | El motor ya lo sabe; falta que la ficha muestre el discriminante |
-| **B-5** | Que la media de la liga se vincule al arquetipo | Ambicioso y con trampa: en La Plata hay **2** Anclas Defensivas sobre 210 jugadores, y un percentil sobre 2 no significa nada. Necesita un mínimo por grupo y degradar a la liga entera |
 
-### Bloqueado por el dato · depende de MotorStats
-
-| | Pedido | Por qué |
-|---|---|---|
-| **B-6** | Fixture y partidos por zona | No existe hoja de calendario. Hoy la fecha del partido, el torneo y el próximo rival son campos manuales en Scouting |
-| **B-7** | Play-by-play de la CABB | Fuera de SGADD: el panel consume lo que el motor escribe. Si entra, habilita cuartos y parciales, que ya tienen un hook esperando |
+Cerrados desde la versión anterior de este archivo: **B-1** (Comparativa y Ciclos), **B-5** (grupo de pares, punto 42),
+**B-6** (Fixture y zonas, puntos 67 a 79) y **B-7** (play-by-play de las ligas con ingesta, punto 62).
 
 ---
 
 ## Deuda técnica que sigue abierta
 
-Detalle en el punto 10 de `CLAUDE.md`. Lo que decide algo de producto:
+- **No hay maestra de jugadores con ID estable** en todas las ligas. Donde la clave es el nombre, dos homónimos de
+  equipos distintos mezclan sus estadísticas. Condiciona la ley del ex y el antes y después de un fichaje.
+- **El Simulador acierta el ganador el 62,8 % de las veces** (62,3 % da decir siempre «local») y erra unos 9 puntos:
+  se usa por el margen y las chances. Cada cambio se mide con `medir-simulador.js`.
 
-- **No hay maestra de jugadores con ID estable.** La clave es el nombre, y
-  **dos homónimos de equipos distintos mezclan sus estadísticas**. Bloquea
-  el histórico plurianual: evolución de camadas, detección de similares.
-  Decisión del cliente: postergado.
-- **Los roles son un gate de INTERFAZ.** `sgadd-auth.js` decide qué se
-  muestra, no a qué se puede llegar: el panel corre entero en el navegador
-  del usuario. Vender el Plan Pro como una barrera técnica sería vender
-  algo que todavía no existe — lo que hoy sostiene la diferencia entre
-  planes es el acuerdo comercial, no el código.
-- **El acceso es público.** Los `sheetId` están en archivos públicos y un
-  sitio estático no puede filtrar nada. Membresías por niveles necesitan
-  backend; `planillasVisibles(scope)` ya está preparado para recibirlo.
-- **El simulador no tiene ciclo de aprendizaje.** Los pesos se recalculan
-  de cero en cada carga. Retomarlo necesita persistir resultados, o sea el
-  mismo backend.
-
-Los tres apuntan al mismo lugar: **el próximo salto de producto necesita
-backend.** Hasta entonces el panel es completo para lo que hace.
+El backend ya existe: login, permisos, catálogo en KV y predicciones congeladas (puntos 19, 29, 171 y 193).
 
 ---
 
-## Lo próximo, en orden
+## Lo próximo, en orden (ranking del 2026-12-27)
 
-1. **Cerrar los pedidos del club que no dependen del dato** (B-1 y B-4).
-   Son los que el cuerpo técnico ya pidió y se pueden hacer hoy.
-2. **B-5 con su guarda de muestra mínima**, que es el de mejor lectura
-   pero el que más fácil miente si se hace de apuro.
-3. **Dar de alta la segunda categoría de un cliente real** de punta a
-   punta. La capacidad está y tiene tests, pero **todavía no se ejerció con
-   un club de verdad**: hacerlo una vez es lo que la convierte de
-   "arquitectura" en "producto".
-4. **Backend**, cuando el negocio lo pida. Desbloquea las tres deudas de
-   arriba de una sola vez.
+| # | Cambio | Estado |
+|---|---|---|
+| 1 | **Baches y ráfagas** (punto 194) | Post-partido, publicado el 2026-12-29. Informe de ciclo, en curso |
+| 2 | **RESUMEN del equipo** e informe PDF a elección (puntos 131 y 195) | Publicado el 2026-12-29 |
+| 3 | **Tabla de fuerza real**: el orden ajustado por rivales, al lado de la tabla de posiciones | Pendiente |
+| 4 | **Etapas por DT**: antes y después de un cambio de entrenador | Pendiente. El dato viene en las ligas con ingesta |
+| 5 | **Contexto cargado a mano**: motivo, fecha y link de una baja; ley del ex; antes y después de un fichaje | Pendiente |
+| 6 | **Encargos y libreta del scout** | Pendiente. Hoy Fichajes es de administración |
+| 7 | **Adaptabilidad jugador-equipo** | Después del 6. Sin porcentaje de compatibilidad hasta validarlo |
+
+**Medido y descartado por ahora:** el cansancio en el Simulador (días seguidos: 0,4 ± 1,9 puntos). **Bloqueado:** perfil
+de árbitros, la fuente no los publica. **Postergado:** motor automático de noticias, por mantenimiento y permisos.
