@@ -754,12 +754,68 @@ console.log('\n' + '─'.repeat(60));
   const f = HTML.slice(ini, fin);
   ok(/animation: false,/.test(f) && /canvas\.style\.opacity = '0'/.test(f),
     'el mapa NACE en su lugar (sin la caída desde el borde) y aparece con un fundido');
-  ok(/if \(transicion && mismos\)/.test(f) && /vivo\.update\(\);\s*return;/.test(f),
+  ok(/if \(transicion && mismos\)/.test(f) && /vivo\.update\(\);[\s\S]{0,400}?return;/.test(f),
     'al cambiar de ventana se actualiza la MISMA instancia: cada equipo se desliza');
   ok(/chartData\.sort\(/.test(f) && /d\.name === chartData\[i\]\.name/.test(f),
     'el punto i es siempre el mismo equipo (orden por nombre y verificado)');
-  ok(/Math\.min\(ox\.min, escala\.xMin\)/.test(f) && /ortgMovimientoReducido\(\)/.test(f),
-    'el marco solo se agranda entre ventanas, y con reduced-motion no hay animación');
+  ok(/ortgMovimientoReducido\(\)/.test(f), 'con reduced-motion no hay animación');
+
+  /* v434 · ida y vuelta: Temporada → Últimos 4 → 6 → 10 → Temporada tiene que
+     terminar EXACTAMENTE como empezó. El marco solo se agrandaba y la vuelta
+     quedaba con los equipos amontonados. Corre la función real, con un Chart
+     de mentira de 1000 × 500 px. */
+  const VENTANAS = {
+    0:  [['A', 95, 77], ['B', 80, 90], ['C', 87, 95]],
+    4:  [['A', 120, 60], ['B', 60, 110], ['C', 90, 99]],
+    6:  [['A', 85, 88], ['B', 86, 87], ['C', 87, 89]],
+    10: [['A', 99, 70], ['B', 75, 104], ['C', 88, 90]],
+  };
+  const correr = (reducido) => {
+    const idxDe = (n) => ({ lista: () => VENTANAS[n].map(([nombre, of, de]) =>
+      ({ nombre, clave: nombre, factores: { 'RTNG OFF': of, 'RTNG DEF': de } })) });
+    const canvas = { style: {}, getContext: () => ({}) };
+    const chartInstances = {};
+    function Chart(ctx, cfg) {
+      this.canvas = canvas; this.data = cfg.data; this.options = cfg.options;
+      const eje = (k, largo) => ({
+        getPixelForValue: (v) => { const o = this.options.scales[k]; return (v - o.min) / (o.max - o.min) * largo; },
+        getValueForPixel: (p) => { const o = this.options.scales[k]; return o.min + p / largo * (o.max - o.min); },
+      });
+      this.scales = { x: eje('x', 1000), y: eje('y', 500) };
+      this.update = () => {};
+      this.destroy = () => {};
+    }
+    const api = new Function('document', 'Chart', 'SGADD_APP', 'chartInstances', 'LOGOS', 'ortgMovimientoReducido', 'requestAnimationFrame',
+      'let ORTG_VENTANA = 0, ORTG_VENTANA_FALTA = false, equipoDestacado = -1; const ORTG_ANIM_MS = 950, BP = { movil: () => false };' +
+      'const esTactil = () => false, removeHighlight = () => {}, highlightPoint = () => {}, principalLideresOrtg = () => {}, renderPanelLogosFaltantes = () => {};' +
+      f.replace(/\/\* Definicion de los cuatro cuadrantes[\s\S]*$/, '') +
+      ';return (n, op) => { ORTG_VENTANA = n; drawOrtgDrtgChart(op); };')(
+      { getElementById: (id) => (id === 'ortgDrtgChart' ? canvas : null) }, Chart,
+      { estado: { idx: idxDe(0) }, idxUltimos: idxDe }, chartInstances,
+      { resolver: () => ({ then() {} }) }, () => reducido, () => {});
+    const foto = () => {
+      const c = chartInstances.ortgDrtg, o = c.options.scales;
+      return JSON.stringify([o.x.min, o.x.max, o.y.min, o.y.max, c.$ortg.avgX, c.$ortg.avgY,
+        c.data.datasets[0].data.map((d) => [d.name, c.scales.x.getPixelForValue(d.x), c.scales.y.getPixelForValue(d.y)])]);
+    };
+    api(0); const antes = foto(), inst = chartInstances.ortgDrtg;
+    let salto = 0;
+    [4, 6, 10, 0].forEach((n) => {
+      const px = () => [inst.scales.x.getPixelForValue(inst.$ortg.avgX), inst.scales.y.getPixelForValue(inst.$ortg.avgY)];
+      const p0 = px();
+      api(n, { transicion: true });
+      const p1 = px();
+      if (!reducido) {
+        salto = Math.max(salto, Math.abs(p0[0] - p1[0]), Math.abs(p0[1] - p1[1]));
+        inst.options.animation.onComplete();
+      }
+    });
+    return { igual: foto() === antes, misma: inst === chartInstances.ortgDrtg, salto };
+  };
+  const ida = correr(false), quieto = correr(true);
+  ok(ida.misma && ida.igual, 'Temporada → 4 → 6 → 10 → Temporada: mismo marco, mismas medias y cada equipo en su lugar');
+  ok(ida.salto < 0.001, 'las líneas de media arrancan del píxel donde estaban, sin salto');
+  ok(quieto.igual, 'con reduced-motion la vuelta a Temporada también queda igual');
 }
 if (fallados === 0) console.log('✓ TODO OK · ' + pasados + ' tests');
 else { console.log('✗ ' + fallados + ' FALLARON de ' + (pasados + fallados)); process.exitCode = 1; }
