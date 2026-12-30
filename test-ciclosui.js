@@ -161,6 +161,41 @@ console.log('El admin ve la sección como el cuerpo técnico (2026-11-06)');
   UI.estado.vistaCliente = null; UI.estado.modelo = null;
 }
 
+
+console.log('Sin la capa: el ciclo de box score (punto 196)');
+{
+  global.SGADD_BOX = { ventanasBox: () => ({ partidos: [1, 2, 3, 4].map(i => ({ id: 'p' + i, fecha: '2026-05-0' + i })), ventanas: [{ numero: 0 }] }) };
+  global.SGADD_BOXUI = { ciclo: (i, c, n, nombre) => '<div data-ciclo-box="0">' + nombre + '</div>' };
+  let capa = false;
+  global.SGADD_PBP = { activa: () => capa };
+  ROL = 'ADMIN'; UI.estado.paq = null; UI.estado.error = null; UI.estado.cargando = false; UI.estado.equipo = null; UI.estado.paqDe = null; UI.estado.vistaCliente = false; UI.estado.publicados = [];
+  let hb = UI.html(idx);
+  check('antes de la respuesta del servidor no hay informe de box score', !/data-ciclos-box/.test(hb));
+  UI.estado.paqDe = '|' + UI.estado.equipo; UI.estado.error = 'Todavía no hay análisis'; UI.estado.codigo = 'SIN_DATOS';
+  hb = UI.html(idx);
+  check('admin sin paquete: informe de box score y no un error', /data-ciclos-box="1"/.test(hb) && /data-ciclo-box/.test(hb) && !/No se pudo leer/.test(hb));
+  check('y dice en una línea que no se sella ni se publica', /no se sella ni se publica/.test(hb));
+  check('no nombra lo que la cuenta no tiene', !/laboratorio|play-by-play|7 segundos/i.test(hb));
+  capa = true; hb = UI.html(idx);
+  check('CON la capa, el error sigue siendo un error', /No se pudo leer/.test(hb) && !/data-ciclos-box/.test(hb));
+  capa = false; UI.estado.codigo = 'KV_ILEGIBLE'; hb = UI.html(idx);
+  check('admin sin capa con un 503: el error, nunca el de box score', /No se pudo leer/.test(hb) && !/data-ciclos-box/.test(hb));
+
+  global.SGADD_UI = { cargando: () => '<p>CARGANDO</p>' };
+  ROL = 'CLIENTE'; UI.estado.error = null; UI.estado.codigo = null; UI.estado.paqDe = null; UI.estado.publicados = [];
+  hb = UI.html(idx);
+  check('cliente antes de la respuesta: cargando, sin box ni «no hay ciclos»', !/data-ciclos-box|Todavía no hay ciclos/.test(hb), hb.slice(-200));
+  UI.estado.paqDe = '|' + UI.estado.equipo; hb = UI.html(idx);
+  check('cliente sin nada publicado: informe de box score, sin la nota de admin', /data-ciclos-box="1"/.test(hb) && !/no se sella/.test(hb));
+  UI.estado.error = 'No se pudieron leer los ciclos publicados.'; UI.estado.codigo = 'KV_ILEGIBLE'; hb = UI.html(idx);
+  check('cliente con un 503: el error, nunca el de box score', /No se pudieron leer los ciclos/.test(hb) && !/data-ciclos-box/.test(hb));
+  UI.estado.codigo = 'SIN_DATOS'; hb = UI.html(idx);
+  check('cliente con SIN_DATOS: el de box score', /data-ciclos-box="1"/.test(hb));
+  UI.estado.error = null; UI.estado.paqDe = null; UI.estado.publicados = [{ clave: 'c0n4', meta: { numero: 0 } }]; hb = UI.html(idx);
+  check('cliente con publicados no pasa nunca por el de box score', !/data-ciclos-box/.test(hb));
+  ROL = 'ADMIN'; UI.estado.publicados = []; UI.estado.codigo = null; delete global.SGADD_UI;
+  delete global.SGADD_PBP; delete global.SGADD_BOX; delete global.SGADD_BOXUI; UI.estado.error = null;
+}
 console.log(`\n${ok} pasan · ${fail} fallan`);
 process.exit(fail ? 1 : 0);
 

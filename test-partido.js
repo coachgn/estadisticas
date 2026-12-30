@@ -557,6 +557,87 @@ console.log('─'.repeat(70));
     !/dentro de su promedio/.test(vig) || /promedio previo \([^)]+ en \d+ partidos\)/.test(vig), vig);
 }
 
+/* Punto 196 · a un cliente el rival le llega sin jugadores: el plan sale de su fila de equipo. */
+{
+  const fila = { PTS: 60, PP: 12, RO: 8, T2C: 15, T2I: 30, T3C: 6, T3I: 20, AST: 14, TCC: 21 };
+  const lr = { fila: fila, factores: { 'RO%': 0.4 }, box: [], equipo: { clave: 'UNIVERSAL' } };
+  const lp = { fila: fila, factores: {}, box: [], equipo: { clave: 'ATENAS A' } };
+  const pl = P.planAjuste(lp, lr, {}, [], { liga: { jugadoresPorEquipo: 10 }, leer: () => ({ valor: 0.25, tipo: 0.25 }) });
+  const t = JSON.stringify(pl);
+  check('196: las cuatro directrices salen de la fila de equipo, sin nombres', pl.sinJugadores && ['perimetro', 'interior', 'generacion', 'segundas'].every(k => pl[k] && !pl[k].nombres.length) && /6 triples de 20/.test(t) && /15 de 30 dobles/.test(t) && /14 asistencias/.test(t), t);
+  check('196: no afirma «Ningún rival…» ni que falta una planilla', !/Ningún rival|Falta la planilla/.test(t) && pl.segundas && /40,0|40/.test(pl.segundas.texto), t);
+
+  /* La vara es la de los partidos PREVIOS (`base`), no la del tramo abierto. */
+  const idxCon = (v) => ({ liga: { jugadoresPorEquipo: 10 }, leer: () => (v === null ? null : { valor: v, tipo: v }) });
+  const con = (base, mas) => P.planAjuste(lp, Object.assign({}, lr, { fila: Object.assign({}, fila, mas) }), {}, [], idxCon(0.6), null, base);
+  const previo = con(idxCon(0.2));                                // 6/20 = 30 % contra 20 % previo (60 % en el tramo)
+  check('196: el habitual es el previo, no el del tramo', /contra 20,0 % habitual/.test(previo.perimetro.texto) && /mejor que lo suyo/.test(previo.perimetro.texto) && previo.perimetro.lectura === true, previo.perimetro);
+  check('196: dentro del umbral es «como acostumbra»; claramente abajo, «peor»', /Tiró como acostumbra:/.test(con(idxCon(0.31)).perimetro.texto)
+    && /Tiró peor de lo que acostumbra/.test(con(idxCon(0.4)).perimetro.texto) && con(idxCon(0.4)).perimetro.lectura === false);
+  const ro = (liga) => P.planAjuste(lp, lr, {}, [], idxCon(liga)).segundas.lectura;
+  check('196: el rebote ofensivo pide 3 puntos sobre la liga para ser directriz', ro(0.39) === false && ro(0.37) === true);
+  check('196: la referencia de liga del RO% sigue en el tramo', /contra 60,0 % de la liga/.test(previo.segundas.texto), previo.segundas);
+  [null, idxCon(null)].forEach((base) => {
+    const s = con(base);
+    check('196: sin habitual previo, solo el dato y sin lectura', ['perimetro', 'interior', 'generacion'].every(k => /Sin partidos previos contra los que medirlo/.test(s[k].texto)
+      && !/acostumbra|habitual/.test(s[k].texto) && s[k].lectura === false), s.perimetro);
+  });
+  /* Fase de un solo partido: el tramo abierto es la propia noche. */
+  const uno = P.planAjuste(lp, Object.assign({}, lr, { fila: Object.assign({}, fila, { T3C: 12, T3I: 20 }) }), {}, [], idxCon(0.6), null, null);
+  check('196: fase de un partido, 12/20 triples no es «como acostumbra»', /12 triples de 20/.test(uno.perimetro.texto) && !/acostumbra/.test(uno.perimetro.texto), uno.perimetro);
+}
+
+/* Punto 196 · el rival de un cliente: su planilla viaja, su partido a partido no. */
+{
+  const jr = (n, pts) => ({ NOMBRES: n, __clave: n, MIN: 30, PTS: pts, RT: 4, AST: 2 });
+  const lado = { equipo: { clave: 'UNIVERSAL', nombre: 'UNIVERSAL' }, fila: {}, boxDelRival: true, box: [jr('BAJO, B', 3), jr('UNO, A', 21), jr('DOS, C', 15), jr('TRES, D', 9)] };
+  const propio2 = { equipo: { clave: 'ATENAS A', nombre: 'ATENAS A' }, fila: { RESULTADO: 'GANADO' }, box: [] };
+  const idx2 = { statJugador: () => null, leer: () => null, liga: { fase: 'REGULAR', torneo: SGADD.TORNEO_TOTAL, jugadores: [{ NOMBRES: 'UNO, A', EQUIPO: 'UNIVERSAL', PTS: 12.34, RT: 5, AST: 1 }] } };
+  const an = P.analizar(idx2, { lados: [propio2, lado] }, propio2);
+  const v = an.recomendacion.vigilar;
+  check('196: «Atención al rival» nombra a sus tres mejores de la noche', v.length === 3 && /^UNO: 21 pts, 4 reb, 2 ast/.test(v[0]) && /^DOS/.test(v[1]) && /^TRES/.test(v[2]), v);
+  check('196: con su promedio de temporada, o diciendo que no lo hay', /\(promedia 12,3 pts, 5,0 reb, 1,0 ast en Total - Regular\)/.test(v[0]) && /sin promedio en Total - Regular/.test(v[1]), v);
+  check('196: sin planilla se dice así', P.sinPlanillaRival() === 'sin planilla de jugadores del rival en este partido', P.sinPlanillaRival());
+  global.SGADD_APP = { estado: { alcance: { cortesia: { id: 'x' } } } };
+  check('196: y en un pase, que la muestra no los incluye', P.sinPlanillaRival() === 'la muestra no incluye a los jugadores del rival', P.sinPlanillaRival());
+  delete global.SGADD_APP;
+
+  /* Un pase del club al rival: `statJugador` lo encuentra por nombre y no se usa. */
+  const conHistorial = { statJugador: () => ({ n: 10, media: 5, desvio: 2 }), leer: () => null, liga: { jugadores: [] } };
+  const d = P.desviosLado(conHistorial, lado);
+  check('196: el rival no lleva desvíos aunque haya jugado con nosotros', d.length === 4 && d.every(x => !x.destacado && !Object.keys(x.marcas).length), d.map(x => x.destacado));
+  const propioD = P.desviosLado(conHistorial, Object.assign({}, lado, { boxDelRival: false }));
+  check('196: el propio sigue midiéndose igual', propioD.some(x => x.destacado));
+  const an2 = P.analizar(conHistorial, { lados: [propio2, lado] }, propio2);
+  check('196: ni «sobre su promedio» en el texto del rival', !/sobre su promedio/.test(an2.recomendacion.vigilar.join(' ')), an2.recomendacion.vigilar);
+}
+
+/* Punto 196 · apellidos repetidos: un rótulo por lado, y la consigna por clave. */
+{
+  const n = (x) => ({ NOMBRES: x });
+  const lista = ['MALCORRA, ALAN', 'MALCORRA, BRUNO', 'LOPEZ ROCCO, TOMAS', 'LÓPEZ ROCCO, IVAN', 'RAMIREZ, JUAN', 'RAMIREZ, JOSE', 'DIAZ, LUIS'].map(n);
+  const r = P.rotulador(lista);
+  check('196: apellido repetido lleva la inicial, sin repetirse tampoco sin tildes', r(lista[0]) === 'MALCORRA A.' && r(lista[1]) === 'MALCORRA B.'
+    && r(lista[2]) === 'LOPEZ ROCCO T.' && r(lista[3]) === 'LÓPEZ ROCCO I.', lista.map(r));
+  check('196: misma inicial, nombre completo; sin repetidos, solo apellido', r(lista[4]) === 'RAMIREZ, JUAN' && r(lista[5]) === 'RAMIREZ, JOSE' && r(lista[6]) === 'DIAZ' && r('DIAZ, LUIS') === 'DIAZ', lista.map(r));
+
+  const jg = (nombre, c, i) => ({ NOMBRES: nombre, MIN: 30, PTS: 3 * c, T3C: c, T3I: i, T2C: 0, T2I: 0, AST: 0, RO: 0 });
+  const lr = { equipo: { clave: 'UNIVERSAL' }, fila: {}, factores: {}, box: [jg('GARCIA, ANA', 1, 4), jg('GARCIA, BEA', 5, 8)] };
+  const lp = { equipo: { clave: 'ATENAS A' }, fila: {}, factores: {}, box: [] };
+  const consigna = (t) => ({ conPelota: t, sinPelota: '', grupo: null });
+  const plan = { ok: true, jugadores: { [SGADD.clavePersona('GARCIA, ANA')]: consigna('FLOTAR'), [SGADD.clavePersona('GARCIA, BEA')]: consigna('TOP LOCK') } };
+  const t = P.planAjuste(lp, lr, {}, [], { leer: () => null }, plan).perimetro.texto;
+  check('196: la consigna juzgada es la de quien tiró, no la del primer García', /TOP LOCK/.test(t) && !/FLOTAR/.test(t) && /Garcia B\./.test(t), t);
+
+  /* El mismo piso de 3 puntos en la rama con nombres. */
+  const ro = (v) => P.planAjuste(lp, Object.assign({}, lr, { factores: { 'RO%': v }, box: [Object.assign(jg('ORTIZ, A', 0, 0), { RO: 5 })] }), {}, [], { leer: () => ({ valor: 0.228, tipo: 0.228 }) }).segundas;
+  const solo = (v) => P.planAjuste(lp, Object.assign({}, lr, { factores: { 'RO%': v }, box: [Object.assign(jg('ORTIZ, A', 0, 0), { RO: 1 })] }), {}, [], { leer: () => ({ valor: 0.228, tipo: 0.228 }) },
+    { ok: true, jugadores: { [SGADD.clavePersona('ORTIZ, A')]: { conPelota: '', sinPelota: '', grupo: 'cristal' } } }).segundas;
+  check('196: sobre el piso y nadie con 2 rebotes: lectura de equipo, ni «no cargó» ni «se sostiene»', solo(0.34).lectura === true && !solo(0.34).nombres.length
+    && /34,0 % contra 22,8 % de la liga/.test(solo(0.34).texto) && !/no cargó|se sostiene/i.test(solo(0.34).texto), solo(0.34));
+  check('196: 23,7 % contra 22,8 % no es directriz; 26 % sí', ro(0.237).lectura === false && !/cierre de choque/.test(ro(0.237).texto) && ro(0.26).lectura === true && /cierre de choque/.test(ro(0.26).texto), ro(0.237));
+}
+
 console.log('\n' + '═'.repeat(70));
 console.log((fail === 0 ? '✓ TODO OK' : '✗ HAY FALLAS') + '   ' + ok + ' pasaron, ' + fail + ' fallaron');
 process.exit(fail ? 1 : 0);

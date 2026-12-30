@@ -31,7 +31,7 @@ const declarados = est.reduce((a, x) => a.concat(x.subs.map(y => y.id)), []);
 
 seccion('1 · La estructura sale del código de la vista');
 {
-  const fuente = ['js/sgadd-jugadores.js', 'js/sgadd-pbp.js'].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+  const fuente = ['js/sgadd-jugadores.js', 'js/sgadd-pbp.js', 'js/sgadd-boxui.js'].map(f => fs.readFileSync(f, 'utf8')).join('\n');
   /* Las marcas `equipo.` son del informe del EQUIPO (test-equipo-pdf.js): viven en los mismos archivos. */
   const marcas = [...new Set((fuente.match(/data-subcard="([^"$]+)"/g) || []).map(m => m.slice(14, -1)))].filter(m => m.indexOf('equipo.') !== 0).sort();
   check('cada marca del render real está declarada en la estructura', marcas.every(m => declarados.indexOf(m) !== -1), marcas.filter(m => declarados.indexOf(m) === -1));
@@ -39,6 +39,7 @@ seccion('1 · La estructura sale del código de la vista');
   /* Las pestañas sin pbp, en su orden, son las secciones salvo Rendimiento; Rendimiento (punto 140) entra aparte, solo con la capa pbp. */
   check('las secciones son las pestañas reales de Jugadores, con su nombre y su pregunta',
     est.filter(x => x.id !== 'rendimiento').map(x => x.id).join() === J.JUGADORES_TABS.filter(t => !t.pbp).map(t => t.id).join() && est.every(x => x.label === J.JUGADORES_TABS.find(t => t.id === x.id).label && x.pregunta));
+  check('sin la capa no hay Quintetos ni Rotación: los minutos son una card de General (punto 196)', !S('rotacion') && est[0].subs.some(y => y.id === 'general.minutos' && y.soloBox));
   check('Rendimiento entra a la ficha: soloPbp, tildado, entre Tiro y Evolución, con su sub-card marcada en el render',
     S("rendimiento").soloPbp === true && S("rendimiento").pre === true && S("rendimiento").subs.map(y => y.id).join() === 'rendimiento.card' && S("rendimiento").subs[0].pbp === true
     && est.map(x => x.id).indexOf('rendimiento') === est.map(x => x.id).indexOf('tiro') + 1 && est.map(x => x.id).indexOf('evolucion') === est.map(x => x.id).indexOf('rendimiento') + 1
@@ -51,6 +52,17 @@ seccion('1 · La estructura sale del código de la vista');
   check('los bloques del play-by-play van marcados como tales', S("mapa").subs.filter(y => y.pbp).map(y => y.id).join() === 'mapa.zonas,mapa.reloj,mapa.reloj-tramos,mapa.reloj-franjas'
     && S("quintetos").subs.map(y => y.id).join() === 'quintetos.jugador' && !S("tiro").subs.some(y => y.pbp) && S("mapa").soloPbp && S("quintetos").soloPbp);
   check('la evolución elige métricas y el log de partidos arranca destildado', S("evolucion").metricas === true && S("partidos").pre === false);
+}
+
+seccion('1 bis · La card de minutos sin dato no es una opción muerta');
+{
+  const sel = F.seleccionPorDefecto(est);
+  const con = F.arbolHtml(sel, null, est, () => true);
+  const sin = F.arbolHtml(sel, null, est, (y) => y.id !== 'general.minutos');
+  check('con dato se ofrece; sin dato no aparece en el árbol', /data-sub="general\.minutos"/.test(con) && !/general\.minutos/.test(sin) && /data-sub="general\.kpis"/.test(sin));
+  const fi = fs.readFileSync('js/sgadd-ficha.js', 'utf8');
+  check('los dos modales filtran con el dato del jugador o del plantel', /null, conDato\(ctx\.idx, \[ctx\.j\]\)/.test(fi) && /conDato\(idx, lista\)/.test(fi)
+    && /jugadoresMinutosSinCapa\(idx, j\)/.test(fi));
 }
 
 seccion('2 · La selección');
@@ -170,7 +182,7 @@ seccion('6 · TOP 3 del PLANTEL · arriba del plantel y elegible en el pack');
     && cuerpo.indexOf('jugadoresBloqueTop3Plantel(idx') < cuerpo.indexOf('jugadoresPlantelEquipo(idx)'));
   const FI = fs.readFileSync('js/sgadd-ficha.js', 'utf8');
   check('el pack lo arma primero, con lo elegido en el paso 1', /podarHtml\(jugadoresBloqueTop3Plantel\(idx, clave\), activos\(sel, ep\)\)/.test(FI)
-    && /arbolHtml\(elegidas\(\), null, estructuraPack\(\)\.concat\(estructura\(\)\)\)/.test(FI));
+    && /arbolHtml\(elegidas\(\), null, estructuraPack\(\)\.concat\(estructura\(\)\), conDato\(idx, lista\)\)/.test(FI));
 }
 
 {

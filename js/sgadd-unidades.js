@@ -448,15 +448,19 @@ const SGADD_UNIDADES = (function () {
     return null;
   }
 
-  /** La foto del jugador si la liga la publicó; si no, un círculo con el dorsal. */
-  function avatar(paq, id, equipo, clase) {
-    const nombre = nombreDe(paq, id);
-    const foto = fotoDe(paq, id, equipo);
-    const dorsal = dorsalDe(paq, id);
-    const respaldo = `<span class="uni-avatar-txt" aria-hidden="true">${dorsal ? '#' + esc(dorsal) : esc(nombreCorto(nombre).charAt(0))}</span>`;
+  /** El círculo de un jugador con lo que ya se sabe: foto, o dorsal, o inicial
+      (`iniciales` la reemplaza).
+      Lo comparte con las cuentas de box score (`sgadd-boxui.js`, punto 196). */
+  function avatarHtml(nombre, dorsal, foto, clase, iniciales) {
+    const respaldo = `<span class="uni-avatar-txt" aria-hidden="true">${dorsal ? '#' + esc(dorsal) : esc(iniciales || nombreCorto(nombre).charAt(0))}</span>`;
     if (!foto) return `<span class="uni-avatar ${clase || ''}">${respaldo}</span>`;
     return `<span class="uni-avatar ${clase || ''}"><img src="${esc(foto)}" alt="" referrerpolicy="no-referrer" class="foto-jugador"
       onerror="this.remove()">${respaldo}</span>`;
+  }
+
+  /** La foto del jugador si la liga la publicó; si no, un círculo con el dorsal. */
+  function avatar(paq, id, equipo, clase) {
+    return avatarHtml(nombreDe(paq, id), dorsalDe(paq, id), fotoDe(paq, id, equipo), clase);
   }
 
   const boton = (attrs, texto, activo, extra) => `<button type="button" ${attrs} aria-pressed="${activo ? 'true' : 'false'}"
@@ -858,7 +862,7 @@ const SGADD_UNIDADES = (function () {
   return {
     TAMANOS, VENTANAS, MINIMO_MIN, MINIMO_POS,
     partidosConTramos, partidosDelFiltro, filtro, marcadorEn, ritmoPorPeriodo, muestra, unidades, exactas, juntos, listaDe, sinJugador,
-    destacadas, plantel, socios, rotaciones, fotoDe, pasa, residual, umbral, estadoNormal, aplicar, accionDe, nombreCorto,
+    destacadas, plantel, socios, rotaciones, fotoDe, avatarHtml, pasa, residual, umbral, estadoNormal, aplicar, accionDe, nombreCorto,
     html, manejar, estadoDe, guardar,
   };
 })();

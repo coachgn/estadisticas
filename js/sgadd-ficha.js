@@ -40,6 +40,8 @@ const SGADD_FICHA = (function () {
      LA ESTRUCTURA · secciones (pestañas) y sus sub-cards
      --------------------------------------------------------------------- */
   const pbpActiva = () => typeof SGADD_PBP !== 'undefined' && !!SGADD_PBP.activa && !!SGADD_PBP.activa();
+  /** Lo que esta categoría puede imprimir: ni opciones muertas ni repetidas. */
+  const vale = (x) => (pbpActiva() ? !x.soloBox : !x.soloPbp);
   function tabDe(id) {
     const t = (typeof JUGADORES_TABS !== 'undefined' ? JUGADORES_TABS : []).find(x => x.id === id);
     return t || { id: id, label: id, pregunta: '' };
@@ -62,6 +64,7 @@ const SGADD_FICHA = (function () {
         { id: 'general.sintesis', label: 'Síntesis · impacto, eficiencia y conclusión' },
         { id: 'general.condicion', label: 'Local y visitante' },
         { id: 'general.kpis', label: 'Indicadores clave · TS%, AST-PP, RT y PePP%' },
+        { id: 'general.minutos', label: 'Minutos en ganados y en perdidos', soloBox: true },
         { id: 'general.uso', label: cartaDe('uso', 'Uso e impacto') },
         { id: 'general.pases', label: cartaDe('pases', 'Pases y pérdidas') },
         { id: 'general.tablas', label: 'Marcador y contexto · otras estadísticas' },
@@ -213,7 +216,7 @@ const SGADD_FICHA = (function () {
         ${jugadoresHeader(idx, j)}
         ${j.__califica ? '' : `<p class="ficha-aviso">~ ${esc(JUGADORES_MOTIVO_SIN_RESPALDO)}</p>`}
       </section>`);
-    est.filter(x => seccionEntra(x, sel) && (!x.soloPbp || pbpActiva()) && jugadoresTabDisponible(idx, j, x.tab)).forEach((x) => {
+    est.filter(x => seccionEntra(x, sel) && vale(x) && jugadoresTabDisponible(idx, j, x.tab)).forEach((x) => {
       /* La evolución no usa el tab entero: un gráfico por métrica elegida. */
       const cuerpo = x.metricas
         ? charts(() => JUGADORES_METRICAS_EVOLUCION.filter(m => sel.metricas[m.id])
@@ -264,10 +267,15 @@ const SGADD_FICHA = (function () {
   /* ---------------------------------------------------------------------
      EL ÁRBOL DE CHECKBOXES (lo usan el modal individual y el pack)
      --------------------------------------------------------------------- */
-  function arbolHtml(sel, disponible, estArbol) {
+  /* La card de minutos puede no tener qué mostrar (pocos ganados o perdidos):
+     entonces no se ofrece. En el pack alcanza con que un jugador la tenga. */
+  const conDato = (idx, jugadores) => (y) => y.id !== 'general.minutos' || typeof jugadoresMinutosSinCapa !== 'function'
+    || jugadores.some(j => !!jugadoresMinutosSinCapa(idx, j));
+
+  function arbolHtml(sel, disponible, estArbol, subVale) {
     const est = estArbol || estructura();
     const pbp = pbpActiva();
-    return est.map((x) => {
+    return est.filter(vale).map((x) => {
       const hay = disponible ? disponible(x) : true;
       const fila = `<label class="flex items-center gap-2.5 py-1.5 rounded px-2 -mx-2 transition-all duration-200 ${hay ? 'cursor-pointer hover:bg-surface2' : 'opacity-40'}">
           <input type="checkbox" data-sec="${esc(x.id)}" ${sel.secciones[x.id] && hay ? 'checked' : ''} ${hay ? '' : 'disabled'}
@@ -289,7 +297,7 @@ const SGADD_FICHA = (function () {
               <input type="checkbox" data-met="${esc(m.id)}" data-de="${esc(x.id)}" ${sel.metricas[m.id] ? 'checked' : ''} class="w-3.5 h-3.5" style="accent-color:var(--acento)">
               <span class="text-xs text-muted">${esc(m.label)}</span></label>`).join('')}</div>`;
       } else if (x.subs.length) {
-        hijos = x.subs.map((y) => {
+        hijos = x.subs.filter(y => vale(y) && (!subVale || subVale(y))).map((y) => {
           const ok = !y.pbp || pbp;
           return `<label class="flex items-center gap-2 py-1 rounded px-2 ${ok ? 'cursor-pointer hover:bg-surface2' : 'opacity-40'}">
               <input type="checkbox" data-sub="${esc(y.id)}" data-de="${esc(x.id)}" ${sel.subs[y.id] && ok ? 'checked' : ''} ${ok ? '' : 'disabled'} class="w-3.5 h-3.5" style="accent-color:var(--acento)">
@@ -364,7 +372,7 @@ const SGADD_FICHA = (function () {
     if (!SGADD_AUTH.puedeVerEquipo(ctx.j && ctx.j['EQUIPO'])) return;
     modal('modalFicha', 'Ficha del jugador · PDF',
       esc(ctx.j['NOMBRES']) + ' · ' + esc(SGADD.limpiarNombre(ctx.j['EQUIPO'])) + ' · elegí cards y sub-cards',
-      arbolHtml(elegidas(), x => jugadoresTabDisponible(ctx.idx, ctx.j, x.tab)),
+      arbolHtml(elegidas(), x => jugadoresTabDisponible(ctx.idx, ctx.j, x.tab), null, conDato(ctx.idx, [ctx.j])),
       boton('Cancelar', 'SGADD_FICHA.cerrar()') + boton('Generar', 'SGADD_FICHA.generar()', true));
   }
 
@@ -429,7 +437,7 @@ const SGADD_FICHA = (function () {
       ${['1 · Cards', '2 · Jugadores', '3 · Generar'].map((t, i) => `<span class="${pack.paso === i + 1 ? 'text-accent' : ''}">${t}</span>`).join(' → ')}</p>`;
     let cuerpo = '', acciones = boton('Cancelar', 'SGADD_FICHA.cerrar()');
     if (pack.paso === 1) {
-      cuerpo = pasos + arbolHtml(elegidas(), null, estructuraPack().concat(estructura()))
+      cuerpo = pasos + arbolHtml(elegidas(), null, estructuraPack().concat(estructura()), conDato(idx, lista))
         + '<p class="text-[11px] text-muted mt-2">A cada jugador le entra lo que tenga datos: una pestaña sin datos suficientes se saltea en su ficha.</p>';
       acciones += boton('Siguiente', 'SGADD_FICHA.pasoPack(2)', true);
     } else if (pack.paso === 2) {
@@ -452,7 +460,7 @@ const SGADD_FICHA = (function () {
       acciones += boton('Atrás', 'SGADD_FICHA.pasoPack(1)') + boton('Siguiente', 'SGADD_FICHA.pasoPack(3)', true);
     } else {
       const n = lista.filter(j => pack.elegidos[jugadoresSlug(j)]).length;
-      const secs = estructuraPack().concat(estructura()).filter(x => seccionEntra(x, elegidas())).map(x => x.label);
+      const secs = estructuraPack().concat(estructura()).filter(x => vale(x) && seccionEntra(x, elegidas())).map(x => x.label);
       cuerpo = pasos + `<p class="text-sm text-white mb-1" data-pack-resumen="1">${n} jugador${n === 1 ? '' : 'es'} · ${secs.length ? esc(secs.join(', ')) : 'ninguna card'}</p>
         <p class="text-[11px] text-muted">Un solo PDF: cada jugador arranca en una hoja nueva, en orden de minutos. Lo que un jugador no tiene se saltea, sin dejar huecos.</p>
         ${n && secs.length ? '' : '<p class="text-[11px] text-yellow-400 mt-2">Elegí al menos un jugador y una card.</p>'}`;

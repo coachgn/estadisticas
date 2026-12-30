@@ -31,17 +31,17 @@ node test-desempate-fiba.js # 37 tests · el desempate oficial FIBA: duelo direc
 node test-arrastre-fases.js # 112 tests · el arrastre de puntos, los playoffs que no tocan la regular,
                            #             el acumulado, las fases por torneo/tabla, la final extra y
                            #             el desempate de la CATEGORÍA (Olimpo / Alem) en la app real (punto 133)
-node test-boot.js          # 223 tests · arranque por club, sintaxis de los módulos, carteles de espera
-node test-jugadores.js     # 291 tests · rol, arquetipos, tiro, evolución, local/visitante, rankings
+node test-boot.js          # 229 tests · arranque por club, sintaxis de los módulos, carteles de espera
+node test-jugadores.js     # 300 tests · rol, arquetipos, tiro, evolución, local/visitante, rankings
 node test-4factores.js     #  96 tests · regresión, pesos de liga, perfil de equipo, Simulador 360°
 node test-personalidad.js  #  20 tests · identidad táctica
 node test-informe.js       #  46 tests · secciones del informe y su PDF
-node test-partido.js       #  63 tests · detalle partido a partido, perfil de tiro y su PDF
+node test-partido.js       # 155 tests · detalle partido a partido, perfil de tiro y su PDF
 node test-scouting.js      # 544 tests · informe pre-partido, bandas, marcas, tareas defensivas, sintesis,
                            #             titularidad, las SEÑALES compartidas y el menor de los males
 node test-estados.js       # 182 tests · estados de jugador, alertas, buzon, sync grafico-tabla
 node test-pdf.js           #  92 tests · nombre del archivo en las exportaciones
-node test-permisos.js      # 406 tests · roles, planes, el gate, el selector, el hub, el ciclo,
+node test-permisos.js      # 439 tests · roles, planes, el gate, el selector, el hub, el ciclo,
                            #             la sesión, la landing y el glosario
 node test-comparativa.js   #  67 tests · ciclos, tendencia contra nivel, cara a cara
 node test-clientes.js      #  70 tests · el padrón de clientes, los cupos y el login
@@ -83,9 +83,9 @@ node test-fichajes.js      # 221 tests · Fichajes: ficha manual, padrón, filtr
                            #             · y PADRON J del libro, que completa las fichas sin pisarlas
 node test-padron-j.js      #  35 tests · la pestaña PADRON J → fichas: fechas, claves, campos inválidos, fusión,
                            #             fotos y dorsales (punto 96)
-node test-ficha-pdf.js     #  60 tests · la ficha en PDF a elección: las marcas data-subcard del render contra la
+node test-ficha-pdf.js     #  63 tests · la ficha en PDF a elección: las marcas data-subcard del render contra la
                            #             estructura, la poda sin huecos, la titularidad con el dato y el Pack PLANTEL (129)
-node test-equipo-pdf.js    #  81 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
+node test-equipo-pdf.js    #  85 tests · el informe del EQUIPO a elección: las marcas data-subcard «equipo.» del render
                            #             contra la estructura, los atajos, la poda y el papel sin hojas huérfanas (131)
 node test-pdf-layout.js    #  37 tests · claves arriba del resto, el flujo continuo, la
                            #             tabla que se parte por filas y que ningún :hover
@@ -103,7 +103,7 @@ node test-ciclos.js        #  55 tests · el informe de ciclo de 4 partidos (js/
                            #             liga, causas, esperado/real por cuarto, zonas, auditoría y comparar; y el dato REAL de la
                            #             ingesta (motorstats-ingestion/src/pbp/ciclos.js, bloque `ciclos` del paquete @3) (Ciclos, fase 2)
 
-node test-ciclosui.js      #  31 tests · la sección Ciclos (js/sgadd-ciclosui.js): selector de ciclo, bento, cancha con zonas
+node test-ciclosui.js      #  50 tests · la sección Ciclos (js/sgadd-ciclosui.js): selector de ciclo, bento, cancha con zonas
                            #             citadas, comparar sin tendencia, paquete viejo y error de carga (Ciclos, fase 3)
 
 node test-ciclos-sellos.js #  35 tests · los ciclos sellados (Ciclos, fase 4): ventana libre (calendario / partidos / ids), huella, sellar
@@ -118,7 +118,7 @@ node test-ciclospublicar.js #  73 tests · publicar y enviar el ciclo (Ciclos, f
 node test-cicloinforme.js  #  106 tests · el informe de ciclo nativo (js/sgadd-cicloinforme.js): tramos y línea de tanteo, on/off, semáforo,
                            #             y las 6 secciones sobre el paquete REAL de LAB 2026-27 si está en la máquina (punto 165)
 
-node test-pbp.js           # 445 tests · la capa de laboratorio de play-by-play: el catálogo,
+node test-pbp.js           # 455 tests · la capa de laboratorio de play-by-play: el catálogo,
                            #             /api/v1/pbp, la pestaña y la card que no aparecen sin ella,
                            #             la geometría de zonas, los diagnósticos sobre la cancha y el cruce
                            #             · el bloque opcional de secciones del paquete (punto 83)
@@ -197,7 +197,7 @@ node test-ecosistema.js    #  23 tests · el auditor del ecosistema: fechas, cla
 node test-canva.js         #  29 tests · las piezas aprobadas a Canva por la API, sin Claude:
                            #             el permiso que rota, publicar SOLO placas-tmp, reintentos (punto 123)
 
-node test-muestra.js       # 156 tests · el selector de muestra de Equipos y Jugadores: el recorte de
+node test-muestra.js       # 224 tests · el selector de muestra de Equipos y Jugadores: el recorte de
                            #             calendario, idxVista(), «propio» contra la temporada y la barra (punto 139)
                            #             · y la familia 2: cada equipo en su condición, contra su índice dedicado
                            #             · y la fase 3: la vara de jugadores del período que calcula el servidor
@@ -205,11 +205,11 @@ node test-muestra.js       # 156 tests · el selector de muestra de Equipos y Ju
 node test-rendimiento.js   #  83 tests · la card de Rendimiento del jugador: el motor puro, las degradaciones,
                            #             la vista y el cableado de la pestaña (punto 140)
 
-node test-conclusiones.js  # 113 tests · la card de conclusiones clínicas de Equipos y Jugadores, los tipos
+node test-conclusiones.js  # 108 tests · la card de conclusiones clínicas de Equipos y Jugadores, los tipos
                            #             de posesión del PBP y la terna de logos del PDF (punto 141)
                            #             · y la matriz de trade-offs con las metas escalonadas (punto 173)
 
-node test-forma.js          # 295 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
+node test-forma.js          # 296 tests · la forma contra lo proyectado: walk-forward, la congelada que gana, los cortes por σ,
                            #             las etiquetas, el tercio del rival, los textos de Equipos y el emergente (punto 185)
 
 node test-forma-scouting.js  #  35 tests · la forma en el Scouting (punto 185, fase 3): la línea de cada equipo en la card «Splits, forma y tendencia»,
@@ -218,7 +218,7 @@ node test-forma-scouting.js  #  35 tests · la forma en el Scouting (punto 185, 
 node test-ciclo-escenarios.js # 95 tests · la card de escenarios del Scouting «Gana vs Pierde» (v410): matriz, alertas por impacto con tope de 3,
                            #             bajada táctica, bordes de cada umbral, el `?`, el papel y la forma de la fase 3 en su lugar
 
-node test-unidades.js       # 106 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
+node test-unidades.js       # 107 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
                            #             juntos, el mejor con el umbral, «todas», las rotaciones, la foto por id y el cableado (punto 187)
                            #             · y los tramos con puntos y posesiones exactos y la ficha del jugador con él fijo (punto 188)
 
@@ -274,11 +274,14 @@ node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la cach
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
 
-node test-resumen.js       # 253 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+node test-resumen.js       # 255 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
-node test-backend.js       # 479 tests · el proxy, el benchmark, las alertas, el catálogo en KV
+node test-box.js           #  116 tests · las cuentas de box score: de dónde salió la diferencia, Plantel para tocar, minutos partido a partido, tiro,
+                           #             el ciclo, la fase no jugada, el plan sin la planilla del rival y el box del rival (punto 196)
+
+node test-backend.js       # 488 tests · el proxy, el benchmark, las alertas, el catálogo en KV
                            #             y el reparto de tokens de Upstash
 
 # OJO: `test-backend.js` ESTÁ EN MAIN desde que se integró el backend.
@@ -374,6 +377,8 @@ js/
   sgadd-encuesta-puerta.js ← lo único que corre en `encuesta.html`: lee el ?e=, pide y manda. El código queda en la URL, a propósito (punto 189)
   sgadd-resumen.js      ← el motor PURO del Resumen del equipo: distribución, descanso, cambios y escenario (punto 195)
   sgadd-resumenui.js    ← la pestaña «Resumen» de la ficha de Equipos y su PDF de una hoja (punto 195)
+  sgadd-box.js          ← motor PURO de las cuentas sin play-by-play: margen por tipo de tiro, minutos, ciclo (punto 196)
+  sgadd-boxui.js        ← su vista: Rotación y Tiro, el post-partido y Ciclos de box score (punto 196)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-diferidos.js    ← la carga a demanda de los módulos pesados: qué grupo pide cada sección (punto 192)
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
@@ -422,7 +427,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=423`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=424`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -731,5 +736,6 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 192 · SEGURIDAD Y RENDIMIENTO · sesiones que se cortan, intentos atómicos y carga a demanda (2026-12-24) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 193 · LA AUDITORÍA DE SEGURIDAD · reglas que no se rompen (2026-12-27) | [docs/claude/auth-landing-demo.md](docs/claude/auth-landing-demo.md) |
 | 195 · EL RESUMEN DEL EQUIPO · cómo llega y qué se le viene (2026-12-27) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
+| 196 · LAS CUENTAS DE BOX SCORE · qué ve una categoría sin la capa (2026-12-29) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
 | 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

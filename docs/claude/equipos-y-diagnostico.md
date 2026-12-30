@@ -702,3 +702,47 @@ Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada 
 - **Títulos que llevan**: un solo mapa (`DESTINOS`, `destinoDe`, `SIN_DESTINO`) en el motor; la vista decide si hay enlace (`destinoVisible`: plan, pase, capa y rival). Navegan con `pushState` (`equiposSaltar`, sin tocar `equiposVerTab`) para que «Atrás» vuelva a Resumen.
 - **Barra**: período a la izquierda; Personalizar (o Listo) y «Exportar PDF» contra el margen derecho.
 - **En los tests** (`vm`), un `typeof SGADD_INFORME` evaluado antes de cargar el módulo queda `undefined` en esa función: el título de un widget propio no arma el catálogo.
+
+## 196. LAS CUENTAS DE BOX SCORE (2026-12-29)
+
+Assets en `?v=424`. Una categoría sin la capa veía huecos (Quintetos y Mapa de tiro con aviso, cinco widgets menos, dos secciones muertas en el PDF, Ciclos con error). `js/sgadd-box.js` (motor PURO) y `js/sgadd-boxui.js` (vista) los llenan con la planilla, y desde el 2026-12-30 arman también Plantel para todas las cuentas. `test-box.js` lo fija.
+
+**Reglas**
+- Quién ve qué lo decide `SGADD_PBP.activa()`. **Con la capa nada cambia** (hay test). La excepción: un partido sin play-by-play muestra las cards de box score en su lugar (`equiposRespaldoBox`).
+- Nunca se inventa reloj, zonas, tramos, parciales, quintetos ni minutos. No se nombra lo que la cuenta no tiene.
+- `origenDelMargen`: dobles + triples + libres = margen, exacto; volumen y acierto por punto medio. Pérdidas y rebote ofensivo explican el volumen y **no se suman**. Sin las columnas que cierran los puntos, `null`.
+- **El +/- queda solo como columna del box score del partido** (los dos equipos) y donde ya estaba antes del punto 196. Se descartaron «Con quién se ganó y con quién se perdió», «Con él y sin él» y el +/- cada 40: la regla 3 bis dice que el +/- no ordena jugadores, comparar su +/- contra el resto del partido compara minutos distintos y atribuye causa, y la planilla trae el total de minutos, no cuándo se jugaron ni con quién.
+- **En sus propios partidos el cliente ve la planilla del rival.** `Base Datos J` sigue recortada a su plantel; el servidor agrega la pseudo-hoja `Box del rival` (`reglas.recortarLibro`, opción `boxRival`) con las filas de los otros equipos SOLO en los partidos donde figura el suyo. Todos los planes; no en el pase de cortesía; al admin no, que ya tiene la hoja. El núcleo la lee en un mapa aparte que usa únicamente `partido(id)` (lado con `boxDelRival: true`): no entra a jugadores, distribuciones, rachas ni alertas, y la ficha ajena sigue en 403. La forma (baja, rotación corta) ignora ese box porque es de una muestra partida.
+  - El partido es FECHA|PARTIDO (criterio de `multilibro.js`; el texto solo si falta la fecha y no se repite en el torneo y la fase; equipos por `claveEquipo` y fechas normalizadas) y el equipo de la fila tiene que ser rival ahí según `Base Datos E`.
+  - Al rival no se le calculan desvíos (`statJugador` busca por nombre). Su «Atención al rival» nombra sus tres mejores con el promedio del tramo, rotulado.
+- **Un solo rótulo de jugador por lado** (`SGADD_PARTIDO.rotulador`): apellido; repetido, apellido e inicial; si aún coincide, nombre completo. El plan de ajuste juzga la consigna por la clave de la fila, nunca por el apellido.
+- Segundas oportunidades pide 3 pp sobre la liga, con o sin nombres. Los box scores van uno debajo del otro. Los minutos avisan los partidos no contados (la planilla falta o tiene otra fecha que `Base Datos E`, y no cruza). Si el rival pasa el piso de rebote y nadie sobresale, la lectura es de equipo.
+- La card de minutos del jugador (`general.minutos`) sale solo con 3 o más partidos ganados y 3 o más perdidos suyos; el primer número se rotula «En los partidos contados» (el PJ de la ficha puede contar partidos sin minutos o sin cruzar). Sin card, el PDF de la ficha no la ofrece.
+- En el post-partido del cliente «Atención al rival» muestra sus tres mejores de la noche con el promedio de temporada (no hay partido a partido para medir desvíos).
+- Sin planilla del rival (o sin minutos), `planAjuste` arma las cuatro directrices con la fila de EQUIPO (triples, dobles, asistencias, rebote ofensivo; el habitual es el de los partidos PREVIOS y el RO% va contra la liga del tramo, con 3 puntos de piso para «mejor» o «peor»; sin partidos previos, solo el dato) y no nombra a nadie (**también con la capa**). El texto es «Sin planilla de jugadores del rival en este partido»; en un pase, «La muestra no incluye a los jugadores del rival».
+- **Habilitada no es con datos:** `alcance.capas` declara `pbp` solo si existe el índice del paquete, propio o del torneo (`pbp.capasConDatos`, memo 5 min / 1 min). Con KV caído o lento (1,5 s) se conserva lo declarado. Los permisos de `/api/v1/pbp` no cambian.
+- **Un error de red nunca cae al modo box:** el respaldo del post-partido y el ciclo de box score salen solo con `SIN_DATOS` (o sin servidor); con 5xx o timeout va el error. En Ciclos, antes de la respuesta se muestra «cargando».
+- Lo de poca muestra va plegado y en el papel no sale, con la línea que dice cuántos. La Diferencia de minutos pide 3 partidos de cada lado. Dato ausente es `null`, nunca cero ni derrota.
+
+**Plantel · igual para TODAS las cuentas** (con y sin la capa)
+Las tablas largas escondían lo que importaba. En orden: jugadores para tocar (formato de Quintetos, `.uni-*`, avatar compartido `SGADD_UNIDADES.avatarHtml`; hasta 5), panel, minutos partido a partido, Uso vs eficiencia y la tabla completa plegada (abierta en el papel y en un widget de Resumen).
+- Motor: `SGADD_BOX.plantelVentana` y `sumaPlantel` (reemplazan a `rotacionTemporada`). Los totales del equipo son la suma de las filas de jugadores de los partidos contados. Una fila repetida del mismo jugador se suma.
+- **MIN/PJ es el de la plataforma:** cada partido en que figura en la planilla, incluido el de 0 (grilla, panel y orden); «jugó X de Y» cuenta los de más de 0. Frente a la tabla solo puede diferir por un partido no contado.
+- Tres casos distintos: ausente (celda vacía), 0 minutos («0») y MIN en blanco con otros datos («s/d», sin minutos cargados: no divide, y sus puntos y tiros entran al total).
+- Con una muestra «en condición» el índice no tiene el lado del rival: el nombre, el marcador y «lo que nos tiran» se leen del índice completo, para los partidos de la muestra. Sin ventanas ni «Últimos 4 del equipo».
+- Columnas: escudo del rival, fecha y G/P (nombre completo en el título); sin escudo, palabras enteras, las necesarias para no confundir dos rivales. La grilla arranca mostrando los partidos recientes (`direction: rtl` en el contenedor).
+- Si lo abierto no es la temporada (la regular, o su total cuando el libro la parte en torneos), botón, grilla, panel y PDF dicen «Esta fase».
+- «Últimos N» solo se ofrece si N es menor que los partidos del tramo (sin ninguna, no hay grupo); «Últimos 4 del equipo» pide más de 4. Con menos de 12 columnas la grilla tiene ancho máximo y queda a la izquierda.
+- En un widget de Resumen la grilla es la temporada entera (la elección se conserva, los filtros no); un sexto elegido se avisa ahí, sin saltar. Los elegidos de otra fase o torneo se descartan antes de contar.
+- Filtros: Temporada · Últimos 4 · 6 · 10 (partidos DEL EQUIPO) y Todos · Ganados · Perdidos. Con una muestra en la barra no se ofrecen ventanas.
+- Panel: sin elegidos, «Los 5 que más juegan» y «Con 10 min o más»; con uno, sus minutos, últimos 4 contra la temporada, ganados y perdidos (la diferencia pide 3 de cada lado), dobles, triples, libres y «Ver su ficha»; con 2 a 5, la parte del equipo en minutos, puntos y tiros de 2 y de 3, con el aviso de que no dice si estuvieron juntos (con la capa, eso está en Quintetos). No hay +/- nuevo ni titulares.
+- La elección vive en memoria por categoría y equipo, se comparte con Tiro, marca la tabla (`fila-elegida`) y el gráfico (color del punto, no `activeElements`: el hover lo pisaba). Al tocar se repinta solo el bloque (`#plantelVivo` / `#tiroVivo`), sin perder foco ni desplazamiento.
+- Sin ninguna planilla de jugadores, los puntos 1 a 3 no aparecen y Plantel queda como antes.
+- **El PDF no depende de lo tocado:** el informe arma `equiposTab` dentro de `SGADD_BOXUI.conPapel` (y `modo-resumen-papel` en el Resumen): solo la grilla de la temporada y las tablas.
+
+**Dónde aparece**
+- Sin la capa NO hay solapa de Rotación: un link a `pbp` abre Plantel (`equiposTabReal`). `pbp-tiro` se llama **Tiro**: primero «Lo nuestro contra lo que nos tiran», después «Quién tira y cuánto rinde» (jugadores para tocar, barras contra la marca de la liga, atenuado con menos de 10 tiros, tabla plegada). Con la capa, Quintetos y Mapa de tiro no cambian. Jugadores: sin solapa de Rotación; los minutos en ganados y en perdidos son una card de **General**.
+- Post-partido: «De dónde salió la diferencia» y la quinta directriz «Cuidado de la pelota». Reemplaza a `avisoSinCapa` (punto 143).
+- Resumen → Personalizar: los minutos están en el grupo Plantel (`equipo.plantel.minutos`; el guardado `equipo.box.minutos` se convierte solo) y el grupo «Tiro» (`equipo.box.*`). Informe PDF: la grilla es una sub-card de Plantel (también con la capa) y «Tiro» es sección propia sin la capa.
+- Ciclos sin paquete y sin la capa: resultados, ratings contra la temporada, 4 factores, margen. Se calcula sobre la **temporada**, no sobre la fase abierta. No se sella ni se publica.
+- Fase que el equipo no jugó: «No jugó esta fase» y el botón al tramo donde sí.

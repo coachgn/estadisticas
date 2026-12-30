@@ -560,13 +560,13 @@ const SGADD_CICLOSUI = (function () {
     return (propio || l[0] || {}).nombre || null;
   }
 
-  function cabecera(idx, paq) {
+  function cabecera(idx, paq, bajada) {
     const lista = equiposDe(idx);
     const vs = paq ? CI.ventanas(paq, CI.PARTIDOS_POR_CICLO) : [];
     const sel = estado.ciclo === null ? cicloPorDefecto(vs) : estado.ciclo;
     return `<div class="card rounded-xl p-4 sm:p-5 border border-hairline">
       <h2 class="font-display uppercase tracking-wide text-sm text-ink mb-1">Ciclos de ${CI.PARTIDOS_POR_CICLO} partidos</h2>
-      <p class="text-xs text-muted mb-3">Cada ciclo agrupa cuatro partidos seguidos del equipo. Se lee la transición del rival en los primeros 7 segundos, el rendimiento por cuarto y las zonas de la cancha donde se concede.</p>
+      <p class="text-xs text-muted mb-3">${bajada || 'Cada ciclo agrupa cuatro partidos seguidos del equipo. Se lee la transición del rival en los primeros 7 segundos, el rendimiento por cuarto y las zonas de la cancha donde se concede.'}</p>
       <div class="flex flex-wrap items-end gap-3">
         ${lista.length > 1 && (esAdmin() || lista.length <= 24) ? `<label class="block"><span class="block text-[10px] uppercase tracking-wider text-muted font-display mb-1">Equipo</span>
           <select onchange="SGADD_CICLOSUI.elegirEquipo(this.value)" class="bg-surface2 border border-hairline rounded-md px-3 py-2 text-sm text-ink min-w-[12rem]">
@@ -669,6 +669,41 @@ const SGADD_CICLOSUI = (function () {
     pintar();
   }
 
+  /* ===================================================== SIN LA CAPA (punto 196)
+     El ciclo sale del box score. Nada se sella ni se publica: eso lo
+     recalcula el servidor con el paquete del equipo. */
+  const sinCapa = () => typeof SGADD_PBP !== 'undefined' && !!SGADD_PBP.activa && !SGADD_PBP.activa()
+    && typeof SGADD_BOX !== 'undefined' && typeof SGADD_BOXUI !== 'undefined';
+
+  /** El ciclo es de la TEMPORADA, como el del paquete: con una fase corta
+      abierta el equipo propio podía ni estar en el índice. */
+  const temporadaBox = (idx) => {
+    const app = typeof SGADD_APP !== 'undefined' ? SGADD_APP : null;
+    const r = app && app.idxPrevio ? app.idxPrevio('2999-12-31', { temporada: true }) : null;
+    return r && r.idx ? r.idx : idx;
+  };
+
+  const BAJADA_BOX = 'Cada ciclo agrupa cuatro partidos seguidos: resultados, ratings, los 4 factores, y de dónde salió la diferencia.';
+
+  function htmlBox(tramo) {
+    const idx = temporadaBox(tramo);
+    const equipo = equipoInicial(idx);
+    estado.equipo = equipo;
+    const e = equipo ? equiposDe(idx).find(x => x.nombre === equipo) : null;
+    const v = e ? SGADD_BOX.ventanasBox(idx, e.clave, CI.PARTIDOS_POR_CICLO) : { partidos: [], ventanas: [] };
+    if (!v.ventanas.some(x => x.numero === estado.ciclo)) estado.ciclo = null;
+    /* La cabecera es la de siempre: las ventanas salen de los mismos partidos. */
+    const paq = { ciclos: { partidos: v.partidos } };
+    const nota = esAdmin() ? '<p class="text-[11px] text-muted">Informe de box score: este ciclo no se sella ni se publica.</p>' : '';
+    return `<div class="space-y-5" data-ciclos-box="1">${cabecera(idx, paq, BAJADA_BOX)}${nota}${
+      e ? SGADD_BOXUI.ciclo(idx, e.clave, estado.ciclo === null ? undefined : estado.ciclo, e.nombre) : ''}</div>`;
+  }
+
+  const fichaDe = (equipo) => String((typeof SGADD_APP !== 'undefined' && SGADD_APP.estado && SGADD_APP.estado.planillaId) || '') + '|' + equipo;
+  /* «No hay paquete» (o no hay servidor a quién preguntar) es una respuesta;
+     un 5xx o un corte de red no, y ahí va el error. */
+  const sinRespuestaUtil = () => !!estado.error && ['SIN_DATOS', 'SIN_API', 'SIN_TOKEN'].indexOf(estado.codigo) === -1;
+
   function html(idx) {
     if (!CI) return '';
     if (!idx || !idx.liga) {
@@ -677,10 +712,22 @@ const SGADD_CICLOSUI = (function () {
       if (app && app.error && !app.cargando) return `<div class="card rounded-xl p-4 border border-hairline text-xs"><b>No se pudo cargar la categoría.</b><br><span class="text-muted">${esc(app.error)}</span></div>`;
       return (typeof SGADD_UI !== 'undefined') ? SGADD_UI.cargando('Cargando la categoría…', 'Los ciclos necesitan los partidos del torneo.') : '';
     }
-    if (!esAdmin()) return htmlCliente(idx);
+    /* Sin la capa y sin nada publicado o sin paquete, va el de box score. Con la
+       capa, un error de red sigue siendo un error. */
+    const box = sinCapa();
+    /* Solo vale lo contestado para ESTA ficha: antes de eso no se sabe si hay algo. */
+    /* Sin la capa se elige sobre la temporada: con una fase corta abierta el equipo podía no estar. */
+    const base = box ? temporadaBox(idx) : idx;
+    const respondio = () => estado.paqDe === fichaDe(equipoInicial(base)) && !estado.cargando;
+    if (!esAdmin()) {
+      if (!box || estado.publicados.length) return htmlCliente(base);
+      if (!respondio()) return htmlCliente(base, { cargando: true, error: null, publicados: [] });
+      return sinRespuestaUtil() ? htmlCliente(base) : htmlBox(idx);
+    }
     if (estado.vistaCliente) return `<div class="space-y-5">${barraVista()}${htmlCliente(idx, fuenteVista())}</div>`;
-    const equipo = equipoInicial(idx);
+    const equipo = equipoInicial(base);
     estado.equipo = equipo;
+    if (box && equipo && respondio() && !sinRespuestaUtil() && !(estado.paq && CI.partidosDe(estado.paq).length)) return htmlBox(idx);
     let cuerpo;
     if (!equipo) cuerpo = '<div class="card rounded-xl p-4 border border-hairline text-xs text-muted">No hay equipos para mostrar.</div>';
     else if (estado.cargando) cuerpo = SGADD_UI.cargando('Cargando los ciclos…', equipo);
@@ -703,7 +750,7 @@ const SGADD_CICLOSUI = (function () {
           ${informe(idx, c, reg)}
         </div>`;
     }
-    return `<div class="space-y-5">${estado.paq && !estado.error && !estado.cargando ? barraVista() : ''}${cabecera(idx, estado.paq)}${estado.paq && !estado.error && !estado.cargando ? tabsSecciones() : ''}${cuerpo}</div>`;
+    return `<div class="space-y-5">${estado.paq && !estado.error && !estado.cargando ? barraVista() : ''}${cabecera(base, estado.paq, sinCapa() ? BAJADA_BOX : undefined)}${estado.paq && !estado.error && !estado.cargando ? tabsSecciones() : ''}${cuerpo}</div>`;
   }
 
   function pintar() {
@@ -738,7 +785,7 @@ const SGADD_CICLOSUI = (function () {
     if (estado.paqDe !== ficha) {
       estado.paqDe = ficha; estado.cargando = true; estado.error = null; estado.publicados = []; estado.foto = null; estado.fotoDe = null; estado.pubClave = null;
       SGADD_DATA.ciclosPublicados(club, pl.slug, eq).then((r) => { if (estado.paqDe !== ficha) return; estado.publicados = r.publicados || []; estado.cargando = false; abrirPendiente(); pintar(); })
-        .catch((e) => { if (estado.paqDe === ficha) { estado.error = (e && e.message) || 'Sin conexión con el servidor.'; estado.cargando = false; pintar(); } });
+        .catch((e) => { if (estado.paqDe === ficha) { estado.error = (e && e.message) || 'Sin conexión con el servidor.'; estado.codigo = (e && e.codigo) || null; estado.cargando = false; pintar(); } });
       return;
     }
     if (estado.cargando || !estado.publicados.length) return;
@@ -770,7 +817,7 @@ const SGADD_CICLOSUI = (function () {
     /* El paquete de CICLOS (plan ORO): no pasa por la capa de laboratorio. */
     const pedirPaq = paqDeCiclos && club && pl ? SGADD_DATA.ciclosPaquete(club, pl.slug, eq) : SGADD_PBP.pedir(eq);
     Promise.all([pedirPaq, pedirSellos]).then(([p, sl]) => { if (estado.paqDe === ficha) { estado.paq = p; estado.sellados = sl; estado.cargando = false; pintar(); } })
-      .catch((e) => { if (estado.paqDe === ficha) { estado.error = (e && e.message) || 'Sin conexión con el servidor.'; estado.cargando = false; pintar(); } });
+      .catch((e) => { if (estado.paqDe === ficha) { estado.error = (e && e.message) || 'Sin conexión con el servidor.'; estado.codigo = (e && e.codigo) || null; estado.cargando = false; pintar(); } });
   }
 
   function elegirEquipo(n) { estado.equipo = n || null; estado.ciclo = null; estado.comparar = null; estado.paqDe = null; estado.paq = null; pintar(); }

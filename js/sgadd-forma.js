@@ -508,7 +508,9 @@ const SGADD_FORMA = (function () {
       const mio = p.lados.find(l => l.equipo && l.equipo.clave === equipoClave);
       const otro = p.lados.find(l => l !== mio);
       if (!mio) return null;
-      return { propio: mio.fila || {}, rival: otro ? otro.fila : null, box: mio.box || [] };
+      /* El box del rival de un cliente solo existe en los cruces con él: la
+         baja y la rotación de ese equipo saldrían de una muestra partida. */
+      return { propio: mio.fila || {}, rival: otro ? otro.fila : null, box: mio.boxDelRival ? [] : mio.box || [] };
     };
 
     /* Las filas de cada equipo. */

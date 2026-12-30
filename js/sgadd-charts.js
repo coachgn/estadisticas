@@ -813,7 +813,10 @@ const SGADD_CHARTS = (function () {
     },
   };
 
-  function scatterUsoEficiencia(id, jugadores, liga) {
+  /* `o` (opcional): `elegidos()` devuelve las claves a destacar y `alTocar(clave)`
+     avisa un toque en un punto. Se leen al repintar, no al crear. */
+  function scatterUsoEficiencia(id, jugadores, liga, o) {
+    const elegido = (c) => !!(o && o.elegidos && c.raw && o.elegidos().indexOf(c.raw.clave) !== -1);
     const puntos = jugadores
       .filter(j => typeof j['MIN'] === 'number' && j['MIN'] >= MIN_SCATTER)
       .map(j => ({
@@ -840,9 +843,9 @@ const SGADD_CHARTS = (function () {
              es un anillo con la insignia adentro, no una burbuja celeste
              opaca. El acento sale del JSON del club, así que Jujuy lo pinta
              azul sin tocar nada acá. */
-          backgroundColor: COL.acentoSuave,
-          borderColor: COL.acento,
-          borderWidth: 2,
+          backgroundColor: (c) => (elegido(c) ? COL.acento + 'cc' : COL.acentoSuave),
+          borderColor: (c) => (elegido(c) ? '#FFFFFF' : COL.acento),
+          borderWidth: (c) => (elegido(c) ? 4 : 2),
           get hoverBackgroundColor() { return COL.acento + '88'; },
           hoverBorderColor: '#FFFFFF',
           hoverBorderWidth: 3,
@@ -857,6 +860,10 @@ const SGADD_CHARTS = (function () {
            El gráfico no sabe nada de la tabla: avisa quién está activo y
            el módulo de la sección decide qué hacer. Así la fábrica sigue
            sirviendo para cualquier vista que la use. */
+        onClick: (ev, activos) => {
+          const p = activos && activos.length ? puntos[activos[0].index] : null;
+          if (p && p.clave && o && o.alTocar) o.alTocar(p.clave);
+        },
         onHover: (ev, activos) => {
           const clave = (activos && activos.length && puntos[activos[0].index])
             ? puntos[activos[0].index].clave : null;

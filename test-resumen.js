@@ -89,7 +89,7 @@ titulo('4 · El escenario y el adaptador del simulador');
 /* La vista, con los módulos reales en un contexto. */
 const ctx = vm.createContext({ console: console, setTimeout: () => 0, clearTimeout: () => {}, window: { location: { hash: '' } } });
 ['sgadd-core', 'sgadd-config', 'sgadd-escalones', 'sgadd-auth', 'sgadd-ui', 'sgadd-muestra', 'sgadd-clasificacion', 'sgadd-estados', 'sgadd-fixture', 'sgadd-rendimiento', 'sgadd-conclusiones',
-  'sgadd-4factores', 'sgadd-forma', 'sgadd-unidades', 'sgadd-scouting', 'sgadd-demo', 'sgadd-resumen', 'sgadd-resumenui', 'sgadd-equipos']
+  'sgadd-4factores', 'sgadd-forma', 'sgadd-unidades', 'sgadd-scouting', 'sgadd-demo', 'sgadd-resumen', 'sgadd-box', 'sgadd-boxui', 'sgadd-resumenui', 'sgadd-equipos']
   .forEach((n) => vm.runInContext(fs.readFileSync('./js/' + n + '.js', 'utf8'), ctx, { filename: n }));
 const en = (codigo) => vm.runInContext(codigo, ctx);
 /* En la app son del `index.html`. */
@@ -704,11 +704,11 @@ titulo('30 · El catálogo sale de la estructura del informe');
   const g = R.catalogo(est);
   const todos = g.reduce((a, x) => a.concat(x.items), []);
   const subs = est.reduce((a, s) => a.concat(s.subs), []);
-  check('grupos por pestaña, más Diagnóstico, Partidos y play-by-play', g.map(x => x.grupo).join() === 'general,personalidad,4factores,condicion,ofensiva,defensiva,plantel,diagnostico,partidos,pbp', g.map(x => x.grupo));
+  check('grupos por pestaña, más Diagnóstico, Partidos y play-by-play', g.map(x => x.grupo).join() === 'general,personalidad,4factores,condicion,ofensiva,defensiva,plantel,diagnostico,partidos,pbp,box', g.map(x => x.grupo));
   check('cada nombre es el de la estructura', todos.every(x => subs.some(s => s.id === x.id && s.label === x.label)));
   check('todas las sub-cards de las pestañas están', est.filter(s => s.tab && s.tab !== 'resumen' && !s.pbp && s.subs.length).every(s => s.subs.every(y => todos.some(x => x.id === y.id))));
   check('sin la cabecera', !todos.some(x => x.id === 'equipo.ficha.arquetipo' || x.id === 'equipo.ficha.kpis'));
-  check('del play-by-play, solo lo que se sostiene solo', g[g.length - 1].items.map(x => x.id).join()
+  check('del play-by-play, solo lo que se sostiene solo', g.find(x => x.grupo === 'pbp').items.map(x => x.id).join()
     === 'equipo.pbp.quintetos-destacados,equipo.pbp.quintetos-todas,equipo.pbp.clutch,equipo.tiro.mapa-zonas,equipo.tiro.mapa-diagnostico');
   /* Un tablero guardado con un id que ahora son varias piezas no se pierde. */
   const t = R.normalizarTablero({ v: 1, orden: [{ id: 'equipo.ofensiva.tablas', ancho: 12 }, { id: 'equipo.ofensiva.tablas-tiro', ancho: 4 }, { id: 'equipo.partidos', ancho: 6 }], propios: [] });
@@ -785,6 +785,20 @@ titulo('31 · El tablero en la vista');
   h = vista();
   check('con pase de cortesía no se ofrece nada proyectado', !/data-w="equipo\.general\.termometro"/.test(h) && /data-w="equipo\.general\.kpis"/.test(h));
   en('SGADD_CORTESIA = undefined; SGADD_RESUMENUI.original(true)');
+
+  /* Punto 196 · el tablero guardado sobrevive a tener la capa, perderla y recuperarla. */
+  const PUESTOS = () => (vista().match(/data-w="([^"]+)"/g) || []).map(x => x.slice(8, -1)).join();
+  const GUARDADOS = () => en('SGADD_RESUMENUI.almacen.leer().orden.map(function (x) { return x.id; }).join()');
+  en('var CAPA196 = true; var SGADD_PBP = { activa: function () { return CAPA196; }, espacio: function () { return ""; }, pedir: function () { return new Promise(function () {}); }, montarPendientes: function () {}, onOffDe: function () { return null; } }; var PEDIR196 = simuladorPedirOnOff; simuladorPedirOnOff = function () { return null; }');
+  en('SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "equipo.pbp.clutch", ancho: 12 }, { id: "equipo.box.tiradores", ancho: 12 }, { id: "cruce", ancho: 12 }] })');
+  const antes196 = GUARDADOS(), conCapa = PUESTOS();
+  en('CAPA196 = false; SGADD_RESUMENUI.restablecer()');
+  const sinCapa = PUESTOS();
+  en('SGADD_RESUMENUI.mover("cruce", -1)');
+  en('CAPA196 = true; SGADD_RESUMENUI.restablecer()');
+  check('tablero guardado con capa, sin capa y con capa: cada modo ve lo suyo', conCapa === 'equipo.pbp.clutch,cruce' && sinCapa === 'equipo.box.tiradores,cruce', [conCapa, sinCapa]);
+  check('y lo que un modo no muestra no se pierde, ni reordenando sin la capa', GUARDADOS().split(',').sort().join() === antes196.split(',').sort().join() && /equipo\.pbp\.clutch/.test(PUESTOS()), GUARDADOS());
+  en('SGADD_PBP = undefined; simuladorPedirOnOff = PEDIR196; SGADD_RESUMENUI.original(true); SGADD_RESUMENUI.restablecer()');
 }
 
 titulo('31 bis · Cobertura del informe · ningún bloque con título fuera de una sub-card');
@@ -835,7 +849,7 @@ titulo('31 quater · Cada tilde, solo, deja únicamente su card (pestañas del e
   const est = I.estructura();
   const ids = est.reduce((a, s) => a.concat(s.subs.map(x => x.id)), []);
   const tab = t => en('(function () { var i = SGADD_APP.estado.idx; return String(equiposTab(i, i.get("EQUIPO 1"), "' + t + '")); })()');
-  const html = ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel', 'partidos', 'diagnostico'].map(tab).join('')
+  const html = ['general', 'personalidad', '4factores', 'condicion', 'ofensiva', 'defensiva', 'plantel', 'partidos', 'diagnostico', 'pbp', 'pbp-tiro'].map(tab).join('')
     + en('(function () { var i = SGADD_APP.estado.idx; return SGADD_RESUMENUI.informe(i, i.get("EQUIPO 1")); })()');
   const r = D.marcasSolas(html, ids, F.podarDom);
   check('cada una, sola, queda ella y nada más', r.fallan.length === 0, r.fallan.slice(0, 3));

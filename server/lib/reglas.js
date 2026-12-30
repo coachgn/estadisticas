@@ -223,16 +223,95 @@ function sinColumnasOcultas(filas) {
    de temporada —el mismo número que muestra cualquier ranking— y nada
    más.
 
+   LA EXCEPCIÓN ES LA NOCHE COMPARTIDA (punto 196): en los partidos del
+   propio equipo viaja además el box del rival, en la pseudo-hoja `Box del
+   rival` (ver abajo). No es su partido a partido: es la planilla del
+   partido que el club jugó.
+
    Y la interfaz sigue bloqueando la ficha del rival, que es lo que
    separa un plan del otro.
    -------------------------------------------------------------------- */
+
+/* EL BOX DEL RIVAL (punto 196). En sus PROPIOS partidos el club ve también a
+   los jugadores del otro lado. Va en una pseudo-hoja APARTE, no mezclada en
+   `Base Datos J`: así el índice la usa solo en `partido(id)` y esas filas no
+   entran a fichas, promedios, rachas ni alertas. Sigue sin poder abrir la
+   ficha de otro equipo, y no le llega ningún partido ajeno. */
+const HOJA_BOX_RIVAL = 'Box del rival';
+
+/* Los índices de `Base Datos J` de OTROS equipos en los partidos del permitido,
+   más la cabecera. Un partido es FECHA|PARTIDO, el criterio de `multilibro.js`
+   (el texto solo cuando falta la fecha, y solo si ese texto no se repite en el
+   torneo y la fase), y además el equipo de la fila tiene que figurar como rival
+   en ese partido según `Base Datos E`, cuando la hoja lo dice. Los equipos se
+   comparan por `clave()` y las fechas, normalizadas: `E` y `J` no escriben igual. */
+function indicesBoxRival(hojas, sesion) {
+  const columna = (m, nombre) => (m[0] || []).findIndex(c => String(c || '').trim().toUpperCase() === nombre);
+  const texto = (v) => String(v || '').trim().toUpperCase();
+  const dia = (v) => {
+    const t = texto(v);
+    const p = (n) => String(n).padStart(2, '0');
+    const d = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/.exec(t);
+    if (d) return (d[3].length === 2 ? '20' + d[3] : d[3]) + '-' + p(d[2]) + '-' + p(d[1]);
+    const g = /^DATE\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(t);       // mes 0-indexado
+    if (g) return g[1] + '-' + p(Number(g[2]) + 1) + '-' + p(g[3]);
+    return t;
+  };
+  const mios = new Set();            // FECHA|PARTIDO propios
+  const textos = new Set();          // PARTIDO propios
+  const conFecha = new Set();        // PARTIDO que tiene al menos una fecha propia
+  const rivales = new Map();         // FECHA|PARTIDO y PARTIDO → equipos de enfrente, según E
+  const enE = new Map();             // PARTIDO → filas de E, para saber si el texto se repite
+  const filas = (h, f) => {
+    const m = hojas[h];
+    if (!m || !m.length) return;
+    const iE = columna(m, 'EQUIPO'), iP = columna(m, 'PARTIDO'), iF = columna(m, 'FECHA');
+    const iT = columna(m, 'TORNEO'), iFa = columna(m, 'FASE');
+    if (iE === -1 || iP === -1) return;
+    for (let i = 1; i < m.length; i++) {
+      const p = texto(m[i][iP]);
+      if (p && m[i][iE]) f({ p, f: dia(m[i][iF]), eq: clave(m[i][iE]), torneo: texto(m[i][iT]), fase: texto(m[i][iFa]),
+        propia: AUTH.puedeVerEquipo(m[i][iE], sesion), i });
+    }
+  };
+  ['Base Datos E', 'Base Datos J'].forEach(h => filas(h, (x) => {
+    if (!x.propia) return;
+    textos.add(x.p);
+    if (x.f) { mios.add(x.f + '|' + x.p); conFecha.add(x.p); }
+  }));
+  const J = hojas['Base Datos J'];
+  if (!textos.size || !J || !J.length) return [];
+  const esMio = (x) => x.f && conFecha.has(x.p) ? mios.has(x.f + '|' + x.p) : textos.has(x.p);
+  filas('Base Datos E', (x) => {
+    if (!enE.has(x.p)) enE.set(x.p, []);
+    enE.get(x.p).push(x);
+    if (x.propia || !esMio(x)) return;
+    (x.f ? [x.f + '|' + x.p, x.p] : [x.p]).forEach(k => {
+      if (!rivales.has(k)) rivales.set(k, new Set());
+      rivales.get(k).add(x.eq);
+    });
+  });
+  /* Más de un partido con ese texto: dos fechas, o el mismo equipo dos veces. */
+  const repetido = (x) => {
+    const l = (enE.get(x.p) || []).filter(e => (!x.torneo || !e.torneo || e.torneo === x.torneo) && (!x.fase || !e.fase || e.fase === x.fase));
+    return new Set(l.map(e => e.f).filter(Boolean)).size > 1 || new Set(l.map(e => e.eq)).size < l.length;
+  };
+  const out = [0];
+  filas('Base Datos J', (x) => {
+    if (x.propia || !esMio(x) || (!x.f && repetido(x))) return;
+    const enfrente = rivales.get(x.f ? x.f + '|' + x.p : x.p);
+    if (enfrente && !enfrente.has(x.eq)) return;
+    out.push(x.i);
+  });
+  return out.length > 1 ? out : [];
+}
 
 /* La ÚNICA hoja que se recorta. Va como lista para que agregar otra sea
    explícito: el default es servir, no esconder — al revés que antes, y a
    propósito. */
 const HOJAS_RECORTADAS = ['Base Datos J'];
 
-function recortarLibro(libro, sesion) {
+function recortarLibro(libro, sesion, opciones) {
   const hojas = (libro && libro.hojas) || {};
   const texto = (libro && libro.hojasTexto) || {};
   const salida = {};
@@ -259,6 +338,16 @@ function recortarLibro(libro, sesion) {
     if (texto[h]) salidaTexto[h] = sinColumnasOcultas(tomar(texto[h], idx));
     recortadas.push(h);
   });
+
+  /* Se pide explícitamente (`boxRival`): la muestra de cortesía no lo lleva, y
+     el administrador ya tiene la hoja entera. */
+  if (opciones && opciones.boxRival && !AUTH.sinRestricciones(sesion)) {
+    const idx = indicesBoxRival(hojas, sesion);
+    if (idx.length) {
+      salida[HOJA_BOX_RIVAL] = sinColumnasOcultas(tomar(hojas['Base Datos J'], idx));
+      if (texto['Base Datos J']) salidaTexto[HOJA_BOX_RIVAL] = sinColumnasOcultas(tomar(texto['Base Datos J'], idx));
+    }
+  }
 
   return { hojas: salida, hojasTexto: salidaTexto, recortadas, completas };
 }
@@ -359,5 +448,5 @@ module.exports = {
   BLOQUES, puedeBloque, filasDeEquipo, filasDeJugador, partidosDeEquipo,
   indicesPermitidos, tomar, COLUMNAS_OCULTAS, sinColumnasOcultas, mapear,
   padronLiga, PADRON_CAMPOS, HOJAS_RECORTADAS,
-  tablaCompleta, recortarLibro, recortarCruce, puedeAnalizarEquipo, clave,
+  tablaCompleta, HOJA_BOX_RIVAL, recortarLibro, recortarCruce, puedeAnalizarEquipo, clave,
 };

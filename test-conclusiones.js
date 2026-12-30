@@ -114,9 +114,11 @@ check('Jugadores: GENERAL · TIRO · RENDIMIENTO · EVOLUCIÓN · PARTIDOS · QU
   && orden(JUG_SRC.slice(JUG_SRC.indexOf('const JUGADORES_TABS')), ['general', 'tiro', 'rendimiento', 'evolucion', 'partidos', 'quintetos', 'mapa', 'diagnostico']));
 check('el mapa del jugador salió de Tiro a su propia solapa', /case 'mapa':\s+return jugadoresBloqueMapaPbp\(j\);/.test(JUG_SRC)
   && !/\$\{jugadoresBloqueMapaPbp\(j\)\}/.test(JUG_SRC));
-check('Quintetos y Mapa de tiro se ven SIEMPRE: sin la capa, el aviso y no un hueco',
-  /EQUIPOS_TABS\.slice\(\)/.test(EQ_SRC) && /avisoSinCapa\(id === 'pbp' \? 'Quintetos' : 'Mapa de tiro'\)/.test(EQ_SRC)
-  && /avisoSinCapa\('Quintetos'\)/.test(JUG_SRC) && /avisoSinCapa\('Mapa de tiro'\)/.test(JUG_SRC));
+check('sin la capa las solapas muestran las cuentas de box score (punto 196), no un aviso',
+  /if \(id === 'pbp'\) return equiposTabPlantel\(idx, e\);\s*return typeof SGADD_BOXUI !== 'undefined' \? SGADD_BOXUI\.tiroEquipo\(idx, e\)/.test(EQ_SRC)
+  && /SGADD_BOXUI\.minutosJugador\(idx, j\)/.test(JUG_SRC) && !/avisoSinCapa/.test(EQ_SRC + JUG_SRC + PBP_SRC));
+check('punto 196: los dos box scores van uno debajo del otro, el propio primero',
+  /grid grid-cols-1 gap-6" id="boxScores">\s*\$\{boxScore\(propio/.test(EQ_SRC));
 check('las pestañas de Equipos ya no usan statCard sueltas', (EQ_SRC.match(/SGADD_UI\.statCard\(/g) || []).length === 1);
 check('el play-by-play se monta en su ranura, y la carga fallida no deja cartel', /tipo === 'conclusiones'/.test(PBP_SRC) && /espacioConclusiones/.test(PBP_SRC));
 check('el informe del equipo ofrece el Diagnóstico por partes, y no lo repite en la ficha', /equipo\.diagnostico\.sostener/.test(INF_SRC) && !/data-subcard="equipo\.ficha\.conclusiones"/.test(INF_SRC));
@@ -161,7 +163,6 @@ const pj = C.jugador(idx, jq, null).proyeccion.palancas;
 check('el jugador también: lo que suma él y lo que mueve al NET de su equipo', pj.length && pj.every(x => x.pts > 0 && x.net > 0 && /su rol/.test(x.texto)));
 check('una misma familia de tiro no se cuenta dos veces', pj.filter(x => ['TS%', 'eFG%', 'PPP'].indexOf(x.clave) !== -1).length <= 1);
 const P = require('./js/sgadd-pbp.js');
-check('sin la capa, Quintetos y Mapa dicen qué les falta', /data-pbp-sin-capa="1"/.test(P.avisoSinCapa('Quintetos')) && /◆/.test(P.avisoSinCapa('Mapa de tiro')));
 if (fs.existsSync(DIR)) {
   const f0 = fs.readdirSync(DIR).filter(f => f.endsWith('.json'))[0];
   const paq = JSON.parse(fs.readFileSync(DIR + '/' + f0, 'utf8'));

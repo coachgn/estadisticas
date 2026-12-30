@@ -1393,11 +1393,17 @@ const SGADD_UI = (function () {
       ? seccion + ' está en el Plan ' + plan
       : esServicio ? seccion + ' es un servicio por invitación'
       : seccion + ' es de uso interno';
+    /* Cada sección de pago describe LO SUYO: con un texto único, Ciclos ofrecía
+       el informe pre-partido. El de por defecto es el de Scouting. */
+    const PITCH = {
+      Ciclos: 'Cada cuatro partidos, un informe de qué cambió en el equipo: resultados, ORTG, DRTG, '
+        + 'los 4 factores y de dónde salió la diferencia. Tu plan actual no lo incluye.',
+    };
     const cuerpo = esServicio
       ? 'Se habilita por mail, torneo por torneo, desde la administración de MotorStats. '
         + 'Si lo contrataste y no lo ves, escribí a motorstats.ar@gmail.com con el mail con el que entrás.'
       : esPlan
-      ? 'El informe pre-partido arma el plan defensivo del cruce: marcas por jugador, '
+      ? PITCH[seccion] || 'El informe pre-partido arma el plan defensivo del cruce: marcas por jugador, '
         + 'perfil de defensor sugerido, claves estratégicas y el PDF listo para la charla. '
         + 'Tu plan actual no lo incluye.'
       : 'Esta pantalla es de administración del sistema y no forma parte de los planes. '

@@ -19,6 +19,8 @@ const EQUIPOS = {
   tab: 'general',
   /* 'promedio' | 'total' — el toggle de la tabla de plantel. */
   modoPlantel: 'promedio',
+  /* La tabla completa del plantel va plegada: se recuerda al repintar. */
+  tablaPlantel: false,
   partido: null,
   idx: null,
   hojas: null,
@@ -31,8 +33,8 @@ const EQUIPOS_TABS = [
   { id: 'resumen',      label: 'Resumen',      pregunta: '¿Cómo llega hoy el equipo y qué se le viene?' },
   /* LA BARRA SIMÉTRICA (2026-10-26): las solapas propias de un equipo y
      después el mismo cierre que Jugadores: Partidos · Quintetos · Mapa de
-     tiro · Diagnóstico. Quintetos y Mapa de tiro se ven SIEMPRE: sin la
-     capa `pbp` (laboratorio, punto 62) dicen qué les falta. */
+     tiro · Diagnóstico. Sin la capa `pbp` (laboratorio, punto 62) no hay
+     Quintetos y Mapa de tiro es «Tiro» (punto 196). */
   { id: 'general',      label: 'General',      pregunta: '¿Cómo viene?' },
   { id: 'ofensiva',     label: 'Ofensiva',     pregunta: '¿Cómo anota?' },
   { id: 'defensiva',    label: 'Defensiva',    pregunta: '¿Cómo defiende?' },
@@ -45,6 +47,16 @@ const EQUIPOS_TABS = [
   { id: 'pbp-tiro',     label: 'Mapa de tiro', pregunta: '¿Desde dónde tira, dónde le tiran y qué conviene? · laboratorio' },
   { id: 'diagnostico',  label: 'Diagnóstico',  pregunta: '¿Qué sostener, qué ajustar, dónde se quiebra y cuánto vale mejorarlo?' },
 ]
+
+/* SIN LA CAPA (punto 196) no hay solapa de Quintetos, los minutos viven en
+   Plantel, y la de Mapa de tiro muestra lo que sale del box score. */
+const EQUIPOS_TABS_BOX = {
+  'pbp-tiro': { label: 'Tiro', pregunta: '¿Quién tira, de qué y cuánto rinde?' },
+};
+
+const equiposConCapa = () => typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa();
+/** Un link viejo a `pbp` sin la capa (Rotación) abre Plantel. */
+function equiposTabReal(id) { return (id === 'pbp' && !equiposConCapa()) ? 'plantel' : id; }
 
 /* ===================== RUTEO ===================== */
 
@@ -103,7 +115,7 @@ function equiposCerrarPartido() {
 }
 
 function equiposVerTab(id) {
-  EQUIPOS.tab = id;
+  EQUIPOS.tab = equiposTabReal(id);
   EQUIPOS.partido = null;   // cambiar de tab cierra el detalle
   equiposEscribirRuta(true);
   equiposPintar();
@@ -116,6 +128,8 @@ function equiposVolver() { equiposIrA(null); }
     sub-card a la que bajar. */
 function equiposSaltar(tab, sub) {
   equiposEscribirRuta(true);   // la entrada actual queda con su pestaña
+  tab = equiposTabReal(tab);
+  if (sub === 'equipo.box.minutos') sub = 'equipo.plantel.minutos';   // el id de antes del punto 196 bis
   EQUIPOS.tab = tab;
   EQUIPOS.partido = null;
   equiposEscribirRuta(false);
@@ -139,6 +153,7 @@ function equiposSenalar(tab, sub, intentos, desde) {
     return;
   }
   if (n.tagName === 'DETAILS') n.open = true;
+  for (let d = n.querySelector(':scope > details') || (n.closest && n.closest('details')); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
   const cabecera = document.querySelector('header.sticky');
   n.style.scrollMarginTop = ((cabecera ? cabecera.offsetHeight : 0) + 8) + 'px';
   n.scrollIntoView({ block: 'start' });
@@ -150,7 +165,7 @@ function equiposSenalar(tab, sub, intentos, desde) {
 /** La pestaña de entrada: Resumen en el equipo propio, General en el resto.
     Una pestaña ya elegida (o escrita en la ruta) no se toca. */
 function equiposResolverTab(e) {
-  if (EQUIPOS.tab) return EQUIPOS.tab;
+  if (EQUIPOS.tab) return equiposTabReal(EQUIPOS.tab);
   return (EQUIPOS.partido ? 'partidos' : (e && SGADD.esEquipoPropio(e.clave) ? 'resumen' : 'general'));
 }
 
@@ -204,7 +219,11 @@ function equiposPintar() {
   EQUIPOS.planillaId = st.planillaId;
   EQUIPOS.fase = st.fase;
   let e = EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
-  if (e) EQUIPOS.tab = equiposResolverTab(e);
+  if (e) {
+    const pedida = EQUIPOS.tab;
+    EQUIPOS.tab = equiposResolverTab(e);
+    if (pedida && pedida !== EQUIPOS.tab) equiposEscribirRuta(true);   // la redirección queda en la URL
+  }
   /* Resumen tiene SU selector: lee el tramo entero y la barra no ofrece la muestra. */
   const enResumen = !!e && EQUIPOS.tab === 'resumen';
   if (enResumen && idx !== st.idx && st.idx.get(e.clave)) { idx = st.idx; e = idx.get(e.clave); }
@@ -226,14 +245,34 @@ function equiposPintar() {
     ? inscriptoDe(idx, EQUIPOS.equipo) : null;
   if (sinDatos && !SGADD_AUTH.puedeVerEquipo(sinDatos.clave)) { equiposIrA(null); return; }
 
+  /* LA FASE QUE NO JUGÓ (punto 196): sin partidos en el tramo abierto pero
+     con partidos en otro de la misma categoría, se dice y se ofrece ir. La
+     fase por defecto de la app no se toca. */
+  const otraFase = (EQUIPOS.equipo && !EQUIPOS.partido) ? equiposFaseSinJugar(st, e, sinDatos) : null;
+
   SGADD_CHARTS.limpiar();
   root.innerHTML = [
     enResumen ? SGADD_APP.barra({ extra: volver }) : SGADD_APP.barra({ extra: volver, muestra: 'equipos' }),
     SGADD_APP.avisoMuestra(),
-    e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx),
+    otraFase || (e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx)),
   ].filter(Boolean).join('');
   SGADD_CHARTS.dibujarPendientes();
   if (typeof SGADD_PBP !== 'undefined') SGADD_PBP.montarPendientes(root);
+}
+
+/** La card de «no jugó esta fase», o null si sí jugó (o no jugó en ninguna). */
+function equiposFaseSinJugar(st, e, sinDatos) {
+  if (typeof SGADD_BOX === 'undefined' || typeof SGADD_BOXUI === 'undefined' || !st.hojas) return null;
+  const nombre = EQUIPOS.equipo.replace(/-/g, ' ');
+  const enTramo = st.idx.get(nombre);
+  if (enTramo && enTramo.partidos && enTramo.partidos.length) return null;
+  const clave = (e || enTramo || sinDatos) ? (e || enTramo || sinDatos).clave : SGADD.claveEquipo(nombre);
+  if (!SGADD_AUTH.puedeVerEquipo(clave)) return null;
+  const tramo = SGADD_BOX.tramoConPartidos(st.hojas, clave);
+  /* Los partidos cargados a mano suman a la tabla pero no traen box score:
+     la fase SÍ la jugó. */
+  const fila = typeof clasifFilaDe === 'function' ? clasifFilaDe(st.idx, clave) : null;
+  return tramo ? SGADD_BOXUI.faseNoJugada((e || enTramo || sinDatos || {}).nombre || SGADD.limpiarNombre(nombre), tramo, !!(fila && fila.manuales > 0)) : null;
 }
 
 /** Panel con título, gráfico y su lectura. */
@@ -530,8 +569,8 @@ function equiposConclusiones(idx, e) {
 }
 
 function equiposTabsOfrecidas() {
-  const pbp = typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa();
-  return EQUIPOS_TABS.slice();
+  if (equiposConCapa()) return EQUIPOS_TABS.slice();
+  return EQUIPOS_TABS.filter(t => t.id !== 'pbp').map(t => EQUIPOS_TABS_BOX[t.id] ? Object.assign({}, t, EQUIPOS_TABS_BOX[t.id]) : t);
 }
 
 function equiposFicha(idx, e) {
@@ -553,7 +592,7 @@ function equiposFicha(idx, e) {
 function equiposTabDisponible(idx, e, id) {
   if (id === 'plantel') return e.jugadores && e.jugadores.length > 0;
   if (id === 'partidos' || id === 'condicion') return e.partidos && e.partidos.length > 0;
-  if (id === 'pbp' || id === 'pbp-tiro') return typeof SGADD_PBP !== 'undefined';
+  if (id === 'pbp' || id === 'pbp-tiro') return typeof SGADD_PBP !== 'undefined' || typeof SGADD_BOXUI !== 'undefined';
   return true;
 }
 
@@ -727,8 +766,10 @@ function equiposTab(idx, e, id) {
     case 'partidos':  return equiposTabPartidos(idx, e);
     case 'pbp':
     case 'pbp-tiro':
-      if (typeof SGADD_PBP === 'undefined') return '';
-      if (!SGADD_PBP.activa()) return SGADD_PBP.avisoSinCapa ? SGADD_PBP.avisoSinCapa(id === 'pbp' ? 'Quintetos' : 'Mapa de tiro') : '';
+      if (!equiposConCapa()) {
+        if (id === 'pbp') return equiposTabPlantel(idx, e);
+        return typeof SGADD_BOXUI !== 'undefined' ? SGADD_BOXUI.tiroEquipo(idx, e) : '';
+      }
       return id === 'pbp' ? SGADD_PBP.espacio(e.nombre, 'equipo')
         : SGADD_PBP.espacio(e.nombre, 'equipo', null, 'mapa', equiposIdentidadReloj(idx, e));
     default:          return '';
@@ -1158,6 +1199,15 @@ function equiposTabPlantel(idx, e) {
   const conAcum = jug.filter(j => !!j.__acum).length;
   const hayAcum = jug.length > 0 && conAcum >= Math.ceil(jug.length * 0.8);
 
+  /* LOS PUNTOS 1 A 3 (jugadores para tocar, panel y minutos partido a
+     partido) salen de la planilla; sin ella la pestaña queda como siempre. */
+  const fila = typeof clasifFilaDe === 'function' ? clasifFilaDe(idx, e.clave) : null;
+  const vivo = typeof SGADD_BOXUI !== 'undefined'
+    ? SGADD_BOXUI.plantelEquipo(idx, e, { pj: fila && fila.pj, capa: equiposConCapa() }) : '';
+  const enHoja = typeof SGADD_BOXUI !== 'undefined' && SGADD_BOXUI.enPapel();
+  const elegidos = (vivo && !enHoja) ? SGADD_BOXUI.elegidos() : [];
+  equiposJugDestacado = null;
+
   const filas = jug.map(j => {
     /* Dos preguntas distintas, dos marcas distintas:
          · `enGrafico` (MIN ≥ 10) decide el PESO VISUAL, porque es el que
@@ -1181,7 +1231,7 @@ function equiposTabPlantel(idx, e) {
     return `<tr data-jug="${escapeAttr(j.__clave || '')}"
       onmouseenter="equiposDestacarJugador('${SGADD_UI.escJs(j.__clave || '')}', 'tabla')"
       onmouseleave="equiposDestacarJugador(null, 'tabla')"
-      class="fila-jug border-b border-hairline/40 last:border-0 ${cal ? '' : 'fila-flojo'}">
+      class="fila-jug border-b border-hairline/40 last:border-0 ${cal ? '' : 'fila-flojo'}${elegidos.indexOf(j.__clave) !== -1 ? ' fila-elegida' : ''}">
       <td class="py-1.5 pr-3 text-xs whitespace-nowrap">
         <span class="fila-inicial" aria-hidden="true">${escapeHtml(
           (typeof SGADD_CHARTS !== 'undefined' ? SGADD_CHARTS.inicialesJugador(j['NOMBRES']) : ''))}</span>
@@ -1198,7 +1248,12 @@ function equiposTabPlantel(idx, e) {
     </tr>`;
   }).join('');
 
-  return `
+  /* Plegada solo con los minutos arriba y en la pestaña: en el papel y en un
+     widget de Resumen va abierta. */
+  const plegable = !!vivo;
+  const abierta = enHoja || EQUIPOS.tab !== 'plantel' || EQUIPOS.tablaPlantel;
+
+  return `${vivo}
     <div class="mb-6" data-subcard="equipo.plantel.scatter">
       ${equiposPanel('Uso vs eficiencia · quién carga y quién rinde',
         /* Se le pasa el PLANTEL COMPLETO, no `jugadoresCalificados`: el
@@ -1211,11 +1266,14 @@ function equiposTabPlantel(idx, e) {
            rotación corta, que son justamente los que el DT quiere ubicar
            en el cuadrante. */
         SGADD_CHARTS.scatterUsoEficiencia('chUsoTs',
-          (idx.liga.jugadoresPorEquipo.get(e.clave) || e.jugadores || []), idx.liga),
+          (idx.liga.jugadoresPorEquipo.get(e.clave) || e.jugadores || []), idx.liga,
+          (vivo && !enHoja) ? { elegidos: () => SGADD_BOXUI.elegidos(), alTocar: (c) => SGADD_BOXUI.elegir(c) } : null),
         SGADD_CHARTS.nota('Incluye a todo el que promedie 10 minutos o más, califique o no para percentiles.'))}
     </div>
 
     <div data-subcard="equipo.plantel.tabla">
+    ${plegable ? `<details class="pl-tabla"${abierta ? ' open' : ''}${enHoja ? '' : ` ontoggle="if (EQUIPOS.tab === 'plantel') EQUIPOS.tablaPlantel = this.open"`}>
+    <summary>Tabla completa · promedios y totales</summary>` : ''}
     ${hayAcum ? `
     <div class="flex items-center justify-between gap-3 mb-2 flex-wrap">
       <p class="text-[11px] uppercase tracking-wider text-muted font-display">Plantel</p>
@@ -1249,6 +1307,7 @@ function equiposTabPlantel(idx, e) {
       calificación de la liga (MIN ≥ ${idx.liga.minJugador !== null ? idx.liga.minJugador.toFixed(2) : '—'}):
       sus datos se muestran igual, pero no entran en ningún ranking.
     </p>
+    ${plegable ? '</details>' : ''}
     </div>`;
 }
 
@@ -1538,6 +1597,12 @@ function equiposBarraVictoria(prob, nombreP, nombreR, col) {
   </div>`;
 }
 
+/* La frase de «no hay jugadores del rival», con mayúscula inicial. */
+function equiposSinRival() {
+  const t = SGADD_PARTIDO.sinPlanillaRival();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /* =====================================================================
    DETALLE DE UN PARTIDO · sub-vista dentro del tab Partidos
    ===================================================================== */
@@ -1660,7 +1725,7 @@ function equiposDetallePartido(idx, e, id) {
         <div class="rounded-lg border border-red-400/40 bg-red-400/5 p-3 hover:border-red-400 hover:shadow-lg transition-all duration-200">
           <p class="text-[10px] uppercase tracking-wider text-red-400 font-display mb-1.5">🎯 Atención al rival</p>
           ${(rec.vigilar.map(t => `<p class="text-xs text-white leading-relaxed mb-1.5 last:mb-0">${escapeHtml(t)}</p>`).join('')
-            || '<p class="text-xs dato-sec">Ningún rival tuvo un pico atípico.</p>')}
+            || '<p class="text-xs dato-sec">' + (riv && riv.box.length ? 'Ningún rival tuvo un pico atípico.' : escapeHtml(equiposSinRival()) + '.') + '</p>')}
         </div>
       </div>
     </div>`;
@@ -1686,7 +1751,7 @@ function equiposDetallePartido(idx, e, id) {
      después de pintar. Sin la capa, el plan lo dice en vez de callarlo. */
   const conPbpPlan = (p, r, d) => conPbp
     ? SGADD_PBP.espacioPartido(p.equipo.nombre, refPbp, 'partido-plan-reloj', d.ctx)
-    : V.alerta({ tono: 'info', icono: '🧠', titulo: 'Disciplina de posesión y reloj', texto: 'El cierre del set se lee con el play-by-play del partido (capa de laboratorio), que este equipo todavía no tiene.' });
+    : equiposAlertaPelota(V, propio, previo);
   const bloqueRec = !dec ? bloqueRecViejo : `
     <div id="proximoCruce" class="mt-6 pt-4 border-t border-hairline">
       <p class="text-[10px] uppercase tracking-widest text-accent font-display mb-3">📋 Plan de ajuste para el próximo cruce</p>
@@ -1695,8 +1760,9 @@ function equiposDetallePartido(idx, e, id) {
           ? V.alerta({ tono: dec.plan[k].lectura ? 'neg' : 'info', icono: ic, titulo: dec.plan[k].titulo, texto: dec.plan[k].texto }) : '').join('')}
         ${conPbpPlan(propio, riv, dec)}
       </div></div>
-      <p class="text-[11px] dato-sec mt-2 leading-snug">Sale del box score de la noche y de los nombres que desequilibraron. La planilla no trae posiciones ni tipo de jugada:
-        las lecturas dicen cómo jugó cada uno, y la decisión táctica la toma el cuerpo técnico.</p>
+      <p class="text-[11px] dato-sec mt-2 leading-snug">${dec.plan.sinJugadores
+        ? escapeHtml(equiposSinRival()) + ': las lecturas salen de su fila de equipo en la noche, y la decisión táctica la toma el cuerpo técnico.'
+        : 'Sale del box score de la noche y de los nombres que desequilibraron. La planilla no trae posiciones ni tipo de jugada: las lecturas dicen cómo jugó cada uno, y la decisión táctica la toma el cuerpo técnico.'}</p>
       <details class="rend-detalle mt-3"><summary>Notas por desvío contra el promedio</summary>${bloqueRecViejo.replace('id="proximoCruce"', '')}</details>
     </div>`;
 
@@ -1750,7 +1816,7 @@ function equiposDetallePartido(idx, e, id) {
     const GRUPO = { intocable: 'no se suelta', foco: 'foco', fuente: 'fuente de ayuda', cristal: 'box-out' };
     const danio = (planReal.danio || []).map((m) => `
       <div class="plan-t plan-danio rend-t-${m.estado === 'no' ? 'neg' : 'aviso'}" data-plan-danio="1">
-        <div class="plan-t-l"><span>${escapeHtml(SGADD_PARTIDO.nombreCorto({ NOMBRES: m.nombre }))}</span><span>${escapeHtml(GRUPO[m.grupo] || 'marca')}</span></div>
+        <div class="plan-t-l"><span>${escapeHtml(SGADD_PARTIDO.rotulador(riv && riv.box)(m.nombre))}</span><span>${escapeHtml(GRUPO[m.grupo] || 'marca')}</span></div>
         <div class="plan-f"><span>Pts</span><span>${n1(m.pre.pts)}<em>→</em>${num(m.estado === 'no' ? 'neg' : 'aviso', String(m.real.pts), m.resultado)}</span></div>
         ${m.grupo === 'intocable' ? `<div class="plan-f"><span>T3</span><span>${num(m.estado === 'no' ? 'neg' : 'aviso', m.real.t3c + '/' + m.real.t3i)}</span></div>` : ''}
       </div>`).join('');
@@ -2080,10 +2146,10 @@ function equiposDetallePartido(idx, e, id) {
     if (/^\d{1,3}$/.test(d)) return '#' + Number(d) + ' ';
     return typeof torneoPrefijoDorsal === 'function' ? torneoPrefijoDorsal(j['NOMBRES'], j['EQUIPO']) : '';
   };
-  const boxScore = (lado, desvios, titulo) => {
+  const boxScore = (lado, desvios, titulo, esRival) => {
     if (!lado || !lado.box.length) {
       return `<div><h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">${escapeHtml(titulo)}</h5>
-              <p class="text-xs dato-sec">Sin box score cargado para este partido.</p></div>`;
+              <p class="text-xs dato-sec">${esRival ? escapeHtml(equiposSinRival()) + '.' : 'Sin box score cargado para este partido.'}</p></div>`;
     }
     /* El +/- del EQUIPO es el margen del partido, no la suma de la columna:
        con 5 en cancha esa suma da ~5x el margen. Por eso sale de
@@ -2096,6 +2162,7 @@ function equiposDetallePartido(idx, e, id) {
              title="Margen del partido. El +/- del equipo NO es la suma de los +/- individuales.">
          ${escapeHtml(SGADD.formatear('+/-', margen))}</span>`;
     const cols = SGADD_PARTIDO.COLS_BOX;
+    const rot = SGADD_PARTIDO.rotulador(lado.box);
     const filas = desvios.map(d => {
       const j = d.fila;
       const flojo = !d.fiable;
@@ -2104,7 +2171,7 @@ function equiposDetallePartido(idx, e, id) {
         <tr class="border-b border-hairline/40 last:border-0 ${flojo ? 'opacity-50 fila-tenue' : ''}
                    ${dest ? (dest.z > 0 ? 'bg-green-400/5' : 'bg-red-400/5') : ''}">
           <td class="py-1.5 pr-3 text-xs whitespace-nowrap ${dest ? 'text-white font-medium' : 'text-white'}">
-            ${escapeHtml(dorsalBox(j) + SGADD_PARTIDO.nombreCorto(j))}
+            ${escapeHtml(dorsalBox(j) + rot(j))}
             ${dest ? `<span class="ml-1 text-[10px] font-mono ${dest.z > 0 ? 'text-green-400' : 'text-red-400'}"
               title="${escapeAttr(dest.clave + ' ' + SGADD.formatear(dest.clave, dest.valor) + ' vs ' + SGADD.formatear(dest.clave, dest.media) + ' de promedio')}">
               ${dest.z > 0 ? '▲' : '▼'}${escapeHtml(dest.clave)}</span>` : ''}
@@ -2147,13 +2214,14 @@ function equiposDetallePartido(idx, e, id) {
       margen del equipo en el partido, que <b>no</b> es la suma de los individuales (en cancha hay cinco a la vez).
     </p>`;
 
-  /* Los dos box scores van lado a lado: en A4 juntos se llevan la mitad de
-     la hoja, y en columna no entrarían con el resto del informe. */
+  /* Los box scores van uno debajo del otro, el propio primero: lado a lado las
+     trece columnas no entran y la de +/- quedaba cortada. */
   return `
     <div id="detallePartido">
       ${cabecera}
       ${planHtml}
       ${insight}
+      ${!conPbp && riv && typeof SGADD_BOXUI !== 'undefined' ? SGADD_BOXUI.partido(propio, riv) : ''}
       ${focosHtml}
       ${factores}
       ${radarFactores}
@@ -2166,14 +2234,49 @@ function equiposDetallePartido(idx, e, id) {
       ${relojPartido}
       ${mapaPartido}
       ${quintetos}
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6" id="boxScores">
+      <div class="grid grid-cols-1 gap-6" id="boxScores">
         ${boxScore(propio, a.propios, 'Box score · ' + propio.equipo.nombre)}
-        ${riv ? boxScore(riv, a.rivales, 'Box score · ' + riv.equipo.nombre) : ''}
+        ${riv ? boxScore(riv, a.rivales, 'Box score · ' + riv.equipo.nombre, true) : ''}
       </div>
       ${notaBox}
       ${bloqueRec}
       <footer class="informe-pie solo-imprimir">${SGADD_UI.pieInforme()}</footer>
     </div>`;
+}
+
+/* La quinta directriz sin la capa: las pérdidas propias contra las de antes. */
+function equiposAlertaPelota(V, propio, previo) {
+  if (typeof SGADD_BOXUI === 'undefined') return '';
+  let habitual = null;
+  try {
+    const base = previo ? previo.idx : null;
+    const r = base && base.get(propio.equipo.clave) ? base.leer(propio.equipo.clave, 'PePP%') : null;
+    habitual = r && typeof r.valor === 'number' ? r.valor : null;
+  } catch (e) { habitual = null; }
+  const c = SGADD_BOXUI.cuidado(propio, habitual);
+  return c ? V.alerta({ tono: c.tono, icono: '🏀', titulo: c.titulo, texto: c.texto }) : '';
+}
+
+/* PARTIDO SIN PLAY-BY-PLAY en una categoría que sí tiene la capa: cuando el
+   paquete no trae esa noche, `sgadd-pbp.js` avisa y entran los bloques de box
+   score en el mismo lugar que en las categorías sin capa. */
+function equiposRespaldoBox() {
+  const caja = document.getElementById('detallePartido');
+  if (!caja || typeof SGADD_BOXUI === 'undefined' || document.getElementById('boxPartido')) return;
+  const idx = SGADD_APP.estado.idx;
+  const part = idx && EQUIPOS.partido ? idx.partido(EQUIPOS.partido) : null;
+  const e = idx && EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
+  const propio = part && e ? part.lados.find(l => l.equipo.clave === e.clave) : null;
+  const riv = propio ? part.lados.find(l => l !== propio) : null;
+  const html = SGADD_BOXUI.partido(propio, riv);
+  if (!html) return;
+  const antes = caja.querySelector('#decisionPartido');
+  if (antes) antes.insertAdjacentHTML('afterend', html);
+  else caja.insertAdjacentHTML('beforeend', html);
+  const plan = caja.querySelector('[data-plan-ajuste]');
+  const V = typeof SGADD_RENDIMIENTO !== 'undefined' ? SGADD_RENDIMIENTO.vista : null;
+  if (plan && V) plan.insertAdjacentHTML('beforeend', equiposAlertaPelota(V, propio,
+    SGADD_APP.idxPrevio ? SGADD_APP.idxPrevio(part.fecha, { temporada: true }) : null));
 }
 
 /* ---------------------------------------------------------------------

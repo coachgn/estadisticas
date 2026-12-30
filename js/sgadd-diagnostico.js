@@ -237,7 +237,8 @@ function diagBloqueClub() {
 
 /* --- 1. Carga --- */
 function diagBloqueCarga(hojas, errores, ms) {
-  const leidas = Object.keys(hojas).length;
+  /* Solo las del contrato: el box del rival de un cliente no es una hoja del libro. */
+  const leidas = Object.keys(SGADD.ESQUEMA).filter(n => hojas[n]).length;
   const total = Object.keys(SGADD.ESQUEMA).length;
   const filas = Object.keys(SGADD.ESQUEMA).map(n => {
     const h = hojas[n];

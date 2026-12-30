@@ -106,7 +106,10 @@ const SGADD_PARTIDO = (function () {
       const marcas = {};
       let mayor = null;
 
-      COLS_DESVIO.forEach(k => {
+      /* EL RIVAL DE UN CLIENTE NO SE MIDE (punto 196): `statJugador` busca por
+         nombre, así que a un pase del club al rival se le compararía la noche
+         contra lo que jugó con nosotros. */
+      (lado.boxDelRival ? [] : COLS_DESVIO).forEach(k => {
         const st = idx ? idx.statJugador(j.__clave, k) : null;
         const v = j[k];
         if (!st || st.n < MIN_PARTIDOS_JUGADOR || typeof v !== 'number' || !st.desvio) return;
@@ -194,7 +197,8 @@ const SGADD_PARTIDO = (function () {
       propios: propios, rivales: rivales,
       jugadores: ajusteJugadores(propios, rivales),
       texto: narrar(ladoPropio, rival, gano, claves, grietas),
-      recomendacion: recomendar(gano, claves, grietas, propios, rivales, rival, !!base),
+      recomendacion: recomendar(gano, claves, grietas, propios, rivales, rival, !!base,
+        rival && rival.boxDelRival ? mejoresDeLaNoche(idx, rival) : null),
     };
   }
 
@@ -248,10 +252,68 @@ const SGADD_PARTIDO = (function () {
     return c.length > 1 ? c[0].trim() : n;
   };
 
+  /**
+   * El ÚNICO rótulo de los jugadores de un lado: apellido; si se repite en ese
+   * lado (sin tildes ni mayúsculas), apellido e inicial; si aún coincide, el
+   * nombre completo. Acepta la fila del box o el nombre suelto.
+   */
+  function rotulador(box) {
+    const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    const partes = (n) => {
+      const c = n.split(',');
+      const nombre = c.slice(1).join(',').trim();
+      return { apellido: c[0].trim(), inicial: nombre.charAt(0) };
+    };
+    const lista = (box || []).map(j => SGADD.texto(j['NOMBRES']));
+    return (j) => {
+      const n = SGADD.texto(typeof j === 'string' ? j : j['NOMBRES']);
+      const p = partes(n);
+      const otros = lista.filter(x => norm(x) !== norm(n) && norm(partes(x).apellido) === norm(p.apellido));
+      if (!otros.length) return p.apellido;
+      if (!p.inicial || otros.some(x => norm(partes(x).inicial) === norm(p.inicial))) return n;
+      return p.apellido + ' ' + p.inicial + '.';
+    };
+  }
+
+  /* El tramo que mide ese promedio: el del índice abierto, no «la temporada». */
+  function rotuloTramo(idx) {
+    const l = (idx && idx.liga) || {};
+    const bonito = (t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+    const fase = l.fase ? bonito(String(l.fase)) : '';
+    if (!fase) return 'el tramo abierto';
+    const torneo = l.torneo && l.torneo !== SGADD.TORNEO_GENERAL
+      ? (l.torneo === SGADD.TORNEO_TOTAL ? 'Total' : bonito(String(l.torneo))) : '';
+    return torneo ? torneo + ' - ' + fase : fase;
+  }
+
+  /* EL RIVAL DE UN CLIENTE (punto 196): viaja su planilla de la noche y sus
+     promedios, no su partido a partido, así que no hay desvío que medir. Se
+     nombran sus tres mejores con el promedio de temporada al lado. */
+  function mejoresDeLaNoche(idx, lado) {
+    const es = (v) => typeof v === 'number' && isFinite(v);
+    const n1 = (v) => v.toFixed(1).replace('.', ',');
+    const persona = (n) => SGADD.clavePersona(SGADD.texto(n));
+    const temporada = new Map(((idx && idx.liga && idx.liga.jugadores) || [])
+      .filter(j => SGADD.claveEquipo(j['EQUIPO']) === lado.equipo.clave)
+      .map(j => [persona(j['NOMBRES']), j]));
+    const cifras = [['PTS', 'pts'], ['RT', 'reb'], ['AST', 'ast']];
+    const rot = rotulador(lado.box);
+    const tramo = rotuloTramo(idx);
+    return (lado.box || []).filter(j => nz(j, 'MIN') > 0)
+      .sort((a, b) => nz(b, 'PTS') - nz(a, 'PTS') || (nz(b, 'RT') + nz(b, 'AST')) - (nz(a, 'RT') + nz(a, 'AST')))
+      .slice(0, 3)
+      .map((j) => {
+        const t = temporada.get(persona(j['NOMBRES']));
+        const prom = t ? cifras.filter(([k]) => es(t[k])).map(([k, r]) => n1(t[k]) + ' ' + r).join(', ') : '';
+        return rot(j) + ': ' + cifras.map(([k, r]) => nz(j, k) + ' ' + r).join(', ')
+          + (prom ? ' (promedia ' + prom + ' en ' + tramo + ').' : ' (sin promedio en ' + tramo + ').');
+      });
+  }
+
   /* `conBase` (v361): sin partidos previos no hay habitual, y decir «el plan
      funcionó como siempre» o «dentro de su promedio» sería afirmar algo que
      el dato no sabe. Se dice que no hay contra qué medir. */
-  function recomendar(gano, claves, grietas, propios, rivales, rival, conBase) {
+  function recomendar(gano, claves, grietas, propios, rivales, rival, conBase, mejores) {
     if (conBase === undefined) conBase = true;
     const aj = ajusteJugadores(propios, rivales);
     const sostener = [], corregir = [], vigilar = [];
@@ -272,25 +334,27 @@ const SGADD_PARTIDO = (function () {
         : 'Sin partidos previos del equipo: no hay un habitual contra el cual medir este partido.');
     }
 
-    aj.rivalesArriba.forEach(x => vigilar.push(nombreCorto(x.fila) + ' hizo ' +
+    const rotP = rotulador(propios.map(d => d.fila)), rotR = rotulador(rivales.map(d => d.fila));
+    if (mejores) mejores.forEach(t => vigilar.push(t));
+    aj.rivalesArriba.forEach(x => vigilar.push(rotR(x.fila) + ' hizo ' +
       SGADD.formatear(x.destacado.clave, x.destacado.valor) + ' ' + x.destacado.clave +
       ' (' + signo(x.destacado.delta) + ' sobre su promedio). Es el que más daño hizo.'));
 
-    if (rival && !vigilar.length) {
+    if (rival && !vigilar.length && !mejores) {
       const top = rivales.slice().sort((a, b) => (b.fila['PTS'] || 0) - (a.fila['PTS'] || 0))[0];
       if (top) {
         const m = top.marcas && top.marcas['PTS'];
         const cola = !conBase || !m ? ' (sin partidos previos suficientes para compararlo con su promedio).'
           : ', dentro de su promedio previo (' + SGADD.formatear('PTS', m.media) + ' en ' + m.n + ' partidos).';
-        vigilar.push(nombreCorto(top.fila) + ' fue su máximo anotador con ' + (top.fila['PTS'] || 0) + ' puntos' + cola);
+        vigilar.push(rotR(top.fila) + ' fue su máximo anotador con ' + (top.fila['PTS'] || 0) + ' puntos' + cola);
       }
     }
 
     return {
       sostener: sostener, corregir: corregir, vigilar: vigilar,
-      potenciar: aj.propiosAbajo.map(x => nombreCorto(x.fila) + ' quedó ' + signo(x.destacado.delta) +
+      potenciar: aj.propiosAbajo.map(x => rotP(x.fila) + ' quedó ' + signo(x.destacado.delta) +
         ' en ' + x.destacado.clave + ' respecto de su promedio: hay margen ahí.'),
-      destacados: aj.propiosArriba.map(x => nombreCorto(x.fila) + ' rindió ' + signo(x.destacado.delta) +
+      destacados: aj.propiosArriba.map(x => rotP(x.fila) + ' rindió ' + signo(x.destacado.delta) +
         ' sobre su promedio en ' + x.destacado.clave + '.'),
     };
   }
@@ -412,7 +476,7 @@ const SGADD_PARTIDO = (function () {
 
   const nz = (j, k) => { const v = j ? j[k] : null; return (typeof v === 'number' && isFinite(v)) ? v : 0; };
   const titulo = (s) => String(s || '').trim().toLowerCase().replace(/(^|[\s'-])([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase());
-  const quien = (j) => titulo(nombreCorto(j));
+  const quienEn = (lado) => { const r = rotulador(lado.box); return (j) => titulo(r(j)); };
   const p1 = (v) => (v * 100).toFixed(1).replace('.', ',') + ' %';
   const pp1 = (v) => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1).replace('.', ',') + ' pp';
   /** El de más `k` de una lista de filas de box (con minutos), o null si nadie llega al mínimo. */
@@ -468,28 +532,29 @@ const SGADD_PARTIDO = (function () {
     const gP = f.gano === true;
     const ganador = gP ? lp : lr, perdedor = gP ? lr : lp;
     const cuya = gP ? 'propio' : 'del rival';
+    const quienG = quienEn(ganador), quienP = quienEn(perdedor);
     if (f.k === 'eFG%') {
       const a = lider(ganador.box, 'PTS', 6), t = lider(ganador.box, 'T3C', 3);
       const partes = [];
-      if (a) partes.push(quien(a) + ' ' + nz(a, 'PTS') + ' pts (' + (nz(a, 'T2C') + nz(a, 'T3C')) + '/' + (nz(a, 'T2I') + nz(a, 'T3I')) + ' en tiros de campo)');
-      if (t && t !== a) partes.push(quien(t) + ' ' + nz(t, 'T3C') + ' triples de ' + nz(t, 'T3I'));
+      if (a) partes.push(quienG(a) + ' ' + nz(a, 'PTS') + ' pts (' + (nz(a, 'T2C') + nz(a, 'T3C')) + '/' + (nz(a, 'T2I') + nz(a, 'T3I')) + ' en tiros de campo)');
+      if (t && t !== a) partes.push(quienG(t) + ' ' + nz(t, 'T3C') + ' triples de ' + nz(t, 'T3I'));
       else if (t) partes.push(nz(t, 'T3C') + ' triples de ' + nz(t, 'T3I'));
-      return { nombres: [a, t].filter(Boolean).map(quien), texto: partes.join('; ') };
+      return { nombres: [a, t].filter(Boolean).map(quienG), texto: partes.join('; ') };
     }
     if (f.k === 'PP%') {
       const pierde = lider(perdedor.box, 'PP', 3), roba = lider(ganador.box, 'PR', 3);
       const partes = [];
-      if (pierde) partes.push(quien(pierde) + ' perdió ' + nz(pierde, 'PP') + ' pelotas');
-      if (roba) partes.push(quien(roba) + ' recuperó ' + nz(roba, 'PR'));
-      return { nombres: [pierde, roba].filter(Boolean).map(quien), texto: partes.join('; ') };
+      if (pierde) partes.push(quienP(pierde) + ' perdió ' + nz(pierde, 'PP') + ' pelotas');
+      if (roba) partes.push(quienG(roba) + ' recuperó ' + nz(roba, 'PR'));
+      return { nombres: [pierde && quienP(pierde), roba && quienG(roba)].filter(Boolean), texto: partes.join('; ') };
     }
     if (f.k === 'RO%') {
       const ro = lider(ganador.box, 'RO', 2) || lider(ganador.box, 'RT', 6);
       const k = lider(ganador.box, 'RO', 2) ? 'RO' : 'RT';
-      return { nombres: ro ? [quien(ro)] : [], texto: ro ? quien(ro) + ' tomó ' + nz(ro, k) + (k === 'RO' ? ' rebotes ofensivos' : ' rebotes') : '' };
+      return { nombres: ro ? [quienG(ro)] : [], texto: ro ? quienG(ro) + ' tomó ' + nz(ro, k) + (k === 'RO' ? ' rebotes ofensivos' : ' rebotes') : '' };
     }
     const li = lider(ganador.box, 'T1I', 4);
-    return { nombres: li ? [quien(li)] : [], texto: li ? quien(li) + ' fue ' + nz(li, 'T1I') + ' veces a la línea (' + nz(li, 'T1C') + ' convertidos)' : '', cuya: cuya };
+    return { nombres: li ? [quienG(li)] : [], texto: li ? quienG(li) + ' fue ' + nz(li, 'T1I') + ' veces a la línea (' + nz(li, 'T1C') + ' convertidos)' : '', cuya: cuya };
   }
 
   /**
@@ -533,6 +598,7 @@ const SGADD_PARTIDO = (function () {
     const factores = factoresPartido(base, lp, lr, idxReg, idx);
     const tarjetas = [];
     const margen = nz(lp.fila, 'PTS') - nz(lr.fila, 'PTS');
+    const quienP = quienEn(lp), quienR = quienEn(lr);
     const ord = factores.slice().sort((x, y) => Math.abs(y.impacto) - Math.abs(x.impacto));
 
     ord.slice(0, 2).forEach((f, i) => {
@@ -569,11 +635,11 @@ const SGADD_PARTIDO = (function () {
       tarjetas.push({
         id: 'creacion', tono: asR && rivalC && rivalC.relevante && rivalC.aFavor ? 'neg' : 'info',
         titulo: 'Quién repartió el juego',
-        texto: (asP ? quien(asP) + ': ' + nz(asP, 'AST') + ' asistencias de nuestro lado' : 'Nadie de nuestro lado llegó a 4 asistencias')
-          + '; ' + (asR ? quien(asR) + ': ' + nz(asR, 'AST') + ' del rival' : 'nadie del rival llegó a 4') + '. '
+        texto: (asP ? quienP(asP) + ': ' + nz(asP, 'AST') + ' asistencias de nuestro lado' : 'Nadie de nuestro lado llegó a 4 asistencias')
+          + '; ' + (asR ? quienR(asR) + ': ' + nz(asR, 'AST') + ' del rival' : (lr.box && lr.box.length ? 'nadie del rival llegó a 4' : sinPlanillaRival())) + '. '
           + (cr ? 'Nuestra circulación: ' + p1(cr.partido) + ' de canastas asistidas contra ' + p1(cr.habitual) + ' habitual. ' : '')
           + (rivalC ? 'La del rival: ' + p1(rivalC.partido) + ' contra ' + p1(rivalC.habitual) + '.' : ''),
-        ficha: [], nombres: [asP, asR].filter(Boolean).map(quien),
+        ficha: [], nombres: [asP && quienP(asP), asR && quienR(asR)].filter(Boolean),
       });
     }
 
@@ -583,12 +649,12 @@ const SGADD_PARTIDO = (function () {
     const vale = (x) => PISO_NOCHE[x.destacado.clave] !== undefined && x.destacado.valor >= PISO_NOCHE[x.destacado.clave];
     const jp = a.jugadores.propiosArriba.find(vale), jr = a.jugadores.rivalesArriba.find(vale);
     if (jp || jr) {
-      const linea = (x) => quien(x.fila) + ': ' + SGADD.formatear(x.destacado.clave, x.destacado.valor) + ' ' + x.destacado.clave
+      const linea = (x, quien) => quien(x.fila) + ': ' + SGADD.formatear(x.destacado.clave, x.destacado.valor) + ' ' + x.destacado.clave
         + ' (' + (x.destacado.delta > 0 ? '+' : '−') + Math.abs(x.destacado.delta).toFixed(1).replace('.', ',') + ' sobre su promedio)';
       tarjetas.push({
         id: 'noches', tono: jr ? 'neg' : 'pos', titulo: 'Las noches que se salieron de su promedio',
-        texto: [jp ? 'Nuestro: ' + linea(jp) : '', jr ? 'Del rival: ' + linea(jr) : ''].filter(Boolean).join('. ') + '.',
-        ficha: [], nombres: [jp, jr].filter(Boolean).map(x => quien(x.fila)),
+        texto: [jp ? 'Nuestro: ' + linea(jp, quienP) : '', jr ? 'Del rival: ' + linea(jr, quienR) : ''].filter(Boolean).join('. ') + '.',
+        ficha: [], nombres: [jp && quienP(jp.fila), jr && quienR(jr.fila)].filter(Boolean),
       });
     }
 
@@ -630,16 +696,17 @@ const SGADD_PARTIDO = (function () {
       const n = SGADD.texto(j['NOMBRES']); if (foco.indexOf(n) === -1) foco.push(n);
     });
     const dobles = fiables.slice().sort((x, y) => nz(y, 'T2I') - nz(x, 'T2I')).slice(0, 2).filter(j => nz(j, 'T2I') >= 3)
-      .map(j => ({ n: quien(j), t2c: nz(j, 'T2C'), t2i: nz(j, 'T2I') }));
+      .map(j => ({ n: quienR(j), t2c: nz(j, 'T2C'), t2i: nz(j, 'T2I') }));
     const ctx = { foco: foco, rivalDobles: dobles, rivalRo: nz(lr.fila, 'RO') || null, nuestroRd: nz(lp.fila, 'RD') || null };
     return { margen, gano: a.gano, factores, tarjetas, proyeccion: proy, ctx,
       previa: previa ? { partidos: (o.previa && o.previa.partidos) || 0, hasta: (o.previa && o.previa.hasta) || null, tramo: (o.previa && o.previa.tramo) || null, sinBase: !base } : null,
-      focos: focosPartido(base, lp, lr, a, factores), plan: planAjuste(lp, lr, a, factores, idx, o.plan) };
+      focos: focosPartido(base, lp, lr, a, factores), plan: planAjuste(lp, lr, a, factores, idx, o.plan, base) };
   }
 
   /** Lo que salió bien en ataque y en defensa, y conviene sostener. También en una derrota. */
   function focosPartido(idx, lp, lr, a, factores) {
     const ataque = [], defensa = [];
+    const quien = quienEn(lp);
     factores.filter(f => f.gano === true && (f.superior || Math.abs(f.propio - f.rival) >= UMBRAL_FACTOR[f.hab])).forEach((f) => {
       const r = responsableFactor(f, lp, lr);
       /* Se gana al rival y eso es lo que se sostiene; si quedó bajo lo
@@ -667,6 +734,67 @@ const SGADD_PARTIDO = (function () {
     return { ataque, defensa };
   }
 
+  /* Por qué no hay nombres del otro lado: la muestra de cortesía no los
+     incluye; en el resto, la planilla de ese partido no los trae. */
+  function sinPlanillaRival() {
+    const a = typeof SGADD_APP !== 'undefined' && SGADD_APP.estado ? SGADD_APP.estado.alcance : null;
+    return a && a.cortesia ? 'la muestra no incluye a los jugadores del rival' : 'sin planilla de jugadores del rival en este partido';
+  }
+
+  /** El plan con la fila de equipo del rival: las mismas cuatro categorías, sin nombrar a nadie. */
+  function planDeEquipo(lr, idx, base) {
+    const f = lr.fila || {};
+    const num = (k) => (typeof f[k] === 'number' && isFinite(f[k])) ? f[k] : null;
+    const leer = (de, k, campo) => {
+      try { const r = de && de.leer(lr.equipo.clave, k); return r && typeof r[campo] === 'number' ? r[campo] : null; } catch (e) { return null; }
+    };
+    /* El habitual es el de los partidos PREVIOS (puntos 158 y 160): con el tramo
+       abierto, el partido entraba en su propia vara. */
+    const habitual = (k) => leer(base, k, 'valor');
+    /* +1 mejor, -1 peor, 0 lo de siempre (menos de 3 puntos en una noche es ruido); null sin vara. */
+    const contraLoSuyo = (pct, h) => pct === null || h === null ? null : pct - h >= 0.03 - 1e-9 ? 1 : h - pct >= 0.03 - 1e-9 ? -1 : 0;
+    const segun = (d, mejor, igual, peor) => d === null ? 'Sin partidos previos contra los que medirlo.' : d > 0 ? mejor : d < 0 ? peor : igual;
+    const out = { perimetro: null, interior: null, generacion: null, segundas: null, reloj: null, sinJugadores: true };
+    const carta = (titulo, texto, lectura) => ({ titulo, texto, nombres: [], lectura });
+    const contra = (h) => h === null ? '' : ', contra ' + p1(h) + ' habitual';
+    const tiro = (col, k) => {
+      const c = num(col + 'C'), i = num(col + 'I');
+      if (c === null || !i) return null;
+      const h = habitual(k);
+      return { c, i, pct: c / i, h, d: contraLoSuyo(c / i, h) };
+    };
+    const t3 = tiro('T3', 'T3%');
+    if (t3) out.perimetro = carta('Contención perimetral',
+      'El rival metió ' + t3.c + ' triples de ' + t3.i + ' (' + p1(t3.pct) + contra(t3.h) + '). '
+      + segun(t3.d, 'Tiró de afuera mejor que lo suyo: llegar antes a la línea de tres y no regalar la ayuda desde el lado del tirador.',
+        'Tiró como acostumbra: sostener la mano arriba sin desarmar la pintura.',
+        'Tiró peor de lo que acostumbra: sostener la mano arriba sin desarmar la pintura.'), t3.d === 1);
+    const t2 = tiro('T2', 'T2%');
+    if (t2) out.interior = carta('Contención cerca del aro',
+      'Convirtió ' + t2.c + ' de ' + t2.i + ' dobles (' + p1(t2.pct) + contra(t2.h) + '). '
+      + segun(t2.d, 'Definió mejor que lo suyo: cerrar antes el camino al aro, con ayuda desde el lado débil.',
+        'Definió como acostumbra: sin ajuste especial en la pintura.',
+        'Definió peor de lo que acostumbra: sin ajuste especial en la pintura.'), t2.d === 1);
+    const ast = num('AST'), tcc = num('TCC');
+    if (ast !== null) {
+      const pct = tcc ? ast / tcc : null, h = habitual('AST%');
+      const d = contraLoSuyo(pct, h);
+      out.generacion = carta('Generación y asistencias',
+        'Repartió ' + ast + ' asistencias' + (pct === null ? '' : ' (' + p1(pct) + ' de sus canastas' + contra(h) + ')') + '. '
+        + segun(d, 'Movió la pelota más que de costumbre: negar la primera descarga y anticipar la línea de pase.',
+          'Generó por asistencia como acostumbra: sin ajuste especial.',
+          'Generó por asistencia peor de lo que acostumbra: sin ajuste especial.'), d === 1);
+    }
+    const ro = num('RO'), roRival = lr.factores ? lr.factores['RO%'] : null, roLiga = leer(idx, 'RO%', 'tipo');
+    if (ro !== null && typeof roRival === 'number' && roLiga !== null) {
+      const arriba = roRival - roLiga >= 0.03 - 1e-9;   // el mismo piso que el resto: menos es ruido
+      out.segundas = carta('Control de segundas oportunidades',
+        'Tomó ' + ro + ' rebotes ofensivos: RO% ' + p1(roRival) + ' contra ' + p1(roLiga) + ' de la liga. '
+        + (arriba ? 'Asignar un cierre de choque sobre su mejor reboteador: contacto antes de que salte el tiro.' : 'Sin ajuste especial.'), arriba);
+    }
+    return out;
+  }
+
   /**
    * El plan de ajuste para el próximo cruce, en cuatro categorías de ACCIÓN
    * (v331). No hay posiciones ni tipo de jugada en la planilla: cada
@@ -674,10 +802,17 @@ const SGADD_PARTIDO = (function () {
    * convertidos, asistencias, rebotes ofensivos). Con play-by-play, la zona
    * bajo el aro (Z1) y el reloj los completa el paquete.
    */
-  function planAjuste(lp, lr, a, factores, idx, plan) {
+  function planAjuste(lp, lr, a, factores, idx, plan, base) {
     const fiables = (lr.box || []).filter(j => nz(j, 'MIN') >= MIN_MINUTOS);
+    const quien = quienEn(lr);
+    const claveDe = (j) => SGADD.clavePersona(SGADD.texto(j['NOMBRES']));
     const out = { perimetro: null, interior: null, generacion: null, segundas: null, reloj: null };
     const sinDato = (titulo, texto) => ({ titulo, texto, nombres: [], lectura: false });
+    /* SIN LOS JUGADORES DEL RIVAL (punto 196): pasa con un pase de cortesía o
+       cuando esa noche no trae su planilla (a un cliente le llega la de sus
+       propios partidos). El plan sale de la fila de EQUIPO, que sí viaja.
+       Filas sin minutos cuentan como no tenerlas. */
+    if (!(lr.box || []).some(j => nz(j, 'MIN') > 0)) return planDeEquipo(lr, idx, base === undefined ? idx : base);
 
     /* 1 · Perímetro: quien más daño hizo de tres */
     const t3 = fiables.slice().sort((x, y) => nz(y, 'T3C') - nz(x, 'T3C'))[0];
@@ -688,7 +823,7 @@ const SGADD_PARTIDO = (function () {
         texto: quien(t3) + ' hizo ' + c + ' triples de ' + i + ' (' + Math.round(efi * 100) + ' %) y ' + nz(t3, 'PTS') + ' pts. '
           + (efi >= 0.4 ? 'Tiró bien y abierto: seguirlo arriba de la cortina, no pasar por abajo y no ayudar desde su lado.'
             : 'Tiró mucho con poco acierto: dejarlo tirar con la mano arriba y cuidar la penetración.'),
-        nombres: [quien(t3)], lectura: true };
+        nombres: [quien(t3)], clave: claveDe(t3), lectura: true };
     } else out.perimetro = sinDato('Contención perimetral', 'Ningún rival llegó a 3 triples convertidos: no hay un tirador al que perseguir.');
 
     /* 2 · Cerca del aro: más dobles convertidos con buena eficiencia */
@@ -698,7 +833,7 @@ const SGADD_PARTIDO = (function () {
         titulo: 'Contención cerca del aro',
         texto: quien(dob) + ' convirtió ' + nz(dob, 'T2C') + ' de ' + nz(dob, 'T2I') + ' dobles (' + Math.round(nz(dob, 'T2C') / nz(dob, 'T2I') * 100) + ' %). '
           + 'Cerrarle el camino a la zona de definición: ayuda temprana desde el lado débil, sea que penetre o reciba cerca, y no dejarlo sellar.',
-        nombres: [quien(dob)], lectura: true };
+        nombres: [quien(dob)], clave: claveDe(dob), lectura: true };
     } else out.interior = sinDato('Contención cerca del aro', 'Ningún rival combinó volumen y eficiencia en los dobles (4 convertidos con 50 %): sin ajuste especial en la pintura.');
 
     /* 3 · Generación: el que más ventajas directas creó */
@@ -708,28 +843,37 @@ const SGADD_PARTIDO = (function () {
         titulo: 'Generación y asistencias',
         texto: quien(gen) + ' repartió ' + nz(gen, 'AST') + ' asistencias' + (nz(gen, 'PP') ? ' con ' + nz(gen, 'PP') + ' pérdidas' : '') + '. '
           + 'Cortar el circuito: negar la primera descarga, anticipar la línea de pase y obligarlo a decidir lejos del lugar que prefiere.',
-        nombres: [quien(gen)], lectura: true };
+        nombres: [quien(gen)], clave: claveDe(gen), lectura: true };
     } else out.generacion = sinDato('Generación y asistencias', 'Ningún rival llegó a 3 asistencias: el juego no pasó por un solo creador.');
 
     /* 4 · Segundas oportunidades: rebote ofensivo contra la liga */
     const ro = lider(fiables, 'RO', 2);
     let roLiga = null, roRival = lr.factores ? lr.factores['RO%'] : null;
     try { const l = idx && idx.leer(lr.equipo.clave, 'RO%'); roLiga = l && typeof l.tipo === 'number' ? l.tipo : null; } catch (e) {}
-    const sobreLiga = typeof roRival === 'number' && roLiga !== null && roRival > roLiga;
-    if (ro && (sobreLiga || nz(ro, 'RO') >= 3)) {
+    /* El mismo piso de 3 puntos sobre la liga que `planDeEquipo`: menos es ruido.
+       Sin mediana de liga queda el volumen del reboteador. */
+    const conLiga = typeof roRival === 'number' && roLiga !== null;
+    const arriba = conLiga && roRival - roLiga >= 0.03 - 1e-9;
+    if (ro && (conLiga ? arriba : nz(ro, 'RO') >= 3)) {
       out.segundas = {
         titulo: 'Control de segundas oportunidades',
         texto: quien(ro) + ' tomó ' + nz(ro, 'RO') + ' rebotes ofensivos. '
           + (typeof roRival === 'number' ? 'El rival cerró con RO% ' + p1(roRival) + (roLiga !== null ? ' contra ' + p1(roLiga) + ' de la liga' : '') + '. ' : '')
           + 'Asignarle un cierre de choque: contacto antes de que salte el tiro y un segundo defensor que saque la pelota.',
-        nombres: [quien(ro)], lectura: true };
-    } else out.segundas = sinDato('Control de segundas oportunidades', 'El rival no cargó el rebote ofensivo por encima de la liga: sin ajuste especial.');
+        nombres: [quien(ro)], clave: claveDe(ro), lectura: true };
+    } else if (arriba) {
+      /* Cargó como equipo y ningún reboteador lo explica: lectura de equipo. */
+      out.segundas = { titulo: 'Control de segundas oportunidades',
+        texto: 'El rival cerró con RO% ' + p1(roRival) + ' contra ' + p1(roLiga) + ' de la liga, repartido entre varios. '
+          + 'Asignar un cierre de choque: contacto antes de que salte el tiro.', nombres: [], lectura: true };
+    } else out.segundas = sinDato('Control de segundas oportunidades', 'El rival no cargó el rebote ofensivo claramente por encima de la liga: sin ajuste especial.');
 
     /* CONTRA LA CONSIGNA DEL SCOUTING (v332). Si el jugador tenía una marca
        en el plan previo, la directriz dice si la mantiene o la cambia, y por
        qué: el ajuste no puede contradecir el plan en silencio. */
     if (plan && plan.ok && plan.jugadores) {
-      const de = (x) => x && x.nombres && x.nombres[0] ? plan.jugadores[claveNombre(x.nombres[0], lr)] : null;
+      /* Por la CLAVE de la fila, nunca por el apellido: dos García tienen consignas distintas. */
+      const de = (x) => x && x.clave ? plan.jugadores[x.clave] : null;
       const con = (x, frase) => { if (x && frase) x.texto = frase + ' ' + x.texto; };
       const mP = de(out.perimetro);
       if (mP && out.perimetro.lectura) {
@@ -752,8 +896,8 @@ const SGADD_PARTIDO = (function () {
       }
       const mS = de(out.segundas);
       if (mS && out.segundas.lectura && mS.grupo === 'cristal') con(out.segundas, 'Tenía box-out asignado en el plan: el cierre no alcanzó.');
-      if (!out.segundas.lectura && plan.jugadores && Object.keys(plan.jugadores).some(k => plan.jugadores[k].grupo === 'cristal')) {
-        out.segundas.texto = 'El box-out asignado del plan funcionó: el rival no cargó el rebote ofensivo por encima de la liga. Se sostiene.';
+      if (out.segundas && !out.segundas.lectura && plan.jugadores && Object.keys(plan.jugadores).some(k => plan.jugadores[k].grupo === 'cristal')) {
+        out.segundas.texto = 'El box-out asignado del plan funcionó: el rival no cargó el rebote ofensivo claramente por encima de la liga. Se sostiene.';
       }
     }
     return out;
@@ -804,11 +948,6 @@ const SGADD_PARTIDO = (function () {
       propio: P[e.id], rival: R[e.id], sP: escala(e, P[e.id]), sR: escala(e, R[e.id]) }));
   }
 
-  /** La clave de persona de un nombre corto o completo del box del lado `lado`. */
-  function claveNombre(corto, lado) {
-    const j = (lado.box || []).find(x => quien(x) === corto || SGADD.texto(x['NOMBRES']) === corto);
-    return SGADD.clavePersona(j ? SGADD.texto(j['NOMBRES']) : corto);
-  }
 
   /* =====================================================================
      EL PLAN CONTRA LA REALIDAD (v332)
@@ -1029,9 +1168,9 @@ const SGADD_PARTIDO = (function () {
   return {
     Z_ATIPICO, MIN_MINUTOS, MIN_PARTIDOS_JUGADOR, COLS_BOX, COLS_DESVIO, CONTRASTE_EQUIPO,
     ZONAS_TIRO, MIN_INTENTOS_ZONA, FACTORES_PARTIDO,
-    analizar, desviosLado, contrasteEquipo, ajusteJugadores, nombreCorto, avanzadas,
+    analizar, desviosLado, contrasteEquipo, ajusteJugadores, nombreCorto, rotulador, avanzadas,
     perfilTiro, decision, factoresPartido, focosPartido, planAjuste, proyeccionPartido, responsableFactor, lider,
-    planContraRealidad, radarPartido, RADAR_EJES,
+    planContraRealidad, radarPartido, RADAR_EJES, sinPlanillaRival,
   };
 })();
 
