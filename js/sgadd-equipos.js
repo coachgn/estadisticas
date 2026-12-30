@@ -1518,6 +1518,42 @@ function equiposIdentidadReloj(idx, e) {
   return out;
 }
 
+/* =====================================================================
+   LOS COLORES DEL CRUCE (v333) · salen del ESCUDO de cada equipo
+   (`CLUB.colorDeImagen`, la misma lectura que propone el color en el alta).
+   Se aclaran hasta leerse sobre la card, y si los dos quedan parecidos (dos
+   azules) el rival pasa a un neutro: dos colores iguales no distinguen nada.
+   Sin escudo cargado: el acento del club para el propio, gris para el rival.
+   Los usa la card «Próximo partido» del Resumen (`sgadd-resumenui.js`); el
+   post-partido NO (ver abajo).
+   ===================================================================== */
+function equiposColorEscudo(nombre) {
+  try {
+    const img = (typeof LOGOS !== 'undefined' && LOGOS.getImage) ? LOGOS.getImage(nombre) : null;
+    return img && typeof CLUB !== 'undefined' && CLUB.colorDeImagen ? CLUB.colorDeImagen(img) : null;
+  } catch (e) { return null; }
+}
+
+function equiposDistanciaColor(a, b) {
+  const rgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '')); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const x = rgb(a), y = rgb(b);
+  return x && y ? Math.sqrt(x.reduce((s, v, i) => s + (v - y[i]) * (v - y[i]), 0)) : 999;
+}
+
+function equiposColoresCruce(nombrePropio, nombreRival) {
+  const leg = (c) => (typeof CLUB !== 'undefined' && CLUB.aclararHastaLegible) ? CLUB.aclararHastaLegible(c, '#141414', 3) : c;
+  const acento = (typeof CLUB !== 'undefined' && CLUB.TEMA && CLUB.TEMA.acentoTexto) || '#f7941e';
+  const p = leg(equiposColorEscudo(nombrePropio) || acento);
+  let r = leg(equiposColorEscudo(nombreRival) || '#94a3b8');
+  /* Parecidos (los dos azules, o el mismo escudo): el rival pasa al color de la
+     paleta MÁS LEJANO del propio, no a un gris que se confunde con el fondo. */
+  if (equiposDistanciaColor(p, r) < 140) {
+    r = ['#f97316', '#f43f5e', '#22d3ee', '#facc15', '#a3e635', '#e879f9']
+      .map(c => ({ c, d: equiposDistanciaColor(p, c) })).sort((x, y) => y.d - x.d)[0].c;
+  }
+  return { propio: p, rival: r };
+}
+
 /* EN EL POST-PARTIDO, NOSOTROS SIEMPRE `--pp-n` Y EL RIVAL `--pp-r` (punto
    198): radar, leyenda, números y barra de probabilidad, en pantalla y papel.
    Con el color del escudo un equipo propio violeta salía como el rival. */

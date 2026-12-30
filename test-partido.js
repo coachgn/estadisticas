@@ -587,7 +587,8 @@ console.log('─'.repeat(70));
   check('el radar y la barra usan los dos colores del post-partido, no los del escudo', /function equiposRadarSvg/.test(src)
     && /fill:var\(--pp-n\);stroke:var\(--pp-n\)/.test(src) && /fill:var\(--pp-r\);stroke:var\(--pp-r\)/.test(src)
     && /background:var\(--pp-n\)"><\/span><span style="width:\$\{r\}%;background:var\(--pp-r\)/.test(src)
-    && !/equiposColoresCruce|equiposColorEscudo|equiposDistanciaColor|colorDeImagen\(/.test(src));
+    && !/equiposColoresCruce|coloresCruce/.test(src.slice(src.indexOf('function equiposRadarSvg')))
+    && !/equiposColoresCruce/.test(fs.readFileSync('./js/sgadd-postpartido.js', 'utf8')));
   {
     const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))).reduce((a_, v, i) => a_ + v * [0.2126, 0.7152, 0.0722][i], 0);
     const cr = (a_, b_) => (Math.max(lum(a_), lum(b_)) + 0.05) / (Math.min(lum(a_), lum(b_)) + 0.05);
