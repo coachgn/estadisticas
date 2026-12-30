@@ -181,6 +181,9 @@ check('sin Gesdeportiva y sin padrón, el dorsal', U.fotoDe(paq, '1', 'NAUTICO E
 global.torneoFotoJugador = (n, e) => (n === 'BASE, TITULAR' && e === 'JUJUY BASQUET' ? 'https://ejemplo.com.ar/fotos/1' : null);
 check('la del padrón manda cuando existe', U.fotoDe(gd, '1', 'JUJUY BASQUET') === 'https://ejemplo.com.ar/fotos/1');
 delete global.torneoFotoJugador;
+/* El círculo que comparte con las cuentas de box score (punto 196): sin paquete. */
+check('avatarHtml: dorsal o inicial, la foto encima y todo escapado', /#7</.test(U.avatarHtml('PEREZ, ANA', '7', null)) && />A</.test(U.avatarHtml('PEREZ, ANA', '', null))
+  && /<img src="x&quot;y"/.test(U.avatarHtml('PEREZ, ANA', '', 'x"y')));
 
 console.log('\nLA INTERACCIÓN');
 let e = U.estadoNormal({});

@@ -19,6 +19,8 @@ const EQUIPOS = {
   tab: 'general',
   /* 'promedio' | 'total' — el toggle de la tabla de plantel. */
   modoPlantel: 'promedio',
+  /* La tabla completa del plantel va plegada: se recuerda al repintar. */
+  tablaPlantel: false,
   partido: null,
   idx: null,
   hojas: null,
@@ -31,8 +33,8 @@ const EQUIPOS_TABS = [
   { id: 'resumen',      label: 'Resumen',      pregunta: '¿Cómo llega hoy el equipo y qué se le viene?' },
   /* LA BARRA SIMÉTRICA (2026-10-26): las solapas propias de un equipo y
      después el mismo cierre que Jugadores: Partidos · Quintetos · Mapa de
-     tiro · Diagnóstico. Quintetos y Mapa de tiro se ven SIEMPRE: sin la
-     capa `pbp` (laboratorio, punto 62) dicen qué les falta. */
+     tiro · Diagnóstico. Sin la capa `pbp` (laboratorio, punto 62) no hay
+     Quintetos y Mapa de tiro es «Tiro» (punto 196). */
   { id: 'general',      label: 'General',      pregunta: '¿Cómo viene?' },
   { id: 'ofensiva',     label: 'Ofensiva',     pregunta: '¿Cómo anota?' },
   { id: 'defensiva',    label: 'Defensiva',    pregunta: '¿Cómo defiende?' },
@@ -46,12 +48,15 @@ const EQUIPOS_TABS = [
   { id: 'diagnostico',  label: 'Diagnóstico',  pregunta: '¿Qué sostener, qué ajustar, dónde se quiebra y cuánto vale mejorarlo?' },
 ]
 
-/* SIN LA CAPA las dos solapas del play-by-play muestran lo que sale del box
-   score (punto 196): mismo id en la ruta, otro nombre y otra pregunta. */
+/* SIN LA CAPA (punto 196) no hay solapa de Quintetos, los minutos viven en
+   Plantel, y la de Mapa de tiro muestra lo que sale del box score. */
 const EQUIPOS_TABS_BOX = {
-  'pbp':      { label: 'Rotación', pregunta: '¿Cómo reparte los minutos en ganados y en perdidos?' },
-  'pbp-tiro': { label: 'Tiro',     pregunta: '¿Quién tira, de qué y cuánto rinde?' },
+  'pbp-tiro': { label: 'Tiro', pregunta: '¿Quién tira, de qué y cuánto rinde?' },
 };
+
+const equiposConCapa = () => typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa();
+/** Un link viejo a `pbp` sin la capa (Rotación) abre Plantel. */
+function equiposTabReal(id) { return (id === 'pbp' && !equiposConCapa()) ? 'plantel' : id; }
 
 /* ===================== RUTEO ===================== */
 
@@ -110,7 +115,7 @@ function equiposCerrarPartido() {
 }
 
 function equiposVerTab(id) {
-  EQUIPOS.tab = id;
+  EQUIPOS.tab = equiposTabReal(id);
   EQUIPOS.partido = null;   // cambiar de tab cierra el detalle
   equiposEscribirRuta(true);
   equiposPintar();
@@ -123,6 +128,8 @@ function equiposVolver() { equiposIrA(null); }
     sub-card a la que bajar. */
 function equiposSaltar(tab, sub) {
   equiposEscribirRuta(true);   // la entrada actual queda con su pestaña
+  tab = equiposTabReal(tab);
+  if (sub === 'equipo.box.minutos') sub = 'equipo.plantel.minutos';   // el id de antes del punto 196 bis
   EQUIPOS.tab = tab;
   EQUIPOS.partido = null;
   equiposEscribirRuta(false);
@@ -146,6 +153,7 @@ function equiposSenalar(tab, sub, intentos, desde) {
     return;
   }
   if (n.tagName === 'DETAILS') n.open = true;
+  for (let d = n.querySelector(':scope > details') || (n.closest && n.closest('details')); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
   const cabecera = document.querySelector('header.sticky');
   n.style.scrollMarginTop = ((cabecera ? cabecera.offsetHeight : 0) + 8) + 'px';
   n.scrollIntoView({ block: 'start' });
@@ -157,7 +165,7 @@ function equiposSenalar(tab, sub, intentos, desde) {
 /** La pestaña de entrada: Resumen en el equipo propio, General en el resto.
     Una pestaña ya elegida (o escrita en la ruta) no se toca. */
 function equiposResolverTab(e) {
-  if (EQUIPOS.tab) return EQUIPOS.tab;
+  if (EQUIPOS.tab) return equiposTabReal(EQUIPOS.tab);
   return (EQUIPOS.partido ? 'partidos' : (e && SGADD.esEquipoPropio(e.clave) ? 'resumen' : 'general'));
 }
 
@@ -211,7 +219,11 @@ function equiposPintar() {
   EQUIPOS.planillaId = st.planillaId;
   EQUIPOS.fase = st.fase;
   let e = EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
-  if (e) EQUIPOS.tab = equiposResolverTab(e);
+  if (e) {
+    const pedida = EQUIPOS.tab;
+    EQUIPOS.tab = equiposResolverTab(e);
+    if (pedida && pedida !== EQUIPOS.tab) equiposEscribirRuta(true);   // la redirección queda en la URL
+  }
   /* Resumen tiene SU selector: lee el tramo entero y la barra no ofrece la muestra. */
   const enResumen = !!e && EQUIPOS.tab === 'resumen';
   if (enResumen && idx !== st.idx && st.idx.get(e.clave)) { idx = st.idx; e = idx.get(e.clave); }
@@ -557,8 +569,8 @@ function equiposConclusiones(idx, e) {
 }
 
 function equiposTabsOfrecidas() {
-  const pbp = typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa();
-  return EQUIPOS_TABS.map(t => (!pbp && EQUIPOS_TABS_BOX[t.id]) ? Object.assign({}, t, EQUIPOS_TABS_BOX[t.id]) : t);
+  if (equiposConCapa()) return EQUIPOS_TABS.slice();
+  return EQUIPOS_TABS.filter(t => t.id !== 'pbp').map(t => EQUIPOS_TABS_BOX[t.id] ? Object.assign({}, t, EQUIPOS_TABS_BOX[t.id]) : t);
 }
 
 function equiposFicha(idx, e) {
@@ -754,10 +766,9 @@ function equiposTab(idx, e, id) {
     case 'partidos':  return equiposTabPartidos(idx, e);
     case 'pbp':
     case 'pbp-tiro':
-      if (typeof SGADD_PBP === 'undefined' || !SGADD_PBP.activa()) {
-        if (typeof SGADD_BOXUI === 'undefined') return '';
-        const tabla = typeof clasifFilaDe === 'function' ? clasifFilaDe(idx, e.clave) : null;
-        return id === 'pbp' ? SGADD_BOXUI.rotacionEquipo(idx, e, tabla && tabla.pj) : SGADD_BOXUI.tiroEquipo(idx, e);
+      if (!equiposConCapa()) {
+        if (id === 'pbp') return equiposTabPlantel(idx, e);
+        return typeof SGADD_BOXUI !== 'undefined' ? SGADD_BOXUI.tiroEquipo(idx, e) : '';
       }
       return id === 'pbp' ? SGADD_PBP.espacio(e.nombre, 'equipo')
         : SGADD_PBP.espacio(e.nombre, 'equipo', null, 'mapa', equiposIdentidadReloj(idx, e));
@@ -1188,6 +1199,15 @@ function equiposTabPlantel(idx, e) {
   const conAcum = jug.filter(j => !!j.__acum).length;
   const hayAcum = jug.length > 0 && conAcum >= Math.ceil(jug.length * 0.8);
 
+  /* LOS PUNTOS 1 A 3 (jugadores para tocar, panel y minutos partido a
+     partido) salen de la planilla; sin ella la pestaña queda como siempre. */
+  const fila = typeof clasifFilaDe === 'function' ? clasifFilaDe(idx, e.clave) : null;
+  const vivo = typeof SGADD_BOXUI !== 'undefined'
+    ? SGADD_BOXUI.plantelEquipo(idx, e, { pj: fila && fila.pj, capa: equiposConCapa() }) : '';
+  const enHoja = typeof SGADD_BOXUI !== 'undefined' && SGADD_BOXUI.enPapel();
+  const elegidos = (vivo && !enHoja) ? SGADD_BOXUI.elegidos() : [];
+  equiposJugDestacado = null;
+
   const filas = jug.map(j => {
     /* Dos preguntas distintas, dos marcas distintas:
          · `enGrafico` (MIN ≥ 10) decide el PESO VISUAL, porque es el que
@@ -1211,7 +1231,7 @@ function equiposTabPlantel(idx, e) {
     return `<tr data-jug="${escapeAttr(j.__clave || '')}"
       onmouseenter="equiposDestacarJugador('${SGADD_UI.escJs(j.__clave || '')}', 'tabla')"
       onmouseleave="equiposDestacarJugador(null, 'tabla')"
-      class="fila-jug border-b border-hairline/40 last:border-0 ${cal ? '' : 'fila-flojo'}">
+      class="fila-jug border-b border-hairline/40 last:border-0 ${cal ? '' : 'fila-flojo'}${elegidos.indexOf(j.__clave) !== -1 ? ' fila-elegida' : ''}">
       <td class="py-1.5 pr-3 text-xs whitespace-nowrap">
         <span class="fila-inicial" aria-hidden="true">${escapeHtml(
           (typeof SGADD_CHARTS !== 'undefined' ? SGADD_CHARTS.inicialesJugador(j['NOMBRES']) : ''))}</span>
@@ -1228,7 +1248,12 @@ function equiposTabPlantel(idx, e) {
     </tr>`;
   }).join('');
 
-  return `
+  /* Plegada solo con los minutos arriba y en la pestaña: en el papel y en un
+     widget de Resumen va abierta. */
+  const plegable = !!vivo;
+  const abierta = enHoja || EQUIPOS.tab !== 'plantel' || EQUIPOS.tablaPlantel;
+
+  return `${vivo}
     <div class="mb-6" data-subcard="equipo.plantel.scatter">
       ${equiposPanel('Uso vs eficiencia · quién carga y quién rinde',
         /* Se le pasa el PLANTEL COMPLETO, no `jugadoresCalificados`: el
@@ -1241,11 +1266,14 @@ function equiposTabPlantel(idx, e) {
            rotación corta, que son justamente los que el DT quiere ubicar
            en el cuadrante. */
         SGADD_CHARTS.scatterUsoEficiencia('chUsoTs',
-          (idx.liga.jugadoresPorEquipo.get(e.clave) || e.jugadores || []), idx.liga),
+          (idx.liga.jugadoresPorEquipo.get(e.clave) || e.jugadores || []), idx.liga,
+          (vivo && !enHoja) ? { elegidos: () => SGADD_BOXUI.elegidos(), alTocar: (c) => SGADD_BOXUI.elegir(c) } : null),
         SGADD_CHARTS.nota('Incluye a todo el que promedie 10 minutos o más, califique o no para percentiles.'))}
     </div>
 
     <div data-subcard="equipo.plantel.tabla">
+    ${plegable ? `<details class="pl-tabla"${abierta ? ' open' : ''}${enHoja ? '' : ` ontoggle="if (EQUIPOS.tab === 'plantel') EQUIPOS.tablaPlantel = this.open"`}>
+    <summary>Tabla completa · promedios y totales</summary>` : ''}
     ${hayAcum ? `
     <div class="flex items-center justify-between gap-3 mb-2 flex-wrap">
       <p class="text-[11px] uppercase tracking-wider text-muted font-display">Plantel</p>
@@ -1279,6 +1307,7 @@ function equiposTabPlantel(idx, e) {
       calificación de la liga (MIN ≥ ${idx.liga.minJugador !== null ? idx.liga.minJugador.toFixed(2) : '—'}):
       sus datos se muestran igual, pero no entran en ningún ranking.
     </p>
+    ${plegable ? '</details>' : ''}
     </div>`;
 }
 

@@ -468,6 +468,8 @@ const SGADD_RESUMEN = (function () {
      el id viejo se convierte en sus piezas, en el mismo lugar. */
   const piezas = (ancho, ids) => ids.map(id => ({ id: id, ancho: ancho }));
   const IDS_VIEJOS = {
+    /* La card de Rotación de las cuentas de box score pasó a Plantel (punto 196). */
+    'equipo.box.minutos': piezas(12, ['equipo.plantel.minutos']),
     'equipo.ficha.conclusiones': [].concat(piezas(12, ['equipo.diagnostico.encabezado']),
       piezas(4, ['equipo.diagnostico.sostener', 'equipo.diagnostico.ajustes', 'equipo.diagnostico.quiebre']),
       piezas(12, ['equipo.diagnostico.dimensiones', 'equipo.diagnostico.proyeccion', 'equipo.diagnostico.matriz',
@@ -573,13 +575,13 @@ const SGADD_RESUMEN = (function () {
      proyectado, el diagnóstico): con 4 partidos no dicen nada. */
   const DE_TEMPORADA = ['equipo.general.termometro', 'equipo.condicion.desvio-condicion', 'equipo.condicion.desvio-calendario',
     'equipo.partidos.tabla',
-    /* Los minutos según el resultado piden muestra (punto 196): con cuatro partidos no dicen nada. */
-    'equipo.box.minutos'].concat(PIEZAS_DIAGNOSTICO);
+    /* Los minutos partido a partido piden muestra (punto 196). */
+    'equipo.plantel.minutos'].concat(PIEZAS_DIAGNOSTICO);
   /* Del play-by-play, solo las que se sostienen solas al podar el resto. Las
      rotaciones no: sus controles viven en el bloque de quintetos. */
   const PBP_SUELTAS = ['equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas', 'equipo.pbp.clutch',
     'equipo.tiro.mapa-zonas', 'equipo.tiro.mapa-diagnostico'];
-  const ANCHAS = ['equipo.box.tiradores', 'equipo.general.termometro', 'equipo.plantel.tabla', 'equipo.partidos.tabla',
+  const ANCHAS = ['equipo.box.tiradores', 'equipo.general.termometro', 'equipo.plantel.minutos', 'equipo.plantel.tabla', 'equipo.partidos.tabla',
     'equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas', 'equipo.tiro.mapa-zonas',
     'equipo.diagnostico.encabezado', 'equipo.diagnostico.dimensiones', 'equipo.diagnostico.proyeccion',
     'equipo.diagnostico.matriz', 'equipo.diagnostico.momentos', 'equipo.diagnostico.tipos', 'equipo.diagnostico.prescripciones'];
@@ -600,10 +602,10 @@ const SGADD_RESUMEN = (function () {
     out.push({ grupo: 'pbp', label: 'Play-by-play', items: sueltas });
     /* Sin la capa toman su lugar (punto 196): quién ofrece cada grupo lo decide la vista. */
     const box = [];
-    ['rotacion', 'tiro'].forEach(id => sec(id).subs.forEach((x) => {
-      box.push(Object.assign(item(x.id, x.label, id === 'tiro' ? 'pbp-tiro' : 'pbp'), { box: true }));
-    }));
-    out.push({ grupo: 'box', label: 'Rotación y tiro', items: box });
+    sec('tiro').subs.forEach((x) => {
+      box.push(Object.assign(item(x.id, x.label, 'pbp-tiro'), { box: true }));
+    });
+    out.push({ grupo: 'box', label: 'Tiro', items: box });
     return out.filter(g => g.items.length);
   }
 

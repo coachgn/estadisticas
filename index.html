@@ -534,6 +534,77 @@
   .box-margen { font-size: 12px; color: var(--muted, #8a8a8a); margin-bottom: .2rem; }
   .box-margen b { font-size: 1.35rem; }
   .box-causas { display: grid; gap: .25rem; font-size: 12px; line-height: 1.4; color: var(--ink, #f5f4f2); }
+  /* PLANTEL PARA TOCAR Y MINUTOS PARTIDO A PARTIDO (punto 196). */
+  .pl-raiz { min-width: 0; }
+  .pl-raiz .uni-btn:disabled { opacity: .45; cursor: default; }
+  .pl-raiz .uni-acciones { align-items: center; }
+  .pl-raiz .uni-acciones .uni-btn, .pl-raiz .uni-barra .uni-btn { min-height: 40px; }
+  .pl-cuenta { margin: 0; }
+  /* En el teléfono, cuatro por fila: con tres, veinte jugadores tapaban el panel. */
+  @media screen and (max-width: 520px) {
+    .pl-raiz .uni-plantel { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: .5rem .25rem; }
+    .pl-raiz .uni-avatar { width: 46px; height: 46px; }
+  }
+  .pl-poco .uni-avatar { opacity: .5; } .pl-poco .uni-jug-n { color: #9CA3AF; }
+  /* El elegido, con el color de la solapa activa: `--acento` crudo puede ser casi negro. */
+  .pl-raiz .uni-jug-on .uni-avatar { border-color: var(--acento-fondo, #f7941e); box-shadow: 0 0 0 3px var(--acento-fondo, #f7941e); opacity: 1; }
+  .pl-raiz button:focus-visible, .pl-scroll:focus-visible { outline: 2px solid var(--acento-texto, #f7941e); outline-offset: 2px; }
+  .pl-panel { margin: .75rem 0; }
+  .pl-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+  .pl-nombre { font-size: 13px; font-weight: 700; color: var(--ink, #f5f4f2); margin-bottom: .4rem; }
+  .pl-cab .pl-nombre { margin: 0; }
+  .pl-nombre small { display: inline; }
+  .pl-tabla { margin-top: .75rem; }
+  /* Clase propia y no `.box-pocos`: esa no sale en el papel, y la tabla sí. */
+  .pl-tabla > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted, #8a8a8a); min-height: 44px; display: flex; align-items: center; gap: .35rem; }
+  .pl-tabla > summary::before { content: '▸'; } .pl-tabla[open] > summary::before { content: '▾'; }
+  /* `rtl` en el contenedor: arranca mostrando los partidos más recientes. */
+  .pl-scroll { direction: rtl; position: relative; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .pl-grid { direction: ltr; margin-right: auto; width: 100%; border-collapse: separate; border-spacing: 1px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--ink, #f5f4f2); }
+  .pl-grid td { height: 36px; min-width: 34px; text-align: center; padding: 0 2px; border-radius: 3px; }
+  /* De casi el fondo a un acento bien claro; los pasos altos, con tinta oscura. */
+  .pl-grid .pl-c { background: color-mix(in srgb, color-mix(in srgb, var(--acento-texto, #f7941e) 35%, #fff) calc(var(--i) * 1%), var(--surface, #141414)); color: #fff; }
+  .pl-grid .pl-claro { color: #0a0a0a; font-weight: 600; }
+  .pl-grid .pl-sd { box-shadow: inset 0 0 0 1px #4b5563; color: #9CA3AF; font-size: 9px; }
+  .pl-grid .pl-cero { box-shadow: inset 0 0 0 1px #4b5563; color: #9CA3AF; }
+  .pl-grid .pl-nj { background: transparent; }
+  .pl-grid .pl-nom { width: 1%; position: sticky; left: 0; z-index: 2; text-align: left; background: var(--surface, #141414); }
+  .pl-grid .pl-prom { position: sticky; right: 0; z-index: 2; min-width: 44px; text-align: right; font-weight: 700; background: var(--surface, #141414); }
+  .pl-grid thead .pl-prom, .pl-grid thead .pl-nom { font-size: 10px; text-transform: uppercase; color: var(--muted, #8a8a8a); vertical-align: bottom; padding-bottom: .3rem; }
+  .pl-jugador { display: block; width: 100%; min-height: 36px; max-width: 8.5rem; padding: 0 .5rem 0 0; text-align: left; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; }
+  .pl-grid .pl-elegida .pl-nom { background: var(--acento-fondo, #f7941e); color: #0B1121; border-radius: 3px; }
+  .pl-elegida .pl-jugador { padding-left: .35rem; }
+  .pl-elegida td { box-shadow: inset 0 2px 0 var(--acento-fondo, #f7941e), inset 0 -2px 0 var(--acento-fondo, #f7941e), inset 0 0 0 3px #0a0a0a; }
+  .pl-elegida td.pl-nj, .pl-elegida td.pl-prom { box-shadow: inset 0 2px 0 var(--acento-fondo, #f7941e), inset 0 -2px 0 var(--acento-fondo, #f7941e); }
+  .pl-partido { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .2rem; width: 100%; min-width: 34px; min-height: 44px; border-radius: 4px; color: inherit; }
+  .pl-partido:hover { background: rgba(255,255,255,.08); }
+  .pl-col { vertical-align: bottom; font-weight: 600; }
+  .pl-gp { font-weight: 800; } .pl-g { color: #4ade80; } .pl-p { color: #f87171; }
+  .pl-f { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 9px; font-weight: 400; color: var(--muted, #8a8a8a); }
+  .pl-escudo { width: 22px; height: 22px; object-fit: contain; }
+  .pl-d { font-size: 9px; font-weight: 400; color: var(--muted, #8a8a8a); white-space: nowrap; }
+  .pl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pl-tipos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: .25rem; }
+  .pl-tipo ul { display: grid; gap: .6rem; }
+  .pl-tipo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .5rem; font-size: 12px; color: var(--ink, #f5f4f2); }
+  .pl-tipo li small { grid-column: 1 / -1; }
+  .pl-barra { grid-column: 1 / -1; position: relative; display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); }
+  .pl-barra span { display: block; height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--acento-texto, #f7941e) 70%, #fff); }
+  .pl-barra i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; box-shadow: 0 0 0 1px #0a0a0a; }
+  .pl-tenue .pl-barra span { opacity: .4; } .pl-tenue .pl-tn, .pl-tenue > b { color: #9CA3AF; }
+  /* EN EL PAPEL: tinta sobre blanco y la grilla entera a lo ancho de la A4. */
+  body.modo-impresion #informeSalida .pl-scroll, body.modo-resumen-papel .pl-scroll { overflow: visible; }
+  body.modo-impresion #informeSalida .pl-grid, body.modo-resumen-papel .pl-grid { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 6pt; color: #111827; }
+  body.modo-impresion #informeSalida .pl-grid :is(th, td), body.modo-resumen-papel .pl-grid :is(th, td) { position: static; min-width: 0; height: 4.4mm; padding: 0 .2mm; border: .2mm solid #cbd5e1; border-radius: 0; background: #fff; box-shadow: none; color: #111827; overflow: hidden; }
+  body.modo-impresion #informeSalida .pl-grid .pl-nom, body.modo-resumen-papel .pl-grid .pl-nom { width: 30mm; white-space: nowrap; text-align: left; }
+  body.modo-impresion #informeSalida .pl-grid .pl-prom, body.modo-resumen-papel .pl-grid .pl-prom { width: 9mm; }
+  body.modo-impresion #informeSalida .pl-grid .pl-c, body.modo-resumen-papel .pl-grid .pl-c { background: color-mix(in srgb, #000 calc(var(--i) * .4%), #fff); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.modo-impresion #informeSalida .pl-grid :is(.pl-g, .pl-p, .pl-f, .pl-d, .pl-claro, .pl-sd), body.modo-resumen-papel .pl-grid :is(.pl-g, .pl-p, .pl-f, .pl-d, .pl-claro, .pl-sd) { color: #111827; }
+  body.modo-impresion #informeSalida .pl-escudo, body.modo-resumen-papel .pl-escudo { display: block; margin: 0 auto; width: 4mm; height: 4mm; }
+  body.modo-impresion #informeSalida .pl-grid :is(.pl-jugador, .pl-partido), body.modo-resumen-papel .pl-grid :is(.pl-jugador, .pl-partido) { min-height: 0; }
+  body.modo-impresion #informeSalida .pl-grid tr { break-inside: avoid; page-break-inside: avoid; }
+  body.modo-impresion #informeSalida .pl-grid thead :is(.pl-prom, .pl-nom), body.modo-resumen-papel .pl-grid thead :is(.pl-prom, .pl-nom) { font-size: 5pt !important; letter-spacing: 0 !important; white-space: nowrap; }
+  body.modo-impresion #informeSalida .pl-tabla > summary, body.modo-resumen-papel .pl-tabla > summary { display: none; }
   .box-boton { min-height: 44px; padding: .5rem 1.1rem; border-radius: .5rem; border: 1px solid var(--acento-texto, #f7941e); color: var(--ink, #f5f4f2); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
   .box-boton:hover, .box-boton:focus-visible { background: rgba(255,255,255,.07); }
   .box-pocos > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted, #8a8a8a); min-height: 44px; display: flex; align-items: center; gap: .35rem; }
@@ -1730,6 +1801,9 @@
   #plantelTabla tr.fila-destacada > td:first-child {
     box-shadow: inset 3px 0 0 0 var(--acento);
   }
+  /* LOS ELEGIDOS arriba quedan marcados; el cursor sigue destacando aparte. */
+  #plantelTabla tr.fila-elegida > td { background: color-mix(in srgb, var(--acento) 18%, #141414); }
+  #plantelTabla tr.fila-elegida > td:first-child { box-shadow: inset 3px 0 0 0 var(--acento); }
   /* La fila que llega desde el gráfico se corre apenas: el desplazamiento
      es lo que el ojo percibe primero cuando está mirando el scatter. */
   #plantelTabla tr.fila-destacada > td:first-child { padding-left: 9px; }
@@ -3402,6 +3476,8 @@
     }
     body.modo-impresion #informeSalida [data-bloque="plantel"] > h2,
     body.modo-impresion #informeSalida [data-bloque="plantel"] > .informe-pregunta { grid-column: 1 / -1; }
+    /* Los minutos partido a partido van enteros arriba, a todo el ancho. */
+    body.modo-impresion #informeSalida [data-bloque="plantel"] > .rend-raiz { grid-column: 1 / -1; }
     body.modo-impresion #informeSalida [data-bloque="plantel"] > * { min-width: 0; margin-top: 0 !important; }
     /* El diagnóstico usa el ancho de la A3: palancas y trade-offs a cuatro. */
     body.modo-impresion #informeSalida .concl-palancas { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }

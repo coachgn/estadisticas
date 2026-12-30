@@ -47,7 +47,7 @@ for (let i = 0; i < 6; i++) {
 }
 const idx = { get: (k) => (k === 'A' ? equipo : null), partido: (i) => partidos[i],
   leer: (k, m) => (/%$/.test(m) ? { valor: 0.4, tipo: 0.4 } : { valor: 100, tipo: 100 }) };
-const rot = B.rotacionTemporada(idx, 'A');
+const rot = B.plantelVentana(idx, 'A');
 check('minutos en ganados y perdidos, y cuántos juegan 10 o más', rot.ganados === 6 && rot.perdidos === 0 && rot.de10.todos === 10 && cerca(rot.cinco, 0.5) && rot.jugadores[0].perdidos === null);
 const tir = B.tiradores(idx, 'A');
 check('2P, 3P y libres, con puntos por tiro', tir.map(x => x.id).join() === 'T2,T3,T1' && tir[0].jugadores[0].porTiro === 1 && tir[0].jugadores[0].intentos === 2);
@@ -59,7 +59,7 @@ check('las ventanas son las de SGADD_CICLOS', JSON.stringify(vc) === JSON.string
 const cic = B.cicloBox(idx, 'A', 4);
 check('ciclo por defecto: el último cerrado, con récord y margen acumulado', cic.meta.numero === 0 && cic.record.g === 4 && cic.origen.margen === 40 && cic.ratings.length === 3, cic.record);
 check('ORTG del ciclo = 100 × puntos / posesiones', cerca(cic.ratings[0].valor, 100 * NOS.PTS / 62));
-check('un equipo sin partidos no inventa nada', B.cicloBox(idx, 'Z', 4) === null && B.tiradores(idx, 'Z') === null && B.rotacionTemporada(idx, 'Z') === null);
+check('un equipo sin partidos no inventa nada', B.cicloBox(idx, 'Z', 4) === null && B.tiradores(idx, 'Z') === null && B.plantelVentana(idx, 'Z') === null);
 
 console.log('4 · la fase que no jugó');
 const fe = (eq, rival, fase, fecha) => ({ EQUIPO: eq, PARTIDO: eq + ' vs ' + rival, FASE: fase, TORNEO: 'CLAUSURA', FECHA: fecha, PTS: 70, PTSopp: 60, RESULTADO: 'GANADO' });
@@ -72,15 +72,16 @@ const fase = V.faseNoJugada('ATENAS A', { id: 'x', label: 'Total - Regular', par
 check('la card: «No jugó esta fase» y el botón al otro tramo', /No jugó esta fase/.test(fase) && /Ver Total - Regular · 22 partidos/.test(fase) && /cambiarTramo\('x'\)/.test(fase));
 
 console.log('5 · la vista');
-const vistas = V.rotacionEquipo(idx, equipo) + V.tiroEquipo(idx, equipo) + V.ciclo(idx, 'A', undefined, 'ATENAS A');
-check('las tres sub-cards, sin basura', ['minutos', 'tiradores', 'tiro-concedido'].every(s => vistas.indexOf('data-subcard="equipo.box.' + s + '"') !== -1) && sinBasura(vistas));
+const plantel = (i, e, pj, capa) => V.plantelEquipo(i, e, { pj: pj, capa: capa });
+const vistas = plantel(idx, equipo) + V.tiroEquipo(idx, equipo) + V.ciclo(idx, 'A', undefined, 'ATENAS A');
+check('las sub-cards, sin basura', ['equipo.plantel.minutos', 'equipo.box.tiradores', 'equipo.box.tiro-concedido'].every(s => vistas.indexOf('data-subcard="' + s + '"') !== -1) && sinBasura(vistas));
 check('no nombra lo que la cuenta no tiene', !/laboratorio|play-by-play/i.test(vistas));
 const noche = V.partido(partidos.p0.lados[0], partidos.p0.lados[1]);
 check('post-partido: de dónde salió la diferencia', /De dónde salió la diferencia/.test(noche) && sinBasura(noche));
 /* El +/- quedó solo como columna del box score (regla 3 bis, punto 196). */
 const SIN_MASMENOS = /con él|sin él|con y sin|con quién se ganó|\+\/-|data-subcard="equipo\.box\.con-sin"/i;
 check('ninguna vista de box reparte el +/- por jugador', !SIN_MASMENOS.test(vistas + noche));
-check('el motor tampoco', ['conYSin', 'conYSinDe', 'conYSinTemporada'].every(k => !(k in B)) && !('conYSin' in B.cicloBox(idx, 'A', 4)));
+check('el motor tampoco', ['rotacionTemporada', 'conYSin', 'conYSinDe', 'conYSinTemporada'].every(k => !(k in B)) && !('conYSin' in B.cicloBox(idx, 'A', 4)));
 check('los nombres se escapan', !/<img/.test(V.faseNoJugada('<img>', { id: 'x', label: 'y', partidos: 1 })));
 check('cuidado de la pelota: de más contra lo habitual, en puntos', /2,6/.test(V.cuidado({ fila: Object.assign({}, NOS, { PP: 10 }), box: [jug('J1', 20, 0, { PP: 4 })] }, 0.1).texto));
 
@@ -98,16 +99,14 @@ console.log('7 · ruido, poca muestra y lo que falta');
 const mixto = Object.assign({}, idx, { partido: (i) => Object.assign({}, partidos[i], { lados: [Object.assign({}, partidos[i].lados[0],
   { box: rota(8).map(j => jug(j.NOMBRES, 20, j['+/-'], { T2C: 1, T2I: 2, T3I: 0, T1I: 0 })).concat([jug('COLADO', 1, 0, { T2I: 1, T3I: 0, T1I: 0 })]) }), partidos[i].lados[1]] }) });
 const tm = V.tiroEquipo(mixto, equipo);
-check('tiradores sin 10 tiros de ningún tipo: plegados', /Pocos tiros \(1\)/.test(tm) && tm.indexOf('COLADO') > tm.indexOf('box-pocos') && /data-l="3 puntos"/.test(tm));
-const min = V.rotacionEquipo(idx, equipo);
-check('con menos de 3 partidos de un lado no hay Diferencia de minutos', /Con menos de 3 partidos perdidos/.test(min) && !/>Diferencia</.test(min));
-check('la tabla de minutos trae partidos y promedio por jugador', />PJ<\/th><th scope="col">Min</.test(min), min.slice(-600, -300));
+const tabla = tm.slice(tm.indexOf('Tabla completa'));
+check('tiradores sin 10 tiros de ningún tipo: plegados', /Pocos tiros \(1\)/.test(tabla) && tabla.indexOf('COLADO') > tabla.indexOf('Pocos tiros') && /data-l="Triples"/.test(tm));
 /* Seis ganados y ningún perdido: debajo del piso, la card del jugador no va (sección 11). */
 check('el jugador sin perdidos: sin card', V.minutosJugador(idx, { EQUIPO: 'A', __clave: 'J5' }) === '');
 check('sin partidos suyos, nada', V.minutosJugador(idx, { EQUIPO: 'A', __clave: 'NADIE' }) === '');
 const conTag = Object.assign({}, idx, { partido: (i) => Object.assign({}, partidos[i], { lados: [Object.assign({}, partidos[i].lados[0],
   { box: rota(8).map((j, k) => Object.assign({}, j, { NOMBRES: k ? j.NOMBRES : '<img src=x>', __clave: j.__clave, T2I: 3 })) }), partidos[i].lados[1]] }) });
-const esc = V.rotacionEquipo(conTag, equipo) + V.tiroEquipo(conTag, equipo);
+const esc = plantel(conTag, equipo) + V.tiroEquipo(conTag, equipo);
 check('los nombres de las tablas y listas de jugadores van escapados', !/<img/.test(esc) && /&lt;img/.test(esc));
 check('una card con solo el motivo se marca', /data-box-vacio/.test(V.tiroEquipo({ get: () => null, partido: () => null, leer: () => null }, equipo)));
 const sinDatoIdx = Object.assign({}, idx, { partido: (i) => ({ lados: [Object.assign({}, partidos[i].lados[0], { fila: Object.assign({}, NOS, { PTS: '', T3C: '' }) }), partidos[i].lados[1]] }),
@@ -169,9 +168,9 @@ console.log('10 · rotación y pelota con apellidos repetidos');
 {
   const e = { clave: 'A', nombre: 'ATENAS A', partidos: equipo.partidos };
   const sinDato = 'planilla';
-  check('rotación: PJ de la tabla mayor que los de la planilla lo dice', /1 partido no está contado: su planilla de jugadores falta o tiene otra fecha\./.test(V.rotacionEquipo(idx, e, 7)), V.rotacionEquipo(idx, e, 7).slice(-200));
-  check('en plural', /2 partidos no están contados: sus planillas de jugadores faltan o tienen otra fecha\./.test(V.rotacionEquipo(idx, e, 8)));
-  check('si coinciden, no dice nada', V.rotacionEquipo(idx, e, 6).indexOf(sinDato) === -1);
+  check('minutos: PJ de la tabla mayor que los de la planilla lo dice', /1 partido no está contado: su planilla de jugadores falta o tiene otra fecha\./.test(plantel(idx, e, 7)), plantel(idx, e, 7).slice(-200));
+  check('en plural', /2 partidos no están contados: sus planillas de jugadores faltan o tienen otra fecha\./.test(plantel(idx, e, 8)));
+  check('si coinciden, no dice nada', plantel(idx, e, 6).indexOf(sinDato) === -1);
   const lado = { fila: Object.assign({}, NOS, { PP: 20 }), box: [{ NOMBRES: 'NATALE, MARTINIANO', PP: 6, MIN: 30 }, { NOMBRES: 'DIAZ, L', PP: 1, MIN: 20 }] };
   const c = V.cuidado(lado, 0.1);
   check('«Cuidado de la pelota» usa el apellido', /Quien más perdió: NATALE \(6\)/.test(c.texto), c.texto);
@@ -193,6 +192,280 @@ console.log('11 · la card de minutos del jugador');
   const h = V.minutosJugador(armar([5, 5, 5, -5, -5, -5]), j(7));
   check('con 3 y 3 se muestra, rotulada «En los partidos contados» y sin aviso aunque el PJ sea mayor', /data-subcard="general\.minutos"/.test(h)
     && /En los partidos contados/.test(h) && !/>Todos</.test(h) && !/planilla/.test(h) && sinBasura(h) && !SIN_MASMENOS.test(h), h);
+}
+
+console.log('12 · la pestaña Plantel: ventana, grilla y sumas a mano');
+{
+  /* Seis partidos en orden (marzo 1..6), ganados el 1, 3, 4 y 6. */
+  const e = { clave: 'A', nombre: 'ATENAS A', partidos: [] }, ps = {};
+  const margenes = [10, -5, 8, 3, -2, 12];
+  const f = (n, min, pts, t2i, t3i) => Object.assign(jug(n, min, 0), { PTS: pts, T2C: 1, T2I: t2i, T3C: 0, T3I: t3i, T1C: 1, T1I: 2 });
+  margenes.forEach((m, i) => {
+    const box = [f('UNO, A', 30, 10, 6, 4), f('DOS, B', 20, 6, 2, 1)];
+    if (i >= 3) box.push(f('TRES, C', i === 3 ? 0 : 10, 4, 3, 0));
+    e.partidos.unshift({ __id: 'v' + i, __fecha: new Date(2026, 2, i + 1) });   // desordenados a propósito
+    ps['v' + i] = { lados: [{ equipo: e, fila: { PTS: 60 + m }, box: box }, { equipo: otro, fila: { PTS: 60 }, box: [] }] };
+  });
+  const i6 = { get: (k) => (k === 'A' ? e : null), partido: (i) => ps[i], leer: () => null, liga: { jugadoresPorEquipo: new Map(), jugadores: [] } };
+  const t = B.plantelVentana(i6, 'A');
+  const de = (d, n) => d.jugadores.find(j => j.clave === n);
+  check('columnas en orden cronológico y ordenados por minutos', t.partidos.map(p => p.id).join() === 'v0,v1,v2,v3,v4,v5' && t.jugadores.map(j => j.clave).join() === 'UNO, A,DOS, B,TRES, C', t.jugadores.map(j => j.clave));
+  const c = de(t, 'TRES, C');
+  check('ausente no es cero: null si no figura, 0 si figura sin minutos', c.celdas.v0 === null && c.celdas.v3 === 0 && c.celdas.v4 === 10 && c.pj === 2 && c.fig === 3 && cerca(c.min, 20 / 3), c);
+  check('ganados y perdidos con su cantidad', t.ganados === 4 && t.perdidos === 2 && de(t, 'UNO, A').pjGanados === 4 && de(t, 'UNO, A').pjPerdidos === 2);
+  const u4 = B.plantelVentana(i6, 'A', { n: 4 });
+  check('últimos 4 son los del EQUIPO', u4.partidos.map(p => p.id).join() === 'v2,v3,v4,v5' && de(u4, 'TRES, C').pj === 2 && u4.enVentana === 4);
+  check('y cada jugador trae sus últimos 4 contra la temporada', c.ult4.pj === 2 && c.temporada.pj === 2 && de(t, 'UNO, A').ult4.pj === 4 && de(t, 'UNO, A').temporada.pj === 6);
+  const perd = B.plantelVentana(i6, 'A', { res: 'P' });
+  check('el filtro de resultado recorta las columnas y conserva los conteos', perd.partidos.map(p => p.id).join() === 'v1,v4' && perd.ganados === 4 && perd.contados === 6);
+  check('una ventana que no existe es la temporada', B.plantelVentana(i6, 'A', { n: 7 }).n === 0);
+  /* A mano: minutos 6×30 + 6×20 + (10+10) = 320; puntos 60 + 36 + 12 = 108; T2I 36 + 12 + 9 = 57; T3I 24 + 6 = 30.
+     La noche en que TRES figura con 0 minutos y con puntos, suman. */
+  const s = B.sumaPlantel(t, ['UNO, A', 'TRES, C']);
+  check('la suma de partes contra los totales a mano', s.min.suyo === 200 && s.min.equipo === 320 && cerca(s.min.pct, 200 / 320)
+    && s.pts.suyo === 72 && s.pts.equipo === 108 && s.T2.suyo === 45 && s.T2.equipo === 57 && s.T3.suyo === 24 && s.T3.equipo === 30, s);
+  check('alguien del plantel sin planilla aparece sin minutos', de(B.plantelVentana(i6, 'A', { plantel: [{ __clave: 'N', NOMBRES: 'NUEVO, N' }] }), 'N').min === null);
+  check('sin ningún box, null', B.plantelVentana({ get: () => e, partido: (i) => ({ lados: [Object.assign({}, ps[i].lados[0], { box: [] })] }) }, 'A') === null);
+
+  global.EQUIPOS = { tab: 'plantel', equipo: 'atenas-a' };
+  const vista = () => V.plantelEquipo(i6, e, { capa: false });
+  const h0 = vista();
+  check('sin elegidos: los cinco que más juegan, «10 min o más» y jugadores como botones', /Los 5 que más juegan/.test(h0) && /Con 10 min o más/.test(h0)
+    && (h0.match(/data-pl="jug:/g) || []).length === 3 && /aria-pressed="false"/.test(h0) && sinBasura(h0));
+  check('la grilla distingue ausente de cero, y el nombre elige', /pl-nj/.test(h0) && /pl-cero">0</.test(h0) && /equiposVerPartido\('v3'\)/.test(h0) && /Perdido 55-60 contra UNIVERSAL/.test(h0));
+  /* `elegir` sin DOM repinta con `equiposPintar`, que acá no existe. */
+  V.elegir('UNO, A');
+  const h1 = vista();
+  check('con uno: sus números y sin diferencia con menos de 3 perdidos', /Últimos 4 del equipo/.test(h1) && /sale con 3 partidos de cada lado/.test(h1) && /pl-elegida/.test(h1) && /Dobles/.test(h1));
+  V.elegir('DOS, B');
+  const h2 = vista();
+  check('con varios: la parte del equipo y la advertencia', /no dice si estuvieron juntos en cancha/.test(h2) && /Triples/.test(h2) && !/Eso está en Quintetos/.test(h2) && !SIN_MASMENOS.test(h2));
+  check('con la capa agrega dónde se ve', /Eso está en Quintetos/.test(V.plantelEquipo(i6, e, { capa: true })));
+  check('la elección se comparte con Tiro', /class="uni-jug uni-jug-on[^"]*" data-pl="jug:UNO, A"/.test(V.tiroEquipo(i6, e)) && /marca: liga/.test(V.tiroEquipo(i6, e)));
+  check('no se filtra a otro equipo ni a otra categoría', V.estadoDe({ clave: 'B' }).sel.length === 0 && V.estadoDe(e).sel.length === 2);
+  global.SGADD_APP = { estado: { planillaId: 'u23' } };
+  check('otra categoría, otra elección', V.estadoDe(e).sel.length === 0);
+  delete global.SGADD_APP;
+  V.ventana(4); V.resultado('P');
+  const h3 = vista();
+  check('ventana y resultado se ven en la grilla', /Últimos 4 del equipo · perdidos · 1 partido ·/.test(h3), h3.match(/<p class="rend-mini">[^<]*partido[^<]*/g));
+  const hoja = V.conPapel(() => V.plantelEquipo(i6, e, {}));
+  check('el PDF no depende de lo tocado: solo la grilla de la temporada', /Temporada · 6 partidos/.test(hoja) && !/uni-jug|pl-elegida|uni-barra|plantelVivo/.test(hoja)
+    && /Los 5 que más juegan/.test(hoja) && V.conPapel(() => V.elegidos()).length === 0);
+  const tiroHoja = V.conPapel(() => V.tiroEquipo(i6, e));
+  check('y Tiro va como tabla, abierta', /box-tiradores/.test(tiroHoja) && !/uni-jug|tiroVivo|<details class="pl-tabla/.test(tiroHoja));
+  check('sin planillas no hay puntos 1 a 3', V.plantelEquipo({ get: () => null, partido: () => null }, e, {}) === '');
+  V.limpiar(); V.ventana(0); V.resultado('');
+
+  /* El acceso a la ficha: solo con el jugador en el índice, con la ruta de Jugadores. */
+  i6.liga.jugadores = [{ __clave: 'UNO, A', EQUIPO: e.clave, NOMBRES: 'UNO, A' }];
+  global.jugadoresSlug = () => 'uno-a';
+  const idas = [];
+  Object.assign(global, { history: { pushState: (a, b, h) => idas.push(h) }, navigate: (x) => idas.push(x), window: { scrollTo: () => {} },
+    SGADD_APP: { estado: { planillaId: 'p', torneo: '', fase: '' } } });
+  V.plantelEquipo(i6, e, {}); V.elegir('UNO, A');
+  check('con uno elegido y en el índice, «Ver su ficha»', /data-pl="ficha"/.test(V.plantelEquipo(i6, e, {})));
+  V.verFicha('UNO, A'); V.verFicha('DOS, B');
+  check('lleva a su ficha en Jugadores, y sin ficha no hace nada', idas.length === 2 && /jugadores\/uno-a/.test(idas[0]) && idas[1] === 'jugadores', idas);
+  ['jugadoresSlug', 'history', 'navigate', 'window', 'SGADD_APP', 'EQUIPOS'].forEach(k => delete global[k]);
+}
+
+console.log('14 · la segunda vuelta: muestra real, escape, fantasmas y pantallas');
+{
+  const fs = require('fs');
+  const M = require('./js/sgadd-muestra.js');
+  const D = require('./js/sgadd-demo.js');
+  const CH = require('./js/sgadd-charts.js');
+  let H = D.rehidratar(JSON.parse(fs.readFileSync('./demo/datos-demo.json', 'utf8'))); H = H.hojas || H;
+  const T = S.tramoPorDefecto(S.combinacionesTorneoFase(H));
+  const base = S.construirIndice(H, { fase: T.fase, torneo: T.torneo });
+  const eq = base.lista().slice().sort((a, b) => b.partidos.length - a.partidos.length)[0];
+  const rec = M.recortarPorCondicion(H, T, { tipo: 'condicion', valor: 'LOCAL' });
+  const vista = S.construirIndice(rec.hojas, { fase: T.fase, torneo: S.TORNEO_TOTAL, conservar: rec.conservar });
+  vista.__muestra = {};
+  const ev = vista.get(eq.clave);
+  global.SGADD_APP = { estado: { planillaId: 'demo', idx: base } };
+  global.EQUIPOS = { tab: 'plantel' };
+  V.limpiar(); V.ventana(0); V.resultado('');
+
+  const d = B.plantelVentana(vista, eq.clave, { completo: base });
+  check('muestra «solo de local»: cada columna conoce a su rival y el marcador', d.partidos.length > 0 && d.partidos.every(p => p.rival && typeof p.contra === 'number'), d.partidos[0]);
+  const hm = V.plantelEquipo(vista, ev, {});
+  check('sin «contra ,», sin ventanas y sin «Últimos 4 del equipo»', !/contra ,/.test(hm) && !/data-selector-ventana/.test(hm)
+    && (() => { V.elegir(d.jugadores[0].clave); return !/Últimos 4 del equipo/.test(V.plantelEquipo(vista, ev, {})); })());
+  const tc = B.tiroConcedido(vista, eq.clave, base);
+  check('y «lo que nos tiran» sale de los partidos de la muestra', tc && tc.partidos > 0 && tc.partidos <= ev.partidos.length, tc && tc.partidos);
+  check('en pantalla tampoco dice que faltan planillas', !/No hay planillas de los dos equipos/.test(V.tiroEquipo(vista, ev)));
+  const sinNombre = B.plantelVentana({ get: (k) => vista.get(k), partido: (i) => vista.partido(i) }, eq.clave);
+  check('sin índice completo y sin nombre, se omite «contra»', sinNombre.partidos.some(p => !p.rival)
+    && !/contra ,|contra "/.test(V.plantelEquipo({ get: (k) => vista.get(k), partido: (i) => vista.partido(i), liga: vista.liga, leer: vista.leer }, ev, {})));
+  delete global.SGADD_APP;
+
+  /* El onclick, decodificado y ejecutado con el SGADD_UI de verdad. */
+  global.SGADD_UI = require('./js/sgadd-ui.js');
+  const nom = "O'BRIEN, SEAN";
+  const e = { clave: 'A', nombre: 'ATENAS A', partidos: [{ __id: "v'1", __fecha: new Date(2026, 2, 1) }] };
+  const lado = (box) => ({ lados: [{ equipo: e, fila: { PTS: 70 }, box: box }, { equipo: otro, fila: { PTS: 60 }, box: [] }] });
+  const idxDe = (box) => ({ get: () => e, partido: () => lado(box), leer: () => null, liga: { jugadoresPorEquipo: new Map(), jugadores: [] } });
+  const uno = (n, min, mas) => Object.assign({ NOMBRES: n, __clave: n, MIN: min, PTS: 2, T2C: 1, T2I: 2, T3C: 0, T3I: 0, T1C: 0, T1I: 0 }, mas);
+  const iB = idxDe([uno(nom, 30), uno('DOS, B', 20)]);
+  V.plantelEquipo(iB, e, {}); V.limpiar();
+  const decodificar = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const ataque = V.plantelEquipo(iB, e, {}).match(/onclick="(SGADD_BOXUI\.elegir\([^"]*BRIEN[^"]*)"/);
+  new Function('SGADD_BOXUI', decodificar(ataque[1]))(V);
+  check('un apellido con apóstrofo se elige y su chip queda encendido', V.estadoDe(e).sel[0] === nom && /uni-jug uni-jug-on/.test(V.plantelEquipo(iB, e, {})), V.estadoDe(e).sel);
+  let abierto = null; global.equiposVerPartido = (i) => { abierto = i; };
+  new Function(decodificar(V.plantelEquipo(iB, e, {}).match(/onclick="(equiposVerPartido\([^"]*)"/)[1]))();
+  check('y la columna abre el partido con comilla en el id', abierto === "v'1", abierto);
+  delete global.SGADD_UI; delete global.equiposVerPartido;
+
+  /* Elegidos de otra fase: no ocupan lugar. */
+  const seisJ = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'].map((n, i) => uno(n, 30 - i));
+  const i7 = idxDe(seisJ);
+  V.plantelEquipo(i7, e, {}); V.estadoDe(e).sel = ['F1', 'F2', 'F3', 'F4', 'F5'];
+  V.elegir('J1');
+  check('los elegidos que no están en los datos vigentes se descartan antes de contar', V.estadoDe(e).sel.join() === 'J1', V.estadoDe(e).sel);
+  ['J2', 'J3', 'J4', 'J5', 'J6'].forEach(c => V.elegir(c));
+  check('hasta 5 elegidos', V.estadoDe(e).sel.length === 5);
+
+  /* El widget de Resumen: sin los filtros de Plantel, y el sexto avisa ahí mismo. */
+  V.ventana(4); V.resultado('P');
+  global.EQUIPOS = { tab: 'resumen' };
+  const w = V.plantelEquipo(i7, e, {});
+  check('el widget es la temporada entera, sin filtros, con los elegidos', /Temporada · 1 partido/.test(w) && !/uni-barra/.test(w) && /pl-elegida/.test(w), w.match(/<p class="rend-mini">[^<]*/));
+  const nodo = { textContent: '' };
+  let salto = 0;
+  global.equiposSaltar = () => { salto++; };
+  global.document = { querySelectorAll: () => [nodo], getElementById: () => null };
+  V.elegir('J6');
+  check('un sexto desde el widget se avisa ahí, sin saltar', salto === 0 && /Ya hay 5/.test(nodo.textContent) && /data-pl-widget/.test(w), [salto, nodo.textContent]);
+  delete global.document; delete global.equiposSaltar;
+  global.EQUIPOS = { tab: 'plantel' };
+  V.limpiar(); V.ventana(0); V.resultado('');
+
+  const h = V.plantelEquipo(i7, e, {});
+  check('el aviso para lectores va fuera del bloque que se reemplaza', h.indexOf('id="plantelAviso"') !== -1 && h.indexOf('id="plantelAviso"') < h.indexOf('id="plantelVivo"')
+    && !/aria-live|role="status"/.test(h.slice(h.indexOf('id="plantelVivo"'))), h.slice(0, 200));
+  check('en la hoja del informe la tabla no lleva ontoggle', /\$\{enHoja \? '' : ` ontoggle=/.test(src));
+
+  /* Fila repetida y minutos sin cargar. */
+  const rep = B.plantelVentana(idxDe([uno('G', 30, { PTS: 8 }), uno('G', 10, { PTS: 2 })]), 'A').jugadores;
+  check('una fila repetida del mismo jugador se suma', rep.length === 1 && rep[0].min === 40 && rep[0].pts === 10 && rep[0].T2.i === 4, rep[0]);
+  const sm = B.plantelVentana(idxDe([uno('G', 30, { PTS: 8 }), uno('K', '', { PTS: 2 }), uno('Z', 0, { PTS: 0, T2C: 0, T2I: 0 })]), 'A');
+  const k = sm.jugadores.find(j => j.clave === 'K');
+  check('MIN en blanco con datos: «sin minutos cargados», ni ausente ni 0', k.celdas["v'1"] === 'sd' && k.min === null && k.pj === 0 && B.sumaPlantel(sm, ['K']).pts.suyo === 2
+    && B.sumaPlantel(sm, ['K']).pts.equipo === 10 && sm.jugadores.find(j => j.clave === 'Z').min === 0, k);
+  check('y se lee así en la grilla', /sin minutos cargados/.test(V.plantelEquipo(idxDe([uno('G', 30), uno('K', '', { PTS: 2 })]), e, {})));
+
+  /* Pantallas. */
+  const html = V.plantelEquipo(idxDe([uno('PEREZ, ANA', 36), uno('PAZ, LUIS', 4)]), e, {});
+  check('sin foto ni dorsal, dos iniciales como en el gráfico', html.indexOf('>' + CH.inicialesJugador('PEREZ, ANA') + '</span>') !== -1 && CH.inicialesJugador('PEREZ, ANA') === 'AP');
+  const pasos = [1, 9, 17, 25, 40].map((m) => V.plantelEquipo(idxDe([uno('G', m)]), e, {}).match(/class="pl-c( pl-claro)?" style="--i:(\d+)"/));
+  check('la escala va de casi fondo a bien claro, sin el medio que no contrasta', pasos.every(Boolean) && pasos[0][2] <= 12 && pasos[4][2] >= 90
+    && pasos.every(p => (p[2] <= 38 && !p[1]) || (p[2] >= 66 && !!p[1])), pasos.map(p => p && p[2]));
+  const clubes = { get: () => e, leer: () => null, liga: { jugadoresPorEquipo: new Map(), jugadores: [] },
+    partido: (i) => ({ lados: [{ equipo: e, fila: { PTS: 70 }, box: [uno('G', 30)] },
+      { equipo: { clave: i, nombre: i === "v'1" ? 'UNIVERSAL LA PLATA' : 'UNIVERSAL BERISSO' }, fila: { PTS: 60 }, box: [] }] }) };
+  e.partidos.push({ __id: 'v2', __fecha: new Date(2026, 2, 8) });
+  global.LOGOS = { getUrl: () => null };
+  const sinEscudo = V.plantelEquipo(clubes, e, {});
+  check('sin escudo: palabras enteras y distintas para los que empiezan igual', />01\/03 UNIVERSAL LA</.test(sinEscudo) && />08\/03 UNIVERSAL BERISSO</.test(sinEscudo), sinEscudo.match(/class="pl-f">[^<]*/g));
+  global.LOGOS = { getUrl: (n) => 'logos/' + n.length + '.webp' };
+  const conEscudo = V.plantelEquipo(clubes, e, {});
+  check('con escudo: escudo y fecha, nombre completo en el título', /<img class="pl-escudo" src="logos\/18\.webp"/.test(conEscudo) && />01\/03</.test(conEscudo) && /contra UNIVERSAL LA PLATA/.test(conEscudo));
+  delete global.LOGOS; delete global.EQUIPOS;
+  const css = fs.readFileSync('index.html', 'utf8');
+  check('la grilla abre por los partidos recientes y ocupa todo el ancho', /\.pl-scroll \{[^}]*direction: rtl/.test(css) && /\.pl-grid \{ direction: ltr; margin-right: auto; width: 100%/.test(css));
+  check('Dobles, Triples y Libres en todos lados', B.tiradores(idxDe([uno('G', 30)]), 'A').map(t => t.label).join() === 'Dobles,Triples,Libres');
+}
+
+console.log('15 · la tercera vuelta: tramo, ventanas y casos sin minutos');
+{
+  const e = { clave: 'A', nombre: 'ATENAS A', partidos: [] };
+  const uno = (n, min, mas) => Object.assign({ NOMBRES: n, __clave: n, MIN: min, PTS: 2, T2C: 1, T2I: 2, T3C: 0, T3I: 0, T1C: 0, T1I: 0 }, mas);
+  const con = (n, box) => {
+    e.partidos = Array.from({ length: n }, (x, i) => ({ __id: 'w' + i, __fecha: new Date(2026, 4, i + 1) }));
+    return { get: () => e, leer: () => null, liga: { jugadoresPorEquipo: new Map(), jugadores: [] },
+      partido: (i) => ({ lados: [{ equipo: e, fila: { PTS: 70 }, box: box(Number(i.slice(1))) }, { equipo: otro, fila: { PTS: 60 }, box: [] }] }) };
+  };
+  global.EQUIPOS = { tab: 'plantel' };
+  const fresco = () => { V.limpiar(); V.ventana(0); V.resultado(''); };
+
+  const nada = con(3, () => [uno('G', null)]);
+  let h = null;
+  try { h = V.tiroEquipo(nada, e); } catch (err) { h = err.message; }
+  check('con MIN en blanco en todas las filas, Tiro no se cae', /box-tiradores/.test(h) && !/tiroVivo/.test(h), h.slice(0, 200));
+
+  const mixto = con(3, (i) => [uno('G', 30), uno('K', i ? 20 : '')]);
+  V.plantelEquipo(mixto, e, {}); fresco(); V.elegir('K');
+  check('el panel suma «N sin minutos cargados»', /jugó 2 de 3 partidos · 1 sin minutos cargados/.test(V.plantelEquipo(mixto, e, {})));
+  const soloSd = con(3, () => [uno('G', 30), uno('K', '')]);
+  V.plantelEquipo(soloSd, e, {}); fresco(); V.elegir('K');
+  h = V.plantelEquipo(soloSd, e, {});
+  check('y si nunca tiene minutos no dice «no jugó»', /3 sin minutos cargados/.test(h) && !/no jugó en estos partidos/.test(h));
+
+  const enCero = con(3, () => [uno('G', 30), uno('K', 0)]);
+  V.plantelEquipo(enCero, e, {}); fresco(); V.elegir('K');
+  h = V.plantelEquipo(enCero, e, {});
+  check('con 0 minutos y tiros dice «figura con 0 minutos»', /figura con 0 minutos/.test(h) && !/no jugó en estos partidos/.test(h));
+
+  const cero = B.plantelVentana(con(1, () => [uno('G', 30), uno('K', 0, { PTS: 3 })]), 'A');
+  check('0 minutos con puntos suma al jugador y al equipo', B.sumaPlantel(cero, ['K']).pts.suyo === 3 && B.sumaPlantel(cero, ['K']).pts.equipo === 5);
+
+  fresco();
+  const n5 = con(5, () => [uno('G', 30)]);
+  h = V.plantelEquipo(n5, e, {});
+  check('solo se ofrecen ventanas más chicas que los partidos', /data-pl="v:4"/.test(h) && !/data-pl="v:6"|data-pl="v:10"/.test(h));
+  const n4 = con(4, () => [uno('G', 30)]);
+  V.plantelEquipo(n4, e, {}); V.elegir('G');
+  h = V.plantelEquipo(n4, e, {});
+  check('sin ninguna, no hay grupo; y «Últimos 4 del equipo» pide más de 4', !/data-selector-ventana/.test(h) && !/Últimos 4/.test(h));
+  V.ventana(4);
+  check('una ventana guardada que ya no se ofrece vuelve a la temporada', /Temporada · 3 partidos/.test(V.plantelEquipo(con(3, () => [uno('G', 30)]), e, {})));
+
+  fresco();
+  const fila = (torneo, fase) => ({ EQUIPO: 'ATENAS A', TORNEO: torneo, FASE: fase, PARTIDO: 'ATENAS A VS UNIVERSAL', FECHA: '01/03/2026' });
+  const hojas = { 'Base Datos E': { cols: [], filas: [fila('Ida', 'Regular'), fila('Vuelta', 'Regular'), fila('Playoffs', 'Final')] } };
+  const combos = S.combinacionesTorneoFase(hojas);
+  const poner = (torneo, fase) => { global.SGADD_APP = { estado: { planillaId: 't', hojas: hojas, torneo: torneo, fase: fase } }; };
+  const de = (f) => combos.find(f);
+  const total = de(c => c.fase === 'REGULAR' && c.torneo === S.TORNEO_TOTAL), ida = de(c => c.torneo === 'IDA'), fin = de(c => c.fase === 'FINAL');
+  const vista = () => V.plantelEquipo(con(6, () => [uno('G', 30)]), e, {});
+  poner(total.torneo, total.fase); V.plantelEquipo(n5, e, {}); fresco();
+  check('en el total de la regular se llama Temporada', />Temporada</.test(vista()) && !/Esta fase/.test(vista()));
+  for (const c of [fin, ida]) {
+    poner(c.torneo, c.fase); vista(); fresco(); V.elegir('G');
+    h = vista();
+    check('en ' + c.id + ' dice «Esta fase» en botón, grilla, panel y PDF', />Esta fase</.test(h) && /Esta fase · 6 partidos/.test(h) && /en esta fase 30,0/.test(h)
+      && !/Temporada|la temporada/.test(h) && /Esta fase · 6 partidos/.test(V.conPapel(vista)), h.match(/(Temporada|la temporada)[^<]*/g));
+    fresco();
+  }
+  delete global.SGADD_APP;
+
+  const css = require('fs').readFileSync('index.html', 'utf8');
+  check('con pocos partidos la grilla no se estira', /class="pl-grid" style="max-width:\d+px"/.test(V.plantelEquipo(con(1, () => [uno('G', 30)]), e, {}))
+    && !/class="pl-grid" style=/.test(V.plantelEquipo(con(12, () => [uno('G', 30)]), e, {})) && /\.pl-grid \{[^}]*margin-right: auto/.test(css));
+  check('en el PDF «MIN/PJ» entra en su columna', /#informeSalida \.pl-grid thead :is\(\.pl-prom, \.pl-nom\)[^{]*\{ font-size: 5pt !important/.test(css));
+  delete global.EQUIPOS;
+}
+
+console.log('13 · las solapas, con capa y sin capa');
+{
+  const ambito = (capa) => new Function('SGADD_PBP', 'SGADD', 'EQUIPOS', src.match(/const EQUIPOS_TABS = \[[\s\S]*?\n\]\n/)[0]
+    + src.match(/const EQUIPOS_TABS_BOX = \{[\s\S]*?\n\};\n/)[0] + 'const equiposConCapa = () => SGADD_PBP.activa();\n'
+    + src.match(/function equiposTabReal[^\n]*\n/)[0] + funcion('equiposTabsOfrecidas') + funcion('equiposResolverTab')
+    + 'return { tabs: equiposTabsOfrecidas, real: equiposTabReal, resolver: equiposResolverTab };')({ activa: () => capa }, S, { tab: 'pbp' });
+  const sin = ambito(false), con = ambito(true);
+  check('sin capa no hay solapa de Rotación y queda Tiro', !sin.tabs().some(t => t.id === 'pbp') && sin.tabs().find(t => t.id === 'pbp-tiro').label === 'Tiro');
+  check('un link viejo a `pbp` abre Plantel', sin.real('pbp') === 'plantel' && sin.resolver(null) === 'plantel');
+  check('con capa: Quintetos y Mapa de tiro como están', con.tabs().find(t => t.id === 'pbp').label === 'Quintetos' && con.tabs().find(t => t.id === 'pbp-tiro').label === 'Mapa de tiro' && con.real('pbp') === 'pbp');
+  const R = require('./js/sgadd-resumen.js');
+  const t = R.normalizarTablero({ v: R.VERSION_TABLERO, orden: [{ id: 'equipo.box.minutos', ancho: 6 }, { id: 'equipo.plantel.minutos', ancho: 6 }] });
+  check('el widget viejo de Rotación es el de Plantel, una vez', t.orden.length === 1 && t.orden[0].id === 'equipo.plantel.minutos', t.orden);
+  const I = require('./js/sgadd-informe.js');
+  const ids = [].concat(...I.estructura().map(x => x.subs.map(y => y.id)));
+  check('en el PDF la grilla está una sola vez, en Plantel, y sin sección Rotación', ids.filter(i => i === 'equipo.plantel.minutos').length === 1
+    && ids.indexOf('equipo.box.minutos') === -1 && !I.estructura().some(x => x.id === 'rotacion') && I.estructura().find(x => x.id === 'plantel').subs[0].id === 'equipo.plantel.minutos');
 }
 
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');

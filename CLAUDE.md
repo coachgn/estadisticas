@@ -218,7 +218,7 @@ node test-forma-scouting.js  #  35 tests · la forma en el Scouting (punto 185, 
 node test-ciclo-escenarios.js # 95 tests · la card de escenarios del Scouting «Gana vs Pierde» (v410): matriz, alertas por impacto con tope de 3,
                            #             bajada táctica, bordes de cada umbral, el `?`, el papel y la forma de la fase 3 en su lugar
 
-node test-unidades.js       # 106 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
+node test-unidades.js       # 107 tests · los quintetos a elección: tramos → unidades, posesiones estimadas contra exactas,
                            #             juntos, el mejor con el umbral, «todas», las rotaciones, la foto por id y el cableado (punto 187)
                            #             · y los tramos con puntos y posesiones exactos y la ficha del jugador con él fijo (punto 188)
 
@@ -278,7 +278,7 @@ node test-resumen.js       # 255 tests · la pestaña Resumen del equipo: el tab
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
-node test-box.js           #  55 tests · las cuentas de box score: de dónde salió la diferencia, minutos, tiradores,
+node test-box.js           #  116 tests · las cuentas de box score: de dónde salió la diferencia, Plantel para tocar, minutos partido a partido, tiro,
                            #             el ciclo, la fase no jugada, el plan sin la planilla del rival y el box del rival (punto 196)
 
 node test-backend.js       # 488 tests · el proxy, el benchmark, las alertas, el catálogo en KV

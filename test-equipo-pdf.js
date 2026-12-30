@@ -240,7 +240,7 @@ seccion('7 · Los canvas del informe no chocan con los de la pantalla (2026-12-0
   const cuerpoArmar = IN.slice(IN.indexOf('function armar('), IN.indexOf('/* `SECCIONES`'));
   check('armar encola con SGADD_CHARTS.conPrefijo (ficha general y tabs) y prefija el HTML final',
     /SGADD_CHARTS\.conPrefijo\(PREFIJO_CANVAS/.test(IN) && /conCharts\(\(\) => fichaGeneral/.test(cuerpoArmar)
-    && /conCharts\(\(\) => sinPartidoAbierto\(\(\) => equiposTab/.test(cuerpoArmar) && /return prefijarCanvas\(bloques\.join\(''\), PREFIJO_CANVAS\)/.test(cuerpoArmar));
+    && /conCharts\(\(\) => sinPartidoAbierto\(\(\) => comoHoja\(\(\) => equiposTab/.test(cuerpoArmar) && /return prefijarCanvas\(bloques\.join\(''\), PREFIJO_CANVAS\)/.test(cuerpoArmar));
   global.equiposTab = tabAnt;
 }
 
@@ -330,13 +330,13 @@ seccion('11 · Lo deshabilitado no va, «Preparando…» y la matriz al final (p
   let capa = true;
   global.SGADD_PBP = { activa: () => capa };
   const ids = () => I.estructuraVisible().map(x => x.id);
-  check('CON la capa: Quintetos y Mapa de tiro, y ninguna de box score', ids().indexOf('pbp') !== -1 && ids().indexOf('rotacion') === -1 && ids().indexOf('tiro') === -1, ids());
+  check('CON la capa: Quintetos y Mapa de tiro, y ninguna de box score', ids().indexOf('pbp') !== -1 && ids().indexOf('plantel') !== -1 && ids().indexOf('tiro') === -1, ids());
   const subsCapa = I.estructuraVisible().find(x => x.id === 'diagnostico').subs.length;
   capa = false;
-  check('SIN la capa: Rotación y Tiro en su lugar', ids().indexOf('rotacion') !== -1 && ids().indexOf('tiro') !== -1 && ids().indexOf('pbp') === -1 && ids().indexOf('pbp-tiro') === -1, ids());
+  check('SIN la capa: Tiro en su lugar y los minutos en Plantel', ids().indexOf('plantel') !== -1 && ids().indexOf('rotacion') === -1 && ids().indexOf('tiro') !== -1 && ids().indexOf('pbp') === -1 && ids().indexOf('pbp-tiro') === -1, ids());
   const diag = I.estructuraVisible().find(x => x.id === 'diagnostico').subs;
   check('y las piezas de la capa del Diagnóstico no se listan', diag.length === subsCapa - 3 && diag.every(s => !s.pbp), diag.length);
-  check('los atajos son «Solo Tiro» y «Solo Rotación»', Object.values(I.atajosVisibles()).length > 0 && /Solo Tiro/.test(JSON.stringify(I.atajosVisibles())) && /Solo Rotación/.test(JSON.stringify(I.atajosVisibles())), I.atajosVisibles());
+  check('los atajos son «Solo Tiro» y «Solo Plantel»', Object.values(I.atajosVisibles()).length > 0 && /Solo Tiro/.test(JSON.stringify(I.atajosVisibles())) && /Solo Plantel/.test(JSON.stringify(I.atajosVisibles())), I.atajosVisibles());
   global.SGADD_PBP = antes;
 }
 

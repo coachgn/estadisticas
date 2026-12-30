@@ -74,23 +74,48 @@ const SGADD_BOX = (function () {
     return { margen: margen, tipos: tipos, causas: { perdidas: causa('PP', -1), rebote: causa('RO', 1) } };
   }
 
-  /* ===================================================== CON ÉL Y SIN ÉL */
-
+  /* Tres casos que no son lo mismo: sin MIN cargado pero con datos, 0 minutos
+     y ausente de la planilla. */
+  const SIN_MIN = 'sd';
+  const conDatos = (j) => [j.PTS, j.T2I, j.T3I, j.T1I, j.PP].some(v => esNum(v) && v > 0);
+  const jugo = (j) => (esNum(j.MIN) && j.MIN > 0) || conDatos(j);
   const conMinutos = (box) => (box || []).filter(j => esNum(j.MIN) && j.MIN > 0);
+
+  /* Una planilla con el mismo jugador en dos filas: se suman, no se pisan. */
+  function sinRepetidos(box) {
+    const por = new Map(), out = [];
+    (box || []).forEach((j) => {
+      const antes = j.__clave ? por.get(j.__clave) : null;
+      if (antes === undefined || antes === null) {
+        const fila_ = Object.assign({}, j);
+        if (j.__clave) por.set(j.__clave, fila_);
+        out.push(fila_);
+        return;
+      }
+      ['MIN', 'PTS', 'T2C', 'T2I', 'T3C', 'T3I', 'T1C', 'T1I', 'PP'].forEach((k) => { if (esNum(j[k])) antes[k] = n0(antes[k]) + j[k]; });
+    });
+    return out;
+  }
 
   /* ===================================================== LOS PARTIDOS DEL EQUIPO */
 
-  /** Los partidos del índice abierto con el lado nuestro y el del rival. */
-  function partidosDe(idx, clave, ids) {
+  /** Los partidos del índice abierto con el lado nuestro y el del rival. Una
+      muestra «en condición» descarta el lado del rival: ahí se lee del índice
+      `completo`, para los mismos partidos. */
+  function partidosDe(idx, clave, ids, completo) {
     const e = idx && idx.get ? idx.get(clave) : null;
     if (!e || !idx.partido) return [];
     return (e.partidos || []).filter(p => p.__id && (!ids || ids.indexOf(String(p.__id)) !== -1)).map((p) => {
       const part = idx.partido(p.__id);
       const lado = part && part.lados.find(l => l.equipo.clave === e.clave);
       if (!lado) return null;
-      const riv = part.lados.find(l => l !== lado) || null;
+      let riv = part.lados.find(l => l !== lado) || null;
+      if (!riv && completo && completo.partido) {
+        const entero = completo.partido(p.__id);
+        riv = (entero && entero.lados.find(l => l.equipo.clave !== e.clave)) || null;
+      }
       const ptsR = riv && esNum(riv.fila.PTS) ? riv.fila.PTS : p.PTSopp;
-      return { id: String(p.__id), fecha: p.__fecha || null, lado: lado, rival: riv, fila: lado.fila, box: lado.box,
+      return { id: String(p.__id), fecha: p.__fecha || null, lado: lado, rival: riv, fila: lado.fila, box: sinRepetidos(lado.box),
         margen: esNum(lado.fila.PTS) && esNum(ptsR) ? lado.fila.PTS - ptsR : null,
         pts: lado.fila.PTS, ptsRival: ptsR, nombreRival: riv ? riv.equipo.nombre : '' };
     }).filter(Boolean);
@@ -98,32 +123,102 @@ const SGADD_BOX = (function () {
 
   /* ===================================================== LOS MINUTOS */
 
-  function rotacionTemporada(idx, clave) {
-    const ps = partidosDe(idx, clave).filter(p => conMinutos(p.box).length && p.margen !== null);
-    if (!ps.length) return null;
+  const VENTANAS = [0, 4, 6, 10];
+  const gano = (p) => (p.margen === null ? null : p.margen > 0);
+  const porFecha = (a, b) => ((a.fecha ? +a.fecha : 0) - (b.fecha ? +b.fecha : 0)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+  /**
+   * Los minutos del plantel sobre los partidos del equipo, en orden
+   * cronológico. `n` (0 · 4 · 6 · 10) son los últimos N partidos DEL EQUIPO,
+   * no los de cada jugador; `res` ('' · 'G' · 'P') filtra dentro de esa
+   * ventana. `plantel` (filas del índice) suma a quien no aparece en ninguna
+   * planilla. Sin box en ningún partido, `null`.
+   *
+   * `celdas[id]`: `null` si no figura en la planilla, `'sd'` si figura con
+   * datos y sin MIN cargado, o sus minutos (0 incluido). El promedio es el de
+   * la plataforma: cada partido en que figura, incluido el 0 (`fig` es el
+   * divisor); `pj` cuenta solo los de más de 0.
+   */
+  function plantelVentana(idx, clave, o) {
+    const op = o || {};
+    const todos = partidosDe(idx, clave, null, op.completo).sort(porFecha);
+    const conBox = todos.filter(p => conMinutos(p.box).length);
+    if (!conBox.length) return null;
+    const n = VENTANAS.indexOf(Number(op.n)) > 0 ? Number(op.n) : 0;
+    const res = op.res === 'G' || op.res === 'P' ? op.res : '';
+    const ventana = n ? todos.slice(-n) : todos;
+    const contados = ventana.filter(p => conMinutos(p.box).length);
+    const lados = { ganados: contados.filter(p => gano(p) === true).length, perdidos: contados.filter(p => gano(p) === false).length };
+    const elegidos = contados.filter(p => !res || gano(p) === (res === 'G'));
+    const ultimos4 = todos.slice(-4).filter(p => conMinutos(p.box).length);
+
     const por = new Map();
-    const de10 = { ganados: [], perdidos: [], todos: [] };
-    ps.forEach((p) => {
-      const k = p.margen > 0 ? 'ganados' : 'perdidos';
-      const l = conMinutos(p.box);
-      const n = l.filter(j => j.MIN >= 10).length;
-      de10[k].push(n); de10.todos.push(n);
-      l.forEach((j) => {
-        const c = j.__clave;
-        const x = por.get(c) || { clave: c, nombre: core().texto(j.NOMBRES), total: 0, pj: 0, ganados: [], perdidos: [] };
-        x.total += j.MIN; x.pj++; x[k].push(j.MIN);
-        por.set(c, x);
+    const alta = (c, nombre) => {
+      if (!por.has(c)) por.set(c, { clave: c, nombre: core().texto(nombre), filas: new Map() });
+      return por.get(c);
+    };
+    todos.forEach(p => (p.box || []).forEach((j) => { if (j.__clave) alta(j.__clave, j.NOMBRES).filas.set(p.id, j); }));
+    (op.plantel || []).forEach((j) => { if (j.__clave) alta(j.__clave, j.NOMBRES); });
+
+    const minDe = (x, p) => { const f = x.filas.get(p.id); return !f ? null : esNum(f.MIN) ? f.MIN : conDatos(f) ? SIN_MIN : null; };
+    const figuras = (x, lista) => lista.map(p => minDe(x, p)).filter(esNum);
+    const jugados = (l) => l.filter(m => m > 0).length;
+    const sumaCol = (filas, col) => { const l = filas.map(f => f[col]).filter(esNum); return l.length ? l.reduce((a, v) => a + v, 0) : null; };
+
+    const jugadores = Array.from(por.values()).map((x) => {
+      const filas = elegidos.map(p => x.filas.get(p.id)).filter(f => f && jugo(f));
+      const min = figuras(x, elegidos);
+      const g = figuras(x, contados.filter(p => gano(p) === true)), pe = figuras(x, contados.filter(p => gano(p) === false));
+      const u4 = figuras(x, ultimos4), temp = figuras(x, conBox);
+      const celdas = {};
+      elegidos.forEach((p) => { celdas[p.id] = minDe(x, p); });
+      const tiro = {};
+      TIPOS.forEach(([k]) => {
+        const l = filas.filter(f => esNum(f[k + 'C']) && esNum(f[k + 'I']));
+        tiro[k] = l.length ? { c: sumaCol(l, k + 'C'), i: sumaCol(l, k + 'I') } : null;
       });
+      return {
+        clave: x.clave, nombre: x.nombre, pj: jugados(min), fig: min.length, total: min.reduce((a, v) => a + v, 0), min: prom(min), celdas: celdas,
+        ganados: prom(g), perdidos: prom(pe), pjGanados: g.length, pjPerdidos: pe.length,
+        ult4: { min: prom(u4), pj: jugados(u4) }, temporada: { min: prom(temp), pj: jugados(temp) },
+        pts: sumaCol(filas, 'PTS'), T2: tiro.T2, T3: tiro.T3, T1: tiro.T1,
+      };
+    }).sort((a, b) => ((b.min === null ? -1 : b.min) - (a.min === null ? -1 : a.min)) || b.total - a.total
+      || (b.temporada.min || 0) - (a.temporada.min || 0) || a.nombre.localeCompare(b.nombre));
+
+    const de10 = { todos: [], ganados: [], perdidos: [] };
+    elegidos.forEach((p) => {
+      const c = conMinutos(p.box).filter(j => j.MIN >= 10).length;
+      de10.todos.push(c);
+      if (gano(p) !== null) de10[gano(p) ? 'ganados' : 'perdidos'].push(c);
     });
-    const jugadores = Array.from(por.values()).sort((a, b) => b.total - a.total).map(x => ({
-      clave: x.clave, nombre: x.nombre, pj: x.pj, total: x.total, min: x.total / x.pj,
-      ganados: prom(x.ganados), perdidos: prom(x.perdidos), pjGanados: x.ganados.length, pjPerdidos: x.perdidos.length,
-    }));
     const total = jugadores.reduce((a, x) => a + x.total, 0);
-    return { partidos: ps.length, jugadores: jugadores,
-      ganados: ps.filter(p => p.margen > 0).length, perdidos: ps.filter(p => p.margen <= 0).length,
+    return {
+      n: n, res: res,
+      partidos: elegidos.map(p => ({ id: p.id, fecha: iso(p.fecha), rival: p.nombreRival, gano: gano(p), favor: p.pts, contra: p.ptsRival })),
+      disponibles: todos.length, enVentana: ventana.length, contados: contados.length, ganados: lados.ganados, perdidos: lados.perdidos,
+      ultimos4: ultimos4.length, temporada: conBox.length,
+      jugadores: jugadores,
+      cinco: total > 0 ? jugadores.map(x => x.total).sort((a, b) => b - a).slice(0, 5).reduce((a, v) => a + v, 0) / total : null,
       de10: { todos: prom(de10.todos), ganados: prom(de10.ganados), perdidos: prom(de10.perdidos) },
-      cinco: total > 0 ? jugadores.slice(0, 5).reduce((a, x) => a + x.total, 0) / total : null };
+    };
+  }
+
+  /**
+   * Qué parte de los minutos, puntos y tiros intentados del plantel suman los
+   * elegidos. Suma lo de cada uno: no dice si estuvieron juntos. El 100 % son
+   * las filas de jugadores de los partidos contados.
+   */
+  function sumaPlantel(datos, claves) {
+    if (!datos) return null;
+    const elegidos = datos.jugadores.filter(j => (claves || []).indexOf(j.clave) !== -1);
+    const parte = (valor) => {
+      const equipo = datos.jugadores.reduce((a, j) => a + n0(valor(j)), 0);
+      const suyo = elegidos.reduce((a, j) => a + n0(valor(j)), 0);
+      return { suyo: suyo, equipo: equipo, pct: div(suyo, equipo) };
+    };
+    return { n: elegidos.length, min: parte(j => j.total), pts: parte(j => j.pts),
+      T2: parte(j => j.T2 && j.T2.i), T3: parte(j => j.T3 && j.T3.i) };
   }
 
   /* ===================================================== EL TIRO */
@@ -137,7 +232,7 @@ const SGADD_BOX = (function () {
   function tiradores(idx, clave) {
     const ps = partidosDe(idx, clave);
     const por = new Map();
-    ps.forEach(p => conMinutos(p.box).forEach((j) => {
+    ps.forEach(p => (p.box || []).filter(jugo).forEach((j) => {
       const x = por.get(j.__clave) || { clave: j.__clave, nombre: core().texto(j.NOMBRES), pj: 0, t: { T2: [0, 0], T3: [0, 0], T1: [0, 0] } };
       x.pj++;
       TIPOS.forEach(([k]) => {
@@ -148,9 +243,9 @@ const SGADD_BOX = (function () {
     }));
     if (!por.size) return null;
     const lista = Array.from(por.values());
-    return TIPOS.map(([k, , valor]) => {
+    return TIPOS.map(([k, label, valor]) => {
       const liga = ligaPct(idx, clave, k);
-      return { id: k, label: k === 'T1' ? 'Libres' : k === 'T2' ? '2 puntos' : '3 puntos', valor: valor, liga: liga,
+      return { id: k, label: label, valor: valor, liga: liga,
         jugadores: lista.filter(x => x.t[k][1] > 0).map((x) => {
           const [c, i] = x.t[k];
           const ipp = i / x.pj, pct = c / i;
@@ -161,8 +256,8 @@ const SGADD_BOX = (function () {
   }
 
   /** Lo nuestro contra lo que nos tiran, por tipo, en puntos contra acertar como la liga. */
-  function tiroConcedido(idx, clave) {
-    const ps = partidosDe(idx, clave).filter(p => p.rival && filaTiro(p.fila) && filaTiro(p.rival.fila));
+  function tiroConcedido(idx, clave, completo) {
+    const ps = partidosDe(idx, clave, null, completo).filter(p => p.rival && filaTiro(p.fila) && filaTiro(p.rival.fila));
     if (!ps.length) return null;
     return { partidos: ps.length, tipos: TIPOS.map(([k, label, valor]) => {
       const liga = ligaPct(idx, clave, k);
@@ -285,7 +380,7 @@ const SGADD_BOX = (function () {
 
   return {
     TIPOS, origenDelMargen, partidosDe,
-    rotacionTemporada, tiradores, tiroConcedido, cuidadoPelota, ventanasBox, cicloBox, tramoConPartidos,
+    VENTANAS, plantelVentana, sumaPlantel, tiradores, tiroConcedido, cuidadoPelota, ventanasBox, cicloBox, tramoConPartidos,
   };
 })();
 

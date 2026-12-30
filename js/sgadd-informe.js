@@ -128,6 +128,7 @@ const SGADD_INFORME = (function () {
         sub('equipo.personalidad.insight', 'Insight al pie de la pestaña', { pre: false }),
       ] }),
       sec('plantel', 'Plantel y minutaje', { tab: 'plantel', pre: true, subs: [
+        sub('equipo.plantel.minutos', 'Minutos partido a partido'),
         sub('equipo.plantel.scatter', 'Uso contra eficiencia · gráfico'),
         sub('equipo.plantel.tabla', 'Tabla del plantel'),
       ] }),
@@ -165,13 +166,10 @@ const SGADD_INFORME = (function () {
         sub('equipo.tiro.tendencias-fuga', 'Tendencias · puntos de fuga'),
         sub('equipo.tiro.tendencias-top', 'Tendencias · top 3 por zona y franja'),
       ] }),
-      /* Sin la capa, estas dos ocupan el lugar de Quintetos y Mapa de tiro (punto 196). */
-      sec('rotacion', 'Rotación', { tab: 'pbp', box: true, subs: [
-        sub('equipo.box.minutos', 'Minutos en ganados y en perdidos'),
-      ] }),
+      /* Sin la capa, esta ocupa el lugar de Mapa de tiro (punto 196). */
       sec('tiro', 'Tiro', { tab: 'pbp-tiro', box: true, subs: [
-        sub('equipo.box.tiradores', 'Quién tira y cuánto rinde'),
         sub('equipo.box.tiro-concedido', 'Lo nuestro contra lo que nos tiran'),
+        sub('equipo.box.tiradores', 'Quién tira y cuánto rinde'),
       ] }),
       sec('diagnostico', 'Diagnóstico para el cuerpo técnico', { tab: 'diagnostico', pre: true, subs: [
         sub('equipo.diagnostico.encabezado', 'Encabezado y filosofía'),
@@ -232,7 +230,7 @@ const SGADD_INFORME = (function () {
   /* Sin la capa, los dos atajos por bloque apuntan a lo que hay. */
   const ATAJOS_BOX = {
     tiro: { id: 'tiro', label: 'Solo Tiro', secciones: ['ofensiva', 'tiro'] },
-    quintetos: { id: 'quintetos', label: 'Solo Rotación', secciones: ['rotacion', 'plantel'] },
+    quintetos: { id: 'quintetos', label: 'Solo Plantel', secciones: ['plantel'] },
   };
   const atajosVisibles = () => (hayPbp() ? ATAJOS : ATAJOS.map(a => ATAJOS_BOX[a.id] || a));
   function seleccionAtajo(id, est) {
@@ -746,6 +744,9 @@ const SGADD_INFORME = (function () {
   const prefijarCanvas = (html, p) => String(html || '').replace(/(<canvas\b[^>]*?\sid=")([^"]+)"/g, (m, a, id) => a + p + id + '"');
   const conCharts = (fn) => (typeof SGADD_CHARTS !== 'undefined' && SGADD_CHARTS.conPrefijo ? SGADD_CHARTS.conPrefijo(PREFIJO_CANVAS, fn) : fn());
 
+  /* Plantel y Tiro se arman sin lo que se haya tocado en pantalla (punto 196). */
+  const comoHoja = (fn) => (typeof SGADD_BOXUI !== 'undefined' && SGADD_BOXUI.conPapel ? SGADD_BOXUI.conPapel(fn) : fn());
+
   /* La pestaña Partidos muestra el DETALLE si hay uno abierto en pantalla:
      al informe va la tabla. */
   function sinPartidoAbierto(fn) {
@@ -785,7 +786,7 @@ const SGADD_INFORME = (function () {
       else if (x.virtual === 'insight') cuerpo = hayPatron(p) ? equiposInsight(p.insight) : '';
       else if (x.id === 'resumen') cuerpo = typeof SGADD_RESUMENUI !== 'undefined' && SGADD_RESUMENUI.informe
         ? podarHtml(conCharts(() => SGADD_RESUMENUI.informe(idx, e)), act) : '';
-      else cuerpo = podarHtml(conCharts(() => sinPartidoAbierto(() => equiposTab(idx, e, x.tab))), act);
+      else cuerpo = podarHtml(conCharts(() => sinPartidoAbierto(() => comoHoja(() => equiposTab(idx, e, x.tab)))), act);
       if (!cuerpo || !String(cuerpo).trim()) return;
       const titulo = x.virtual === 'insight' ? 'Patrón de las victorias' : x.virtual === 'ficha' ? 'Ficha general' : x.label;
       bloques.push(`

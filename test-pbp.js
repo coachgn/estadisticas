@@ -357,12 +357,13 @@ function paquete(equipo) {
   const cargarEquipos = (ctx) => { vm.runInContext(fs.readFileSync('./js/sgadd-equipos.js', 'utf8'), ctx); return ctx; };
   cargarEquipos(conCapa); cargarEquipos(sinCapa);
   /* Las cuentas de box score (punto 196) tienen su propio test: acá solo importa quién las llama. */
-  [conCapa, sinCapa].forEach(c => vm.runInContext('var SGADD_BOXUI = { rotacionEquipo: () => "BOX-ROTACION", tiroEquipo: () => "BOX-TIRO" }', c));
+  [conCapa, sinCapa].forEach(c => vm.runInContext('var SGADD_BOXUI = { tiroEquipo: () => "BOX-TIRO" }', c));
   const ids = (ctx) => JSON.stringify(vm.runInContext('equiposTabsOfrecidas().map(t => t.id)', ctx));
   check('Equipos: con la capa se ofrece la pestaña Quintetos', /"pbp"/.test(ids(conCapa)));
   const rotulos = (ctx) => vm.runInContext('equiposTabsOfrecidas().filter(t => /^pbp/.test(t.id)).map(t => t.label).join()', ctx);
-  check('Equipos: SIN la capa la solapa es «Rotación», con las cuentas de box score (punto 196)', /"pbp"/.test(ids(sinCapa)) && /"partidos"/.test(ids(sinCapa))
-    && rotulos(sinCapa) === 'Rotación,Tiro' && vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp")', sinCapa) === 'BOX-ROTACION');
+  check('Equipos: SIN la capa no hay solapa de Rotación: `pbp` abre Plantel y queda Tiro (punto 196)', !/"pbp"/.test(ids(sinCapa)) && /"partidos"/.test(ids(sinCapa))
+    && rotulos(sinCapa) === 'Tiro' && vm.runInContext('equiposTabReal("pbp")', sinCapa) === 'plantel' && vm.runInContext('equiposTabReal("pbp")', conCapa) === 'pbp'
+    && vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp-tiro")', sinCapa) === 'BOX-TIRO');
   check('y CON la capa no cambia nada: mismos nombres y ninguna cuenta de box score', rotulos(conCapa) === 'Quintetos,Mapa de tiro'
     && !/BOX-/.test(vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp")', conCapa)));
   check('la pestaña pinta el lugar del equipo y la sección lo monta después de pintar',
