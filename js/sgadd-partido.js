@@ -347,9 +347,15 @@ const SGADD_PARTIDO = (function () {
 
     const rotP = rotulador(propios.map(d => d.fila)), rotR = rotulador(rivales.map(d => d.fila));
     if (mejores) mejores.forEach(t => vigilar.push(t));
-    aj.rivalesArriba.forEach(x => vigilar.push(rotR(x.fila) + ' hizo ' +
-      SGADD.formatear(x.destacado.clave, x.destacado.valor) + ' ' + x.destacado.clave +
-      ' (' + signo(x.destacado.delta) + ' sobre su promedio). Es el que más daño hizo.'));
+    /* «El que más daño hizo» es UNO: el de más puntos del rival, si está en la lista. */
+    const masPuntos = rivales.reduce((a, d) => Math.max(a, Number(d.fila['PTS']) || 0), 0);
+    let dicho = false;
+    aj.rivalesArriba.forEach((x) => {
+      const es = !dicho && masPuntos > 0 && (Number(x.fila['PTS']) || 0) === masPuntos;
+      if (es) dicho = true;
+      vigilar.push(rotR(x.fila) + ' hizo ' + SGADD.formatear(x.destacado.clave, x.destacado.valor) + ' ' + x.destacado.clave +
+        ' (' + signo(x.destacado.delta) + ' sobre su promedio).' + (es ? ' Es el que más daño hizo.' : ''));
+    });
 
     if (rival && !vigilar.length && !mejores) {
       const top = rivales.slice().sort((a, b) => (b.fila['PTS'] || 0) - (a.fila['PTS'] || 0))[0];
@@ -1193,9 +1199,20 @@ const SGADD_PARTIDO = (function () {
        rival) contra su promedio previo, sin mirar las bajas marcadas HOY: si no,
        el goleador de la noche desaparece según cuándo se abra. La consigna es
        solo texto, y solo la que el entrenador VIO en las marcas. */
-    const porEquipo = idxPre.liga && idxPre.liga.jugadoresPorEquipo;
-    const previos = new Map(((porEquipo && porEquipo.get(rPre.clave || kR)) || [])
-      .map(j => [SGADD.clavePersona(SGADD.texto(j['NOMBRES'])), j]));
+    /* Cuentas sin historial del rival (plan sin su planilla por partido): si el
+       índice previo no trae a NINGUNO, el promedio es el de temporada, y se dice.
+       Con dos filas del mismo jugador manda la de más PJ. */
+    const filasDe = (ix) => {
+      const m = new Map(), porEquipo = ix && ix.liga && ix.liga.jugadoresPorEquipo;
+      ((porEquipo && porEquipo.get(rPre.clave || kR)) || []).forEach((j) => {
+        const k = SGADD.clavePersona(SGADD.texto(j['NOMBRES'])), ya = m.get(k);
+        if (!ya || (Number(j['PJ']) || 0) > (Number(ya['PJ']) || 0)) m.set(k, j);
+      });
+      return m;
+    };
+    let previos = filasDe(idxPre);
+    const danioConTemporada = !previos.size;
+    if (danioConTemporada) previos = filasDe(idx);
     const consignas = new Map(marcas.map(m => [SGADD.clavePersona(m.nombre), m.grupo]));
     const noche = (lr.box || []).filter(b => nz(b, 'MIN') > 0).map((b) => {
       const nombre = SGADD.texto(b['NOMBRES']), ck = SGADD.clavePersona(nombre);
@@ -1209,7 +1226,7 @@ const SGADD_PARTIDO = (function () {
     const cuenta = (l) => ({ ok: l.filter(x => x.estado === 'ok').length, no: l.filter(x => x.estado === 'no').length, parcial: l.filter(x => x.estado === 'parcial').length });
     return {
       ok: true, pjRival: rPre.pj, pjPropio: ePre.pj, muestraChica: Math.min(rPre.pj || 0, ePre.pj || 0) < 3,
-      marcasConTemporada, filas, marcas, danio, tresCosas: tres, jugadores,
+      marcasConTemporada, danioConTemporada, filas, marcas, danio, tresCosas: tres, jugadores,
       resumen: cuenta(filas.concat(marcas).concat(tres)),
     };
   }

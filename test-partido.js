@@ -503,6 +503,43 @@ console.log('─'.repeat(70));
     && plan.danio.some(m => m.real.pts === Math.max.apply(null, lr.box.map(b => b.PTS || 0))));
   check('cada uno del top de daño trae sus puntos y su promedio previo', plan.danio.every(m => m.real && typeof m.real.pts === 'number'));
 
+  /* «Es el que más daño hizo», a lo sumo de uno. */
+  {
+    let max = 0, listas = 0;
+    e1.partidos.forEach((x) => {
+      const d = full.partido(x.__id); if (!d) return;
+      d.lados.forEach((l) => {
+        const a = P.analizar(full, d, l), v = (a && a.recomendacion && a.recomendacion.vigilar) || [];
+        if (v.filter(t => /sobre su promedio/.test(t)).length > 1) listas++;
+        max = Math.max(max, v.filter(t => /Es el que más daño hizo/.test(t)).length);
+      });
+    });
+    check('«Es el que más daño hizo» se dice de uno solo', max === 1 && listas > 0, max + ' · listas con varios: ' + listas);
+  }
+
+  /* Sin historial del rival en el índice previo, el promedio es el de temporada y se dice. */
+  {
+    const k = pre.get(lr.equipo.clave).clave, mapa = pre.liga.jugadoresPorEquipo, guardado = mapa.get(k);
+    const deTodo = full.liga.jugadoresPorEquipo.get(full.get(lr.equipo.clave).clave);
+    const nk = (j) => SGADD.clavePersona(SGADD.texto(j['NOMBRES']));
+    const top = lr.box.slice().sort((a, b) => (b.PTS || 0) - (a.PTS || 0))[0];
+    const fila = deTodo.find(j => nk(j) === SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    const corta = Object.assign({}, fila, { PJ: (fila.PJ || 2) - 1, PTS: 99 });
+    mapa.delete(k); deTodo.push(corta);
+    const x = P.planContraRealidad(pre, full, lp, lr);
+    mapa.set(k, guardado); deTodo.pop();
+    const m = x.danio.find(d => SGADD.clavePersona(d.nombre) === SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    check('sin historial: usa el promedio de temporada y lo marca', x.danioConTemporada === true && m && typeof m.pre.pts === 'number', m && m.pre);
+    check('con dos filas del mismo jugador manda la de más PJ, no la última', m && m.pre.pts === fila.PTS, m && [m.pre.pts, fila.PTS]);
+    check('con historial no se marca como temporada', plan.danioConTemporada === false);
+    const falta = guardado.filter(j => nk(j) !== SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    mapa.set(k, falta);
+    const y = P.planContraRealidad(pre, full, lp, lr);
+    mapa.set(k, guardado);
+    const n = y.danio.find(d => SGADD.clavePersona(d.nombre) === SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    check('si el previo trae rivales y falta uno, ese sigue sin promedio', y.danioConTemporada === false && n && n.pre.pts === undefined, n && n.pre);
+  }
+
   /* El daño sale de los que jugaron: las bajas marcadas HOY no lo cambian. */
   {
     const plantel = (pre.liga.jugadoresPorEquipo.get(pre.get(lr.equipo.clave).clave) || []).slice().sort((x, y) => (y['MIN'] || 0) - (x['MIN'] || 0));

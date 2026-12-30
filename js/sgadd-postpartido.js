@@ -460,7 +460,7 @@ const SGADD_POSTPARTIDO = (function () {
       return `${esc(titulo(rot ? rot(m.nombre) : m.nombre.split(',')[0]))}${GRUPO[m.grupo] ? ' <span class="pp-gru">(' + GRUPO[m.grupo] + ')</span>' : ''} ${previo ? n1(m.pre.pts) + ' → ' : ''}<b${e ? ' class="pp-t-' + e + '"' : ''}>${n0(m.real.pts)}${e ? ' ' + EST[e][0] : ''}</b>`
         + (previo ? '' : ' <span class="pp-gru">sin promedio previo</span>')
         + (m.grupo === 'intocable' && fin(m.real.t3i) ? ` · triples ${m.real.t3c} de ${m.real.t3i}` : '');
-    }).join(' · ')}</div>`);
+    }).join(' · ')}${planReal.danioConTemporada ? ' <span class="pp-gru">· promedio de temporada</span>' : ''}</div>`);
     return `<div class="pp-plan">
       <div class="pp-plan-cab"><h4 data-pp-plan-titulo="1">${tituloPlan(r)}</h4>${planReal && planReal.muestraChica ? '<span class="rend-chip rend-t-aviso" title="Uno de los dos equipos llegó con menos de 3 partidos">⚠ muestra chica</span>' : ''}</div>
       <div class="pp-p2">${col('Lo nuestro', 'pp-n', r.nuestro)}${col('Lo de ellos', 'pp-r', r.ellos)}</div>

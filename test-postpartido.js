@@ -350,6 +350,8 @@ bloque('LOS QUE MÁS DAÑARON (por daño, no por consigna)');
   check('3000 noches al azar: el máximo goleador con 10 o más está siempre', !falla, falla);
   const h = V.planHtml({ ok: true, filas: [], danio: [j('VISITA, UNO', 10, 26), j('DEB, DOS', undefined, 20), j('TRES, C', 30, 18)].map((m) => Object.assign(m, { estado: m.nombre.startsWith('VISITA') ? 'no' : 'info' })) });
   const pie = h.slice(h.indexOf('data-plan-danio'));
+  check('el promedio de temporada se dice una sola vez', (V.planHtml({ ok: true, filas: [], danioConTemporada: true, danio: [j('A, A', 10, 26), j('B, B', 10, 22)].map((m) => Object.assign(m, { estado: 'no' })) }).match(/promedio de temporada/g) || []).length === 1
+    && !/promedio de temporada/.test(pie));
   check('sin marca no se pinta ni ✓ ni ~, y sin previo se dice', /sin promedio previo/.test(pie) && !/✓|~/.test(pie) && (pie.match(/✗/g) || []).length === 1);
 }
 
@@ -409,6 +411,9 @@ check('en el papel los bloques se pueden partir y las cards no', /\.pp-det \{ br
     && barra.every(x => !/background/.test(x) || x.indexOf('background: ' + card + ';') > 0) && barra[0].indexOf('background: ' + card + ';') > 0, barra.join(' '));
   check('tapa la franja de arriba y no deja pasar clics', /padding: 10px 0/.test(barra[0]) && !reglas.some(x => /pointer-events/.test(x)));
 }
+check('en el papel, título y contenido juntos: box score, «Qué decidió» y «Dónde se tiró»',
+  /\.pp-det\[data-pp-det="Box"\] \{ break-before: page/.test(index) && /\.pp-det #boxScores \{ break-before: auto/.test(index)
+  && /\.pp-det\[data-pp-det="Qué"\],\s*body\.modo-partido-print #detallePartido \.bache-mas \{ break-inside: avoid/.test(index));
 check('la navegación no va al papel y no toca el hash', /class="pp-nav" data-no-print/.test(conTodo.html) && !/location\.hash\s*=/.test(fs.readFileSync('./js/sgadd-postpartido.js', 'utf8')));
 
 console.log('\n' + '─'.repeat(70));
