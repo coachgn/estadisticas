@@ -1890,3 +1890,23 @@ motivo = CANASTA|LIBRE|TECNICA|CUARTO|ARRANQUE|SEGUIDA|SIN
 - **Tres tiles**, una **tira por partido** (arriba lo nuestro, abajo lo que nos frenó: lleno = bache, hueco = ráfaga del rival; escala común, con suplementario), las dos frases y **«Para el video»** (frenos: baches, fuertes, puntos; despegar: fuertes, puntos, orden en que pasó; 3 fichas a la vista por columna y el resto en un `<details>`). Cada ficha: parcial y reloj, la causa que más puntos dio, siempre, sobre el total del parcial (un motivo suelto que sume más va después), nuestro quinteto con más tiempo en el tramo y quién lo cortó.
 - **Sin dato** (sin play-by-play, sin `baches`, roto o sin `cons:1`): el partido se nombra y no cuenta como cero, y tiles, columna vacía y nota hablan solo de los partidos con dato; si ninguno tiene dato, la card no aparece.
 - **Solo clases `.ci-*`** y sin scripts: se guarda como foto y se imprime en el servidor con `CIN.CSS`; en A4, hasta 8 parciales la card no se parte. Los informes ya sellados no cambian.
+
+## 197 · CON QUIÉN SE GANÓ Y CON QUIÉN SE PERDIÓ (2026-12-30)
+
+Card del post-partido de las categorías con play-by-play, entre Momentum/baches y Rotaciones: qué grupo construyó o perdió la diferencia, por qué lado y cuándo. `js/sgadd-conquien.js` (motor PURO arriba, vista y `manejar` al pie); `sgadd-pbp.js` la monta como `partido-conquien` y la atiende desde los handlers de `activar`. Test: `test-conquien.js`. Assets `?v=425`.
+
+**Los números**
+- Puntos y posesiones: columnas [7..10] del tramo (punto 188). **Sin ellas no hay card**: [4]/[5] no cierra por los libres tras un cambio y hasta cambia de signo.
+- Triples, dobles y libres: los saltos de `linea` **repartidos en orden**, no por reloj (en el segundo de un cambio la canasta puede ser del quinteto que sale). Cada tramo consume hasta sumar su `pf` y su `pc`; si un lado no cierra, ese lado va con «—». Invariante: 3·T + 2·D + libres = puntos.
+- **Sin la cancha entera no hay card:** cinco propios en cada tramo, sin huecos, 40 minutos o más, puntos que cierren con el resultado y `quintetos` no nulo.
+
+**Reglas**
+- Botones «Mejor parcial» y «Peor parcial»: parejas con ≥ 8 minutos juntos y ≥ 10 posesiones por lado; empate, la de más minutos. Con una sola pareja posible, un botón.
+- Menos de 5 minutos o de 10 posesiones: juntos, «alcanza para ver qué pasó, no por qué»; en el resto, «no alcanza para comparar».
+- Porqué, con la mejora de ataque y de defensa cada 100 posesiones (positivo = mejor con ellos): un lado se señala desde 15; si el otro va en contra por 8 o más, se nombran los dos en sentidos opuestos; opuestos entre 8 y 15, «un lado mejoró y el otro empeoró, pero poco»; sin ningún lado en 15, «parecido» o, si la suma llega a 15, «ningún lado solo lo explica».
+- **Guarda del ritmo:** si lo que se señala va contra el parcial por minuto, no se señala ningún lado. Medido sobre 687 partidos y 125.220 selecciones: frena 680 frases y quedan 0 contradicciones. 5 partidos tienen un lado sin tiros.
+- Cada 100 posesiones: «—» con menos de 10. Las barras de los dos paneles comparten escala.
+- Con 5 elegidos, el resto queda `aria-disabled` y atenuado.
+- Sin ranking de jugadores, sin +/- individual, sin titularidad. Cómo leerla va en el `?`, no en la card.
+
+La selección (hasta 5) vive en memoria por equipo y partido. En el PDF sale con la selección actual, sin chips, botones ni `?` y con el verde y el rojo del parcial; sin nadie elegido no sale.
