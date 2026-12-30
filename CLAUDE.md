@@ -57,7 +57,7 @@ node test-panelmaster.js   #  57 tests · la categoría que persiste, el reset y
 node test-manuales.js      # 175 tests · partidos sin box score: suman a la tabla, no a las métricas
 node test-tablero.js       #   67 tests · el tablero del Resumen en la cuenta: la ruta, identidad por HMAC, conflictos, pendientes y máquina compartida (punto 195)
 
-node test-responsive.js    # 166 tests · desborde, targets táctiles, modales, el papel, el PIE
+node test-responsive.js    # 170 tests · desborde, targets táctiles, modales, el papel, el PIE
                            #             el aviso de version y el diagnostico del pie
 node test-rankingpdf.js    # 112 tests · la quinta exportación: una tabla por CARD, con su orden
 node test-demo.js          # 130 tests · la demo publica: el snapshot anonimizado, el
@@ -435,7 +435,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=434`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=435`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
