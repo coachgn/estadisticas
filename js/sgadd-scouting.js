@@ -2622,9 +2622,7 @@ const SGADD_SCOUT = (function () {
       : SGADD_BUZON.enPlan(j['NOMBRES'], j['EQUIPO']);
   }
 
-  /* `sinBajas`: en un post-partido el daño se juzga sin mirar las bajas de HOY. */
-  function plantelDefensor(idx, claveAtacante, claveNuestro, sinBajas) {
-    const vale = sinBajas ? () => true : enPlan;
+  function plantelDefensor(idx, claveAtacante, claveNuestro) {
     const porEquipo = idx.liga.jugadoresPorEquipo;
     if (!porEquipo) return [];
     const atacante = idx.get(claveAtacante);
@@ -2634,13 +2632,13 @@ const SGADD_SCOUT = (function () {
       const e = idx.get(claveNuestro);
       const k = e ? e.clave : claveNuestro;
       if (k === claveAt) return [];   // el cruce degenerado nunca se sirve
-      return (porEquipo.get(k) || []).filter(vale);
+      return (porEquipo.get(k) || []).filter(enPlan);
     }
 
     return Array.from(porEquipo.keys())
       .filter(k => k !== claveAt && SGADD.esEquipoPropio(k))
       .reduce((acc, k) => acc.concat(porEquipo.get(k) || []), [])
-      .filter(vale);
+      .filter(enPlan);
   }
 
   /**
@@ -2668,11 +2666,11 @@ const SGADD_SCOUT = (function () {
    * terminan cortando en distinto lugar, y un jugador saldría en los dos
    * bloques o en ninguno.
    */
-  function plantelOrdenado(idx, clave, sinBajas) {
+  function plantelOrdenado(idx, clave) {
     const e = idx.get(clave);
     if (!e) return [];
     return (idx.liga.jugadoresPorEquipo.get(e.clave) || [])
-      .filter(sinBajas ? () => true : enPlan)
+      .filter(enPlan)
       .slice()
       .sort((a, b) => (nn(b['MIN']) || 0) - (nn(a['MIN']) || 0));
   }
@@ -2683,7 +2681,7 @@ const SGADD_SCOUT = (function () {
     const n = limite || TOP_JUGADORES;
     const o = opciones || {};
 
-    const plantel = plantelOrdenado(idx, e.clave, o.sinBajas);
+    const plantel = plantelOrdenado(idx, e.clave);
     const elegidos = plantel.slice(0, n);
     if (!elegidos.length) return null;
 
@@ -2740,7 +2738,7 @@ const SGADD_SCOUT = (function () {
        El texto se agrega SOLO al `detalle`. El `titulo` en mayúsculas es
        la firma del DT y sigue siendo lo único editable.
        ------------------------------------------------------------------ */
-    const nuestroPlantel = plantelDefensor(idx, e.clave, o.claveNuestro, o.sinBajas);
+    const nuestroPlantel = plantelDefensor(idx, e.clave, o.claveNuestro);
     const plan = generarPlanDefensivoColectivo(filas, nuestroPlantel);
 
     /* La carga se reparte sobre las filas ordenadas por minutos, que ya es

@@ -994,19 +994,19 @@ const SGADD_PARTIDO = (function () {
   /**
    * «Los que más dañaron»: se eligen por DAÑO, no por consigna. Los máximos
    * goleadores de la noche (10 o más) entran siempre; el resto de los 3 lugares,
-   * por puntos sobre su promedio previo (4 o más, o ✗). `estado`: 'no' ✗,
-   * 'parcial' ~, 'info' sin marca. PURA.
+   * por puntos sobre su promedio previo (4 o más). `estado` sale SOLO de los
+   * puntos: 'no' ✗, 'parcial' ~, 'info' sin marca. PURA.
    */
   function danioDeLaNoche(noche) {
     const todos = (noche || []).map((m) => {
       const previo = typeof m.pre.pts === 'number', pts = m.real.pts;
       const delta = previo ? pts - m.pre.pts : null;
-      const estado = m.consigna === 'no' || (previo && pts >= m.pre.pts + 6 && pts >= 10) ? 'no' : (previo && delta > 0 ? 'parcial' : 'info');
+      const estado = previo && pts >= m.pre.pts + 6 && pts >= 10 ? 'no' : (previo && delta > 0 ? 'parcial' : 'info');
       return Object.assign({}, m, { delta: delta, estado: estado });
     });
     const max = todos.reduce((a, m) => Math.max(a, m.real.pts), 0);
     const goleadores = max >= 10 ? todos.filter(m => m.real.pts === max) : [];
-    const resto = todos.filter(m => goleadores.indexOf(m) < 0 && m.delta > 0 && (m.delta >= 4 || m.estado === 'no'))
+    const resto = todos.filter(m => goleadores.indexOf(m) < 0 && m.delta >= 4)
       .sort((x, y) => y.delta - x.delta)
       .slice(0, Math.max(0, 3 - goleadores.length));
     return goleadores.concat(resto).sort((x, y) => y.real.pts - x.real.pts || (y.delta || 0) - (x.delta || 0));
@@ -1189,34 +1189,22 @@ const SGADD_PARTIDO = (function () {
       return { id: t.id, titulo: t.titulo, texto: t.texto, estado };
     });
 
-    /* EL DAÑO CONTRA EL PLAN: los que se le escaparon a su consigna, por los
-       puntos que hicieron por encima de su promedio previo. Sale de los que
-       JUGARON esa noche (todo el box rival) y no mira las bajas marcadas HOY:
-       si no, el goleador de la noche desaparece según cuándo se abra. */
-    let jd = null;
-    try { jd = S.jugadoresClave(idxPre, kR, null, { claveNuestro: kP, sinBajas: true }); } catch (e) { jd = null; }
-    if (!jd || !jd.filas || !jd.filas.length) {
-      try { jd = S.jugadoresClave(idx, kR, null, { claveNuestro: kP, sinBajas: true }); } catch (e) { jd = null; }
-    }
-    const consignas = (jd && jd.plan) || {};
-    const consigna = (k) => ['intocables', 'focos', 'cristal', 'fuentes'].find(g => (consignas[g] || []).some(x => x.clave === k));
-    const GRUPO_DE = { intocables: 'intocable', focos: 'foco', cristal: 'cristal', fuentes: 'fuente' };
-    const fichas = new Map(((jd && jd.filas) || []).map(f => [SGADD.clavePersona(f.nombre), f]));
+    /* EL DAÑO CONTRA EL PLAN: sale de los que JUGARON esa noche (todo el box
+       rival) contra su promedio previo, sin mirar las bajas marcadas HOY: si no,
+       el goleador de la noche desaparece según cuándo se abra. La consigna es
+       solo texto, y solo la que el entrenador VIO en las marcas. */
     const porEquipo = idxPre.liga && idxPre.liga.jugadoresPorEquipo;
     const previos = new Map(((porEquipo && porEquipo.get(rPre.clave || kR)) || [])
       .map(j => [SGADD.clavePersona(SGADD.texto(j['NOMBRES'])), j]));
+    const consignas = new Map(marcas.map(m => [SGADD.clavePersona(m.nombre), m.grupo]));
     const noche = (lr.box || []).filter(b => nz(b, 'MIN') > 0).map((b) => {
       const nombre = SGADD.texto(b['NOMBRES']), ck = SGADD.clavePersona(nombre);
-      const f = fichas.get(ck), j = previos.get(ck);
-      const p = f ? (f.perfil || {}) : { pts: j && typeof j['PTS'] === 'number' ? j['PTS'] : undefined };
-      const pre = { pts: p.pts, ppp: p.ppp, t3i: p.t3i, ro: p.ro, t1i: p.t1i };
-      const grupo = f ? (GRUPO_DE[consigna(f.clave)] || null) : null;
-      const v = evaluar(grupo, pre, b);
-      return { nombre: nombre, grupo: grupo, pre: pre, real: v.real, consigna: grupo ? v.estado : null, resultado: v.txt };
+      const j = previos.get(ck);
+      return { nombre: nombre, grupo: consignas.get(ck) || null,
+        pre: { pts: j && typeof j['PTS'] === 'number' ? j['PTS'] : undefined },
+        real: { pts: nz(b, 'PTS'), t3c: nz(b, 'T3C'), t3i: nz(b, 'T3I'), min: nz(b, 'MIN') } };
     });
-    /* La etiqueta, solo si es la consigna que el entrenador VIO en las marcas. */
-    const vista = new Map(marcas.map(m => [SGADD.clavePersona(m.nombre), m.grupo]));
-    const danio = danioDeLaNoche(noche).map(m => Object.assign(m, { grupo: m.grupo && vista.get(SGADD.clavePersona(m.nombre)) === m.grupo ? m.grupo : null }));
+    const danio = danioDeLaNoche(noche);
 
     const cuenta = (l) => ({ ok: l.filter(x => x.estado === 'ok').length, no: l.filter(x => x.estado === 'no').length, parcial: l.filter(x => x.estado === 'parcial').length });
     return {

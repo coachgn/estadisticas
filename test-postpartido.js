@@ -324,23 +324,25 @@ check('no se elogia ni se corrige al revés de los números', !fallas.elogio, fa
 bloque('LOS QUE MÁS DAÑARON (por daño, no por consigna)');
 {
   const D = global.SGADD_PARTIDO.danioDeLaNoche;
-  const j = (nombre, pre, pts, consigna, grupo, extra) => ({ nombre: nombre, grupo: grupo || null, consigna: consigna || null, pre: { pts: pre }, real: Object.assign({ pts: pts }, extra) });
+  const j = (nombre, pre, pts, grupo, extra) => ({ nombre: nombre, grupo: grupo || null, pre: { pts: pre }, real: Object.assign({ pts: pts }, extra) });
   const de = (l, n) => D(l).find(m => m.nombre === n);
-  check('el de box-out sin rebotes con 26 (previo 10,3) entra con ✗', (de([j('A', 10.3, 26, 'ok', 'cristal', { ro: 0 }), j('B', 8, 15)], 'A') || {}).estado === 'no');
-  check('el que no se suelta con 40 y 0 triples, también', (de([j('A', 12, 40, 'ok', 'intocable', { t3c: 0 })], 'A') || {}).estado === 'no');
+  check('el de box-out sin rebotes con 26 (previo 10,3) entra con ✗', (de([j('A', 10.3, 26, 'cristal', { ro: 0 }), j('B', 8, 15)], 'A') || {}).estado === 'no');
+  check('el que no se suelta con 40 y 0 triples, también', (de([j('A', 12, 40, 'intocable', { t3c: 0 })], 'A') || {}).estado === 'no');
   const deb = de([j('DEB', undefined, 20), j('B', 8, 15)], 'DEB');
   check('el debutante goleador entra sin marca', deb && deb.estado === 'info' && deb.delta === null);
   check('el goleador por debajo de su promedio entra sin marca', (de([j('A', 25, 18), j('B', 8, 15)], 'A') || {}).estado === 'info');
   const emp = D([j('A', 20, 22), j('B', 25, 22), j('C', 2, 15), j('E', 2, 12)]);
   check('empate de goleadores: los dos, y un lugar más por delta', emp.map(m => m.nombre).join() === 'A,B,C', emp.map(m => m.nombre).join());
-  check('el resto pide 4 puntos sobre lo suyo o ✗', D([j('TOP', 10, 30), j('B', 8, 11), j('C', 8, 8)]).length === 1
-    && D([j('TOP', 10, 30), j('B', 8, 11, 'no', 'intocable')]).length === 2);
+  check('el resto pide 4 puntos sobre lo suyo, con consigna o sin ella', D([j('TOP', 10, 30), j('B', 8, 11, 'intocable'), j('C', 8, 8)]).length === 1
+    && D([j('TOP', 10, 30), j('B', 8, 12)]).length === 2);
+  check('la marca sale solo de los puntos: ✗ desde previo+6 y 10, ~ por encima, nada si no', (de([j('A', 20, 25, 'intocable')], 'A') || {}).estado === 'parcial'
+    && (de([j('A', 4, 10)], 'A') || {}).estado === 'no' && (de([j('A', 3, 9), j('B', 0, 20)], 'A') || {}).estado === 'parcial' && (de([j('A', 25, 25, 'intocable')], 'A') || {}).estado === 'info');
   check('ordenados por puntos de la noche', D([j('A', 1, 9), j('B', 25, 28), j('C', 1, 14)]).map(m => m.nombre).join() === 'B,C,A');
   check('con menos de 10 el goleador no entra solo por serlo', D([j('A', 9, 9)]).length === 0);
   let falla = 0;
   for (let n = 0; n < 3000; n++) {
     const l = [];
-    for (let i = 0, t = azar(1, 12); i < t; i++) l.push(j('J' + i, azar(0, 3) ? azar(0, 250) / 10 : undefined, azar(0, 35), ['ok', 'no', 'parcial', null][azar(0, 3)]));
+    for (let i = 0, t = azar(1, 12); i < t; i++) l.push(j('J' + i, azar(0, 3) ? azar(0, 250) / 10 : undefined, azar(0, 35)));
     const max = Math.max.apply(null, l.map(m => m.real.pts)), r_ = D(l), tops = l.filter(m => m.real.pts === max).length;
     if (max >= 10 && !l.filter(m => m.real.pts === max).every(m => r_.some(x => x.nombre === m.nombre))) falla++;
     if (r_.length > Math.max(3, tops) || r_.some(m => m.estado === 'ok')) falla++;
@@ -402,9 +404,10 @@ check('en el papel los bloques se pueden partir y las cards no', /\.pp-det \{ br
 {
   const reglas = index.match(/^\s*\.pp-nav\b[^{]*\{[^}]*\}/gm) || [];
   const barra = reglas.filter(x => /^\s*\.pp-nav\s*\{/.test(x));
-  check('la barra de navegación no tiene contenedor: sin fondo ni sombra ni padding lateral', barra.length >= 1
-    && barra.every(x => !/background(-color)?:(?!\s*transparent)|box-shadow|padding:\s*\S+\s+[1-9]/.test(x)), barra.join(' '));
-  check('los huecos de la barra no tapan clics y los botones siguen opacos', /pointer-events: none/.test(barra[0]) && /\.pp-nav button \{[^}]*pointer-events: auto[^}]*background: #141414/.test(index));
+  const card = (/^\s*\.card \{ background: (#[0-9a-f]+)/m.exec(index) || [])[1];
+  check('la barra de navegación tiene el mismo fondo que .card: no se distingue un contenedor', !!card && barra.length >= 1
+    && barra.every(x => !/background/.test(x) || x.indexOf('background: ' + card + ';') > 0) && barra[0].indexOf('background: ' + card + ';') > 0, barra.join(' '));
+  check('tapa la franja de arriba y no deja pasar clics', /padding: 10px 0/.test(barra[0]) && !reglas.some(x => /pointer-events/.test(x)));
 }
 check('la navegación no va al papel y no toca el hash', /class="pp-nav" data-no-print/.test(conTodo.html) && !/location\.hash\s*=/.test(fs.readFileSync('./js/sgadd-postpartido.js', 'utf8')));
 

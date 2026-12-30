@@ -1709,7 +1709,7 @@ check('y también en el respaldo por esEquipoPropio',
 check('sin el módulo de estados entran todos, como antes',
   S.plantelDefensor(idx, 'ATENAS A', 'PLATENSE A').length === platense.length);
 check('plantelOrdenado y plantelDefensor usan el MISMO criterio (una sola función)',
-  /function plantelOrdenado[\s\S]{0,200}\.filter\(sinBajas \? \(\) => true : enPlan\)/.test(fuenteCruce)
+  /function plantelOrdenado[\s\S]{0,200}\.filter\(enPlan\)/.test(fuenteCruce)
   && (fuenteCruce.match(/SGADD_BUZON\.enPlan\(/g) || []).length === 1);
 
 /* =====================================================================

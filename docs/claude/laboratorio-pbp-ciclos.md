@@ -1939,6 +1939,6 @@ Segunda vuelta (revisión y prueba con partidos reales):
 - **Fuera de lo habitual**: PTS, RT, AST, PR, PP (`otras` en `desviosLado`); PLAYS solo si no hay otra. Una escala por dato para los dos equipos; sin rivales atípicos, sus 3 goleadores.
 - **Ráfagas y baches como tarjetas** (`.pp-pasos`) solo en el post-partido (`bachesHtml(..., { pasos: true })`); en Ciclos quedan como estaban.
 - **«Fuera de lo habitual»:** PTS, RT y AST primero; PR/PP y PLAYS solo completan hasta 3. Diferencia mínima con el promedio: PTS 4, RT 3, AST 2, PR/PP 3.
-- **«Los que más dañaron»** se elige por DAÑO, no por consigna (`danioDeLaNoche`): todos los que jugaron esa noche; el máximo goleador (10 o más) siempre, el resto por puntos sobre su promedio previo; nunca ✓, y la consigna se nombra solo si es la que mostraron las marcas. No mira las bajas de la campana.
+- **«Los que más dañaron»** se elige por DAÑO, no por consigna (`danioDeLaNoche`): todos los que jugaron esa noche; el máximo goleador (10 o más) siempre, el resto por 4 puntos o más sobre su promedio previo. La marca sale solo de los puntos (✗ desde previo+6 y 10, ~ por encima, sin marca si no; nunca ✓) y la consigna es solo texto, la que mostraron las marcas. No mira las bajas de la campana.
 - **Repintado:** si la campana sincroniza, `foto()`/`restaurar()` conservan todos los desplegables (también los anidados) y el scroll del mismo partido, sin mover al que ya se movió.
-- **La barra de navegación no tiene contenedor** (fondo transparente; solo los botones son opacos y reciben clics).
+- **La barra de navegación no se ve como contenedor**: fondo igual al de `.card` (`#141414`), que al quedar fija tapa el texto de atrás.
