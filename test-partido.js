@@ -224,8 +224,9 @@ check('los box scores abren la segunda hoja',
    los dos equipos queda sin su gráfico al lado del otro. */
 check('el perfil de tiro no se parte entre hojas',
   /modo-partido-print #perfilTiro \{[^}]*page-break-inside: avoid/.test(htmlPartido));
-check('y sus dos gráficos van lado a lado en el papel',
-  /modo-partido-print #perfilTiro > \.grid \{[^}]*grid-template-columns: *1fr 1fr !important/.test(htmlPartido));
+/* Desde el punto 198 son barras con la misma escala, los dos equipos juntos. */
+check('y los dos equipos van en barras, con una sola escala',
+  /SGADD_POSTPARTIDO\.perfilTiroHtml/.test(equiposJs) && !/chTiro/.test(equiposJs));
 
 /* Con 14 columnas, media hoja no alcanza: la tabla de la derecha llegaba a
    882px sobre un área de página que termina en 718 y Chromium no imprimía
@@ -498,9 +499,63 @@ console.log('─'.repeat(70));
   const mg = plan.filas.find(f => f.bloque === 'margen');
   check('el margen trae previsto, real y tono', mg && typeof mg.datos.antes === 'number' && typeof mg.datos.real === 'number' && TONOS.indexOf(mg.datos.tono) !== -1);
   check('cada volumen trae su tono y su rótulo corto', plan.filas.filter(f => f.bloque === 'volumen').every(f => f.datos.items.every(i => TONOS.indexOf(i.tono) !== -1 && i.corto)));
-  check('el top de daño son a lo sumo 3, primero los que no cumplieron', plan.danio.length <= 3
-    && plan.danio.every((m, i, l) => !i || !(m.estado === 'no' && l[i - 1].estado !== 'no')));
+  check('el top de daño va por puntos de la noche y trae al máximo goleador rival', plan.danio.every((m, i, l) => !i || l[i - 1].real.pts >= m.real.pts)
+    && plan.danio.some(m => m.real.pts === Math.max.apply(null, lr.box.map(b => b.PTS || 0))));
   check('cada uno del top de daño trae sus puntos y su promedio previo', plan.danio.every(m => m.real && typeof m.real.pts === 'number'));
+
+  /* «Es el que más daño hizo», a lo sumo de uno. */
+  {
+    let max = 0, listas = 0;
+    e1.partidos.forEach((x) => {
+      const d = full.partido(x.__id); if (!d) return;
+      d.lados.forEach((l) => {
+        const a = P.analizar(full, d, l), v = (a && a.recomendacion && a.recomendacion.vigilar) || [];
+        if (v.filter(t => /sobre su promedio/.test(t)).length > 1) listas++;
+        max = Math.max(max, v.filter(t => /Es el que más daño hizo/.test(t)).length);
+      });
+    });
+    check('«Es el que más daño hizo» se dice de uno solo', max === 1 && listas > 0, max + ' · listas con varios: ' + listas);
+  }
+
+  /* Sin historial del rival en el índice previo, el promedio es el de temporada y se dice. */
+  {
+    const k = pre.get(lr.equipo.clave).clave, mapa = pre.liga.jugadoresPorEquipo, guardado = mapa.get(k);
+    const deTodo = full.liga.jugadoresPorEquipo.get(full.get(lr.equipo.clave).clave);
+    const nk = (j) => SGADD.clavePersona(SGADD.texto(j['NOMBRES']));
+    const top = lr.box.slice().sort((a, b) => (b.PTS || 0) - (a.PTS || 0))[0];
+    const fila = deTodo.find(j => nk(j) === SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    const corta = Object.assign({}, fila, { PJ: (fila.PJ || 2) - 1, PTS: 99 });
+    mapa.delete(k); deTodo.push(corta);
+    const x = P.planContraRealidad(pre, full, lp, lr);
+    mapa.set(k, guardado); deTodo.pop();
+    const m = x.danio.find(d => SGADD.clavePersona(d.nombre) === SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    check('sin historial: usa el promedio de temporada y lo marca', x.danioConTemporada === true && m && typeof m.pre.pts === 'number', m && m.pre);
+    check('con dos filas del mismo jugador manda la de más PJ, no la última', m && m.pre.pts === fila.PTS, m && [m.pre.pts, fila.PTS]);
+    check('con historial no se marca como temporada', plan.danioConTemporada === false);
+    const falta = guardado.filter(j => nk(j) !== SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    mapa.set(k, falta);
+    const y = P.planContraRealidad(pre, full, lp, lr);
+    mapa.set(k, guardado);
+    const n = y.danio.find(d => SGADD.clavePersona(d.nombre) === SGADD.clavePersona(SGADD.texto(top['NOMBRES'])));
+    check('si el previo trae rivales y falta uno, ese sigue sin promedio', y.danioConTemporada === false && n && n.pre.pts === undefined, n && n.pre);
+  }
+
+  /* El daño sale de los que jugaron: las bajas marcadas HOY no lo cambian. */
+  {
+    const plantel = (pre.liga.jugadoresPorEquipo.get(pre.get(lr.equipo.clave).clave) || []).slice().sort((x, y) => (y['MIN'] || 0) - (x['MIN'] || 0));
+    const bajas = plantel.slice(0, 3).map(j => SGADD.texto(j['NOMBRES']));
+    /* El que queda FUERA de los 8 con más minutos hace 40: tiene que aparecer igual. */
+    const fuera8 = plantel.slice(8).find(j => lr.box.some(b => SGADD.clavePersona(SGADD.texto(b['NOMBRES'])) === SGADD.clavePersona(SGADD.texto(j['NOMBRES']))));
+    const goleador = fuera8 ? SGADD.clavePersona(SGADD.texto(fuera8['NOMBRES'])) : SGADD.clavePersona(bajas[0]);
+    const lr2 = Object.assign({}, lr, { box: lr.box.map(b => SGADD.clavePersona(SGADD.texto(b['NOMBRES'])) === goleador ? Object.assign({}, b, { PTS: 40, MIN: 30, T3C: 8, T3I: 10 }) : b) });
+    const conBuzon = (fn) => { global.SGADD_BUZON = { enPlan: fn, estadoDe: () => ({ id: 'ACTIVO' }) }; try { return P.planContraRealidad(pre, full, lp, lr2); } finally { delete global.SGADD_BUZON; } };
+    const todos = conBuzon(() => true), sinTres = conBuzon(n => bajas.indexOf(SGADD.texto(n)) < 0);
+    const firma = (x) => x.danio.map(m => m.nombre + ':' + m.estado + ':' + m.real.pts).join(' | ');
+    check('la consigna que se nombra es la que se vio en las marcas', [todos, sinTres].every(x => x.danio.every(m => !m.grupo || x.marcas.some(k => k.nombre === m.nombre && k.grupo === m.grupo))));
+    check('el daño es el mismo con y sin las bajas de la campana', firma(todos) === firma(sinTres), firma(todos) + '  ///  ' + firma(sinTres));
+    check('el que hizo 40 está en el daño aunque hoy esté de baja o fuera de los 8', sinTres.danio.some(m => SGADD.clavePersona(m.nombre) === goleador), firma(sinTres));
+    check('el que no jugó no está en el daño', sinTres.danio.every(m => m.real.min > 0));
+  }
 
   /* v333 · el radar del partido: ocho ejes, escala fija, DRTG y TOV% invertidos. */
   const rd = P.radarPartido(lp, lr, aD);
@@ -523,14 +578,28 @@ console.log('─'.repeat(70));
   const src = fs.readFileSync('./js/sgadd-equipos.js', 'utf8');
   const html = fs.readFileSync('./index.html', 'utf8');
   const bloque = src.slice(src.indexOf('const planHtml = (() => {'), src.indexOf('/* Los focos a sostener'));
-  check('la card del plan no lleva tablas: es una grilla de mosaicos (plan-g / plan-t)', !/<table/.test(bloque) && /plan-g/.test(bloque) && /plan-t/.test(bloque));
-  check('el número de la noche lleva tono Y glifo (nunca solo color)', /rend-t-\$\{tono\}/.test(bloque) && /GLIFO\[tono\]/.test(bloque));
+  const vistaPlan = fs.readFileSync('./js/sgadd-postpartido.js', 'utf8');
+  check('la card del plan no lleva tablas: son dos columnas de filas (punto 198)', !/<table/.test(bloque) && /SGADD_POSTPARTIDO\.planHtml/.test(bloque) && /pp-p2/.test(vistaPlan));
+  check('cada fila lleva tono Y glifo con texto accesible (nunca solo color)', /ok: \['✓', 'Se cumplió'\]/.test(vistaPlan) && /aria-label="\$\{EST\[e\]\[1\]\}"/.test(vistaPlan));
   check('las frases quedan plegadas en «Ver el detalle»', /<details class="rend-detalle[^"]*"><summary>Ver el detalle/.test(bloque));
-  check('de las marcas solo va el top 3 de daño', /planReal\.danio/.test(bloque) && !/planReal\.marcas\.map/.test(bloque));
-  check('el CSS del mosaico existe', /\.plan-g \{/.test(html) && /\.plan-t \{/.test(html) && /\.plan-f b \{/.test(html));
-  check('el radar es SVG con los colores del escudo (CLUB.colorDeImagen) y se aclara para leerse', /function equiposRadarSvg/.test(src)
-    && /CLUB\.colorDeImagen/.test(src) && /aclararHastaLegible/.test(src));
-  check('si los dos colores se parecen, el rival pasa al color más lejano de una paleta', /equiposDistanciaColor\(p, r\) < 140/.test(src) && /'#f97316'/.test(src));
+  check('de las marcas solo va el top de daño', /planReal\.danio/.test(vistaPlan) && !/planReal\.marcas\.map/.test(bloque + vistaPlan));
+  check('el CSS de las dos columnas existe', /\.pp-p2 \{/.test(html) && /\.pp-pf \{/.test(html));
+  check('el radar y la barra usan los dos colores del post-partido, no los del escudo', /function equiposRadarSvg/.test(src)
+    && /fill:var\(--pp-n\);stroke:var\(--pp-n\)/.test(src) && /fill:var\(--pp-r\);stroke:var\(--pp-r\)/.test(src)
+    && /background:var\(--pp-n\)"><\/span><span style="width:\$\{r\}%;background:var\(--pp-r\)/.test(src)
+    && !/equiposColoresCruce|coloresCruce/.test(src.slice(src.indexOf('function equiposRadarSvg')))
+    && !/equiposColoresCruce/.test(fs.readFileSync('./js/sgadd-postpartido.js', 'utf8')));
+  {
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))).reduce((a_, v, i) => a_ + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const cr = (a_, b_) => (Math.max(lum(a_), lum(b_)) + 0.05) / (Math.min(lum(a_), lum(b_)) + 0.05);
+    const vars = [...html.matchAll(/#detallePartido \{ --pp-n: (#[0-9a-f]{6}); --pp-r: (#[0-9a-f]{6})/g)];
+    check('los números de la barra cumplen contraste AA en pantalla y papel', vars.length === 2
+      && vars.every((m, i) => [m[1], m[2]].every(x => cr(x, i ? '#ffffff' : '#141414') >= 4.5)), vars.map(m => m[1] + ' ' + m[2]).join(' | '));
+  }
+  check('factores y «con quién» también van en color de equipo', /pp-eq-barras > \.rend-barra:first-child \.rend-relleno \{ background: var\(--pp-n\)/.test(html)
+    && /\.cq-b-nos \{ background: var\(--pp-n/.test(html) && /\.cq-b-riv \{ background: var\(--pp-r/.test(html));
+  check('en el papel: «Detalle» no queda solo y cada equipo de quintetos va entero', /\.pp-dt0:has\(\+ \.pp-det\[data-pp-det="Box"\]\) \{ break-before: page/.test(html)
+    && /\.pbp-quintetos-lado \{ break-inside: avoid/.test(html));
   check('la barra de % de victoria sale de la proyección previa', /equiposBarraVictoria\(dec\.proyeccion\.probPropio/.test(src) && /\.barra-victoria-b \{/.test(html));
   check('el radar viejo de Chart.js (chRadarPartido) ya no está', !/chRadarPartido/.test(src));
 }

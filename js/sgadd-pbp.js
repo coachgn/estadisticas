@@ -1644,7 +1644,9 @@ const SGADD_PBP = (function () {
    * verde arriba de cero (ganaba el propio) y rojo abajo. SVG puro: sale
    * igual en pantalla y en el PDF, sin esperar a Chart.js.
    */
-  function momentumPartido(paq, pp, ctx) {
+  /* `opciones.sinGrafico`: en el post-partido la curva va arriba (punto 198)
+     y acá queda el resto, sin repetir el dibujo ni la línea de resumen. */
+  function momentumPartido(paq, pp, ctx, opciones) {
     if (!pp || !pp.linea || pp.linea.length < 2) return vacio('Sin play-by-play validado de este partido: no hay evolución del marcador.');
     const linea = pp.linea;
     const fin = Math.max(2400, linea[linea.length - 1][0]);
@@ -1681,6 +1683,10 @@ const SGADD_PBP = (function () {
     }
     const min = (sg) => Math.round(sg / 60);
     const carril = carrilBaches(pp, x, W, M);
+    if (opciones && opciones.sinGrafico) {
+      const resto = quiebresHtml(paq, pp, ctx) + bachesHtml(paq, pp, ctx, { pasos: true });
+      return resto ? `<div class="pbp-bloque" data-pbp-listo="1">${resto}</div>` : '';
+    }
     return `<div class="pbp-bloque" data-pbp-listo="1">
       <svg class="momentum-svg" viewBox="0 0 ${W} ${H}" role="img"
         aria-label="Diferencia de puntos de ${esc(paq.equipo)} contra ${esc(pp.rival)} a lo largo del partido">
@@ -1722,6 +1728,13 @@ const SGADD_PBP = (function () {
     </div>`;
   }
 
+  /** La curva de ventaja del post-partido (punto 198); el dibujo es de `sgadd-postpartido.js`. */
+  function curvaPartido(paq, pp) {
+    const V = typeof SGADD_POSTPARTIDO !== 'undefined' ? SGADD_POSTPARTIDO : null;
+    if (!V || !pp || !pp.linea || pp.linea.length < 2) return vacio('Sin play-by-play validado de este partido: no hay curva.');
+    return V.curvaHtml(paq, pp, V.parcialesCurva(paq, pp));
+  }
+
   /**
    * Los quintetos del partido (punto 97): inicial, de cierre y clutch, de
    * los dos equipos. Salen del PBP (`partidosPbp[].quintetos`): el inicial
@@ -1742,20 +1755,29 @@ const SGADD_PBP = (function () {
       const d = n && n[1] !== '' && n[1] != null ? '#' + n[1] + ' ' : '';
       return `<li class="text-xs text-white leading-snug whitespace-nowrap" title="${esc(nombre)}">${esc(d + apellido(nombre))}</li>`;
     };
-    const cinco = (titulo, q, nota) => `<div>
+    /* Las fotos de los dos equipos (punto 198): foto de la liga o dorsal. */
+    const U = moduloUnidades();
+    const cara = (equipo) => (id) => {
+      const n = nombres[id];
+      const nombre = n ? n[0] : (paq.jugadores && paq.jugadores[id] ? paq.jugadores[id].n : id);
+      const d = n && n[1] !== '' && n[1] != null ? String(n[1]) : '';
+      return `<figure title="${esc(nombre)}">${U.avatarHtml(nombre, d, U.fotoDe(paq, id, equipo), '', String(nombre).trim().charAt(0).toUpperCase())}<figcaption>${esc((d ? '#' + d + ' ' : '') + apellido(nombre))}</figcaption></figure>`;
+    };
+    const lista = (ids, equipo) => U ? `<div class="pp-cinco">${ids.map(cara(equipo)).join('')}</div>` : `<ul class="mb-1">${ids.map(jug).join('')}</ul>`;
+    const cinco = (titulo, q, nota, equipo) => `<div>
         ${subtitulo(titulo)}
-        ${q ? `<ul class="mb-1">${q.ids.map(jug).join('')}</ul>
+        ${q ? `${lista(q.ids, equipo)}
           <p class="text-[10px] font-mono dato-sec">+/- <span class="${tonoMM(q.mm)}">${signo(q.mm, 0)}</span> · ${num(q.min)}' juntos${nota ? ' · ' + nota : ''}</p>`
           : '<p class="text-[11px] text-muted">Sin dato.</p>'}
       </div>`;
-    const lado = (rotulo, q) => {
+    const lado = (rotulo, q, equipo) => {
       const mismo = q.inicial && q.cierre && q.inicial.ids.slice().sort().join() === q.cierre.ids.slice().sort().join();
       const c = q.clutch;
       const clutch = c ? `<div>
           ${subtitulo('Clutch · ' + num(c.min) + "'")}
           <p class="text-xs text-ink mb-1">Parcial <b class="font-mono ${tonoMM(c.favor - c.contra)}">${c.favor}-${c.contra}</b></p>
           ${c.quinteto ? `<p class="text-[10px] uppercase tracking-wider text-muted mt-1">Quinteto con más minutos</p>
-            <ul class="mb-1">${c.quinteto.ids.map(jug).join('')}</ul>
+            ${lista(c.quinteto.ids, equipo)}
             <p class="text-[10px] font-mono dato-sec">+/- <span class="${tonoMM(c.quinteto.mm)}">${signo(c.quinteto.mm, 0)}</span> · ${num(c.quinteto.min)}'</p>` : ''}
           ${(c.jugadores || []).length ? `<p class="text-[10px] uppercase tracking-wider text-muted mt-2">Quién decidió</p>
             <ul>${c.jugadores.map(x => `<li class="text-[11px] text-ink leading-snug">${esc(apellido((nombres[x.id] || [x.id])[0]))}
@@ -1764,16 +1786,16 @@ const SGADD_PBP = (function () {
         : `<div>${subtitulo('Clutch')}<p class="text-[11px] text-muted">No hubo: el partido no llegó a los últimos 5' con 5 puntos o menos.</p></div>`;
       return `<div class="pbp-quintetos-lado">
         <p class="text-[11px] uppercase tracking-wider font-display text-accent mb-2">${esc(rotulo)}</p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          ${cinco('Quinteto inicial', q.inicial)}
-          ${cinco('Quinteto de cierre', q.cierre, mismo ? 'el mismo que arrancó' : '')}
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          ${cinco('Quinteto inicial', q.inicial, '', equipo)}
+          ${cinco('Quinteto de cierre', q.cierre, mismo ? 'el mismo que arrancó' : '', equipo)}
           ${clutch}
         </div>
       </div>`;
     };
-    return `<div class="pbp-bloque grid grid-cols-1 xl:grid-cols-2 gap-5" data-pbp-listo="1">
-      ${lado(paq.equipo, pp.quintetos.favor)}
-      ${lado(pp.rival, pp.quintetos.contra)}
+    return `<div class="pbp-bloque grid grid-cols-1 gap-5" data-pbp-listo="1">
+      ${lado(paq.equipo, pp.quintetos.favor, paq.equipo)}
+      ${lado(pp.rival, pp.quintetos.contra, pp.rival)}
     </div>
     <p class="text-[11px] dato-sec mt-2 leading-snug">Del play-by-play oficial. <b>+/-</b>: diferencia de puntos con esos cinco juntos en
       cancha en todo el partido. Cierre: los cinco en cancha al final. Clutch: últimos 5 minutos del 4.º cuarto o de un suplementario con
@@ -2145,7 +2167,10 @@ const SGADD_PBP = (function () {
       <p class="text-[10px] font-mono dato-sec">${n} ${n === 1 ? 'tiro ubicado' : 'tiros ubicados'} · ○ ${c} · ✕ ${n - c}</p>`;
   }
 
-  function bachesHtml(paq, pp, ctx) {
+  /* `opciones.pasos` (post-partido, punto 198): cada jugada es una tarjetita con
+     los puntos que dejó en grande. Sin la opción (Ciclos) se ve como siempre. */
+  function bachesHtml(paq, pp, ctx, opciones) {
+    const pasos = !!(opciones && opciones.pasos);
     const b = bachesDe(pp);
     if (!b) return '';
     const quien = (k) => (k >= 0 && (pp.ids || [])[k] != null ? esc(etiquetaJ(paq, pp, k)) : 'sin jugador');
@@ -2286,7 +2311,7 @@ const SGADD_PBP = (function () {
         que = [tapa, c.tap && f[0] !== 'TT' ? 'tapa de ' + quien(c.r2) : null,
           c.r >= 0 ? 'rebote de ' + quien(c.r) : (c.sig === 'RO' ? 'rebote ofensivo nuestro' : null)].filter(Boolean).join(', ');
       }
-      return tirador(f[1]) + ' · ' + que + ' → ' + loQueSiguio(t, c, 'sin puntos');
+      return [tirador(f[1]) + ' · ' + que, loQueSiguio(t, c, 'sin puntos')];
     };
     /* Ráfaga nuestra, el espejo: qué hicimos sobre cada ataque suyo y qué dio. */
     const accionSuya = (t, f) => {
@@ -2301,7 +2326,7 @@ const SGADD_PBP = (function () {
         if (c.r >= 0) que = (c.tap ? 'Tapa de ' + quien(c.r2) + ' y rebote' : 'Rebote') + ' de ' + quien(c.r) + ' tras ' + suyo;
         else que = (c.tap ? 'Tapa de ' + quien(c.r2) + ' · ' : '') + mayuscula(suyo) + (c.sig === 'RO' ? ', rebote ofensivo de ellos' : '');
       }
-      return que + ' → ' + loQueSiguio(t, c, 'no convertimos');
+      return [que, loQueSiguio(t, c, 'no convertimos')];
     };
     const renglon = (x, extra) => `<li class="bache-accion text-[11px] text-ink"${extra || ''}>${x}</li>`;
     /* Lo que no es consecuencia de ningún error, con su porqué. */
@@ -2318,6 +2343,10 @@ const SGADD_PBP = (function () {
       if (motivo === 'SEGUIDA') return rival ? 'Otra anotación seguida nuestra' : 'Otra anotación seguida de ellos';
       return { TECNICA: 'Libre de técnica', CUARTO: 'Arranque del cuarto', ARRANQUE: 'Arranque del partido', SIN: 'Sin una acción atribuible' }[motivo];
     };
+    /* Verde lo que sumamos nosotros, rojo lo del rival, gris lo que no dejó puntos. */
+    const fila = (t, que, como, pts, extra) => (pasos
+      ? `<li class="bache-accion pp-paso ${pts ? (t.lado === 'rival' ? 'pp-fav' : 'pp-con') : 'pp-cero'}"${extra}><b>${pts ? '+' + pts : '0'}</b><span>${que}</span><em>${como}</em></li>`
+      : renglon(que + ' → ' + como, extra));
     /* Las filas en el orden en que pasaron: cada suelto, antes del final que le sigue. */
     const enOrden = (t, accion) => {
       const filas = [];
@@ -2328,10 +2357,10 @@ const SGADD_PBP = (function () {
           if (!juntos.has(clave)) juntos.set(clave, { v, p: [] });
           juntos.get(clave).p.push(v[0]);
         });
-        juntos.forEach(({ v, p }) => filas.push(renglon(porQue(t, v) + ' → ' + loAnotado(t, p), ' data-suelto="' + v[1] + '"')));
-        if (n < t.fin.length) filas.push(renglon(accion(t, t.fin[n])));
+        juntos.forEach(({ v, p }) => filas.push(fila(t, porQue(t, v), loAnotado(t, p), puntosDe(t, p), ' data-suelto="' + v[1] + '"')));
+        if (n < t.fin.length) { const [que, como] = accion(t, t.fin[n]); filas.push(fila(t, que, como, puntosDe(t, t.fin[n][3].p), '')); }
       }
-      return `<ul class="bache-acciones mt-1">${filas.join('')}</ul>`;
+      return pasos ? `<ol class="bache-acciones pp-pasos mt-1">${filas.join('')}</ol>` : `<ul class="bache-acciones mt-1">${filas.join('')}</ul>`;
     };
     const laSuma = (t) => {
       const suma = t.fin.reduce((a, f) => a + puntosDe(t, f[3].p), 0) + puntosDe(t, t.suelto.map((v) => v[0]));
@@ -2528,6 +2557,10 @@ const SGADD_PBP = (function () {
     const cortes = [];
     for (let t = 600; t < r.fin; t += t < 2400 ? 600 : 300) cortes.push(t);
     const pos = (t) => (100 * t / r.fin).toFixed(2);
+    const eje = `<div class="rot-fila rot-eje"><span class="rot-nombre"></span><div class="rot-pista">${[0].concat(cortes).map((t, i) => {
+      const hasta = cortes[i] || r.fin;
+      return `<span class="rot-q" style="left:${pos((t + hasta) / 2)}%">${i < 4 ? (i + 1) + '.º' : 'S' + (i - 3)}</span>`;
+    }).join('')}</div><span class="rot-min"></span></div>`;
     const lado = (rotulo, lista, esRival) => `<div class="rot-lado min-w-0">
         <p class="text-[11px] uppercase tracking-wider font-display text-accent mb-1">${esc(rotulo)}</p>
         ${lista.map((j) => {
@@ -2539,14 +2572,10 @@ const SGADD_PBP = (function () {
             }).join('')}</div>
             <span class="rot-min font-mono">${mmss(j.seg)}</span></div>`;
         }).join('')}
+        ${eje}
       </div>`;
-    const eje = `<div class="rot-fila rot-eje"><span class="rot-nombre"></span><div class="rot-pista">${[0].concat(cortes).map((t, i) => {
-      const hasta = cortes[i] || r.fin;
-      return `<span class="rot-q" style="left:${pos((t + hasta) / 2)}%">${i < 4 ? (i + 1) + '.º' : 'S' + (i - 3)}</span>`;
-    }).join('')}</div><span class="rot-min"></span></div>`;
     return `<div class="pbp-bloque" data-pbp-listo="1" data-rotaciones="1">
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">${lado(paq.equipo, r.favor, false)}${lado(pp.rival, r.contra, true)}</div>
-      ${eje}
       <p class="text-[11px] dato-sec mt-2 leading-snug">Cada barra es un tramo continuo en cancha; el color y el número son el <b>+/- de su equipo</b> mientras estuvo (verde suma, rojo resta; la intensidad crece hasta ±10).
         ${foco.length ? '<b>★</b> marca a los generadores del rival según el box score (quien más repartió o anotó). ' : ''}Del play-by-play oficial.</p>
     </div>`;
@@ -3442,7 +3471,7 @@ const SGADD_PBP = (function () {
         ${relojTabla(acc, L)}
       </div>`;
     };
-    return `${rp.convertido ? `<p class="text-[11px] text-yellow-400 mb-2 leading-snug" data-reloj-convertido="1">${esc(AVISO_CONVERTIDO)}</p>` : ''}<div class="pbp-bloque grid grid-cols-1 xl:grid-cols-2 gap-5" data-pbp-listo="1">
+    return `${rp.convertido ? `<p class="text-[11px] text-yellow-400 mb-2 leading-snug" data-reloj-convertido="1">${esc(AVISO_CONVERTIDO)}</p>` : ''}<div class="pbp-bloque grid grid-cols-1 gap-5" data-pbp-listo="1">
       ${lado(paq.equipo, rp.favor)}${lado(pp.rival, rp.contra)}
     </div>
     <p class="text-[11px] dato-sec mt-2 leading-snug">${NOTA_RELOJ} Con los tiros de un solo partido, los puntos por tiro de una franja son una noche, no una tendencia: por eso van con sus convertidos e intentados.</p>
@@ -4150,8 +4179,8 @@ const SGADD_PBP = (function () {
   /** El lugar de una card de partido en el post-partido: 'partido-mapa', 'partido-momentum', 'partido-quintetos' o 'partido-reloj'. */
   function espacioPartido(equipo, partido, tipo, ctx) {
     const p = partido || {};
-    const t = ['partido-mapa', 'partido-quintetos', 'partido-reloj', 'partido-rotaciones', 'partido-lectura', 'partido-plan-reloj', 'partido-conquien'].indexOf(tipo) !== -1 ? tipo : 'partido-momentum';
-    const texto = { 'partido-mapa': 'Cargando el mapa de tiro del partido…', 'partido-momentum': 'Cargando la evolución del marcador…',
+    const t = ['partido-curva', 'partido-mapa', 'partido-quintetos', 'partido-reloj', 'partido-rotaciones', 'partido-lectura', 'partido-plan-reloj', 'partido-conquien'].indexOf(tipo) !== -1 ? tipo : 'partido-momentum';
+    const texto = { 'partido-curva': 'Cargando la curva del partido…', 'partido-mapa': 'Cargando el mapa de tiro del partido…', 'partido-momentum': 'Cargando la evolución del marcador…',
       'partido-quintetos': 'Cargando los quintetos del partido…', 'partido-reloj': 'Cargando el reloj de posesión del partido…',
       'partido-rotaciones': 'Cargando las rotaciones del partido…', 'partido-lectura': 'Cargando la lectura del cierre del set…',
       'partido-plan-reloj': 'Cargando la directriz del reloj…', 'partido-conquien': 'Cargando con quién se ganó…' }[t];
@@ -4320,6 +4349,10 @@ const SGADD_PBP = (function () {
           const pp = /^partido-/.test(tipo || '')
             ? partidoDe(paq, nodo.getAttribute('data-pbp-partido'), nodo.getAttribute('data-pbp-fecha'), nodo.getAttribute('data-pbp-rival'))
             : null;
+          /* Lo que la vista del post-partido tomó del box se completa con el paquete (punto 198). */
+          if (pp && typeof SGADD_POSTPARTIDO !== 'undefined' && nodo.closest) {
+            try { SGADD_POSTPARTIDO.completar(nodo.closest('#detallePartido'), paq, pp); } catch (e) { /* queda lo del box */ }
+          }
           if (tipo === 'conclusiones') {
             const C = typeof SGADD_CONCLUSIONES !== 'undefined' ? SGADD_CONCLUSIONES : null;
             const nj = nodo.getAttribute('data-pbp-concl-jugador');
@@ -4361,7 +4394,8 @@ const SGADD_PBP = (function () {
             : nombreRendimiento ? (typeof SGADD_RENDIMIENTO !== 'undefined' ? SGADD_RENDIMIENTO.html(paq, nombreRendimiento) : '')
             : nombreJugador ? jugador(paq, nombreJugador)
             : tipo === 'partido-mapa' ? mapaPartido(paq, pp)
-            : tipo === 'partido-momentum' ? momentumPartido(paq, pp, ctxPartido)
+            : tipo === 'partido-curva' ? curvaPartido(paq, pp)
+            : tipo === 'partido-momentum' ? momentumPartido(paq, pp, ctxPartido, { sinGrafico: true })
             : tipo === 'partido-conquien' ? conQuienPartido(paq, pp, nodo.getAttribute('data-pbp-equipo') || '')
             : tipo === 'partido-rotaciones' ? rotacionesPartido(paq, pp, ctxPartido)
             : tipo === 'partido-lectura' ? lecturaPartido(paq, pp, ctxPartido)
@@ -4399,11 +4433,15 @@ const SGADD_PBP = (function () {
   /** ¿El lugar quedó solo con el aviso de «sin datos»? Entonces no se muestra. */
   function sinDatosPartido(nodo) {
     const h = String(nodo.innerHTML || '');
+    if (!h.trim()) return true;
     return h.indexOf('data-pbp-vacio') !== -1 && (h.match(/<p[\s>]/g) || []).length === 1 && h.indexOf('<svg') === -1 && h.indexOf('<table') === -1;
   }
   function quitarSeccionPartido(nodo, tipo) {
     const caja = tipo !== 'partido-plan-reloj' && nodo.closest ? nodo.closest('.mb-6[id]') : null;
+    const detalle = nodo.closest ? nodo.closest('#detallePartido') : null;
     (caja || nodo).remove();
+    /* Sin contenido no queda un «Detalle» ni una card vacíos (punto 198). */
+    if (detalle && typeof SGADD_POSTPARTIDO !== 'undefined') SGADD_POSTPARTIDO.podar(detalle);
   }
 
   /* -------------------------------------------------------- interacción */
@@ -4589,7 +4627,7 @@ const SGADD_PBP = (function () {
     html, mapaCard, jugador, jugadorVista, paqFiltrado, partidosDelFiltro, filtroJugador, barraFiltroJugador, VENTANAS_JUGADOR, mapa, capaTiros, bloqueSecciones, tieneSecciones, geometriaZonas, zonaGeometrica,
     rotacionesCard, diagnosticoZonas, diagnosticoJugador, cruceZonas, diagnosticoRival, rivalFriasHtml, espacioRival, fodaPbp, cuartosPatrones, juegoPorCuartoHtml, cuartosCruzadoHtml, espacioCuartos, marcasDiagnostico, lecturaTactica, colorDelta, varaHex,
     activa, espacio, espacioJugador, espacioQuintetosJugador, quintetosJugador, onOffDe, espacioRendimiento, espacioConclusiones, montarPendientes, activar, apellido, pedir, _cache: cache,
-    partidoDe, mapaPartido, momentumPartido, quintetosPartido, conQuienPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
+    partidoDe, mapaPartido, momentumPartido, curvaPartido, quintetosPartido, conQuienPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
     quiebres, quiebresHtml, bachesDe, bachesHtml, parcialesDeBaches, clavesDeParciales, causasDe, quintetoNuestro, ordenTramos, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
     relojTabla, relojIdentidad, relojPerfilJugador, relojEquipo, relojJugador, relojPartido, relojReparto, FRANJAS_RELOJ,
     relojScouting, relojQuienes, relojMetodologiaHtml, relojAyuda, METODOLOGIA_RELOJ, RELOJ_MINIMOS, FUERA_DE_FRANJA,

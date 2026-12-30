@@ -250,6 +250,9 @@ function equiposPintar() {
      fase por defecto de la app no se toca. */
   const otraFase = (EQUIPOS.equipo && !EQUIPOS.partido) ? equiposFaseSinJugar(st, e, sinDatos) : null;
 
+  /* Si se rearma el MISMO post-partido (la campana sincronizó), vuelve como se lo dejó. */
+  const lectura = (EQUIPOS.partido && typeof SGADD_POSTPARTIDO !== 'undefined') ? SGADD_POSTPARTIDO.foto(root) : null;
+
   SGADD_CHARTS.limpiar();
   root.innerHTML = [
     enResumen ? SGADD_APP.barra({ extra: volver }) : SGADD_APP.barra({ extra: volver, muestra: 'equipos' }),
@@ -257,7 +260,8 @@ function equiposPintar() {
     otraFase || (e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx)),
   ].filter(Boolean).join('');
   SGADD_CHARTS.dibujarPendientes();
-  if (typeof SGADD_PBP !== 'undefined') SGADD_PBP.montarPendientes(root);
+  const montaje = typeof SGADD_PBP !== 'undefined' ? SGADD_PBP.montarPendientes(root) : null;
+  if (lectura) SGADD_POSTPARTIDO.restaurar(root, lectura, montaje);
 }
 
 /** La card de «no jugó esta fase», o null si sí jugó (o no jugó en ninguna). */
@@ -1520,6 +1524,8 @@ function equiposIdentidadReloj(idx, e) {
    Se aclaran hasta leerse sobre la card, y si los dos quedan parecidos (dos
    azules) el rival pasa a un neutro: dos colores iguales no distinguen nada.
    Sin escudo cargado: el acento del club para el propio, gris para el rival.
+   Los usa la card «Próximo partido» del Resumen (`sgadd-resumenui.js`); el
+   post-partido NO (ver abajo).
    ===================================================================== */
 function equiposColorEscudo(nombre) {
   try {
@@ -1548,8 +1554,11 @@ function equiposColoresCruce(nombrePropio, nombreRival) {
   return { propio: p, rival: r };
 }
 
+/* EN EL POST-PARTIDO, NOSOTROS SIEMPRE `--pp-n` Y EL RIVAL `--pp-r` (punto
+   198): radar, leyenda, números y barra de probabilidad, en pantalla y papel.
+   Con el color del escudo un equipo propio violeta salía como el rival. */
 /** El radar de ocho ejes en SVG. `ejes` sale de `SGADD_PARTIDO.radarPartido`. */
-function equiposRadarSvg(ejes, nombreP, nombreR, col) {
+function equiposRadarSvg(ejes, nombreP, nombreR) {
   const W = 380, H = 340, cx = W / 2, cy = 172, R = 108, n = ejes.length;
   const ang = (i) => -Math.PI / 2 + 2 * Math.PI * i / n;
   const pt = (i, s) => [cx + R * s * Math.cos(ang(i)), cy + R * s * Math.sin(ang(i))];
@@ -1558,25 +1567,25 @@ function equiposRadarSvg(ejes, nombreP, nombreR, col) {
   const fmt = (e, v) => typeof v !== 'number' ? '—' : (e.pct ? (v * 100).toFixed(1) : v.toFixed(1)).replace('.', ',');
   const anillos = [0.25, 0.5, 0.75, 1].map(s => `<polygon points="${poly(s)}" class="rad-anillo"/>`).join('');
   const rayos = ejes.map((e, i) => { const p = pt(i, 1); return `<line x1="${cx}" y1="${cy}" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}" class="rad-rayo"/>`; }).join('');
-  const puntos = (k, c) => ejes.map((e, i) => { const p = pt(i, e[k] === null ? 0 : e[k]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="${c}" stroke="#0B1121" stroke-width="1"/>`; }).join('');
+  const puntos = (k, c) => ejes.map((e, i) => { const p = pt(i, e[k] === null ? 0 : e[k]); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" style="fill:var(${c})" stroke="#0B1121" stroke-width="1"/>`; }).join('');
   const etiquetas = ejes.map((e, i) => {
     const p = [cx + (R + 24) * Math.cos(ang(i)), cy + (R + 24) * Math.sin(ang(i))];
     const anc = Math.abs(p[0] - cx) < 8 ? 'middle' : (p[0] > cx ? 'start' : 'end');
     const y0 = p[1] + (Math.sin(ang(i)) < -0.5 ? -14 : Math.sin(ang(i)) > 0.5 ? 2 : -8);
     return `<text x="${p[0].toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="${anc}" class="rad-eje">${escapeHtml(e.label)}</text>
-      <text x="${p[0].toFixed(1)}" y="${(y0 + 11).toFixed(1)}" text-anchor="${anc}" class="rad-v" fill="${col.propio}">${fmt(e, e.propio)}</text>
-      <text x="${p[0].toFixed(1)}" y="${(y0 + 21).toFixed(1)}" text-anchor="${anc}" class="rad-v" fill="${col.rival}">${fmt(e, e.rival)}</text>`;
+      <text x="${p[0].toFixed(1)}" y="${(y0 + 11).toFixed(1)}" text-anchor="${anc}" class="rad-v" style="fill:var(--pp-n)">${fmt(e, e.propio)}</text>
+      <text x="${p[0].toFixed(1)}" y="${(y0 + 21).toFixed(1)}" text-anchor="${anc}" class="rad-v" style="fill:var(--pp-r)">${fmt(e, e.rival)}</text>`;
   }).join('');
   return `<div class="radar-partido" data-radar-partido="1">
     <div class="radar-leyenda">
-      <span><i style="background:${col.propio}"></i>${escapeHtml(nombreP)}</span>
-      <span><i style="background:${col.rival}"></i>${escapeHtml(nombreR)}</span>
+      <span><i style="background:var(--pp-n)"></i>${escapeHtml(nombreP)}</span>
+      <span><i style="background:var(--pp-r)"></i>${escapeHtml(nombreR)}</span>
     </div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Radar del partido: ${escapeAttr(nombreP)} contra ${escapeAttr(nombreR)} en ocho métricas">
       ${anillos}${rayos}
-      <polygon points="${forma('sR')}" fill="${col.rival}" fill-opacity=".2" stroke="${col.rival}" stroke-width="2"/>
-      <polygon points="${forma('sP')}" fill="${col.propio}" fill-opacity=".25" stroke="${col.propio}" stroke-width="2.4"/>
-      ${puntos('sR', col.rival)}${puntos('sP', col.propio)}
+      <polygon points="${forma('sR')}" style="fill:var(--pp-r);stroke:var(--pp-r)" fill-opacity=".2" stroke-width="2"/>
+      <polygon points="${forma('sP')}" style="fill:var(--pp-n);stroke:var(--pp-n)" fill-opacity=".25" stroke-width="2.4"/>
+      ${puntos('sR', '--pp-r')}${puntos('sP', '--pp-n')}
       ${etiquetas}
     </svg>
     <p class="text-[10px] dato-sec text-center">Escala fija por métrica. DRTG y TOV% van invertidos: más afuera siempre es mejor.</p>
@@ -1584,16 +1593,16 @@ function equiposRadarSvg(ejes, nombreP, nombreR, col) {
 }
 
 /** La barra de % de victoria previa (v333): cada equipo con su color, el número escrito. */
-function equiposBarraVictoria(prob, nombreP, nombreR, col) {
+function equiposBarraVictoria(prob, nombreP, nombreR) {
   if (typeof prob !== 'number' || !isFinite(prob)) return '';
   const p = Math.round(prob * 1000) / 10, r = Math.round((100 - p) * 10) / 10;
   const f = (v) => v.toFixed(1).replace('.', ',') + ' %';
   return `<div class="barra-victoria" data-barra-victoria="1">
     <p class="barra-victoria-t">Probabilidad de victoria previa</p>
     <div class="barra-victoria-b" role="img" aria-label="${escapeAttr(nombreP)} ${f(p)} contra ${escapeAttr(nombreR)} ${f(r)}">
-      <span style="width:${p}%;background:${col.propio}"></span><span style="width:${r}%;background:${col.rival}"></span>
+      <span style="width:${p}%;background:var(--pp-n)"></span><span style="width:${r}%;background:var(--pp-r)"></span>
     </div>
-    <div class="barra-victoria-n"><b style="color:${col.propio}">${f(p)}</b><span>${escapeHtml(nombreP)} · ${escapeHtml(nombreR)}</span><b style="color:${col.rival}">${f(r)}</b></div>
+    <div class="barra-victoria-n"><b style="color:var(--pp-n)">${f(p)}</b><span>${escapeHtml(nombreP)} · ${escapeHtml(nombreR)}</span><b style="color:var(--pp-r)">${f(r)}</b></div>
   </div>`;
 }
 
@@ -1606,7 +1615,7 @@ function equiposSinRival() {
 /* =====================================================================
    DETALLE DE UN PARTIDO · sub-vista dentro del tab Partidos
    ===================================================================== */
-function equiposDetallePartido(idx, e, id) {
+function equiposDetallePartido(idx, e, id, opciones) {
   const part = idx.partido(id);
   if (!part) return null;
 
@@ -1625,33 +1634,28 @@ function equiposDetallePartido(idx, e, id) {
   const riv = a.rival;
   const gano = a.gano;
 
-  /* --- Cabecera con marcador --- */
-  const marcador = (lado, esPropio) => {
-    const logo = (typeof LOGOS !== 'undefined') ? LOGOS.getUrl(lado.equipo.nombre) : null;
-    return `
-      <div class="flex-1 min-w-0 text-center">
-        ${logo ? `<img src="${escapeAttr(logo)}" alt="" class="w-12 h-12 object-contain mx-auto mb-1">` : ''}
-        <p class="text-[11px] uppercase tracking-wider truncate ${esPropio ? 'text-accent font-semibold' : 'dato-sec'}">
-          ${escapeHtml(lado.equipo.nombre)}
-        </p>
-        <p class="font-display text-3xl sm:text-4xl leading-none mt-1" style="color:#fff">${lado.fila['PTS'] || 0}</p>
-        ${dato(lado.fila, 'ENTRENADOR') ? `<p class="text-[10px] dato-sec mt-1 truncate" title="Entrenador">DT ${escapeHtml(dato(lado.fila, 'ENTRENADOR'))}</p>` : ''}
-      </div>`;
-  };
-
-  /* LOS DATOS DEL ENCUENTRO (2026-10-08): hora, estadio y entrenadores.
-     Son columnas que la ingesta agrega al final de `Base Datos E`; un libro
-     con Excel manual no las trae y la línea queda como estaba. */
+  /* --- Cabecera compacta: el propio a la izquierda --- */
   function dato(fila, col) {
     const v = fila ? fila[col] : null;
     return (v === null || v === undefined) ? '' : SGADD.texto(v).trim();
   }
+  /* LOS DATOS DEL ENCUENTRO (2026-10-08): hora, estadio y entrenadores.
+     Son columnas que la ingesta agrega al final de `Base Datos E`; un libro
+     con Excel manual no las trae y la línea queda como estaba. */
   const local = part.lados.find(l => SGADD.texto(l.fila && l.fila['CONDICION']).toUpperCase() === 'LOCAL') || propio;
   const hora = dato(local.fila, 'HORA') || dato(propio.fila, 'HORA');
   const estadio = dato(local.fila, 'ESTADIO') || dato(propio.fila, 'ESTADIO');
+  const logoDe = (n) => (typeof LOGOS !== 'undefined') ? LOGOS.getUrl(n) : null;
+  const marcador = (lado, esPropio) => {
+    const logo = logoDe(lado.equipo.nombre);
+    const sub = [esPropio ? SGADD.texto(propio.fila['CONDICION']).toLowerCase().replace(/^./, c => c.toUpperCase()) : '',
+      dato(lado.fila, 'ENTRENADOR') ? 'DT ' + dato(lado.fila, 'ENTRENADOR') : ''].filter(Boolean).join(' · ');
+    return `<div class="pp-eq${esPropio ? '' : ' pp-eq-d'}">${logo ? `<img src="${escapeAttr(logo)}" alt="">` : ''}
+        <span>${escapeHtml(lado.equipo.nombre)}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span></div>`;
+  };
 
   const cabecera = `
-    <div class="mb-5">
+    <div class="mb-4">
       <div class="flex items-center justify-between gap-3 mb-3" data-no-print>
         <button onclick="equiposCerrarPartido()"
           class="text-xs uppercase tracking-wider dato-sec hover:text-white transition-all duration-200">
@@ -1663,18 +1667,15 @@ function equiposDetallePartido(idx, e, id) {
           📄 Descargar PDF
         </button>
       </div>
-      <div class="rounded-lg border ${gano ? 'border-green-400/40' : 'border-red-400/40'} bg-surface2/30 p-4">
-        <p class="text-[10px] uppercase tracking-widest dato-sec text-center mb-3">
-          ${escapeHtml(SGADD.formatearFecha(part.fecha))} ·
-          ${hora ? escapeHtml(hora) + ' h · ' : ''}${estadio ? escapeHtml(estadio) + ' · ' : ''}
-          ${escapeHtml(SGADD.texto(propio.fila['CONDICION']))} ·
-          <span class="${gano ? 'text-green-400' : 'text-red-400'}">${gano ? 'Ganado' : 'Perdido'}</span>
-        </p>
-        <div class="flex items-center gap-3">
-          ${marcador(part.lados[0], part.lados[0] === propio)}
-          <span class="dato-sec text-sm shrink-0">—</span>
-          ${riv ? marcador(part.lados[1], part.lados[1] === propio) : ''}
+      <div class="pp-top">
+        ${marcador(propio, true)}
+        <div class="pp-res">
+          <span class="${gano ? 'pp-t-ok' : 'pp-t-no'}">${escapeHtml(String(propio.fila['PTS'] || 0))}</span>${
+            riv ? ' – ' + escapeHtml(String(riv.fila['PTS'] || 0)) : ''}
         </div>
+        ${riv ? marcador(riv, false) : '<div></div>'}
+        <small class="pp-meta">${escapeHtml(SGADD.formatearFecha(part.fecha))}${hora ? ' · ' + escapeHtml(hora) + ' h' : ''}${
+          estadio ? ' · ' + escapeHtml(estadio) : ''} · ${gano ? 'Ganado' : 'Perdido'}</small>
       </div>
     </div>`;
 
@@ -1703,9 +1704,8 @@ function equiposDetallePartido(idx, e, id) {
     try { planReal = SGADD_PARTIDO.planContraRealidad(previo.idx, idx, propio, riv); } catch (e) { planReal = null; }
   }
   if (riv && V) { try { dec = SGADD_PARTIDO.decision(idx, propio, riv, a, (typeof SGADD_APP !== 'undefined' && SGADD_APP.idxRegular) ? SGADD_APP.idxRegular() : null, Object.assign({ plan: planReal }, opcBase)); } catch (e) { dec = null; } }
-  const coloresCruce = riv ? equiposColoresCruce(propio.equipo.nombre, riv.equipo.nombre) : null;
-  const barraVictoria = (dec && dec.proyeccion && coloresCruce)
-    ? equiposBarraVictoria(dec.proyeccion.probPropio, propio.equipo.nombre, riv.equipo.nombre, coloresCruce) : '';
+  const barraVictoria = (dec && dec.proyeccion && riv)
+    ? equiposBarraVictoria(dec.proyeccion.probPropio, propio.equipo.nombre, riv.equipo.nombre) : '';
   /* Va al FINAL del informe, debajo de los box scores: es la conclusión,
      no la introducción. Y si no entra en la hoja, salta a la siguiente
      sin apretar el box score. */
@@ -1735,7 +1735,8 @@ function equiposDetallePartido(idx, e, id) {
      anterior —sostener, corregir, nuestros jugadores, atención al rival— queda
      plegado: es la lectura por desvío contra el promedio de cada uno. */
   const ctxPbp = dec ? dec.ctx : null;
-  const conPbp = typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa && SGADD_PBP.activa();
+  /* `sinPbp`: el paquete no trae esta noche (`equiposRespaldoBox`). */
+  const conPbp = !(opciones && opciones.sinPbp) && typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa && SGADD_PBP.activa();
   const fechaIso = (f) => {
     const d = f instanceof Date ? f : (f ? new Date(f) : null);
     if (!d || isNaN(d)) return '';
@@ -1771,72 +1772,19 @@ function equiposDetallePartido(idx, e, id) {
      cada pieza contrastada con lo que pasó. Va primero, arriba de todo. */
   const planHtml = (() => {
     if (!riv || !V) return '';
-    /* GOLPE DE OJO (v333): solo números. Cada uno lleva su tono —verde a favor,
-       ámbar cerca, rojo en contra— y además un glifo (nunca solo color). Las
-       frases quedan plegadas en «Ver el detalle». */
-    const TONO = { ok: 'pos', no: 'neg', parcial: 'aviso', info: 'info' };
-    const GLIFO = { ok: '✓', no: '✗', parcial: '◐', info: '◆', pos: '✓', aviso: '◐', neg: '✗' };
-    const PALABRA = { ok: 'cumplido', no: 'no cumplido', parcial: 'a medias', info: 'sin veredicto' };
     if (!planReal || !planReal.ok) {
       return `<div class="mb-5" id="planRealidad" data-plan-realidad="0">
         <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-1">📋 Plan contra realidad</h5>
         <p class="text-[11px] dato-sec">${escapeHtml((planReal && planReal.motivo) || 'No se pudo rearmar el scouting previo a este partido.')}</p></div>`;
     }
-    const pct = (v) => typeof v === 'number' ? (v * 100).toFixed(1).replace('.', ',') : '—';
-    const n1 = (v) => typeof v === 'number' ? (Math.round(v * 10) / 10).toFixed(1).replace('.', ',').replace(',0', '') : '—';
-    const sgn = (v) => typeof v === 'number' ? (v >= 0 ? '+' : '−') + n1(Math.abs(v)) : '—';
-    const num = (tono, v, titulo) => `<b class="rend-t-${tono}" title="${escapeAttr(titulo || '')}">${v}<i>${GLIFO[tono] || ''}</i></b>`;
-    const linea = (etq, antes, real, tono, titulo) => `<div class="plan-f"><span>${etq}</span><span>${antes}<em>→</em>${num(tono, real, titulo)}</span></div>`;
-    const tile = (titulo, cuerpo, extra) => `<div class="plan-t"${extra || ''}><div class="plan-t-l"><span>${titulo}</span></div>${cuerpo}</div>`;
-    const de = (b) => planReal.filas.filter(f => f.bloque === b && f.datos);
-
-    const tiles = [];
-    de('duelos').forEach((f) => {
-      const d = f.datos;
-      tiles.push(tile((d.estrella ? '<span class="text-accent">★</span> ' : '') + escapeHtml(d.corto),
-        linea('Ellos', pct(d.ellos.antes), pct(d.ellos.real), d.ellos.tono, 'Su ataque traía ' + pct(d.ellos.antes) + '; nuestra defensa concedía ' + pct(d.ellos.contra) + (d.inv ? ' (menos es mejor)' : ''))
-        + linea('Nos', pct(d.nos.antes), pct(d.nos.real), d.nos.tono, 'Nuestro ataque traía ' + pct(d.nos.antes) + '; su defensa concedía ' + pct(d.nos.contra) + (d.inv ? ' (menos es mejor)' : '')),
-        ` data-plan-duelo="${escapeAttr(d.id)}"`));
-    });
-    de('margen').forEach((f) => tiles.push(tile('Margen', linea('Pts', sgn(f.datos.antes), sgn(f.datos.real), f.datos.tono, 'Margen previsto por el simulador contra el final'), ' data-plan-margen="1"')));
-    de('quiebre').forEach((f) => {
-      const q = f.datos;
-      tiles.push(tile('Su quiebre · ' + escapeHtml(q.label),
-        linea(q.mejor > 0 ? '&lt;' : '&gt;', /%$/.test(q.id) ? pct(q.corte) : n1(q.corte), /%$/.test(q.id) ? pct(q.real) : n1(q.real), q.tono,
-          'Pierde ' + q.pierde + ' de ' + q.de + ' cuando cruza el corte'), ' data-plan-quiebre="1"'));
-    });
-    const vol = de('volumen');
-    vol.forEach((f, i) => {
-      tiles.push(tile(i === 0 && /rival/i.test(f.titulo) ? 'Su volumen' : 'Nuestro volumen',
-        f.datos.items.map(it => linea(escapeHtml(it.corto), (it.dir === 'max' ? '≤' : '≥') + n1(it.umbral), String(it.real), it.tono, it.label)).join(''),
-        ' data-plan-volumen="1"'));
-    });
-
-    const tres = planReal.tresCosas.map(t => `<span class="rend-chip rend-t-${TONO[t.estado]}" title="${escapeAttr(t.texto)}" data-plan-tres="${escapeAttr(t.estado)}">${GLIFO[t.estado]} ${escapeHtml(t.titulo)}</span>`).join('');
-    const GRUPO = { intocable: 'no se suelta', foco: 'foco', fuente: 'fuente de ayuda', cristal: 'box-out' };
-    const danio = (planReal.danio || []).map((m) => `
-      <div class="plan-t plan-danio rend-t-${m.estado === 'no' ? 'neg' : 'aviso'}" data-plan-danio="1">
-        <div class="plan-t-l"><span>${escapeHtml(SGADD_PARTIDO.rotulador(riv && riv.box)(m.nombre))}</span><span>${escapeHtml(GRUPO[m.grupo] || 'marca')}</span></div>
-        <div class="plan-f"><span>Pts</span><span>${n1(m.pre.pts)}<em>→</em>${num(m.estado === 'no' ? 'neg' : 'aviso', String(m.real.pts), m.resultado)}</span></div>
-        ${m.grupo === 'intocable' ? `<div class="plan-f"><span>T3</span><span>${num(m.estado === 'no' ? 'neg' : 'aviso', m.real.t3c + '/' + m.real.t3i)}</span></div>` : ''}
-      </div>`).join('');
-    const r = planReal.resumen;
     const detalle = planReal.filas.map(f => `<li><b>${escapeHtml(f.titulo)}</b> · ${escapeHtml(f.previsto)} <span class="dato-sec">→</span> ${escapeHtml(f.real)}</li>`).join('')
-      + planReal.tresCosas.map(t => `<li><b>${escapeHtml(t.titulo)}</b> · ${escapeHtml(t.texto)}</li>`).join('');
+      + planReal.tresCosas.map(t => `<li data-plan-tres="${escapeAttr(t.estado)}">${SGADD_POSTPARTIDO.veredicto(t.estado)} <b>${escapeHtml(t.titulo)}</b> · ${escapeHtml(t.texto)}</li>`).join('');
     return `
       <div class="mb-5 rend-raiz" id="planRealidad" data-plan-realidad="1">
-        <div class="plan-cab">
-          <h5 class="font-display uppercase tracking-wide text-xs text-accent">📋 Plan contra realidad</h5>
-          <span class="plan-res"><span class="rend-chip rend-t-pos">${r.ok} ✓</span><span class="rend-chip rend-t-aviso">${r.parcial} ◐</span><span class="rend-chip rend-t-neg">${r.no} ✗</span></span>
-          ${planReal.muestraChica ? '<span class="rend-chip rend-t-aviso" title="Uno de los dos equipos llegó con menos de 3 partidos">⚠ muestra chica</span>' : ''}
-        </div>
-        ${tres ? `<div class="rend-chips">${tres}</div>` : ''}
-        <div class="plan-g">${tiles.join('')}</div>
-        ${danio ? `<p class="plan-sub">Los que más dañaron el plan</p><div class="plan-g">${danio}</div>` : ''}
-        <details class="rend-detalle mt-2"><summary>Ver el detalle</summary>
+        ${SGADD_POSTPARTIDO.planHtml(planReal, `<details class="rend-detalle mt-2"><summary>Ver el detalle</summary>
           <ul class="plan-detalle">${detalle}</ul>
           <p class="text-[10px] dato-sec mt-1">Plan rearmado con lo jugado antes de esta fecha${previo && previo.tramo ? ' · ' + escapeHtml(previo.tramo) : ''} (${planReal.pjRival} del rival, ${planReal.pjPropio} nuestros): no trae las consignas editadas a mano.${planReal.marcasConTemporada ? ' Marcas con la temporada completa.' : ''}</p>
-        </details>
+        </details>`)}
       </div>`;
   })();
 
@@ -1884,7 +1832,7 @@ function equiposDetallePartido(idx, e, id) {
     <div class="rounded-lg border border-accent/40 bg-accent/5 p-4 sm:p-5 mb-6" id="decisionPartido" data-decision-partido="1">
       <p class="text-[10px] uppercase tracking-widest text-accent font-display mb-2">📌 Qué decidió el partido</p>
       <p class="text-base text-white font-medium leading-relaxed mb-3 max-w-4xl">${escapeHtml(a.texto[0])}</p>
-      <div class="rend-raiz"><div class="rend-grid">${dec.tarjetas.map(t => `
+      <div class="rend-raiz"><div class="rend-grid">${(a.gano ? dec.tarjetas.slice().sort((x, y) => (y.tono === 'pos') - (x.tono === 'pos')) : dec.tarjetas).map(t => `
         <section class="rend-card" data-decision="${escapeAttr(t.id)}">
           <h5 class="rend-card-t">${V.marca(t.tono)}${escapeHtml(t.titulo)}</h5>
           ${t.ficha.length ? `<div class="rend-fichas">${t.ficha.map((f, i) => V.ficha({ label: f.label, valor: f.valor, sub: f.sub, tono: f.tono || (i === 0 ? t.tono : 'info') })).join('')}</div>` : ''}
@@ -1906,13 +1854,13 @@ function equiposDetallePartido(idx, e, id) {
      se perdió; rojo = se perdió Y quedó claramente bajo lo habitual (desvío
      crítico). En pérdidas, menos es mejor. */
   /* EL RADAR DEL PARTIDO (v333): ocho ejes con escala fija por métrica y los
-     colores de cada escudo, en SVG (sale igual en el PDF). Cada eje lleva los
+     colores del post-partido, en SVG (sale igual en el PDF). Cada eje lleva los
      dos valores escritos: el color ayuda, el número informa. */
   const radarFactores = (riv && SGADD_PARTIDO.radarPartido) ? (() => {
     let ejes = null;
     try { ejes = SGADD_PARTIDO.radarPartido(propio, riv, a); } catch (e) { ejes = null; }
     if (!ejes || ejes.filter(e => e.sP !== null && e.sR !== null).length < 5) return '';
-    return equiposRadarSvg(ejes, propio.equipo.nombre, riv.equipo.nombre, coloresCruce);
+    return equiposRadarSvg(ejes, propio.equipo.nombre, riv.equipo.nombre);
   })() : '';
   const factoresBento = (dec && dec.factores.length) ? (() => {
     const fx = (v) => p1(v);
@@ -1922,10 +1870,10 @@ function equiposDetallePartido(idx, e, id) {
       const etiq = f.gano === true ? (f.superior ? 'ganado y sobre su habitual' : 'ganado') : f.gano === false ? (f.critico ? 'desvío crítico' : 'perdido') : 'parejo';
       const sub = (v, hab, des) => (hab === null ? '' : 'habitual ' + fx(hab) + ' (' + pp1(des === null ? 0 : (f.inv ? -des : des)) + ')') + (f.liga !== null ? ' · liga ' + fx(f.liga) : '');
       const barraP = V.barra({ label: 'Propio · ' + f.corto + ' ' + fx(f.propio), sub: sub(f.propio, f.habitual, f.desvioPropio), pct: 100 * f.propio / tope, tono: tonoP });
-      const barraR = V.barra({ label: 'Rival · ' + f.corto + ' ' + fx(f.rival), sub: sub(f.rival, f.habitualRival, f.desvioRival) + (f.defensaSuperior ? ' · bajo su habitual: defensa superior' : ''), pct: 100 * f.rival / tope, tono: f.gano === false ? 'pos' : 'info' });
+      const barraR = V.barra({ label: 'Rival · ' + f.corto + ' ' + fx(f.rival), sub: sub(f.rival, f.habitualRival, f.desvioRival) + (f.defensaSuperior ? (f.inv ? ' · sobre su habitual: defensa superior' : ' · bajo su habitual: defensa superior') : ''), pct: 100 * f.rival / tope, tono: f.gano === false ? 'pos' : 'info' });
       return `<section class="rend-card" data-factor="${escapeAttr(f.k)}">
         <h5 class="rend-card-t">${V.marca(tonoP)}${escapeHtml(f.label)} <span class="font-normal dato-sec">· ${escapeHtml(etiq)}</span></h5>
-        <div class="rend-barras">${barraP}${barraR}</div>
+        <div class="rend-barras pp-eq-barras">${barraP}${barraR}</div>
         <p class="rend-mini">${f.regular !== null && f.regular !== undefined ? 'Fase actual: ' + (f.habitual === null ? '—' : fx(f.habitual)) + ' · Regular: ' + fx(f.regular) + ' (' + escapeHtml(pp1(f.propio - f.regular)) + ' esta noche contra la Regular) · ' : ''}Diferencia con el rival: ${escapeHtml(pp1(f.propio - f.rival))}${f.inv ? ' (menos es mejor)' : ''} · peso ${f.peso} %</p>
       </section>`;
     };
@@ -1933,7 +1881,7 @@ function equiposDetallePartido(idx, e, id) {
       <div class="mb-6" id="factoresBento">
         <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">4 Factores del partido · contra su habitual y la liga</h5>
         <div class="rend-raiz"><div class="rend-grid">${dec.factores.map(tarj).join('')}</div></div>
-        <p class="text-[11px] dato-sec mt-2 leading-snug">${dec.factores.some(f => f.regular !== null && f.regular !== undefined) ? 'En una fase de eliminación cada factor se contrasta con dos referencias: la Fase Regular (lo estructural) y la fase actual (la racha de playoffs). ' : ''}Verde: se ganó el factor. Ámbar: se perdió. Rojo: se perdió y quedó claramente bajo lo habitual (desvío crítico).
+        <p class="text-[11px] dato-sec mt-2 leading-snug">${dec.factores.some(f => f.regular !== null && f.regular !== undefined) ? 'En una fase de eliminación cada factor se contrasta con dos referencias: la Fase Regular (lo estructural) y la fase actual (la racha de playoffs). ' : ''}La barra lleva el color del equipo; la marca de cada factor dice si se ganó, se perdió o fue un desvío crítico (perdido y claramente bajo lo habitual).
           En pérdidas, menos es mejor. El peso es el de Dean Oliver (40 · 25 · 20 · 15), el prior de Dean Oliver.</p>
       </div>`;
   })() : '';
@@ -1950,11 +1898,11 @@ function equiposDetallePartido(idx, e, id) {
           <td class="py-2">
             <div class="flex items-center gap-1">
               <div class="flex-1 h-2 rounded-full bg-surface2 overflow-hidden flex justify-end">
-                <div class="h-full ${mejorP ? 'bg-green-400' : 'bg-muted'}" style="width:${(vp / total * 100).toFixed(0)}%"></div>
+                <div class="h-full" style="width:${(vp / total * 100).toFixed(0)}%;background:var(--pp-n)"></div>
               </div>
               <span class="text-[10px] dato-sec whitespace-nowrap px-1">${escapeHtml(SGADD.metrica(k === 'PP%' ? 'PePP%' : k).label)}</span>
               <div class="flex-1 h-2 rounded-full bg-surface2 overflow-hidden">
-                <div class="h-full ${!mejorP ? 'bg-red-400' : 'bg-muted'}" style="width:${(vr / total * 100).toFixed(0)}%"></div>
+                <div class="h-full" style="width:${(vr / total * 100).toFixed(0)}%;background:var(--pp-r)"></div>
               </div>
             </div>
           </td>
@@ -2006,95 +1954,12 @@ function equiposDetallePartido(idx, e, id) {
       </div>`;
   })() : '';
 
-  /* --- Perfil de tiro: distribución, acierto y la liga en el mismo gráfico ---
-
-     Va acá, entre la eficiencia y los box scores, porque cierra la lectura
-     de EQUIPO —cómo repartió los tiros y con qué acierto— justo antes de
-     bajar al detalle jugador por jugador. En el papel abre la primera hoja
-     junto al resto del análisis y los box scores empiezan en la segunda. */
-  const perfilesTiro = (() => {
-    const tipo = (idx.liga && idx.liga.tipo) ? idx.liga.tipo : null;
-    const lados = [
-      { lado: propio, color: null, nombre: propio.equipo.nombre },
-      riv ? { lado: riv, color: SGADD_CHARTS.COL.acento, nombre: riv.equipo.nombre } : null,
-    ].filter(Boolean);
-
-    const paneles = lados.map((x, i) => {
-      const p = SGADD_PARTIDO.perfilTiro(x.lado, tipo);
-      if (!p) return '';
-      const pct = (v) => v === null ? '—' : (v * 100).toFixed(1).replace('.', ',') + '%';
-      /* Bajo el gráfico, la misma información en texto: el gráfico se lee
-         de un vistazo, la línea de abajo se puede citar en la charla. */
-      const detalle = p.zonas.map(z => {
-        if (!z.intentos) return '';
-        const cmp = z.delta === null ? ''
-          : ` <span class="${z.delta >= 0 ? 'tono-alto text-green-400' : 'tono-bajo text-red-400'}">${
-              z.delta >= 0 ? '+' : '−'}${Math.abs(z.delta * 100).toFixed(1).replace('.', ',')} pp</span>`;
-        return `<p class="text-[10px] font-mono dato-sec leading-snug">
-          ${escapeHtml(z.label)}: ${z.convertidos}/${z.intentos} · ${pct(z.pct)}${cmp}</p>`;
-      }).join('');
-
-      return `
-        <div>
-          <p class="text-[10px] uppercase tracking-wider dato-sec font-display mb-1">${escapeHtml(x.nombre)}</p>
-          ${SGADD_CHARTS.tiroPartido('chTiro' + i, p, { color: x.color })}
-          <div class="mt-1">${detalle}</div>
-        </div>`;
-    }).filter(Boolean).join('');
-
-    if (!paneles) return '';
-    return `
-      <div class="mb-6" id="perfilTiro">
-        <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">Perfil de tiro del partido</h5>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">${paneles}</div>
-        <p class="text-[11px] dato-sec mt-2 leading-snug">
-          La altura de cada barra son los <b>lanzamientos intentados</b> en esa zona: ahí se lee la
-          distribución. Abajo van los convertidos y arriba los errados. La <b>línea punteada</b> marca
-          cuántos habría convertido la <b>mediana de la liga</b> con esos mismos intentos: si el bloque
-          lleno la pasa, tiraron mejor que la liga en esa zona.
-        </p>
-      </div>`;
-  })();
-
-  /* --- Cuarto a cuarto (2026-10-08) ---
-     Los parciales de `Base Datos E` (PTS Q1..Q4 y PTS OT, la suma de los
-     suplementarios). Sin esas columnas —libro con Excel manual— no va. */
-  const cuartos = (() => {
-    const lados = [propio, riv].filter(Boolean);
-    const COLS = [['PTS Q1', '1.º'], ['PTS Q2', '2.º'], ['PTS Q3', '3.º'], ['PTS Q4', '4.º'], ['PTS OT', 'Supl.']];
-    const n = (fila, c) => { const v = fila ? SGADD.num(fila[c]) : null; return (typeof v === 'number' && isFinite(v)) ? v : null; };
-    const usadas = COLS.filter(([c]) => lados.some(l => n(l.fila, c) !== null)
-      && (c !== 'PTS OT' || lados.some(l => n(l.fila, c) > 0)));
-    if (lados.length < 2 || usadas.filter(([c]) => c !== 'PTS OT').length < 4) return '';
-    const fila = (l, otro, esPropio) => `
-      <tr class="border-b border-hairline/40 last:border-0">
-        <td class="text-xs whitespace-nowrap ${esPropio ? 'text-accent font-semibold' : 'text-white'}">${escapeHtml(l.equipo.nombre)}</td>
-        ${usadas.map(([c]) => {
-          const a = n(l.fila, c), b = n(otro.fila, c);
-          const tono = a === null || b === null || a === b ? 'text-white' : a > b ? 'text-green-400 font-medium' : 'text-red-400';
-          return `<td class="font-mono text-xs ${tono}">${a === null ? '—' : a}</td>`;
-        }).join('')}
-        <td class="font-mono text-xs text-white font-semibold">${escapeHtml(String(l.fila['PTS'] || 0))}</td>
-      </tr>`;
-    const dif = usadas.map(([c]) => {
-      const a = n(propio.fila, c), b = n(riv.fila, c);
-      const d = a === null || b === null ? null : a - b;
-      return `<td class="font-mono text-[11px] ${d > 0 ? 'text-green-400' : d < 0 ? 'text-red-400' : 'dato-sec'}">${d === null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d)}</td>`;
-    }).join('');
-    return `
-      <div class="mb-6" id="cuartosPartido">
-        <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">Cuarto a cuarto</h5>
-        <div class="scrollbox"><table class="w-full tabla-cuartos">
-          <thead><tr class="text-[10px] uppercase tracking-wider text-muted">
-            <th>Equipo</th>${usadas.map(([, r]) => `<th>${r}</th>`).join('')}<th>Final</th></tr></thead>
-          <tbody>
-            ${fila(propio, riv, true)}
-            ${fila(riv, propio, false)}
-            <tr><td class="text-[10px] dato-sec">Parcial ${escapeHtml(propio.equipo.nombre)}</td>${dif}<td></td></tr>
-          </tbody>
-        </table></div>
-      </div>`;
-  })();
+  /* --- Perfil de tiro: barras con la MISMA escala para los dos (punto 198) --- */
+  const tipoLiga = (idx.liga && idx.liga.tipo) ? idx.liga.tipo : null;
+  const perfilesTiro = SGADD_POSTPARTIDO.perfilTiroHtml([
+    { lado: 'p', nombre: propio.equipo.nombre, perfil: SGADD_PARTIDO.perfilTiro(propio, tipoLiga) },
+    riv ? { lado: 'r', nombre: riv.equipo.nombre, perfil: SGADD_PARTIDO.perfilTiro(riv, tipoLiga) } : null,
+  ]);
 
   /* --- Momentum y mapa del partido (2026-10-08) ---
      Salen del paquete de play-by-play del equipo (capa de laboratorio):
@@ -2220,33 +2085,60 @@ function equiposDetallePartido(idx, e, id) {
       margen del equipo en el partido, que <b>no</b> es la suma de los individuales (en cancha hay cinco a la vez).
     </p>`;
 
-  /* Los box scores van uno debajo del otro, el propio primero: lado a lado las
-     trece columnas no entran y la de +/- quedaba cortada. */
-  return `
-    <div id="detallePartido">
-      ${cabecera}
-      ${planHtml}
-      ${insight}
-      ${!conPbp && riv && typeof SGADD_BOXUI !== 'undefined' ? SGADD_BOXUI.partido(propio, riv) : ''}
-      ${focosHtml}
-      ${factores}
-      ${radarFactores}
-      ${avanzadas}
-      ${cuartos}
-      ${momentum}
-      ${conQuien}
-      ${rotaciones}
-      ${lectura}
-      ${perfilesTiro}
-      ${relojPartido}
-      ${mapaPartido}
-      ${quintetos}
-      <div class="grid grid-cols-1 gap-6" id="boxScores">
+  /* La vara previa de la noche: el % habitual de cada uno ANTES de jugar. */
+  const previosDe = (lado) => {
+    try {
+      const eq = lado && previo && previo.idx ? previo.idx.get(lado.equipo.clave) : null;
+      return eq && eq.partidos ? eq.partidos.length : 0;
+    } catch (err) { return 0; }
+  };
+  const habitualDe = (lado, k) => {
+    try {
+      const b = previo ? previo.idx : null;
+      const r = lado && b && b.get(lado.equipo.clave) ? b.leer(lado.equipo.clave, k) : null;
+      return r && typeof r.valor === 'number' ? r.valor : null;
+    } catch (err) { return null; }
+  };
+  /* Los márgenes de todos los partidos hasta este. */
+  const serie = (() => {
+    let antes = null;
+    try { antes = previo && previo.idx && previo.idx.get(propio.equipo.clave); } catch (err) { antes = null; }
+    const eq = antes || e;
+    const dia = part.fecha ? new Date(part.fecha).getTime() : null;
+    const l = (eq.partidos || []).filter(p => antes || (dia !== null && p.__fecha && new Date(p.__fecha).getTime() < dia));
+    const margen = (f) => (typeof f['PTS'] === 'number' && typeof f['PTSopp'] === 'number') ? f['PTS'] - f['PTSopp'] : null;
+    const esta = SGADD_POSTPARTIDO.margenDe(propio, riv);
+    return l.slice().sort((x, y) => new Date(x.__fecha) - new Date(y.__fecha)).map(margen).concat([esta]).filter(v => v !== null);
+  })();
+  let factoresM = dec ? dec.factores : [];
+  if (!dec && riv) { try { factoresM = SGADD_PARTIDO.factoresPartido(previo ? previo.idx : null, propio, riv, null, idx); } catch (err) { factoresM = []; } }
+  const ultimoT = typeof SGADD.num === 'function' ? SGADD.num(propio.fila['PTS OT']) : null;
+  const m = SGADD_POSTPARTIDO.modelo({ propio: propio, riv: riv, a: a, dec: dec, factores: factoresM, planReal: planReal, serie: serie,
+    ot: typeof ultimoT === 'number' && ultimoT > 0,
+    habituales: { nP: previosDe(propio), nR: previosDe(riv), t3P: habitualDe(propio, 'T3%'), t3R: habitualDe(riv, 'T3%'), t2P: habitualDe(propio, 'T2%'), t1P: habitualDe(propio, 'T1%') } });
+
+  const cuerpo = SGADD_POSTPARTIDO.vista({
+    m: m, propio: propio, riv: riv, conPbp: conPbp, logo: logoDe, avanzadas: a.avanzadas, avanzadasRival: a.avanzadasRival,
+    montaje: (tipo) => SGADD_PBP.espacioPartido(propio.equipo.nombre, refPbp, tipo, ctxPbp),
+    sec: {
+      momentum: momentum, plan: planHtml,
+      decision: insight, boxPartido: !conPbp && riv && typeof SGADD_BOXUI !== 'undefined' ? SGADD_BOXUI.partido(propio, riv) : '',
+      factores: factores, radar: radarFactores, avanzadas: avanzadas,
+      perfil: perfilesTiro, mapa: mapaPartido, reloj: relojPartido, lectura: lectura,
+      conQuien: conQuien, rotaciones: rotaciones, quintetos: quintetos,
+      box: `<div class="grid grid-cols-1 gap-6" id="boxScores">
         ${boxScore(propio, a.propios, 'Box score · ' + propio.equipo.nombre)}
         ${riv ? boxScore(riv, a.rivales, 'Box score · ' + riv.equipo.nombre, true) : ''}
       </div>
-      ${notaBox}
-      ${bloqueRec}
+      ${notaBox}`,
+      focos: focosHtml, proximo: bloqueRec,
+    },
+  });
+
+  return `
+    <div id="detallePartido" data-pp-id="${escapeAttr(id)}"${opciones && opciones.sinPbp ? ' data-pp-box="1"' : ''}>
+      ${cabecera}
+      ${cuerpo}
       <footer class="informe-pie solo-imprimir">${SGADD_UI.pieInforme()}</footer>
     </div>`;
 }
@@ -2265,25 +2157,20 @@ function equiposAlertaPelota(V, propio, previo) {
 }
 
 /* PARTIDO SIN PLAY-BY-PLAY en una categoría que sí tiene la capa: cuando el
-   paquete no trae esa noche, `sgadd-pbp.js` avisa y entran los bloques de box
-   score en el mismo lugar que en las categorías sin capa. */
+   paquete no trae esa noche, `sgadd-pbp.js` avisa y el post-partido se
+   repinta en modo box score, EL MISMO resultado que una categoría sin la
+   capa (punto 198). `data-pp-box` evita repintarlo dos veces. */
 function equiposRespaldoBox() {
   const caja = document.getElementById('detallePartido');
-  if (!caja || typeof SGADD_BOXUI === 'undefined' || document.getElementById('boxPartido')) return;
+  if (!caja || caja.getAttribute('data-pp-box')) return;
   const idx = SGADD_APP.estado.idx;
-  const part = idx && EQUIPOS.partido ? idx.partido(EQUIPOS.partido) : null;
   const e = idx && EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
-  const propio = part && e ? part.lados.find(l => l.equipo.clave === e.clave) : null;
-  const riv = propio ? part.lados.find(l => l !== propio) : null;
-  const html = SGADD_BOXUI.partido(propio, riv);
+  if (!e || !EQUIPOS.partido) return;
+  const html = equiposDetallePartido(idx, e, EQUIPOS.partido, { sinPbp: true });
   if (!html) return;
-  const antes = caja.querySelector('#decisionPartido');
-  if (antes) antes.insertAdjacentHTML('afterend', html);
-  else caja.insertAdjacentHTML('beforeend', html);
-  const plan = caja.querySelector('[data-plan-ajuste]');
-  const V = typeof SGADD_RENDIMIENTO !== 'undefined' ? SGADD_RENDIMIENTO.vista : null;
-  if (plan && V) plan.insertAdjacentHTML('beforeend', equiposAlertaPelota(V, propio,
-    SGADD_APP.idxPrevio ? SGADD_APP.idxPrevio(part.fecha, { temporada: true }) : null));
+  const lectura = typeof SGADD_POSTPARTIDO !== 'undefined' && SGADD_POSTPARTIDO.foto ? SGADD_POSTPARTIDO.foto(document) : null;
+  caja.outerHTML = html;
+  if (lectura) SGADD_POSTPARTIDO.restaurar(document, lectura);
 }
 
 /* ---------------------------------------------------------------------
@@ -2333,22 +2220,29 @@ function equiposImprimirPartido() {
      el «AR». Las reglas de papel del post-partido se ajustaron para no
      tratar a esa tabla como una del informe (index.html). Va ANTES de
      embeber: así el logo del encabezado y del pie también se serializa. */
+  /* Todo lo plegado sale abierto (punto 198) y se vuelve a cerrar al terminar. */
+  SGADD_POSTPARTIDO.desplegar();
   SGADD_UI.inyectarPieDeHoja('detallePartido');
-  SGADD_UI.embeberImagenes('#detallePartido');
   SGADD_UI.tituloPdf(equiposNombrePdfPartido());
   document.body.classList.add('modo-partido-print');
   /* Los gráficos ya están dibujados con la paleta de PANTALLA: hay que
      reaplicarles la del papel o su leyenda y sus ejes salen en gris
      clarísimo sobre blanco. */
   SGADD_CHARTS.repintarParaPapel();
-  setTimeout(() => {
-    window.print();
+  /* Las fotos de los dos equipos, con tope de tiempo: una que no llega deja
+     el dorsal. Recién ahí se serializan las imágenes. */
+  SGADD_POSTPARTIDO.esperarImagenes(document.getElementById('detallePartido'), 2500).then(() => {
+    SGADD_UI.embeberImagenes('#detallePartido');
     setTimeout(() => {
-      document.body.classList.remove('modo-partido-print');
-      SGADD_UI.restaurarImagenes('#detallePartido');
-      SGADD_UI.quitarPieDeHoja('detallePartido');
-    }, 400);
-  }, 250);
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove('modo-partido-print');
+        SGADD_UI.restaurarImagenes('#detallePartido');
+        SGADD_UI.quitarPieDeHoja('detallePartido');
+        SGADD_POSTPARTIDO.replegar();
+      }, 400);
+    }, 250);
+  });
 }
 
 function signoNum(v) {

@@ -1566,7 +1566,7 @@ Assets en `?v=333`. Pedido del club sobre el punto 158: demasiado texto.
 - **📋 Plan contra realidad es un mosaico de números** (`.plan-g` / `.plan-t`): cada pieza dice «antes → esa noche» y el número de la noche lleva tono verde/ámbar/rojo y un glifo ✓ ◐ ✗. Las 3 cosas son chips (la frase va en el `title`); las frases completas, plegadas en «Ver el detalle». `planContraRealidad` devuelve `datos` por fila (duelos: `ellos`/`nos` con `antes`, `contra`, `real`, `tono`; margen; quiebre; volúmenes con `tono` por ítem). «Cerca» (ámbar): 2 pp en las tasas, 4 pts en el margen, 10 % del umbral en los volúmenes.
 - **De las marcas solo va el top 3 de daño** (`danio`): los que no cumplieron su consigna, por los puntos sobre su promedio previo. El resto ya está en el box score.
 - **Radar de 8 ejes** (`SGADD_PARTIDO.radarPartido` + `equiposRadarSvg`), como el de ElStatsLab: NET, DRTG, REB%, OREB%, TOV%, AST%, eFG%, ORTG, con **escala fija por métrica** (`RADAR_EJES`) y DRTG y TOV% invertidos. SVG (sale igual en el PDF), con los dos valores escritos en cada eje. Reemplaza al radar de Chart.js de 4 ejes.
-- **Los colores salen del escudo** (`equiposColoresCruce`: `CLUB.colorDeImagen` + `aclararHastaLegible`). Si los dos se parecen (distancia < 140, o el mismo escudo) el rival pasa al color más lejano de una paleta. Sin escudo: el acento del club y gris.
+- **Los colores del post-partido son fijos** (punto 198): nosotros `--pp-n`, el rival `--pp-r`. Los del escudo (`equiposColoresCruce`: `CLUB.colorDeImagen` + `aclararHastaLegible`; si se parecen, distancia < 140, el rival pasa a otro de una paleta) quedan para la card «Próximo partido» del Resumen.
 - **Barra de % de victoria previa** (`equiposBarraVictoria`), debajo de «Qué decidió el partido», con la probabilidad del simulador PREVIO (punto 158).
 - **Momentum**: la brecha de cada corrida va sombreada (`.mo-banda`) desde donde arrancó hasta el pico, con el parcial arriba, y la tarjeta del pico dice **quién la armó** (`anotadoresEn`: puntos de cada jugador del lado que la hizo dentro de la brecha).
 
@@ -1910,3 +1910,36 @@ Card del post-partido de las categorías con play-by-play, entre Momentum/baches
 - Sin ranking de jugadores, sin +/- individual, sin titularidad. Cómo leerla va en el `?`, no en la card.
 
 La selección (hasta 5) vive en memoria por equipo y partido. En el PDF sale con la selección actual, sin chips, botones ni `?` y con el verde y el rojo del parcial; sin nadie elegido no sale.
+
+## 198 · EL POST-PARTIDO EN CUATRO BLOQUES (2026-12-30)
+
+`js/sgadd-postpartido.js` (motor puro + vista, `test-postpartido.js`). La página ya no apila secciones: **Qué pasó · Por qué · Con quién** (sin play-by-play, **Quiénes**) **· Qué ajustar**, cada uno con una frase, un dibujo y, plegadas en `<details>`, las secciones de siempre ENTERAS con sus mismos ids.
+
+Reglas que no se rompen:
+
+- **Las frases son por regla fija** y no contradicen el marcador. «Qué pasó», en este orden (`cuartoNombrado` es la única regla de la frase y del resaltado de columna): suplementario → «se rompió» (margen ≥ 8, parcial ≥ 8 y la mitad del margen, y el ganador arriba en ese corte y en todos los siguientes; con la línea del paquete, sin empate ni cambio de líder después) → cerca de la previa (5 o menos y mismo signo) → «El mejor/peor cuarto fue el…» (el mayor parcial del ganador, único, de 8 o más y la mitad del margen) → la previa con la diferencia → nada.
+- **«De dónde salieron los puntos»** solo se dibuja si triples + dobles + libres suman EXACTO el margen (`SGADD_BOX.origenDelMargen`, ids `T2`/`T3`/`T1`).
+- **El aviso «Cuidado» es a lo sumo uno** y exige el % habitual PREVIO; sin él no hay aviso.
+- **«Parejo» en los factores no se manda a corregir** (mismo umbral en la card y en las listas).
+- **El titular del plan cuenta las filas visibles**: `resumenPlan` es la única cuenta (duelos en dos columnas, volumen, margen y quiebre; la foda informativa no). El número buscado gana decimales antes que contradecir el ✓/✗. El duelo muestra lo que CONCEDE el otro (`contra`), que es contra lo que se juzga.
+- **Color de equipo**: en todo `#detallePartido` (radar, barra de probabilidad, factores, con quién, perfil de tiro), pantalla y papel, nosotros `--pp-n` y el rival `--pp-r`, nunca el color del escudo ni del club; verde y rojo solo para estado.
+- **Fotos de los DOS equipos**: se pintan con la foto del torneo por nombre; `completar()` suma la del paquete. Con homónimos no se adivina: queda el dorsal o la inicial.
+- **Lo del play-by-play llega después**: `montarPendientes` llama `completar()` (KPI de minutos y líder, frase de «Con quién», ítems de la pareja y del cierre) y `podar()` saca los «Detalle» vacíos.
+- **Sin la noche en el paquete**, `equiposRespaldoBox` repinta con `{ sinPbp: true }`: el mismo resultado que una categoría sin la capa.
+- **Papel**: `desplegar()` abre todo y `replegar()` lo devuelve; se esperan las fotos hasta 2,5 s. `.pp-cabeza` (título + frase + primer dibujo) es `inline-block` porque `break-inside` solo no alcanzaba dentro de la celda de la hoja firmada.
+- **La navegación usa `scrollIntoView`**, nunca `location.hash` (es la ruta de la app).
+- La clase de fila de jugador es `.pp-fh`: `.pp-no` es el estado «no cumplido».
+
+Segunda vuelta (revisión y prueba con partidos reales):
+
+- **«Cantidad» / «puntería»** solo si los puntos de CAMPO del ganador son el mayor aporte.
+- **Mantener no elogia lo que estuvo peor** que el habitual, y las dos de la línea exigen la diferencia de libres tirados a favor de lo que dicen.
+- **El aviso «Cuidado»** pide 3 partidos previos.
+- **Frases**: piso para nombrar un aporte (8 puntos, 7 rebotes, 4 asistencias).
+- **Fuera de lo habitual**: PTS, RT, AST, PR, PP (`otras` en `desviosLado`); PLAYS solo si no hay otra. Una escala por dato para los dos equipos; sin rivales atípicos, sus 3 goleadores.
+- **Ráfagas y baches como tarjetas** (`.pp-pasos`) solo en el post-partido (`bachesHtml(..., { pasos: true })`); en Ciclos quedan como estaban.
+- **«Fuera de lo habitual»:** PTS, RT y AST primero; PR/PP y PLAYS solo completan hasta 3. Diferencia mínima con el promedio: PTS 4, RT 3, AST 2, PR/PP 3.
+- **«Los que más dañaron»** se elige por DAÑO, no por consigna (`danioDeLaNoche`): todos los que jugaron esa noche; el máximo goleador (10 o más) siempre, el resto por 4 puntos o más sobre su promedio previo. La marca sale solo de los puntos (✗ desde previo+6 y 10, ~ por encima, sin marca si no; nunca ✓) y la consigna es solo texto, la que mostraron las marcas. No mira las bajas de la campana. Si el índice previo no trae a ningún jugador del rival, usa el promedio de temporada (la fila de más PJ) y el renglón dice «promedio de temporada». «Es el que más daño hizo» del plan de ajuste, solo del de más puntos.
+- **Papel:** «Box score», «Qué decidió el partido» y «Dónde se tiró» no se separan de su contenido.
+- **Repintado:** si la campana sincroniza, `foto()`/`restaurar()` conservan todos los desplegables (también los anidados) y el scroll del mismo partido, sin mover al que ya se movió.
+- **La barra de navegación no se ve como contenedor**: fondo igual al de `.card` (`#141414`), que al quedar fija tapa el texto de atrás.

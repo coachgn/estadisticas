@@ -1033,6 +1033,13 @@ titulo('36 · Saltar a una pestaña deja vuelta');
   en('EQUIPOS.equipo = null; EQUIPOS.tab = null');
 }
 
+{
+  const llama = [...fs.readFileSync('./js/sgadd-resumenui.js', 'utf8').matchAll(/typeof (equipos\w+) === 'function'/g)].map(m => m[1]);
+  const eq = fs.readFileSync('./js/sgadd-equipos.js', 'utf8');
+  check('las funciones de Equipos que llama el Resumen existen (si no, se pierden en silencio)', llama.indexOf('equiposColoresCruce') >= 0
+    && llama.every(n => new RegExp('function ' + n + '\\(').test(eq)), llama.join());
+}
+
 console.log('\n' + '═'.repeat(70));
 if (!mal) console.log('✓ TODO OK   ' + ok + ' pasaron, 0 fallaron');
 else { console.log('✗ HAY FALLAS   ' + ok + ' pasaron, ' + mal + ' fallaron'); process.exit(1); }
