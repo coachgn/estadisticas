@@ -724,7 +724,7 @@ const SGADD_PARTIDO = (function () {
     });
     contrasteEquipo(idx, lr).filter(c => c.relevante && !c.aFavor).slice(0, 3).forEach((c) => {
       const recup = (c.clave === 'PePP%') ? lider(lp.box, 'PR', 3) : null;
-      defensa.push({ titulo: 'El rival bajó: ' + c.label, texto: 'Rival: ' + p1(c.partido) + ' contra ' + p1(c.habitual) + ' habitual (' + pp1(c.dif) + ').'
+      defensa.push({ titulo: c.clave === 'PePP%' ? 'El rival perdió más pelotas' : 'El rival bajó: ' + c.label, texto: 'Rival: ' + p1(c.partido) + ' contra ' + p1(c.habitual) + ' habitual (' + pp1(c.dif) + ').'
         + (recup ? ' ' + quien(recup) + ' recuperó ' + nz(recup, 'PR') + '.' : ''), nombres: recup ? [quien(recup)] : [] });
     });
     const rob = lider(lp.box, 'PR', 4);
@@ -818,11 +818,14 @@ const SGADD_PARTIDO = (function () {
     const t3 = fiables.slice().sort((x, y) => nz(y, 'T3C') - nz(x, 'T3C'))[0];
     if (t3 && nz(t3, 'T3C') >= 3) {
       const c = nz(t3, 'T3C'), i = nz(t3, 'T3I'), efi = i ? c / i : 0;
+      /* A quien más dañó esa noche no se le propone dejarlo tirar (punto 198). */
+      const danino = fiables.filter(j => nz(j, 'PTS') > nz(t3, 'PTS')).length < 2;
       out.perimetro = {
         titulo: 'Contención perimetral',
         texto: quien(t3) + ' hizo ' + c + ' triples de ' + i + ' (' + Math.round(efi * 100) + ' %) y ' + nz(t3, 'PTS') + ' pts. '
           + (efi >= 0.4 ? 'Tiró bien y abierto: seguirlo arriba de la cortina, no pasar por abajo y no ayudar desde su lado.'
-            : 'Tiró mucho con poco acierto: dejarlo tirar con la mano arriba y cuidar la penetración.'),
+            : danino ? 'Tiró con poco acierto, pero fue de los que más dañaron: no dejarlo armar el tiro cómodo y cuidar la penetración.'
+              : 'Tiró mucho con poco acierto: dejarlo tirar con la mano arriba y cuidar la penetración.'),
         nombres: [quien(t3)], clave: claveDe(t3), lectura: true };
     } else out.perimetro = sinDato('Contención perimetral', 'Ningún rival llegó a 3 triples convertidos: no hay un tirador al que perseguir.');
 
@@ -1018,7 +1021,7 @@ const SGADD_PARTIDO = (function () {
             + ' · el nuestro hizo ' + pf(d.id, vN) + (nuestroGano ? ' y superó lo que concede la suya' : ' y no superó lo que concede la suya') + '.',
           /* Los números del golpe de ojo: lo que traía cada ataque, lo que concedía la
              otra defensa y lo que hizo esa noche, con su tono desde nuestro lado. */
-          { id: d.id, corto: CORTO_FACTOR[d.id] || d.id, estrella: !!d.estrella, inv: !mas,
+          { id: d.id, corto: CORTO_FACTOR[d.id] || d.id, estrella: !!d.estrella, inv: !mas, previstoR: !!d.rival.ok,
             ellos: { antes: d.rival.propio, contra: d.rival.contra, real: vR,
               tono: tonoDe(mas ? d.rival.contra - vR : vR - d.rival.contra, 0.02) },
             nos: { antes: d.nuestro.propio, contra: d.nuestro.contra, real: vN,

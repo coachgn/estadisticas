@@ -224,8 +224,9 @@ check('los box scores abren la segunda hoja',
    los dos equipos queda sin su gráfico al lado del otro. */
 check('el perfil de tiro no se parte entre hojas',
   /modo-partido-print #perfilTiro \{[^}]*page-break-inside: avoid/.test(htmlPartido));
-check('y sus dos gráficos van lado a lado en el papel',
-  /modo-partido-print #perfilTiro > \.grid \{[^}]*grid-template-columns: *1fr 1fr !important/.test(htmlPartido));
+/* Desde el punto 198 son barras con la misma escala, los dos equipos juntos. */
+check('y los dos equipos van en barras, con una sola escala',
+  /SGADD_POSTPARTIDO\.perfilTiroHtml/.test(equiposJs) && !/chTiro/.test(equiposJs));
 
 /* Con 14 columnas, media hoja no alcanza: la tabla de la derecha llegaba a
    882px sobre un área de página que termina en 718 y Chromium no imprimía
@@ -523,11 +524,12 @@ console.log('─'.repeat(70));
   const src = fs.readFileSync('./js/sgadd-equipos.js', 'utf8');
   const html = fs.readFileSync('./index.html', 'utf8');
   const bloque = src.slice(src.indexOf('const planHtml = (() => {'), src.indexOf('/* Los focos a sostener'));
-  check('la card del plan no lleva tablas: es una grilla de mosaicos (plan-g / plan-t)', !/<table/.test(bloque) && /plan-g/.test(bloque) && /plan-t/.test(bloque));
-  check('el número de la noche lleva tono Y glifo (nunca solo color)', /rend-t-\$\{tono\}/.test(bloque) && /GLIFO\[tono\]/.test(bloque));
+  const vistaPlan = fs.readFileSync('./js/sgadd-postpartido.js', 'utf8');
+  check('la card del plan no lleva tablas: son dos columnas de filas (punto 198)', !/<table/.test(bloque) && /SGADD_POSTPARTIDO\.planHtml/.test(bloque) && /pp-p2/.test(vistaPlan));
+  check('cada fila lleva tono Y glifo con texto accesible (nunca solo color)', /ok: \['✓', 'Se cumplió'\]/.test(vistaPlan) && /aria-label="\$\{EST\[e\]\[1\]\}"/.test(vistaPlan));
   check('las frases quedan plegadas en «Ver el detalle»', /<details class="rend-detalle[^"]*"><summary>Ver el detalle/.test(bloque));
-  check('de las marcas solo va el top 3 de daño', /planReal\.danio/.test(bloque) && !/planReal\.marcas\.map/.test(bloque));
-  check('el CSS del mosaico existe', /\.plan-g \{/.test(html) && /\.plan-t \{/.test(html) && /\.plan-f b \{/.test(html));
+  check('de las marcas solo va el top de daño', /planReal\.danio/.test(vistaPlan) && !/planReal\.marcas\.map/.test(bloque + vistaPlan));
+  check('el CSS de las dos columnas existe', /\.pp-p2 \{/.test(html) && /\.pp-pf \{/.test(html));
   check('el radar es SVG con los colores del escudo (CLUB.colorDeImagen) y se aclara para leerse', /function equiposRadarSvg/.test(src)
     && /CLUB\.colorDeImagen/.test(src) && /aclararHastaLegible/.test(src));
   check('si los dos colores se parecen, el rival pasa al color más lejano de una paleta', /equiposDistanciaColor\(p, r\) < 140/.test(src) && /'#f97316'/.test(src));

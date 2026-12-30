@@ -275,8 +275,11 @@ check('un clic ajeno no se toma', C.manejar({ type: 'click', target: { closest: 
 console.log('\nEL CABLEADO');
 const eq = fs.readFileSync('js/sgadd-equipos.js', 'utf8');
 const det = eq.slice(eq.indexOf('function equiposDetallePartido'));
-const iM = det.indexOf('\n      ${momentum}'), iC = det.indexOf('\n      ${conQuien}'), iR = det.indexOf('\n      ${rotaciones}');
-check('la sección va después de Momentum y antes de Rotaciones', iM > 0 && iC > iM && iR > iC, [iM, iC, iR]);
+/* Desde el punto 198 el orden lo pone la vista: Momentum (bloque 1), Con quién (3) y Rotaciones (su detalle). */
+const vistaPP = fs.readFileSync('js/sgadd-postpartido.js', 'utf8').replace(/\r/g, '');
+const armado = vistaPP.slice(vistaPP.indexOf('function vista(o)'));
+const iM = armado.indexOf('s.momentum'), iC = armado.indexOf('s.conQuien'), iR = armado.indexOf('s.rotaciones');
+check('la sección va después de Momentum y antes de Rotaciones', iM > 0 && iC > iM && iR > iC && /conQuien: conQuien, rotaciones: rotaciones/.test(det), [iM, iC, iR]);
 check('solo con la capa de play-by-play', /const conQuien = conPbp \? `/.test(det) && /'partido-conquien', ctxPbp\)/.test(det));
 check('espacioPartido reconoce el tipo', /data-pbp-tipo="partido-conquien"/.test(P.espacioPartido('X', {}, 'partido-conquien')));
 const src = fs.readFileSync('js/sgadd-pbp.js', 'utf8');

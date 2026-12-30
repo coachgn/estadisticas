@@ -225,6 +225,9 @@ node test-unidades.js       # 107 tests · los quintetos a elección: tramos →
 node test-conquien.js       # 102 tests · «Con quién se ganó y con quién se perdió» del post-partido: la suma exacta, las franjas,
                            #             las parejas, la lectura por regla fija, el `?`, la selección por partido y el orden (punto 197)
 
+node test-postpartido.js    #  70 tests · el post-partido en cuatro bloques: las frases por regla, la suma exacta por tipo de tiro, el plan contado igual que las filas,
+                           #             las fotos de los dos equipos, las degradaciones y 3000 partidos al azar (punto 198)
+
 node test-escalones.js      #  22 tests · el criterio ÚNICO de meta por tercios (P0-33 · P34-66 · P67-100) que usan el Diagnóstico y Ciclos (punto 174)
 
 node test-pwa.js            #  23 tests · la PWA instalable: manifest, íconos, service worker (red primero), registro y botón de instalar (punto 175)
@@ -373,6 +376,7 @@ js/
                           NO es seguridad: leer el punto 19 antes de tocarlo.
   sgadd-diagnostico.js  ← auditoría de datos, visible en la app
   sgadd-unidades.js     ← quintetos, tríos y dúos a elección: mejor, más usado, juntos y rotaciones (punto 187)
+  sgadd-postpartido.js  ← el post-partido en cuatro bloques (Qué pasó · Por qué · Con quién/Quiénes · Qué ajustar): motor PURO y vista (punto 198)
   sgadd-conquien.js     ← «Con quién se ganó y con quién se perdió» del post-partido: motor PURO y vista (punto 197)
   sgadd-encuesta-render.js ← el render de la encuesta, COMPARTIDO por `encuesta.html` y la vista previa del Panel Master (punto 189)
   sgadd-encuestas-admin.js ← el bloque «📝 Encuestas» del Panel Master: editor, vista previa, links por persona (punto 189)
@@ -431,7 +435,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=425`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=426`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -743,4 +747,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 196 · LAS CUENTAS DE BOX SCORE · qué ve una categoría sin la capa (2026-12-29) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
 | 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 197 · CON QUIÉN SE GANÓ Y CON QUIÉN SE PERDIÓ (2026-12-30) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
+| 198 · EL POST-PARTIDO EN CUATRO BLOQUES (2026-12-30) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

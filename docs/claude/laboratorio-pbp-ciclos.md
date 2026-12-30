@@ -1910,3 +1910,22 @@ Card del post-partido de las categorías con play-by-play, entre Momentum/baches
 - Sin ranking de jugadores, sin +/- individual, sin titularidad. Cómo leerla va en el `?`, no en la card.
 
 La selección (hasta 5) vive en memoria por equipo y partido. En el PDF sale con la selección actual, sin chips, botones ni `?` y con el verde y el rojo del parcial; sin nadie elegido no sale.
+
+## 198 · EL POST-PARTIDO EN CUATRO BLOQUES (2026-12-30)
+
+`js/sgadd-postpartido.js` (motor puro + vista, `test-postpartido.js`). La página ya no apila secciones: **Qué pasó · Por qué · Con quién** (sin play-by-play, **Quiénes**) **· Qué ajustar**, cada uno con una frase, un dibujo y, plegadas en `<details>`, las secciones de siempre ENTERAS con sus mismos ids.
+
+Reglas que no se rompen:
+
+- **Las frases son por regla fija** y no contradicen el marcador. «Qué pasó»: suplementario → cuarto con parcial ≥ 8 y ≥ 50 % del margen → previa → nada.
+- **«De dónde salieron los puntos»** solo se dibuja si triples + dobles + libres suman EXACTO el margen (`SGADD_BOX.origenDelMargen`, ids `T2`/`T3`/`T1`).
+- **El aviso «Cuidado» es a lo sumo uno** y exige el % habitual PREVIO; sin él no hay aviso.
+- **«Parejo» en los factores no se manda a corregir** (mismo umbral en la card y en las listas).
+- **El titular del plan cuenta las filas visibles**: `resumenPlan` es la única cuenta (duelos en dos columnas, volumen, margen y quiebre; la foda informativa no). El número buscado gana decimales antes que contradecir el ✓/✗. El duelo muestra lo que CONCEDE el otro (`contra`), que es contra lo que se juzga.
+- **Color de equipo**: nosotros `--pp-n`, rival `--pp-r`; verde y rojo solo para estado.
+- **Fotos de los DOS equipos**: se pintan con la foto del torneo por nombre; `completar()` suma la del paquete. Con homónimos no se adivina: queda el dorsal o la inicial.
+- **Lo del play-by-play llega después**: `montarPendientes` llama `completar()` (KPI de minutos y líder, frase de «Con quién», ítems de la pareja y del cierre) y `podar()` saca los «Detalle» vacíos.
+- **Sin la noche en el paquete**, `equiposRespaldoBox` repinta con `{ sinPbp: true }`: el mismo resultado que una categoría sin la capa.
+- **Papel**: `desplegar()` abre todo y `replegar()` lo devuelve; se esperan las fotos hasta 2,5 s. `.pp-cabeza` (título + frase + primer dibujo) es `inline-block` porque `break-inside` solo no alcanzaba dentro de la celda de la hoja firmada.
+- **La navegación usa `scrollIntoView`**, nunca `location.hash` (es la ruta de la app).
+- La clase de fila de jugador es `.pp-fh`: `.pp-no` es el estado «no cumplido».

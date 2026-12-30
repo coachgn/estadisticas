@@ -124,14 +124,14 @@ console.log('8 · el pegamento de la ficha, ejecutado');
 const src = require('fs').readFileSync('./js/sgadd-equipos.js', 'utf8').replace(/\r/g, '');
 const funcion = (n) => src.match(new RegExp('function ' + n + '\\([\\s\\S]*?\n}\n'))[0];
 const hecho = [];
-const nodoPlan = { insertAdjacentHTML: (d, h) => hecho.push('plan:' + h) };
-const caja = { querySelector: (s) => (s === '#decisionPartido' ? { insertAdjacentHTML: (d, h) => hecho.push('box:' + h) } : nodoPlan), insertAdjacentHTML: () => hecho.push('fin') };
+const caja = { marcas: {}, getAttribute: (k) => caja.marcas[k] || null, set outerHTML(h) { hecho.push(h); caja.marcas['data-pp-box'] = '1'; } };
 global.document = { getElementById: (id) => (id === 'detallePartido' ? caja : null) };
-const amb = { SGADD_BOXUI: V, SGADD_APP: { estado: { idx: { get: () => equipo, partido: () => partidos.p0 } } }, EQUIPOS: { partido: 'p0', equipo: 'a' },
-  SGADD_RENDIMIENTO: { vista: { alerta: (x) => x.titulo } }, document: global.document };
-const respaldo = new Function(...Object.keys(amb), funcion('equiposAlertaPelota') + funcion('equiposRespaldoBox') + 'return equiposRespaldoBox;')(...Object.values(amb));
-respaldo();
-check('el respaldo mete los bloques tras la decisión y la tarjeta de pelota en el plan', /boxPartido/.test(hecho[0]) && hecho[1] === 'plan:Cuidado de la pelota', hecho.map(x => x.slice(0, 40)));
+const amb = { equiposDetallePartido: (i, e, id, opc) => 'BOX:' + id + ':' + JSON.stringify(opc),
+  SGADD_APP: { estado: { idx: { get: () => equipo, partido: () => partidos.p0 } } }, EQUIPOS: { partido: 'p0', equipo: 'a' }, document: global.document };
+const respaldo = new Function(...Object.keys(amb), funcion('equiposRespaldoBox') + 'return equiposRespaldoBox;')(...Object.values(amb));
+respaldo(); respaldo();
+check('el respaldo repinta el post-partido en modo box score, una sola vez', hecho.length === 1 && hecho[0] === 'BOX:p0:{"sinPbp":true}', hecho);
+check('y ese modo trae los bloques de box y la tarjeta de pelota', /const conPbp = !\(opciones && opciones\.sinPbp\)/.test(src) && /SGADD_BOXUI\.partido\(propio, riv\)/.test(src) && /equiposAlertaPelota\(V, ?propio, ?previo\)/.test(src));
 let manuales = 0;
 const sinJugar = new Function('SGADD_BOX', 'SGADD_BOXUI', 'SGADD_AUTH', 'SGADD', 'EQUIPOS', 'clasifFilaDe', funcion('equiposFaseSinJugar') + 'return equiposFaseSinJugar;')(
   B, V, { puedeVerEquipo: () => true }, S, { equipo: 'ATENAS-A' }, () => ({ manuales: manuales }));
