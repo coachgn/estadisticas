@@ -1922,7 +1922,7 @@ Reglas que no se rompen:
 - **El aviso «Cuidado» es a lo sumo uno** y exige el % habitual PREVIO; sin él no hay aviso.
 - **«Parejo» en los factores no se manda a corregir** (mismo umbral en la card y en las listas).
 - **El titular del plan cuenta las filas visibles**: `resumenPlan` es la única cuenta (duelos en dos columnas, volumen, margen y quiebre; la foda informativa no). El número buscado gana decimales antes que contradecir el ✓/✗. El duelo muestra lo que CONCEDE el otro (`contra`), que es contra lo que se juzga.
-- **Color de equipo**: nosotros `--pp-n`, rival `--pp-r`; verde y rojo solo para estado.
+- **Color de equipo**: en todo `#detallePartido` (radar, barra de probabilidad, factores, con quién, perfil de tiro), pantalla y papel, nosotros `--pp-n` y el rival `--pp-r`, nunca el color del escudo ni del club; verde y rojo solo para estado.
 - **Fotos de los DOS equipos**: se pintan con la foto del torneo por nombre; `completar()` suma la del paquete. Con homónimos no se adivina: queda el dorsal o la inicial.
 - **Lo del play-by-play llega después**: `montarPendientes` llama `completar()` (KPI de minutos y líder, frase de «Con quién», ítems de la pareja y del cierre) y `podar()` saca los «Detalle» vacíos.
 - **Sin la noche en el paquete**, `equiposRespaldoBox` repinta con `{ sinPbp: true }`: el mismo resultado que una categoría sin la capa.

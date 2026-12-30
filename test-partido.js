@@ -584,9 +584,21 @@ console.log('─'.repeat(70));
   check('las frases quedan plegadas en «Ver el detalle»', /<details class="rend-detalle[^"]*"><summary>Ver el detalle/.test(bloque));
   check('de las marcas solo va el top de daño', /planReal\.danio/.test(vistaPlan) && !/planReal\.marcas\.map/.test(bloque + vistaPlan));
   check('el CSS de las dos columnas existe', /\.pp-p2 \{/.test(html) && /\.pp-pf \{/.test(html));
-  check('el radar es SVG con los colores del escudo (CLUB.colorDeImagen) y se aclara para leerse', /function equiposRadarSvg/.test(src)
-    && /CLUB\.colorDeImagen/.test(src) && /aclararHastaLegible/.test(src));
-  check('si los dos colores se parecen, el rival pasa al color más lejano de una paleta', /equiposDistanciaColor\(p, r\) < 140/.test(src) && /'#f97316'/.test(src));
+  check('el radar y la barra usan los dos colores del post-partido, no los del escudo', /function equiposRadarSvg/.test(src)
+    && /fill:var\(--pp-n\);stroke:var\(--pp-n\)/.test(src) && /fill:var\(--pp-r\);stroke:var\(--pp-r\)/.test(src)
+    && /background:var\(--pp-n\)"><\/span><span style="width:\$\{r\}%;background:var\(--pp-r\)/.test(src)
+    && !/equiposColoresCruce|equiposColorEscudo|equiposDistanciaColor|colorDeImagen\(/.test(src));
+  {
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))).reduce((a_, v, i) => a_ + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const cr = (a_, b_) => (Math.max(lum(a_), lum(b_)) + 0.05) / (Math.min(lum(a_), lum(b_)) + 0.05);
+    const vars = [...html.matchAll(/#detallePartido \{ --pp-n: (#[0-9a-f]{6}); --pp-r: (#[0-9a-f]{6})/g)];
+    check('los números de la barra cumplen contraste AA en pantalla y papel', vars.length === 2
+      && vars.every((m, i) => [m[1], m[2]].every(x => cr(x, i ? '#ffffff' : '#141414') >= 4.5)), vars.map(m => m[1] + ' ' + m[2]).join(' | '));
+  }
+  check('factores y «con quién» también van en color de equipo', /pp-eq-barras > \.rend-barra:first-child \.rend-relleno \{ background: var\(--pp-n\)/.test(html)
+    && /\.cq-b-nos \{ background: var\(--pp-n/.test(html) && /\.cq-b-riv \{ background: var\(--pp-r/.test(html));
+  check('en el papel: «Detalle» no queda solo y cada equipo de quintetos va entero', /\.pp-dt0:has\(\+ \.pp-det\[data-pp-det="Box"\]\) \{ break-before: page/.test(html)
+    && /\.pbp-quintetos-lado \{ break-inside: avoid/.test(html));
   check('la barra de % de victoria sale de la proyección previa', /equiposBarraVictoria\(dec\.proyeccion\.probPropio/.test(src) && /\.barra-victoria-b \{/.test(html));
   check('el radar viejo de Chart.js (chRadarPartido) ya no está', !/chRadarPartido/.test(src));
 }

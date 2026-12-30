@@ -4907,8 +4907,8 @@
   .cq-barra-fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .5rem; font-size: 12px; color: #F9FAFB; margin: .25rem 0; }
   .cq-barra { display: block; width: 100%; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); }
   .cq-barra i { display: block; height: 100%; border-radius: 4px; }
-  .cq-b-nos { background: #60a5fa; }
-  .cq-b-riv { background: #94a3b8; }
+  .cq-b-nos { background: var(--pp-n, #d97a12); }
+  .cq-b-riv { background: var(--pp-r, #8f82e6); }
   .cq-tiros { font-size: 11px; color: #cbd5e1; margin-top: .4rem; }
   .cq-linea { margin-top: .75rem; }
   .cq-pista { position: relative; height: 26px; margin-top: .3rem; border-radius: 4px; background: rgba(255,255,255,.06); overflow: hidden; }
@@ -4928,8 +4928,8 @@
     .cq-panel { border-color: #94a3b8 !important; background: #fff !important; }
     .cq-barra { background: #e2e8f0 !important; }
     .cq-barra i, .cq-franja, .cq-corte { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .cq-b-nos { background: #1d4ed8 !important; }
-    .cq-b-riv { background: #64748b !important; }
+    .cq-b-nos { background: var(--pp-n, #a8590a) !important; }
+    .cq-b-riv { background: var(--pp-r, #5646c8) !important; }
     .cq-pista { background: #f1f5f9 !important; }
     .cq-f-pos { background: #bbf7d0 !important; }
     .cq-f-neg { background: #fecaca !important; }
@@ -4943,6 +4943,10 @@
      ===================================================================== */
   #detallePartido { --pp-n: #d97a12; --pp-r: #8f82e6; --pp-ok: #4ade80; --pp-no: #f87171; --pp-lab: 120px; --pp-fin: 56px; --pp-top: 0px; }
   #detallePartido i { font-style: normal; }
+  #detallePartido .barra-victoria-n b { white-space: nowrap; }
+  /* Dos equipos = siempre los mismos dos colores; verde y rojo quedan para el estado. */
+  #detallePartido .pp-eq-barras > .rend-barra:first-child .rend-relleno { background: var(--pp-n); }
+  #detallePartido .pp-eq-barras > .rend-barra:last-child .rend-relleno { background: var(--pp-r); }
   #detallePartido small { display: block; font-size: 12px; font-weight: 400; color: #a8a8a8; }
   .pp-t-ok { color: #4ade80 !important; } .pp-t-no { color: #f87171 !important; } .pp-t-me { color: #fbbf24 !important; }
   .pp-bn { background: var(--pp-n); } .pp-br { background: var(--pp-r); } .pp-bg { background: #6b7280; }
@@ -5165,6 +5169,10 @@
   /* Título y contenido juntos donde Chrome los separaba. El salto del box score pasa de la tabla a su desplegable. */
   body.modo-partido-print #detallePartido .pp-det[data-pp-det="Box"] { break-before: page; page-break-before: always; }
   body.modo-partido-print #detallePartido .pp-det #boxScores { break-before: auto !important; page-break-before: auto !important; }
+  /* Si el box score es el primer desplegable, salta con su rótulo «Detalle». */
+  body.modo-partido-print #detallePartido .pp-dt0:has(+ .pp-det[data-pp-det="Box"]) { break-before: page; page-break-before: always; }
+  body.modo-partido-print #detallePartido .pp-dt0 + .pp-det[data-pp-det="Box"] { break-before: auto; page-break-before: auto; }
+  body.modo-partido-print #detallePartido .pbp-quintetos-lado { break-inside: avoid !important; page-break-inside: avoid !important; }
   body.modo-partido-print #detallePartido .pp-det[data-pp-det="Qué"],
   body.modo-partido-print #detallePartido .bache-mas { break-inside: avoid !important; page-break-inside: avoid !important; }
   body.modo-partido-print #detallePartido .pp-det-c { padding: 1mm 2mm !important; }
@@ -5198,7 +5206,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=431" />
+<link rel="stylesheet" href="sgadd.css?v=432" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -5409,82 +5417,82 @@
 <!-- CARGA A DEMANDA: los <script type="text/plain" data-diferido="…"> de
      abajo no se bajan al arrancar; los trae `SGADD_DIFERIDOS` al entrar a su
      sección. Dejarlos acá conserva el orden en que dependen entre sí. -->
-<script src="js/sgadd-diferidos.js?v=431"></script>
-<script src="js/sgadd-medicion.js?v=431"></script>
-<script src="js/sgadd-club.js?v=431"></script>
+<script src="js/sgadd-diferidos.js?v=432"></script>
+<script src="js/sgadd-medicion.js?v=432"></script>
+<script src="js/sgadd-club.js?v=432"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=431"></script>
-<script src="js/sgadd-core.js?v=431"></script>
-<script src="js/sgadd-auth.js?v=431"></script>
+<script src="js/sgadd-config.js?v=432"></script>
+<script src="js/sgadd-core.js?v=432"></script>
+<script src="js/sgadd-auth.js?v=432"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=431"></script>
-<script src="js/sgadd-tour.js?v=431"></script>
-<script src="js/sgadd-glosario.js?v=431"></script>
-<script src="js/sgadd-glosarioui.js?v=431"></script>
-<script src="js/sgadd-comparativa.js?v=431"></script>
-<script src="js/sgadd-comparativaui.js?v=431"></script>
-<script src="js/sgadd-confirmar.js?v=431"></script>
-<script src="js/sgadd-landing.js?v=431"></script>
-<script src="js/sgadd-login.js?v=431"></script>
-<script src="js/sgadd-cortesia.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=431"></script>
-<script src="js/sgadd-data.js?v=431"></script>
-<script src="js/sgadd-clientes.js?v=431"></script>
-<script src="js/sgadd-ui.js?v=431"></script>
-<script src="js/sgadd-muestra.js?v=431"></script>
-<script src="js/sgadd-app.js?v=431"></script>
-<script src="js/sgadd-clasificacion.js?v=431"></script>
+<script src="js/sgadd-demo.js?v=432"></script>
+<script src="js/sgadd-tour.js?v=432"></script>
+<script src="js/sgadd-glosario.js?v=432"></script>
+<script src="js/sgadd-glosarioui.js?v=432"></script>
+<script src="js/sgadd-comparativa.js?v=432"></script>
+<script src="js/sgadd-comparativaui.js?v=432"></script>
+<script src="js/sgadd-confirmar.js?v=432"></script>
+<script src="js/sgadd-landing.js?v=432"></script>
+<script src="js/sgadd-login.js?v=432"></script>
+<script src="js/sgadd-cortesia.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=432"></script>
+<script src="js/sgadd-data.js?v=432"></script>
+<script src="js/sgadd-clientes.js?v=432"></script>
+<script src="js/sgadd-ui.js?v=432"></script>
+<script src="js/sgadd-muestra.js?v=432"></script>
+<script src="js/sgadd-app.js?v=432"></script>
+<script src="js/sgadd-clasificacion.js?v=432"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=431"></script>
-<script src="js/sgadd-inscriptos.js?v=431"></script>
-<script src="js/sgadd-fases.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=431"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=431"></script>
-<script src="js/sgadd-estados.js?v=431"></script>
-<script src="js/sgadd-buzon.js?v=431"></script>
-<script src="js/sgadd-charts.js?v=431"></script>
-<script src="js/sgadd-personalidad.js?v=431"></script>
-<script src="js/sgadd-rankings.js?v=431"></script>
-<script src="js/sgadd-partido.js?v=431"></script>
-<script src="js/sgadd-informe.js?v=431"></script>
-<script src="js/sgadd-ficha.js?v=431"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=431"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=431"></script>
-  <script src="js/sgadd-rankingpdf.js?v=431"></script>
-<script src="js/sgadd-postpartido.js?v=431"></script>
-<script src="js/sgadd-equipos.js?v=431"></script>
+<script src="js/sgadd-fixture.js?v=432"></script>
+<script src="js/sgadd-inscriptos.js?v=432"></script>
+<script src="js/sgadd-fases.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=432"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=432"></script>
+<script src="js/sgadd-estados.js?v=432"></script>
+<script src="js/sgadd-buzon.js?v=432"></script>
+<script src="js/sgadd-charts.js?v=432"></script>
+<script src="js/sgadd-personalidad.js?v=432"></script>
+<script src="js/sgadd-rankings.js?v=432"></script>
+<script src="js/sgadd-partido.js?v=432"></script>
+<script src="js/sgadd-informe.js?v=432"></script>
+<script src="js/sgadd-ficha.js?v=432"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=432"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=432"></script>
+  <script src="js/sgadd-rankingpdf.js?v=432"></script>
+<script src="js/sgadd-postpartido.js?v=432"></script>
+<script src="js/sgadd-equipos.js?v=432"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=431"></script>
-<script src="js/sgadd-rachas.js?v=431"></script>
-<script src="js/sgadd-jugadores.js?v=431"></script>
-<script src="js/sgadd-4factores.js?v=431"></script>
-<script src="js/sgadd-predicciones.js?v=431"></script>
-<script src="js/sgadd-forma.js?v=431"></script>
-<script src="js/sgadd-scouting.js?v=431"></script>
+<script src="js/sgadd-niveles.js?v=432"></script>
+<script src="js/sgadd-rachas.js?v=432"></script>
+<script src="js/sgadd-jugadores.js?v=432"></script>
+<script src="js/sgadd-4factores.js?v=432"></script>
+<script src="js/sgadd-predicciones.js?v=432"></script>
+<script src="js/sgadd-forma.js?v=432"></script>
+<script src="js/sgadd-scouting.js?v=432"></script>
 <!-- El Resumen del equipo (punto 195): motor puro y después su vista. -->
-<script src="js/sgadd-resumen.js?v=431"></script>
-<script src="js/sgadd-box.js?v=431"></script>
-<script src="js/sgadd-boxui.js?v=431"></script>
-<script src="js/sgadd-resumenui.js?v=431"></script>
-<script src="js/sgadd-cancha.js?v=431"></script>
-<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=431"></script>
-<script src="js/sgadd-escalones.js?v=431"></script>
-<script src="js/sgadd-pwa.js?v=431"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=431"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=431"></script>
-<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=431"></script>
-<script src="js/sgadd-unidades.js?v=431"></script>
-<script src="js/sgadd-conquien.js?v=431"></script>
-<script src="js/sgadd-pbp.js?v=431"></script>
-<script src="js/sgadd-rendimiento.js?v=431"></script>
-<script src="js/sgadd-conclusiones.js?v=431"></script>
-<script src="js/sgadd-diagnostico.js?v=431"></script>
+<script src="js/sgadd-resumen.js?v=432"></script>
+<script src="js/sgadd-box.js?v=432"></script>
+<script src="js/sgadd-boxui.js?v=432"></script>
+<script src="js/sgadd-resumenui.js?v=432"></script>
+<script src="js/sgadd-cancha.js?v=432"></script>
+<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=432"></script>
+<script src="js/sgadd-escalones.js?v=432"></script>
+<script src="js/sgadd-pwa.js?v=432"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=432"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=432"></script>
+<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=432"></script>
+<script src="js/sgadd-unidades.js?v=432"></script>
+<script src="js/sgadd-conquien.js?v=432"></script>
+<script src="js/sgadd-pbp.js?v=432"></script>
+<script src="js/sgadd-rendimiento.js?v=432"></script>
+<script src="js/sgadd-conclusiones.js?v=432"></script>
+<script src="js/sgadd-diagnostico.js?v=432"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */
