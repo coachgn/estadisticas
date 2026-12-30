@@ -2106,6 +2106,12 @@ function equiposDetallePartido(idx, e, id) {
         <h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">Momentum · evolución del marcador y quintetos en cancha</h5>
         ${SGADD_PBP.espacioPartido(propio.equipo.nombre, refPbp, 'partido-momentum', ctxPbp)}
       </div>` : '';
+  /* Con quién se ganó y con quién se perdió (punto 197). El título va
+     adentro de la card, con su `?`. */
+  const conQuien = conPbp ? `
+      <div class="mb-6" id="conQuienPartido">
+        ${SGADD_PBP.espacioPartido(propio.equipo.nombre, refPbp, 'partido-conquien', ctxPbp)}
+      </div>` : '';
   /* Rotaciones minuto a minuto, mapa de calor (punto 156) y la lectura del
      cierre del set y de la pintura rival. */
   const rotaciones = conPbp ? `
@@ -2228,6 +2234,7 @@ function equiposDetallePartido(idx, e, id) {
       ${avanzadas}
       ${cuartos}
       ${momentum}
+      ${conQuien}
       ${rotaciones}
       ${lectura}
       ${perfilesTiro}

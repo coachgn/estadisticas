@@ -1239,6 +1239,17 @@ const SGADD_PBP = (function () {
     try { return require('./sgadd-unidades.js'); } catch (e) { return null; }
   }
 
+  /* La card «Con quién se ganó y con quién se perdió» (punto 197). */
+  function moduloConQuien() {
+    if (typeof SGADD_CONQUIEN !== 'undefined') return SGADD_CONQUIEN;
+    try { return require('./sgadd-conquien.js'); } catch (e) { return null; }
+  }
+  /** Sin la cancha entera de ese partido, el aviso que hace que la sección no se muestre. */
+  function conQuienPartido(paq, pp, equipo) {
+    const C = moduloConQuien();
+    return (C && C.html(paq, pp, { equipo: equipo })) || vacio('Sin la cancha completa de este partido.');
+  }
+
   /**
    * La card de QUINTETOS de un equipo. PURO. El mapa de tiro es otra card
    * (`mapaCard`) y el motor táctico va al final, a pedido del club.
@@ -4139,11 +4150,11 @@ const SGADD_PBP = (function () {
   /** El lugar de una card de partido en el post-partido: 'partido-mapa', 'partido-momentum', 'partido-quintetos' o 'partido-reloj'. */
   function espacioPartido(equipo, partido, tipo, ctx) {
     const p = partido || {};
-    const t = ['partido-mapa', 'partido-quintetos', 'partido-reloj', 'partido-rotaciones', 'partido-lectura', 'partido-plan-reloj'].indexOf(tipo) !== -1 ? tipo : 'partido-momentum';
+    const t = ['partido-mapa', 'partido-quintetos', 'partido-reloj', 'partido-rotaciones', 'partido-lectura', 'partido-plan-reloj', 'partido-conquien'].indexOf(tipo) !== -1 ? tipo : 'partido-momentum';
     const texto = { 'partido-mapa': 'Cargando el mapa de tiro del partido…', 'partido-momentum': 'Cargando la evolución del marcador…',
       'partido-quintetos': 'Cargando los quintetos del partido…', 'partido-reloj': 'Cargando el reloj de posesión del partido…',
       'partido-rotaciones': 'Cargando las rotaciones del partido…', 'partido-lectura': 'Cargando la lectura del cierre del set…',
-      'partido-plan-reloj': 'Cargando la directriz del reloj…' }[t];
+      'partido-plan-reloj': 'Cargando la directriz del reloj…', 'partido-conquien': 'Cargando con quién se ganó…' }[t];
     /* `ctx`: lo que solo el box score sabe (generadores rivales, líderes de dobles, rebotes). */
     return `<div class="pbp-montaje" data-pbp-equipo="${esc(equipo)}" data-pbp-tipo="${t}"
       data-pbp-partido="${esc(p.id || '')}" data-pbp-fecha="${esc(p.fecha || '')}" data-pbp-rival="${esc(p.rival || '')}"${ctx ? ` data-pbp-ctx="${esc(JSON.stringify(ctx))}"` : ''}>
@@ -4351,6 +4362,7 @@ const SGADD_PBP = (function () {
             : nombreJugador ? jugador(paq, nombreJugador)
             : tipo === 'partido-mapa' ? mapaPartido(paq, pp)
             : tipo === 'partido-momentum' ? momentumPartido(paq, pp, ctxPartido)
+            : tipo === 'partido-conquien' ? conQuienPartido(paq, pp, nodo.getAttribute('data-pbp-equipo') || '')
             : tipo === 'partido-rotaciones' ? rotacionesPartido(paq, pp, ctxPartido)
             : tipo === 'partido-lectura' ? lecturaPartido(paq, pp, ctxPartido)
             : tipo === 'partido-plan-reloj' ? planRelojHtml(paq, pp)
@@ -4486,6 +4498,8 @@ const SGADD_PBP = (function () {
     });
     nodo.addEventListener('click', (ev) => {
       if (unidades(ev)) return;
+      const C = moduloConQuien();
+      if (C && C.manejar(ev, nodo, paqueteDe)) return;
       const ven = cerca(ev, '[data-pbp-jventana]');
       if (ven) { cambiarFiltroJugador(nodo, { n: Number(ven.getAttribute('data-pbp-jventana')) }); return; }
       const acc = cerca(ev, '[data-pbp-accion]');
@@ -4575,7 +4589,7 @@ const SGADD_PBP = (function () {
     html, mapaCard, jugador, jugadorVista, paqFiltrado, partidosDelFiltro, filtroJugador, barraFiltroJugador, VENTANAS_JUGADOR, mapa, capaTiros, bloqueSecciones, tieneSecciones, geometriaZonas, zonaGeometrica,
     rotacionesCard, diagnosticoZonas, diagnosticoJugador, cruceZonas, diagnosticoRival, rivalFriasHtml, espacioRival, fodaPbp, cuartosPatrones, juegoPorCuartoHtml, cuartosCruzadoHtml, espacioCuartos, marcasDiagnostico, lecturaTactica, colorDelta, varaHex,
     activa, espacio, espacioJugador, espacioQuintetosJugador, quintetosJugador, onOffDe, espacioRendimiento, espacioConclusiones, montarPendientes, activar, apellido, pedir, _cache: cache,
-    partidoDe, mapaPartido, momentumPartido, quintetosPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
+    partidoDe, mapaPartido, momentumPartido, quintetosPartido, conQuienPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
     quiebres, quiebresHtml, bachesDe, bachesHtml, parcialesDeBaches, clavesDeParciales, causasDe, quintetoNuestro, ordenTramos, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
     relojTabla, relojIdentidad, relojPerfilJugador, relojEquipo, relojJugador, relojPartido, relojReparto, FRANJAS_RELOJ,
     relojScouting, relojQuienes, relojMetodologiaHtml, relojAyuda, METODOLOGIA_RELOJ, RELOJ_MINIMOS, FUERA_DE_FRANJA,
