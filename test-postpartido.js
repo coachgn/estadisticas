@@ -72,9 +72,15 @@ check('con menos de 3 partidos previos de esa muestra no hay aviso', V.ojo({ pro
 
 bloque('«SE ROMPIÓ» SOLO SI NO SE VOLVIÓ A DISCUTIR (1)');
 const rota = { margen: 10, cuartos: { p: [30, 10, 20, 20], r: [18, 24, 14, 14] } };
-check('parcial grande pero el ganador quedó abajo después: neutra', V.quePaso(rota) === 'Se ganó por 10. La mayor diferencia fue en el primer cuarto: 30 a 18.', V.quePaso(rota));
+check('parcial grande pero el ganador quedó abajo después: neutra', V.quePaso(rota) === 'Se ganó por 10. El mejor cuarto fue el primero: 30 a 18.', V.quePaso(rota));
+check('en derrota es «el peor», nosotros-ellos', V.quePaso({ margen: -6, cuartos: { p: [18, 24, 14, 25], r: [20, 14, 18, 35] } }) === 'Se perdió por 6. El peor cuarto fue el último: 25 a 35.', V.quePaso({ margen: -6, cuartos: { p: [18, 24, 14, 25], r: [20, 14, 18, 35] } }));
+check('dos parciales empatados en el máximo: no se elige uno', V.quePaso({ margen: 10, cuartos: { p: [30, 30, 10, 20], r: [20, 20, 20, 20] } }) === 'Se ganó por 10.');
+{
+  const col = (p, r) => V.cuartosHtml({ margen: p.reduce((a_, v, i) => a_ + v - r[i], 0), nombres: { p: 'A', r: 'B' }, cuartos: { p: p, r: r, rotulos: ['1C', '2C', '3C', '4C'] } }, P, R);
+  check('el resaltado marca la columna de la frase, y con empate ninguna', (col([30, 10, 20, 20], [18, 24, 14, 14]).match(/pp-qg/g) || []).length > 0 && !/pp-qg/.test(col([30, 30, 10, 20], [20, 20, 20, 20])));
+}
 check('margen menor a 8 nunca «se rompió»', !/rompió/.test(V.quePaso({ margen: 7, cuartos: { p: [30, 20, 20, 20], r: [19, 22, 21, 21] } })));
-check('parcial de 8 lejos de la mitad del margen: neutra', /La mayor diferencia fue/.test(V.quePaso({ margen: 30, cuartos: { p: [28, 20, 20, 20], r: [20, 13, 13, 12] } })));
+check('parcial de 8 lejos de la mitad del margen: neutra', /El mejor cuarto fue el segundo/.test(V.quePaso({ margen: 30, cuartos: { p: [28, 22, 20, 20], r: [20, 13, 13, 12] } })));
 check('sin parcial de 8 del ganador, la previa', V.quePaso({ margen: 10, previsto: 9, cuartos: { p: [20, 20, 20, 20], r: [18, 17, 17, 18] } }) === 'Se ganó por 10, cerca de lo que daba la previa (+9).');
 check('con la línea: un empate después del cuarto lo desmiente', V.seDiscutio([[0, 0, 0], [500, 20, 8], [900, 30, 30], [2400, 80, 66]], 0, 14) === true
   && V.seDiscutio([[0, 0, 0], [500, 20, 8], [900, 30, 25], [2400, 80, 66]], 0, 14) === false);
@@ -157,6 +163,15 @@ bloque('FUERA DE LO HABITUAL (14 y 15)');
 {
   const marca_ = (media, z) => ({ media: media, z: z, atipico: Math.abs(z) >= 1.5 });
   const x = (marcas, otras, fila) => ({ fila: fila, fiable: true, marcas: marcas, otras: otras || {}, destacado: null });
+  const r12 = x({ PTS: marca_(5, 1.6) }, {}, { NOMBRES: 'DOCE, A', PTS: 12 });
+  const rec = (n) => x({}, { PR: marca_(1.3, 4) }, { NOMBRES: n + ', B', PR: 5 });
+  const f2 = V.fuera({ propios: [], rivales: [rec('UNO'), rec('DOS'), rec('TRES'), r12] }, P, R);
+  check('12 puntos (promedio 5) no pierde su lugar ante recuperos con más z', f2.ellos[0].id === 'PTS' && f2.ellos.length === 3, f2.ellos.map(y => y.id).join());
+  const tres = V.fuera({ propios: [], rivales: [r12, x({ PTS: marca_(5, 2) }, {}, { NOMBRES: 'A, A', PTS: 12 }), x({ AST: marca_(1, 2) }, {}, { NOMBRES: 'C, C', AST: 4 }), rec('UNO')] }, P, R);
+  check('con 3 principales, pérdidas y recuperos no entran', tres.ellos.length === 3 && !tres.ellos.some(y => y.id === 'PR'));
+  check('mínimos de diferencia: PTS 4, RT 3, AST 2, PR/PP 3', V.destacadoDe(x({ PTS: marca_(5, 3) }, null, { PTS: 8 })) === null
+    && V.destacadoDe(x({ RT: marca_(2, 3) }, null, { RT: 4 })) === null && V.destacadoDe(x({ AST: marca_(1, 3) }, null, { AST: 2 })) === null
+    && V.destacadoDe(x({}, { PP: marca_(1, 3) }, { PP: 3 })) === null && V.destacadoDe(x({ PTS: marca_(5, 3) }, null, { PTS: 9 })).clave === 'PTS');
   check('PLAYS solo si no hay otra', V.destacadoDe(x({ PLAYS: marca_(5, 4), PTS: marca_(8, 1.6) }, null, { PTS: 20, PLAYS: 18 })).clave === 'PTS'
     && V.destacadoDe(x({ PLAYS: marca_(5, 4) }, null, { PLAYS: 18 })).clave === 'PLAYS');
   check('pérdidas y recuperos cuentan antes que PLAYS', V.destacadoDe(x({ PLAYS: marca_(5, 4) }, { PP: marca_(1, 2) }, { PLAYS: 18, PP: 6 })).clave === 'PP');
@@ -224,7 +239,8 @@ check('perfil de tiro con la misma escala y su id', /id="perfilTiro"/.test(perfi
 bloque('A FUERZA BRUTA (3000 partidos al azar)');
 let semilla = 7;
 const azar = (a_, b) => { semilla = (semilla * 48271) % 2147483647; return a_ + semilla % (b - a_ + 1); };
-const fallas = { suma: 0, signo: 0, plan: 0, roto: 0, topes: 0, rompio: 0, causa: 0, tonos: 0, elogio: 0 };
+const fallas = { suma: 0, signo: 0, plan: 0, roto: 0, topes: 0, rompio: 0, parcial: 0, causa: 0, tonos: 0, elogio: 0 };
+let dichas = 0;
 for (let n = 0; n < 3000; n++) {
   const lado = (nombre) => equipo(nombre, { T2C: azar(5, 30), T2I: azar(30, 50), T3C: azar(0, 16), T3I: azar(16, 35), T1C: azar(0, 20), T1I: azar(20, 30), RO: azar(0, 20), PP: azar(3, 25) });
   const p = lado('TIRADOR ELITE'), q = lado('PIVOT INTERNO');
@@ -268,6 +284,13 @@ for (let n = 0; n < 3000; n++) {
     for (let i = 0; i < 4; i++) { acc += (c.p[i] - c.r[i]) * Math.sign(d); if (i >= desde && acc <= 0) fallas.rompio++; }
     if (Math.abs(d) < 8) fallas.rompio++;
   }
+  const dicho = /(se rompió en el|cuarto fue el) (\S+?)(?: cuarto)?:/.exec(m.frases.que);
+  if (dicho) {
+    const i = { primer: 0, primero: 0, segundo: 1, tercer: 2, tercero: 2, 'último': 3 }[dicho[2]];
+    const g = m.cuartos.p.slice(0, 4).map((v, k) => (v - m.cuartos.r[k]) * Math.sign(d));
+    if (!g.every((v, k) => k === i || v < g[i])) fallas.parcial++;
+    dichas++;
+  }
   const o_ = m.origen;
   if (o_ && /cantidad|puntería/.test(m.frases.porque)) {
     const ap = (ids) => o_.tipos.filter(x => ids.indexOf(x.id) >= 0).reduce((s_, x) => s_ + x.dif * Math.sign(d), 0);
@@ -289,8 +312,26 @@ check('nunca undefined, NaN ni null en el HTML', !fallas.roto, fallas.roto);
 check('las listas respetan su tope', !fallas.topes, fallas.topes);
 check('lo buscado, lo que salió y el ✓/✗ no se contradicen', !fallas.tonos, fallas.tonos);
 check('«se rompió» nunca con el marcador discutido después', !fallas.rompio, fallas.rompio);
+check('el cuarto que se nombra es el mayor parcial, sin empate', !fallas.parcial && dichas > 100, fallas.parcial + ' de ' + dichas);
 check('«cantidad» o «puntería» solo cuando el campo explica el margen', !fallas.causa, fallas.causa);
 check('no se elogia ni se corrige al revés de los números', !fallas.elogio, fallas.elogio);
+
+bloque('REPINTAR EL MISMO PARTIDO (la campana sincroniza)');
+{
+  const det = (sec, nom, open) => ({ open: open, closest: () => ({ id: sec }), getAttribute: () => nom });
+  const raiz = (id, dets) => { const nodo = { style: {}, offsetHeight: 3000, getAttribute: () => id, querySelectorAll: () => dets }; return { nodo: nodo, querySelector: (s) => (s === '#detallePartido' ? nodo : null) }; };
+  let y = 900;
+  global.window = { scrollY: 900, scrollTo: (a_, b_) => { y = b_; } };
+  const f = V.foto(raiz('p1', [det('a', 'Plan', true), det('a', 'Box', false)]));
+  const nuevos = [det('a', 'Plan', false), det('a', 'Box', false)];
+  y = 0;
+  check('vuelve con lo abierto y el scroll', V.restaurar(raiz('p1', nuevos), f) === true && nuevos[0].open && !nuevos[1].open && y === 900);
+  const otro = [det('a', 'Plan', false)];
+  check('si es OTRO partido no toca nada', V.restaurar(raiz('p2', otro), f) === false && !otro[0].open);
+  check('sin post-partido en pantalla no hay foto', V.foto({ querySelector: () => null }) === null);
+  delete global.window;
+  check('Equipos saca la foto antes de rearmar y la devuelve', /SGADD_POSTPARTIDO\.foto\(root\)[\s\S]*root\.innerHTML[\s\S]*SGADD_POSTPARTIDO\.restaurar\(root, lectura, montaje\)/.test(fs.readFileSync('./js/sgadd-equipos.js', 'utf8')));
+}
 
 bloque('EL CABLEADO');
 const index = fs.readFileSync('./index.html', 'utf8'), eq = fs.readFileSync('./js/sgadd-equipos.js', 'utf8'), pbpJs = fs.readFileSync('./js/sgadd-pbp.js', 'utf8');

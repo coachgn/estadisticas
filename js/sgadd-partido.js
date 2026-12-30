@@ -1088,6 +1088,33 @@ const SGADD_PARTIDO = (function () {
     if (!jr || !jr.filas || !jr.filas.length) {
       try { jr = S.jugadoresClave(idx, kR, null, { claveNuestro: kP }); marcasConTemporada = !!jr; } catch (e) { jr = null; }
     }
+    /* Lo que hizo un rival contra su consigna (o la regla general, sin consigna). */
+    const evaluar = (grupo, pre, b) => {
+      const r = { pts: nz(b, 'PTS'), t3c: nz(b, 'T3C'), t3i: nz(b, 'T3I'), t2c: nz(b, 'T2C'), t2i: nz(b, 'T2I'), ro: nz(b, 'RO'), ast: nz(b, 'AST'), t1i: nz(b, 'T1I'), min: nz(b, 'MIN') };
+      let estado = 'parcial', txt = r.pts + ' pts en ' + num1(r.min) + ' min (promedio previo ' + (typeof pre.pts === 'number' ? num1(pre.pts) : '—') + ').';
+      const ptsPre = typeof pre.pts === 'number' ? pre.pts : null;
+      if (grupo === 'intocable') {
+        estado = r.t3c <= 1 ? 'ok' : (r.t3i && r.t3c / r.t3i >= 0.4 ? 'no' : 'parcial');
+        txt = r.t3c + '/' + r.t3i + ' en triples y ' + r.pts + ' pts: ' + (estado === 'ok' ? 'no se lo soltó.' : estado === 'no' ? 'se lo soltó y castigó.' : 'tiró, con poco acierto.');
+      } else if (grupo === 'foco') {
+        estado = ptsPre === null ? 'info' : r.pts <= ptsPre * 0.85 ? 'ok' : (r.pts >= ptsPre * 1.15 && r.pts >= 10 ? 'no' : 'parcial');
+        txt = r.pts + ' pts contra ' + (ptsPre === null ? '—' : num1(ptsPre)) + ' de promedio previo' + (r.ast >= 6 ? ', pero repartió ' + r.ast + ' asistencias: el doble le abrió el pase.' : '.');
+        if (estado === 'ok' && r.ast >= 6) estado = 'parcial';
+      } else if (grupo === 'fuente') {
+        estado = (r.t2c >= 4 && r.t2i && r.t2c / r.t2i >= 0.6) ? 'no' : 'ok';
+        txt = 'Desde su lado salía la ayuda: ' + r.t2c + '/' + r.t2i + ' en dobles y ' + r.pts + ' pts' + (estado === 'no' ? ': castigó la rotación.' : ': no la castigó.');
+      } else if (grupo === 'cristal') {
+        const roPre = typeof pre.ro === 'number' ? pre.ro : 1;
+        estado = r.ro <= Math.max(1, roPre) ? 'ok' : (r.ro >= roPre + 2 || r.ro >= 3 ? 'no' : 'parcial');
+        txt = r.ro + ' rebotes ofensivos (promedio previo ' + num1(roPre) + '): ' + (estado === 'ok' ? 'el box-out alcanzó.' : 'se escapó al cristal.');
+      } else if (ptsPre !== null) {
+        estado = r.pts <= ptsPre ? 'ok' : (r.pts >= ptsPre + 6 && r.pts >= 10 ? 'no' : 'parcial');
+      }
+      if (typeof pre.t1i === 'number' && pre.t1i >= 3) {
+        txt += ' Fue ' + r.t1i + ' veces a la línea (promedio ' + num1(pre.t1i) + ')' + (r.t1i <= pre.t1i * 0.6 ? ': la defensa sin contacto funcionó.' : '.');
+      }
+      return { real: r, estado: estado, txt: txt };
+    };
     const jugadores = {};
     const marcas = [];
     if (jr && jr.filas) {
@@ -1107,30 +1134,9 @@ const SGADD_PARTIDO = (function () {
         const reg = { nombre: f.nombre, grupo, conPelota, sinPelota, pre, real: null };
         jugadores[ck] = reg;
         if (!b || nz(b, 'MIN') <= 0) { marcas.push(Object.assign({ estado: 'info', resultado: 'No jugó.' }, reg)); return; }
-        const r = { pts: nz(b, 'PTS'), t3c: nz(b, 'T3C'), t3i: nz(b, 'T3I'), t2c: nz(b, 'T2C'), t2i: nz(b, 'T2I'), ro: nz(b, 'RO'), ast: nz(b, 'AST'), t1i: nz(b, 'T1I'), min: nz(b, 'MIN') };
-        reg.real = r;
-        let estado = 'parcial', txt = r.pts + ' pts en ' + num1(r.min) + ' min (promedio previo ' + (typeof pre.pts === 'number' ? num1(pre.pts) : '—') + ').';
-        const ptsPre = typeof pre.pts === 'number' ? pre.pts : null;
-        if (grupo === 'intocable') {
-          estado = r.t3c <= 1 ? 'ok' : (r.t3i && r.t3c / r.t3i >= 0.4 ? 'no' : 'parcial');
-          txt = r.t3c + '/' + r.t3i + ' en triples y ' + r.pts + ' pts: ' + (estado === 'ok' ? 'no se lo soltó.' : estado === 'no' ? 'se lo soltó y castigó.' : 'tiró, con poco acierto.');
-        } else if (grupo === 'foco') {
-          estado = ptsPre === null ? 'info' : r.pts <= ptsPre * 0.85 ? 'ok' : (r.pts >= ptsPre * 1.15 && r.pts >= 10 ? 'no' : 'parcial');
-          txt = r.pts + ' pts contra ' + (ptsPre === null ? '—' : num1(ptsPre)) + ' de promedio previo' + (r.ast >= 6 ? ', pero repartió ' + r.ast + ' asistencias: el doble le abrió el pase.' : '.');
-          if (estado === 'ok' && r.ast >= 6) estado = 'parcial';
-        } else if (grupo === 'fuente') {
-          estado = (r.t2c >= 4 && r.t2i && r.t2c / r.t2i >= 0.6) ? 'no' : 'ok';
-          txt = 'Desde su lado salía la ayuda: ' + r.t2c + '/' + r.t2i + ' en dobles y ' + r.pts + ' pts' + (estado === 'no' ? ': castigó la rotación.' : ': no la castigó.');
-        } else if (grupo === 'cristal') {
-          const roPre = typeof pre.ro === 'number' ? pre.ro : 1;
-          estado = r.ro <= Math.max(1, roPre) ? 'ok' : (r.ro >= roPre + 2 || r.ro >= 3 ? 'no' : 'parcial');
-          txt = r.ro + ' rebotes ofensivos (promedio previo ' + num1(roPre) + '): ' + (estado === 'ok' ? 'el box-out alcanzó.' : 'se escapó al cristal.');
-        } else if (ptsPre !== null) {
-          estado = r.pts <= ptsPre ? 'ok' : (r.pts >= ptsPre + 6 && r.pts >= 10 ? 'no' : 'parcial');
-        }
-        if (typeof pre.t1i === 'number' && pre.t1i >= 3) {
-          txt += ' Fue ' + r.t1i + ' veces a la línea (promedio ' + num1(pre.t1i) + ')' + (r.t1i <= pre.t1i * 0.6 ? ': la defensa sin contacto funcionó.' : '.');
-        }
+        const v = evaluar(grupo, pre, b);
+        reg.real = v.real;
+        const estado = v.estado, txt = v.txt;
         reg.estado = estado;
         marcas.push(Object.assign({ estado, resultado: txt }, reg));
       });
@@ -1163,9 +1169,33 @@ const SGADD_PARTIDO = (function () {
     });
 
     /* EL DAÑO CONTRA EL PLAN: los que se le escaparon a su consigna, por los
-       puntos que hicieron por encima de su promedio previo. El resto de las
-       marcas ya está en el box score: acá van solo los tres que pesaron. */
-    const danio = marcas.filter(m => m.real && (m.estado === 'no' || m.estado === 'parcial'))
+       puntos que hicieron por encima de su promedio previo. Sale de los que
+       JUGARON esa noche (todo el box rival) y no mira las bajas marcadas HOY:
+       si no, el goleador de la noche desaparece según cuándo se abra. */
+    let jd = null;
+    try { jd = S.jugadoresClave(idxPre, kR, null, { claveNuestro: kP, sinBajas: true }); } catch (e) { jd = null; }
+    if (!jd || !jd.filas || !jd.filas.length) {
+      try { jd = S.jugadoresClave(idx, kR, null, { claveNuestro: kP, sinBajas: true }); } catch (e) { jd = null; }
+    }
+    const consignas = (jd && jd.plan) || {};
+    const consigna = (k) => ['intocables', 'focos', 'cristal', 'fuentes'].find(g => (consignas[g] || []).some(x => x.clave === k));
+    const GRUPO_DE = { intocables: 'intocable', focos: 'foco', cristal: 'cristal', fuentes: 'fuente' };
+    const fichas = new Map(((jd && jd.filas) || []).map(f => [SGADD.clavePersona(f.nombre), f]));
+    const porEquipo = idxPre.liga && idxPre.liga.jugadoresPorEquipo;
+    const previos = new Map(((porEquipo && porEquipo.get(rPre.clave || kR)) || [])
+      .map(j => [SGADD.clavePersona(SGADD.texto(j['NOMBRES'])), j]));
+    const noche = (lr.box || []).filter(b => nz(b, 'MIN') > 0).map((b) => {
+      const nombre = SGADD.texto(b['NOMBRES']), ck = SGADD.clavePersona(nombre);
+      const f = fichas.get(ck), j = previos.get(ck);
+      const p = f ? (f.perfil || {}) : { pts: j && typeof j['PTS'] === 'number' ? j['PTS'] : undefined };
+      const pre = { pts: p.pts, ppp: p.ppp, t3i: p.t3i, ro: p.ro, t1i: p.t1i };
+      const grupo = f ? (GRUPO_DE[consigna(f.clave)] || null) : null;
+      const v = evaluar(grupo, pre, b);
+      /* Sin consigna y sin promedio previo no hay vara: no se inventa. */
+      const estado = !grupo && typeof pre.pts !== 'number' ? 'info' : v.estado;
+      return { nombre: nombre, grupo: grupo, pre: pre, real: v.real, estado: estado, resultado: v.txt };
+    });
+    const danio = noche.filter(m => m.estado === 'no' || m.estado === 'parcial')
       .map(m => Object.assign({ delta: m.real.pts - (typeof m.pre.pts === 'number' ? m.pre.pts : 0) }, m))
       .filter(m => m.delta > 0 || m.estado === 'no')
       .sort((x, y) => (y.estado === 'no') - (x.estado === 'no') || y.delta - x.delta)

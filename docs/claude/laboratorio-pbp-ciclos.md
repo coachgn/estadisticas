@@ -1932,10 +1932,13 @@ Reglas que no se rompen:
 
 Segunda vuelta (revisión y prueba con partidos reales):
 
-- **«Se rompió»** exige margen ≥ 8, parcial ≥ 8 y la mitad del margen, y al ganador arriba en ese corte y en todos los siguientes; con la línea del paquete, además sin empate ni cambio de líder después. Si no, «La mayor diferencia fue en…».
+- **«Se rompió»** exige margen ≥ 8, parcial ≥ 8 y la mitad del margen, y al ganador arriba en ese corte y en todos los siguientes; con la línea del paquete, además sin empate ni cambio de líder después. Si no, el mayor parcial del ganador, solo si es único y de 8 o más: «El mejor cuarto fue el…» en victoria, «El peor cuarto fue el…» en derrota; el resaltado de columna es el de la frase.
 - **«Cantidad» / «puntería»** solo si los puntos de CAMPO del ganador son el mayor aporte.
 - **Mantener no elogia lo que estuvo peor** que el habitual, y las dos de la línea exigen la diferencia de libres tirados a favor de lo que dicen.
 - **El aviso «Cuidado»** pide 3 partidos previos.
 - **Frases**: piso para nombrar un aporte (8 puntos, 7 rebotes, 4 asistencias).
 - **Fuera de lo habitual**: PTS, RT, AST, PR, PP (`otras` en `desviosLado`); PLAYS solo si no hay otra. Una escala por dato para los dos equipos; sin rivales atípicos, sus 3 goleadores.
 - **Ráfagas y baches como tarjetas** (`.pp-pasos`) solo en el post-partido (`bachesHtml(..., { pasos: true })`); en Ciclos quedan como estaban.
+- **«Fuera de lo habitual»:** PTS, RT y AST primero; PR/PP y PLAYS solo completan hasta 3. Diferencia mínima con el promedio: PTS 4, RT 3, AST 2, PR/PP 3.
+- **«Los que más dañaron»** sale de todo el box rival de esa noche (no de las marcas) y no mira las bajas de la campana (`jugadoresClave(..., { sinBajas: true })`).
+- **Repintado:** si la campana sincroniza, `foto()`/`restaurar()` conservan lo desplegado y el scroll del mismo partido.

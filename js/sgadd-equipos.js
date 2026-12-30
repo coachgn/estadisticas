@@ -250,6 +250,9 @@ function equiposPintar() {
      fase por defecto de la app no se toca. */
   const otraFase = (EQUIPOS.equipo && !EQUIPOS.partido) ? equiposFaseSinJugar(st, e, sinDatos) : null;
 
+  /* Si se rearma el MISMO post-partido (la campana sincronizó), vuelve como se lo dejó. */
+  const lectura = (EQUIPOS.partido && typeof SGADD_POSTPARTIDO !== 'undefined') ? SGADD_POSTPARTIDO.foto(root) : null;
+
   SGADD_CHARTS.limpiar();
   root.innerHTML = [
     enResumen ? SGADD_APP.barra({ extra: volver }) : SGADD_APP.barra({ extra: volver, muestra: 'equipos' }),
@@ -257,7 +260,8 @@ function equiposPintar() {
     otraFase || (e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx)),
   ].filter(Boolean).join('');
   SGADD_CHARTS.dibujarPendientes();
-  if (typeof SGADD_PBP !== 'undefined') SGADD_PBP.montarPendientes(root);
+  const montaje = typeof SGADD_PBP !== 'undefined' ? SGADD_PBP.montarPendientes(root) : null;
+  if (lectura) SGADD_POSTPARTIDO.restaurar(root, lectura, montaje);
 }
 
 /** La card de «no jugó esta fase», o null si sí jugó (o no jugó en ninguna). */
@@ -2128,7 +2132,7 @@ function equiposDetallePartido(idx, e, id, opciones) {
   });
 
   return `
-    <div id="detallePartido"${opciones && opciones.sinPbp ? ' data-pp-box="1"' : ''}>
+    <div id="detallePartido" data-pp-id="${escapeAttr(id)}"${opciones && opciones.sinPbp ? ' data-pp-box="1"' : ''}>
       ${cabecera}
       ${cuerpo}
       <footer class="informe-pie solo-imprimir">${SGADD_UI.pieInforme()}</footer>
@@ -2159,7 +2163,10 @@ function equiposRespaldoBox() {
   const e = idx && EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
   if (!e || !EQUIPOS.partido) return;
   const html = equiposDetallePartido(idx, e, EQUIPOS.partido, { sinPbp: true });
-  if (html) caja.outerHTML = html;
+  if (!html) return;
+  const lectura = typeof SGADD_POSTPARTIDO !== 'undefined' && SGADD_POSTPARTIDO.foto ? SGADD_POSTPARTIDO.foto(document) : null;
+  caja.outerHTML = html;
+  if (lectura) SGADD_POSTPARTIDO.restaurar(document, lectura);
 }
 
 /* ---------------------------------------------------------------------

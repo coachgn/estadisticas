@@ -503,6 +503,22 @@ console.log('─'.repeat(70));
     && plan.danio.every((m, i, l) => !i || !(m.estado === 'no' && l[i - 1].estado !== 'no')));
   check('cada uno del top de daño trae sus puntos y su promedio previo', plan.danio.every(m => m.real && typeof m.real.pts === 'number'));
 
+  /* El daño sale de los que jugaron: las bajas marcadas HOY no lo cambian. */
+  {
+    const plantel = (pre.liga.jugadoresPorEquipo.get(pre.get(lr.equipo.clave).clave) || []).slice().sort((x, y) => (y['MIN'] || 0) - (x['MIN'] || 0));
+    const bajas = plantel.slice(0, 3).map(j => SGADD.texto(j['NOMBRES']));
+    /* El que queda FUERA de los 8 con más minutos hace 40: tiene que aparecer igual. */
+    const fuera8 = plantel.slice(8).find(j => lr.box.some(b => SGADD.clavePersona(SGADD.texto(b['NOMBRES'])) === SGADD.clavePersona(SGADD.texto(j['NOMBRES']))));
+    const goleador = fuera8 ? SGADD.clavePersona(SGADD.texto(fuera8['NOMBRES'])) : SGADD.clavePersona(bajas[0]);
+    const lr2 = Object.assign({}, lr, { box: lr.box.map(b => SGADD.clavePersona(SGADD.texto(b['NOMBRES'])) === goleador ? Object.assign({}, b, { PTS: 40, MIN: 30, T3C: 8, T3I: 10 }) : b) });
+    const conBuzon = (fn) => { global.SGADD_BUZON = { enPlan: fn, estadoDe: () => ({ id: 'ACTIVO' }) }; try { return P.planContraRealidad(pre, full, lp, lr2); } finally { delete global.SGADD_BUZON; } };
+    const todos = conBuzon(() => true), sinTres = conBuzon(n => bajas.indexOf(SGADD.texto(n)) < 0);
+    const firma = (x) => x.danio.map(m => m.nombre + ':' + m.estado + ':' + m.real.pts + ':' + (m.grupo || '')).join(' | ');
+    check('el daño es el mismo con y sin las bajas de la campana', firma(todos) === firma(sinTres), firma(todos) + '  ///  ' + firma(sinTres));
+    check('el que hizo 40 está en el daño aunque hoy esté de baja o fuera de los 8', sinTres.danio.some(m => SGADD.clavePersona(m.nombre) === goleador), firma(sinTres));
+    check('el que no jugó no está en el daño', sinTres.danio.every(m => m.real.min > 0));
+  }
+
   /* v333 · el radar del partido: ocho ejes, escala fija, DRTG y TOV% invertidos. */
   const rd = P.radarPartido(lp, lr, aD);
   check('el radar trae los ocho ejes', rd && rd.length === 8 && rd.map(e => e.id).join() === 'NET,DRTG,REB%,OREB%,TOV%,AST%,eFG%,ORTG', rd && rd.map(e => e.id));
