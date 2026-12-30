@@ -991,6 +991,27 @@ const SGADD_PARTIDO = (function () {
   const CORTO_FACTOR = { 'eFG%': 'eFG%', 'PP%': 'TOV%', 'RO%': 'RO%', 'RTL%': 'TL/TC' };
   const MAS_ES_MEJOR = (id) => id !== 'PP%' && id !== 'PePP%' && id !== 'eFG Opp%';
 
+  /**
+   * «Los que más dañaron»: se eligen por DAÑO, no por consigna. Los máximos
+   * goleadores de la noche (10 o más) entran siempre; el resto de los 3 lugares,
+   * por puntos sobre su promedio previo (4 o más, o ✗). `estado`: 'no' ✗,
+   * 'parcial' ~, 'info' sin marca. PURA.
+   */
+  function danioDeLaNoche(noche) {
+    const todos = (noche || []).map((m) => {
+      const previo = typeof m.pre.pts === 'number', pts = m.real.pts;
+      const delta = previo ? pts - m.pre.pts : null;
+      const estado = m.consigna === 'no' || (previo && pts >= m.pre.pts + 6 && pts >= 10) ? 'no' : (previo && delta > 0 ? 'parcial' : 'info');
+      return Object.assign({}, m, { delta: delta, estado: estado });
+    });
+    const max = todos.reduce((a, m) => Math.max(a, m.real.pts), 0);
+    const goleadores = max >= 10 ? todos.filter(m => m.real.pts === max) : [];
+    const resto = todos.filter(m => goleadores.indexOf(m) < 0 && m.delta > 0 && (m.delta >= 4 || m.estado === 'no'))
+      .sort((x, y) => y.delta - x.delta)
+      .slice(0, Math.max(0, 3 - goleadores.length));
+    return goleadores.concat(resto).sort((x, y) => y.real.pts - x.real.pts || (y.delta || 0) - (x.delta || 0));
+  }
+
   function planContraRealidad(idxPre, idx, lp, lr) {
     const S = motorScout();
     if (!S || !S.informePrePartido || !lp || !lr) return null;
@@ -1191,15 +1212,11 @@ const SGADD_PARTIDO = (function () {
       const pre = { pts: p.pts, ppp: p.ppp, t3i: p.t3i, ro: p.ro, t1i: p.t1i };
       const grupo = f ? (GRUPO_DE[consigna(f.clave)] || null) : null;
       const v = evaluar(grupo, pre, b);
-      /* Sin consigna y sin promedio previo no hay vara: no se inventa. */
-      const estado = !grupo && typeof pre.pts !== 'number' ? 'info' : v.estado;
-      return { nombre: nombre, grupo: grupo, pre: pre, real: v.real, estado: estado, resultado: v.txt };
+      return { nombre: nombre, grupo: grupo, pre: pre, real: v.real, consigna: grupo ? v.estado : null, resultado: v.txt };
     });
-    const danio = noche.filter(m => m.estado === 'no' || m.estado === 'parcial')
-      .map(m => Object.assign({ delta: m.real.pts - (typeof m.pre.pts === 'number' ? m.pre.pts : 0) }, m))
-      .filter(m => m.delta > 0 || m.estado === 'no')
-      .sort((x, y) => (y.estado === 'no') - (x.estado === 'no') || y.delta - x.delta)
-      .slice(0, 3);
+    /* La etiqueta, solo si es la consigna que el entrenador VIO en las marcas. */
+    const vista = new Map(marcas.map(m => [SGADD.clavePersona(m.nombre), m.grupo]));
+    const danio = danioDeLaNoche(noche).map(m => Object.assign(m, { grupo: m.grupo && vista.get(SGADD.clavePersona(m.nombre)) === m.grupo ? m.grupo : null }));
 
     const cuenta = (l) => ({ ok: l.filter(x => x.estado === 'ok').length, no: l.filter(x => x.estado === 'no').length, parcial: l.filter(x => x.estado === 'parcial').length });
     return {
@@ -1214,7 +1231,7 @@ const SGADD_PARTIDO = (function () {
     ZONAS_TIRO, MIN_INTENTOS_ZONA, FACTORES_PARTIDO,
     analizar, desviosLado, contrasteEquipo, ajusteJugadores, nombreCorto, rotulador, avanzadas,
     perfilTiro, decision, factoresPartido, focosPartido, planAjuste, proyeccionPartido, responsableFactor, lider,
-    planContraRealidad, radarPartido, RADAR_EJES, sinPlanillaRival,
+    planContraRealidad, danioDeLaNoche, radarPartido, RADAR_EJES, sinPlanillaRival,
   };
 })();
 

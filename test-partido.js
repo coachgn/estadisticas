@@ -499,8 +499,8 @@ console.log('─'.repeat(70));
   const mg = plan.filas.find(f => f.bloque === 'margen');
   check('el margen trae previsto, real y tono', mg && typeof mg.datos.antes === 'number' && typeof mg.datos.real === 'number' && TONOS.indexOf(mg.datos.tono) !== -1);
   check('cada volumen trae su tono y su rótulo corto', plan.filas.filter(f => f.bloque === 'volumen').every(f => f.datos.items.every(i => TONOS.indexOf(i.tono) !== -1 && i.corto)));
-  check('el top de daño son a lo sumo 3, primero los que no cumplieron', plan.danio.length <= 3
-    && plan.danio.every((m, i, l) => !i || !(m.estado === 'no' && l[i - 1].estado !== 'no')));
+  check('el top de daño va por puntos de la noche y trae al máximo goleador rival', plan.danio.every((m, i, l) => !i || l[i - 1].real.pts >= m.real.pts)
+    && plan.danio.some(m => m.real.pts === Math.max.apply(null, lr.box.map(b => b.PTS || 0))));
   check('cada uno del top de daño trae sus puntos y su promedio previo', plan.danio.every(m => m.real && typeof m.real.pts === 'number'));
 
   /* El daño sale de los que jugaron: las bajas marcadas HOY no lo cambian. */
@@ -513,7 +513,8 @@ console.log('─'.repeat(70));
     const lr2 = Object.assign({}, lr, { box: lr.box.map(b => SGADD.clavePersona(SGADD.texto(b['NOMBRES'])) === goleador ? Object.assign({}, b, { PTS: 40, MIN: 30, T3C: 8, T3I: 10 }) : b) });
     const conBuzon = (fn) => { global.SGADD_BUZON = { enPlan: fn, estadoDe: () => ({ id: 'ACTIVO' }) }; try { return P.planContraRealidad(pre, full, lp, lr2); } finally { delete global.SGADD_BUZON; } };
     const todos = conBuzon(() => true), sinTres = conBuzon(n => bajas.indexOf(SGADD.texto(n)) < 0);
-    const firma = (x) => x.danio.map(m => m.nombre + ':' + m.estado + ':' + m.real.pts + ':' + (m.grupo || '')).join(' | ');
+    const firma = (x) => x.danio.map(m => m.nombre + ':' + m.estado + ':' + m.real.pts).join(' | ');
+    check('la consigna que se nombra es la que se vio en las marcas', [todos, sinTres].every(x => x.danio.every(m => !m.grupo || x.marcas.some(k => k.nombre === m.nombre && k.grupo === m.grupo))));
     check('el daño es el mismo con y sin las bajas de la campana', firma(todos) === firma(sinTres), firma(todos) + '  ///  ' + firma(sinTres));
     check('el que hizo 40 está en el daño aunque hoy esté de baja o fuera de los 8', sinTres.danio.some(m => SGADD.clavePersona(m.nombre) === goleador), firma(sinTres));
     check('el que no jugó no está en el daño', sinTres.danio.every(m => m.real.min > 0));

@@ -93,6 +93,23 @@ const SGADD_POSTPARTIDO = (function () {
     return { i: i, g: max, rompio: Math.abs(d) >= 8 && max >= 0.5 * Math.abs(d) && acumulado.slice(i).every(v => v > 0) };
   }
 
+  const cercaDeLaPrevia = (m) => fin(m.previsto) && Math.abs(m.margen - m.previsto) <= 5 && Math.sign(m.previsto) === Math.sign(m.margen);
+
+  /**
+   * El cuarto que la frase NOMBRA (o null): es la única regla de la frase y del
+   * resaltado de columna. Orden: suplementario, «se rompió», cerca de la previa
+   * y recién ahí el cuarto, si además explica la mitad del margen. PURA.
+   */
+  function cuartoNombrado(m, sinRotura) {
+    const c = m.cuartos;
+    if (!fin(m.margen) || !m.margen || (c && c.ot) || m.ot) return null;
+    const q_ = cuartoClave(c, m.margen);
+    if (!q_) return null;
+    if (q_.rompio && !sinRotura) return q_;
+    if (cercaDeLaPrevia(m) || q_.g < 0.5 * Math.abs(m.margen)) return null;
+    return q_;
+  }
+
   /** La frase del primer bloque: el resultado y UNA razón. `sinRotura` es la neutra. PURA. */
   function quePaso(m, sinRotura) {
     if (!fin(m.margen)) return '';
@@ -101,16 +118,14 @@ const SGADD_POSTPARTIDO = (function () {
     const cab = (d > 0 ? 'Se ganó por ' : 'Se perdió por ') + Math.abs(d);
     const c = m.cuartos;
     if ((c && c.ot) || m.ot) return cab + ' en el suplementario.';
-    const q_ = cuartoClave(c, d);
+    const q_ = cuartoNombrado(m, sinRotura);
     if (q_) {
-      const cual = ORDINAL[q_.i] + ' cuarto', suelto = ['primero', 'segundo', 'tercero', 'último'][q_.i], parcial = c.p[q_.i] + ' a ' + c.r[q_.i] + '.';
-      if (q_.rompio && !sinRotura) return cab + ' y el partido se rompió en el ' + cual + ': ' + parcial;
-      return cab + '. El ' + (d > 0 ? 'mejor' : 'peor') + ' cuarto fue el ' + suelto + ': ' + parcial;
+      const parcial = c.p[q_.i] + ' a ' + c.r[q_.i] + '.';
+      if (q_.rompio && !sinRotura) return cab + ' y el partido se rompió en el ' + ORDINAL[q_.i] + ' cuarto: ' + parcial;
+      return cab + '. El ' + (d > 0 ? 'mejor' : 'peor') + ' cuarto fue el ' + ['primero', 'segundo', 'tercero', 'último'][q_.i] + ': ' + parcial;
     }
-    if (fin(m.previsto)) {
-      if (Math.abs(d - m.previsto) <= 5 && Math.sign(m.previsto) === Math.sign(d)) return cab + ', cerca de lo que daba la previa (' + signo(m.previsto) + ').';
-      return cab + '; la previa daba ' + signo(m.previsto) + '.';
-    }
+    if (cercaDeLaPrevia(m)) return cab + ', cerca de lo que daba la previa (' + signo(m.previsto) + ').';
+    if (fin(m.previsto)) return cab + '; la previa daba ' + signo(m.previsto) + '.';
     return cab + '.';
   }
 
@@ -439,8 +454,11 @@ const SGADD_POSTPARTIDO = (function () {
     if (r.margen) pie.push(`<div data-pp-fila="${r.margen.estado}" data-plan-margen="1"><b>Margen</b> previsto ${signo(r.margen.previsto)} → <b class="pp-t-${r.margen.estado}">${signo(r.margen.real)} ${EST[r.margen.estado][0]}</b></div>`);
     if (r.quiebre) pie.push(`<div data-pp-fila="${r.quiebre.estado}" data-plan-quiebre="1"><b>Dónde se quiebra</b> ${esc(r.quiebre.label)} ${esc(r.quiebre.buscado)} → <b class="pp-t-${r.quiebre.estado}">${esc(r.quiebre.salio)} ${EST[r.quiebre.estado][0]}</b></div>`);
     if (danio.length) pie.push(`<div data-plan-danio="1"><b>Los que más dañaron</b> ${danio.map((m) => {
-      const e = m.estado === 'no' ? 'no' : 'me';
-      return `${esc(titulo(rot ? rot(m.nombre) : m.nombre.split(',')[0]))}${GRUPO[m.grupo] ? ' <span class="pp-gru">(' + GRUPO[m.grupo] + ')</span>' : ''} ${fin(m.pre && m.pre.pts) ? n1(m.pre.pts) + ' → ' : ''}<b class="pp-t-${e}">${n0(m.real.pts)} ${EST[e][0]}</b>`
+      /* El tono es por daño contra su promedio previo: acá nunca hay ✓. */
+      const e = m.estado === 'no' ? 'no' : m.estado === 'parcial' ? 'me' : null;
+      const previo = fin(m.pre && m.pre.pts);
+      return `${esc(titulo(rot ? rot(m.nombre) : m.nombre.split(',')[0]))}${GRUPO[m.grupo] ? ' <span class="pp-gru">(' + GRUPO[m.grupo] + ')</span>' : ''} ${previo ? n1(m.pre.pts) + ' → ' : ''}<b${e ? ' class="pp-t-' + e + '"' : ''}>${n0(m.real.pts)}${e ? ' ' + EST[e][0] : ''}</b>`
+        + (previo ? '' : ' <span class="pp-gru">sin promedio previo</span>')
         + (m.grupo === 'intocable' && fin(m.real.t3i) ? ` · triples ${m.real.t3c} de ${m.real.t3i}` : '');
     }).join(' · ')}</div>`);
     return `<div class="pp-plan">
@@ -598,7 +616,7 @@ const SGADD_POSTPARTIDO = (function () {
     const cols = c.rotulos.map((r, i) => (r === 'Supl.' ? '5fr' : '10fr')).join(' ');
     /* El resaltado es de la COLUMNA del cuarto más importante, o de ninguna. */
     const dif = c.p.map((v, i) => (v === null || c.r[i] === null ? null : v - c.r[i]));
-    const q_ = c.ot || m.ot ? null : cuartoClave(c, m.margen);
+    const q_ = cuartoNombrado(m);
     const clave = q_ ? q_.i : -1;
     const fila = (l, lado, pts) => {
       const url = logo ? logo(l.equipo.nombre) : null;
@@ -1127,26 +1145,56 @@ const SGADD_POSTPARTIDO = (function () {
   }
 
   /* --- repintar el mismo partido (la campana sincroniza) --- */
-  const claveDet = (d) => {
-    const s = d.closest('.pp-bloque');
-    return (s ? s.id : '') + '|' + d.getAttribute('data-pp-det');
-  };
+  const MARCAS_DET = ['data-pp-det', 'data-bache', 'data-bache-lado', 'data-pbp-seccion', 'data-reloj-jugador-mapa', 'data-reloj-mapa-franja'];
+  /* Quién es un desplegable: él y sus ancestros con nombre (ids y otros <details>). */
+  function claveDet(d, tope) {
+    const camino = [];
+    for (let n = d; n && n !== tope; n = n.parentElement) {
+      if (n.id) camino.push('#' + n.id);
+      if (n.tagName !== 'DETAILS') continue;
+      const s = n.querySelector('summary');
+      camino.push(MARCAS_DET.map(a => n.getAttribute(a) || '').join(',') + ((s && s.textContent) || '').replace(/\s+/g, ' ').trim());
+    }
+    return camino.join('>');
+  }
+  /* [clave, nodo] de todos, con ordinal para los que se llaman igual. */
+  function desplegables(det) {
+    const vistos = new Map();
+    return qa(det, 'details').map((d) => {
+      const k = claveDet(d, det), n = vistos.get(k) || 0;
+      vistos.set(k, n + 1);
+      return [k + '|' + n, d];
+    });
+  }
   /** Qué estaba abierto y dónde se leía. `raiz` es lo que se va a rearmar. */
   function foto(raiz) {
     const det = q(raiz, '#detallePartido');
     if (!det) return null;
-    return { id: det.getAttribute('data-pp-id'), abiertos: qa(det, 'details.pp-det').filter(d => d.open).map(claveDet),
+    return { id: det.getAttribute('data-pp-id'), abiertos: new Map(desplegables(det).map(x => [x[0], !!x[1].open])),
       y: window.scrollY, alto: det.offsetHeight };
   }
   /** Lo devuelve si es el MISMO partido. `promesa`: la del montaje del play-by-play, que cambia el alto. */
   function restaurar(raiz, f, promesa) {
     const det = f && q(raiz, '#detallePartido');
     if (!det || det.getAttribute('data-pp-id') !== f.id) return false;
-    qa(det, 'details.pp-det').forEach((d) => { if (f.abiertos.indexOf(claveDet(d)) >= 0) d.open = true; });
+    const hechos = new Set();
+    /* Cada nodo una sola vez: lo que se toque mientras carga, se respeta. */
+    const abrir = () => desplegables(det).forEach((x) => {
+      if (hechos.has(x[1]) || !f.abiertos.has(x[0])) return;
+      hechos.add(x[1]);
+      x[1].open = f.abiertos.get(x[0]);
+    });
+    abrir();
     /* Mientras cargan las cards el alto se sostiene, para que el scroll no salte. */
     det.style.minHeight = f.alto + 'px';
     window.scrollTo(0, f.y);
-    const fin_ = () => { det.style.minHeight = ''; window.scrollTo(0, f.y); };
+    const puesto = window.scrollY;
+    const fin_ = () => {
+      abrir();
+      const quieto = Math.abs(window.scrollY - puesto) < 2;
+      det.style.minHeight = '';
+      if (quieto) window.scrollTo(0, f.y);
+    };
     Promise.resolve(promesa).then(fin_, fin_);
     return true;
   }
@@ -1189,7 +1237,7 @@ const SGADD_POSTPARTIDO = (function () {
   }
 
   return {
-    corto, cuartos, margenDe, cuartoClave, seDiscutio, destacadoDe, veredicto, quePaso, porQue, origenDe, ojo, fuera, fraseBox, momentos, conQuienFrase,
+    corto, cuartos, margenDe, cuartoClave, cuartoNombrado, seDiscutio, destacadoDe, veredicto, quePaso, porQue, origenDe, ojo, fuera, fraseBox, momentos, conQuienFrase,
     resumenPlan, tituloPlan, planHtml, ajustar, fraseAjustar, modelo, vista,
     cuartosHtml, curvaHtml, parcialesCurva, perfilTiroHtml, itemHtml, fotosDelPaquete,
     completar, podar, foto, restaurar, ir, seguir, desplegar, replegar, esperarImagenes,

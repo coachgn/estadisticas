@@ -155,6 +155,8 @@ check('y ese modo trae los bloques de box y la tarjeta de pelota', /const conPbp
   check('sin paquete, la función real repinta en modo box: sin montajes y con sus bloques', /data-pp-box="1"/.test(pintado) && !/pbp-montaje/.test(pintado)
     && /id="boxPartido"/.test(pintado) && /id="boxScores"/.test(pintado) && />Quiénes</.test(pintado), pintado.slice(0, 200));
   check('y sin nada roto', pintado && !/undefined|NaN|\[object/.test(pintado));
+  /* No hay nada que dibujar después: el radar es SVG y no queda ningún canvas en cola. */
+  check('el respaldo no deja gráficos sin dibujar: radar en SVG y sin canvas', !/<canvas/.test(pintado) && /<svg/.test(pintado));
 }
 
 let manuales = 0;

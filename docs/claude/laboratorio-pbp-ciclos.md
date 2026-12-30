@@ -1917,7 +1917,7 @@ La selección (hasta 5) vive en memoria por equipo y partido. En el PDF sale con
 
 Reglas que no se rompen:
 
-- **Las frases son por regla fija** y no contradicen el marcador. «Qué pasó»: suplementario → cuarto con parcial ≥ 8 y ≥ 50 % del margen → previa → nada.
+- **Las frases son por regla fija** y no contradicen el marcador. «Qué pasó», en este orden (`cuartoNombrado` es la única regla de la frase y del resaltado de columna): suplementario → «se rompió» (margen ≥ 8, parcial ≥ 8 y la mitad del margen, y el ganador arriba en ese corte y en todos los siguientes; con la línea del paquete, sin empate ni cambio de líder después) → cerca de la previa (5 o menos y mismo signo) → «El mejor/peor cuarto fue el…» (el mayor parcial del ganador, único, de 8 o más y la mitad del margen) → la previa con la diferencia → nada.
 - **«De dónde salieron los puntos»** solo se dibuja si triples + dobles + libres suman EXACTO el margen (`SGADD_BOX.origenDelMargen`, ids `T2`/`T3`/`T1`).
 - **El aviso «Cuidado» es a lo sumo uno** y exige el % habitual PREVIO; sin él no hay aviso.
 - **«Parejo» en los factores no se manda a corregir** (mismo umbral en la card y en las listas).
@@ -1932,7 +1932,6 @@ Reglas que no se rompen:
 
 Segunda vuelta (revisión y prueba con partidos reales):
 
-- **«Se rompió»** exige margen ≥ 8, parcial ≥ 8 y la mitad del margen, y al ganador arriba en ese corte y en todos los siguientes; con la línea del paquete, además sin empate ni cambio de líder después. Si no, el mayor parcial del ganador, solo si es único y de 8 o más: «El mejor cuarto fue el…» en victoria, «El peor cuarto fue el…» en derrota; el resaltado de columna es el de la frase.
 - **«Cantidad» / «puntería»** solo si los puntos de CAMPO del ganador son el mayor aporte.
 - **Mantener no elogia lo que estuvo peor** que el habitual, y las dos de la línea exigen la diferencia de libres tirados a favor de lo que dicen.
 - **El aviso «Cuidado»** pide 3 partidos previos.
@@ -1940,5 +1939,6 @@ Segunda vuelta (revisión y prueba con partidos reales):
 - **Fuera de lo habitual**: PTS, RT, AST, PR, PP (`otras` en `desviosLado`); PLAYS solo si no hay otra. Una escala por dato para los dos equipos; sin rivales atípicos, sus 3 goleadores.
 - **Ráfagas y baches como tarjetas** (`.pp-pasos`) solo en el post-partido (`bachesHtml(..., { pasos: true })`); en Ciclos quedan como estaban.
 - **«Fuera de lo habitual»:** PTS, RT y AST primero; PR/PP y PLAYS solo completan hasta 3. Diferencia mínima con el promedio: PTS 4, RT 3, AST 2, PR/PP 3.
-- **«Los que más dañaron»** sale de todo el box rival de esa noche (no de las marcas) y no mira las bajas de la campana (`jugadoresClave(..., { sinBajas: true })`).
-- **Repintado:** si la campana sincroniza, `foto()`/`restaurar()` conservan lo desplegado y el scroll del mismo partido.
+- **«Los que más dañaron»** se elige por DAÑO, no por consigna (`danioDeLaNoche`): todos los que jugaron esa noche; el máximo goleador (10 o más) siempre, el resto por puntos sobre su promedio previo; nunca ✓, y la consigna se nombra solo si es la que mostraron las marcas. No mira las bajas de la campana.
+- **Repintado:** si la campana sincroniza, `foto()`/`restaurar()` conservan todos los desplegables (también los anidados) y el scroll del mismo partido, sin mover al que ya se movió.
+- **La barra de navegación no tiene contenedor** (fondo transparente; solo los botones son opacos y reciben clics).

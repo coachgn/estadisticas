@@ -78,9 +78,14 @@ check('dos parciales empatados en el máximo: no se elige uno', V.quePaso({ marg
 {
   const col = (p, r) => V.cuartosHtml({ margen: p.reduce((a_, v, i) => a_ + v - r[i], 0), nombres: { p: 'A', r: 'B' }, cuartos: { p: p, r: r, rotulos: ['1C', '2C', '3C', '4C'] } }, P, R);
   check('el resaltado marca la columna de la frase, y con empate ninguna', (col([30, 10, 20, 20], [18, 24, 14, 14]).match(/pp-qg/g) || []).length > 0 && !/pp-qg/.test(col([30, 30, 10, 20], [20, 20, 20, 20])));
+  check('si la frase es la de la previa, no hay columna resaltada', !/pp-qg/.test(V.cuartosHtml(Object.assign({ previsto: 8, nombres: { p: 'A', r: 'B' } }, rota, { cuartos: Object.assign({ rotulos: ['1C', '2C', '3C', '4C'] }, rota.cuartos) }), P, R)));
 }
 check('margen menor a 8 nunca «se rompió»', !/rompió/.test(V.quePaso({ margen: 7, cuartos: { p: [30, 20, 20, 20], r: [19, 22, 21, 21] } })));
-check('parcial de 8 lejos de la mitad del margen: neutra', /El mejor cuarto fue el segundo/.test(V.quePaso({ margen: 30, cuartos: { p: [28, 22, 20, 20], r: [20, 13, 13, 12] } })));
+check('un cuarto de 8 o más que no llega a la mitad del margen no se nombra', V.quePaso({ margen: 30, cuartos: { p: [28, 22, 20, 20], r: [20, 13, 13, 12] } }) === 'Se ganó por 30.'
+  && V.quePaso({ margen: 30, previsto: 12, cuartos: { p: [28, 22, 20, 20], r: [20, 13, 13, 12] } }) === 'Se ganó por 30; la previa daba +12.');
+check('cerca de la previa gana al mejor cuarto', V.quePaso(Object.assign({ previsto: 8 }, rota)) === 'Se ganó por 10, cerca de lo que daba la previa (+8).', V.quePaso(Object.assign({ previsto: 8 }, rota)));
+check('y «se rompió» gana a la previa', /se rompió/.test(V.quePaso({ margen: 14, previsto: 13, cuartos: { p: [20, 30, 18, 18], r: [19, 18, 18, 17] } })));
+check('previa lejos: primero el cuarto', /El mejor cuarto fue el primero/.test(V.quePaso(Object.assign({ previsto: -3 }, rota))));
 check('sin parcial de 8 del ganador, la previa', V.quePaso({ margen: 10, previsto: 9, cuartos: { p: [20, 20, 20, 20], r: [18, 17, 17, 18] } }) === 'Se ganó por 10, cerca de lo que daba la previa (+9).');
 check('con la línea: un empate después del cuarto lo desmiente', V.seDiscutio([[0, 0, 0], [500, 20, 8], [900, 30, 30], [2400, 80, 66]], 0, 14) === true
   && V.seDiscutio([[0, 0, 0], [500, 20, 8], [900, 30, 25], [2400, 80, 66]], 0, 14) === false);
@@ -312,22 +317,75 @@ check('nunca undefined, NaN ni null en el HTML', !fallas.roto, fallas.roto);
 check('las listas respetan su tope', !fallas.topes, fallas.topes);
 check('lo buscado, lo que salió y el ✓/✗ no se contradicen', !fallas.tonos, fallas.tonos);
 check('«se rompió» nunca con el marcador discutido después', !fallas.rompio, fallas.rompio);
-check('el cuarto que se nombra es el mayor parcial, sin empate', !fallas.parcial && dichas > 100, fallas.parcial + ' de ' + dichas);
+check('el cuarto que se nombra es el mayor parcial, sin empate', !fallas.parcial && dichas > 60, fallas.parcial + ' de ' + dichas);
 check('«cantidad» o «puntería» solo cuando el campo explica el margen', !fallas.causa, fallas.causa);
 check('no se elogia ni se corrige al revés de los números', !fallas.elogio, fallas.elogio);
 
+bloque('LOS QUE MÁS DAÑARON (por daño, no por consigna)');
+{
+  const D = global.SGADD_PARTIDO.danioDeLaNoche;
+  const j = (nombre, pre, pts, consigna, grupo, extra) => ({ nombre: nombre, grupo: grupo || null, consigna: consigna || null, pre: { pts: pre }, real: Object.assign({ pts: pts }, extra) });
+  const de = (l, n) => D(l).find(m => m.nombre === n);
+  check('el de box-out sin rebotes con 26 (previo 10,3) entra con ✗', (de([j('A', 10.3, 26, 'ok', 'cristal', { ro: 0 }), j('B', 8, 15)], 'A') || {}).estado === 'no');
+  check('el que no se suelta con 40 y 0 triples, también', (de([j('A', 12, 40, 'ok', 'intocable', { t3c: 0 })], 'A') || {}).estado === 'no');
+  const deb = de([j('DEB', undefined, 20), j('B', 8, 15)], 'DEB');
+  check('el debutante goleador entra sin marca', deb && deb.estado === 'info' && deb.delta === null);
+  check('el goleador por debajo de su promedio entra sin marca', (de([j('A', 25, 18), j('B', 8, 15)], 'A') || {}).estado === 'info');
+  const emp = D([j('A', 20, 22), j('B', 25, 22), j('C', 2, 15), j('E', 2, 12)]);
+  check('empate de goleadores: los dos, y un lugar más por delta', emp.map(m => m.nombre).join() === 'A,B,C', emp.map(m => m.nombre).join());
+  check('el resto pide 4 puntos sobre lo suyo o ✗', D([j('TOP', 10, 30), j('B', 8, 11), j('C', 8, 8)]).length === 1
+    && D([j('TOP', 10, 30), j('B', 8, 11, 'no', 'intocable')]).length === 2);
+  check('ordenados por puntos de la noche', D([j('A', 1, 9), j('B', 25, 28), j('C', 1, 14)]).map(m => m.nombre).join() === 'B,C,A');
+  check('con menos de 10 el goleador no entra solo por serlo', D([j('A', 9, 9)]).length === 0);
+  let falla = 0;
+  for (let n = 0; n < 3000; n++) {
+    const l = [];
+    for (let i = 0, t = azar(1, 12); i < t; i++) l.push(j('J' + i, azar(0, 3) ? azar(0, 250) / 10 : undefined, azar(0, 35), ['ok', 'no', 'parcial', null][azar(0, 3)]));
+    const max = Math.max.apply(null, l.map(m => m.real.pts)), r_ = D(l), tops = l.filter(m => m.real.pts === max).length;
+    if (max >= 10 && !l.filter(m => m.real.pts === max).every(m => r_.some(x => x.nombre === m.nombre))) falla++;
+    if (r_.length > Math.max(3, tops) || r_.some(m => m.estado === 'ok')) falla++;
+  }
+  check('3000 noches al azar: el máximo goleador con 10 o más está siempre', !falla, falla);
+  const h = V.planHtml({ ok: true, filas: [], danio: [j('VISITA, UNO', 10, 26), j('DEB, DOS', undefined, 20), j('TRES, C', 30, 18)].map((m) => Object.assign(m, { estado: m.nombre.startsWith('VISITA') ? 'no' : 'info' })) });
+  const pie = h.slice(h.indexOf('data-plan-danio'));
+  check('sin marca no se pinta ni ✓ ni ~, y sin previo se dice', /sin promedio previo/.test(pie) && !/✓|~/.test(pie) && (pie.match(/✗/g) || []).length === 1);
+}
+
 bloque('REPINTAR EL MISMO PARTIDO (la campana sincroniza)');
 {
-  const det = (sec, nom, open) => ({ open: open, closest: () => ({ id: sec }), getAttribute: () => nom });
-  const raiz = (id, dets) => { const nodo = { style: {}, offsetHeight: 3000, getAttribute: () => id, querySelectorAll: () => dets }; return { nodo: nodo, querySelector: (s) => (s === '#detallePartido' ? nodo : null) }; };
-  let y = 900;
-  global.window = { scrollY: 900, scrollTo: (a_, b_) => { y = b_; } };
-  const f = V.foto(raiz('p1', [det('a', 'Plan', true), det('a', 'Box', false)]));
-  const nuevos = [det('a', 'Plan', false), det('a', 'Box', false)];
-  y = 0;
-  check('vuelve con lo abierto y el scroll', V.restaurar(raiz('p1', nuevos), f) === true && nuevos[0].open && !nuevos[1].open && y === 900);
-  const otro = [det('a', 'Plan', false)];
-  check('si es OTRO partido no toca nada', V.restaurar(raiz('p2', otro), f) === false && !otro[0].open);
+  const nodo = (tag, attrs, padre, titulo, open) => ({ tagName: tag, id: attrs.id || '', open: open, parentElement: padre, getAttribute: (a_) => attrs[a_] || null, querySelector: () => (titulo ? { textContent: titulo } : null) });
+  const arbol = (id, abiertos, conTarde) => {
+    const raizDet = { style: {}, offsetHeight: 3000, getAttribute: () => id };
+    const bl = nodo('SECTION', { id: 'pp-que' }, raizDet);
+    const plan = nodo('DETAILS', { 'data-pp-det': 'Plan' }, bl, 'Plan', abiertos[0]);
+    const ver = nodo('DETAILS', {}, plan, 'Ver el detalle', abiertos[1]);
+    const otroVer = nodo('DETAILS', {}, bl, 'Ver el detalle', abiertos[2]);
+    const tarde = nodo('DETAILS', { 'data-bache': '1' }, plan, 'Ráfaga', abiertos[3]);
+    const lista = [plan, ver, otroVer];
+    if (conTarde) lista.push(tarde);
+    raizDet.querySelectorAll = () => lista;
+    return { lista: lista, tarde: tarde, querySelector: (s_) => (s_ === '#detallePartido' ? raizDet : null) };
+  };
+  const ventana = () => { global.window = { scrollY: 900, scrollTo: (a_, b_) => { global.window.scrollY = b_; global.window.saltos++; }, saltos: 0 }; };
+  ventana();
+  const f = V.foto(arbol('p1', [true, true, false, true], true));
+  const nuevo = arbol('p1', [false, false, false, false], false);
+  global.window.scrollY = 0;
+  let listo;
+  const p = { then: (ok_) => { listo = ok_; } };
+  const real = global.Promise;
+  global.Promise = { resolve: () => p };
+  const okr = V.restaurar(nuevo, f, p);
+  global.Promise = real;
+  check('vuelve lo abierto, sin confundir los dos «Ver el detalle», y el scroll', okr === true && nuevo.lista[0].open && nuevo.lista[1].open && !nuevo.lista[2].open && global.window.scrollY === 900);
+  nuevo.lista.push(nuevo.tarde);
+  nuevo.lista[1].open = false;
+  global.window.scrollY = 1400;
+  listo();
+  check('lo que llega después también se abre, y no pisa lo que el usuario cerró', nuevo.tarde.open === true && nuevo.lista[1].open === false);
+  check('si el usuario ya se movió, no se lo vuelve a mover', global.window.scrollY === 1400 && global.window.saltos === 1);
+  const otro = arbol('p2', [false, false, false, false], false);
+  check('si es OTRO partido no toca nada', V.restaurar(otro, f) === false && !otro.lista[0].open);
   check('sin post-partido en pantalla no hay foto', V.foto({ querySelector: () => null }) === null);
   delete global.window;
   check('Equipos saca la foto antes de rearmar y la devuelve', /SGADD_POSTPARTIDO\.foto\(root\)[\s\S]*root\.innerHTML[\s\S]*SGADD_POSTPARTIDO\.restaurar\(root, lectura, montaje\)/.test(fs.readFileSync('./js/sgadd-equipos.js', 'utf8')));
@@ -341,6 +399,13 @@ check('el paquete completa la vista y lo vacío se poda', /SGADD_POSTPARTIDO\.co
 check('el respaldo repinta en modo box score', /equiposDetallePartido\(idx, e, EQUIPOS\.partido, \{ sinPbp: true \}\)/.test(eq));
 check('el papel abre todo, espera las fotos y vuelve como estaba', /SGADD_POSTPARTIDO\.desplegar\(\)/.test(eq) && /esperarImagenes\(/.test(eq) && /SGADD_POSTPARTIDO\.replegar\(\)/.test(eq));
 check('en el papel los bloques se pueden partir y las cards no', /\.pp-det \{ break-inside: auto !important/.test(index) && /\.pp-cabeza \{ display: inline-block/.test(index));
+{
+  const reglas = index.match(/^\s*\.pp-nav\b[^{]*\{[^}]*\}/gm) || [];
+  const barra = reglas.filter(x => /^\s*\.pp-nav\s*\{/.test(x));
+  check('la barra de navegación no tiene contenedor: sin fondo ni sombra ni padding lateral', barra.length >= 1
+    && barra.every(x => !/background(-color)?:(?!\s*transparent)|box-shadow|padding:\s*\S+\s+[1-9]/.test(x)), barra.join(' '));
+  check('los huecos de la barra no tapan clics y los botones siguen opacos', /pointer-events: none/.test(barra[0]) && /\.pp-nav button \{[^}]*pointer-events: auto[^}]*background: #141414/.test(index));
+}
 check('la navegación no va al papel y no toca el hash', /class="pp-nav" data-no-print/.test(conTodo.html) && !/location\.hash\s*=/.test(fs.readFileSync('./js/sgadd-postpartido.js', 'utf8')));
 
 console.log('\n' + '─'.repeat(70));
