@@ -1684,7 +1684,7 @@ const SGADD_PBP = (function () {
     const min = (sg) => Math.round(sg / 60);
     const carril = carrilBaches(pp, x, W, M);
     if (opciones && opciones.sinGrafico) {
-      const resto = quiebresHtml(paq, pp, ctx) + bachesHtml(paq, pp, ctx);
+      const resto = quiebresHtml(paq, pp, ctx) + bachesHtml(paq, pp, ctx, { pasos: true });
       return resto ? `<div class="pbp-bloque" data-pbp-listo="1">${resto}</div>` : '';
     }
     return `<div class="pbp-bloque" data-pbp-listo="1">
@@ -1761,7 +1761,7 @@ const SGADD_PBP = (function () {
       const n = nombres[id];
       const nombre = n ? n[0] : (paq.jugadores && paq.jugadores[id] ? paq.jugadores[id].n : id);
       const d = n && n[1] !== '' && n[1] != null ? String(n[1]) : '';
-      return `<figure title="${esc(nombre)}">${U.avatarHtml(nombre, d, U.fotoDe(paq, id, equipo), '')}<figcaption>${esc((d ? '#' + d + ' ' : '') + apellido(nombre))}</figcaption></figure>`;
+      return `<figure title="${esc(nombre)}">${U.avatarHtml(nombre, d, U.fotoDe(paq, id, equipo), '', String(nombre).trim().charAt(0).toUpperCase())}<figcaption>${esc((d ? '#' + d + ' ' : '') + apellido(nombre))}</figcaption></figure>`;
     };
     const lista = (ids, equipo) => U ? `<div class="pp-cinco">${ids.map(cara(equipo)).join('')}</div>` : `<ul class="mb-1">${ids.map(jug).join('')}</ul>`;
     const cinco = (titulo, q, nota, equipo) => `<div>
@@ -2167,7 +2167,10 @@ const SGADD_PBP = (function () {
       <p class="text-[10px] font-mono dato-sec">${n} ${n === 1 ? 'tiro ubicado' : 'tiros ubicados'} · ○ ${c} · ✕ ${n - c}</p>`;
   }
 
-  function bachesHtml(paq, pp, ctx) {
+  /* `opciones.pasos` (post-partido, punto 198): cada jugada es una tarjetita con
+     los puntos que dejó en grande. Sin la opción (Ciclos) se ve como siempre. */
+  function bachesHtml(paq, pp, ctx, opciones) {
+    const pasos = !!(opciones && opciones.pasos);
     const b = bachesDe(pp);
     if (!b) return '';
     const quien = (k) => (k >= 0 && (pp.ids || [])[k] != null ? esc(etiquetaJ(paq, pp, k)) : 'sin jugador');
@@ -2308,7 +2311,7 @@ const SGADD_PBP = (function () {
         que = [tapa, c.tap && f[0] !== 'TT' ? 'tapa de ' + quien(c.r2) : null,
           c.r >= 0 ? 'rebote de ' + quien(c.r) : (c.sig === 'RO' ? 'rebote ofensivo nuestro' : null)].filter(Boolean).join(', ');
       }
-      return tirador(f[1]) + ' · ' + que + ' → ' + loQueSiguio(t, c, 'sin puntos');
+      return [tirador(f[1]) + ' · ' + que, loQueSiguio(t, c, 'sin puntos')];
     };
     /* Ráfaga nuestra, el espejo: qué hicimos sobre cada ataque suyo y qué dio. */
     const accionSuya = (t, f) => {
@@ -2323,7 +2326,7 @@ const SGADD_PBP = (function () {
         if (c.r >= 0) que = (c.tap ? 'Tapa de ' + quien(c.r2) + ' y rebote' : 'Rebote') + ' de ' + quien(c.r) + ' tras ' + suyo;
         else que = (c.tap ? 'Tapa de ' + quien(c.r2) + ' · ' : '') + mayuscula(suyo) + (c.sig === 'RO' ? ', rebote ofensivo de ellos' : '');
       }
-      return que + ' → ' + loQueSiguio(t, c, 'no convertimos');
+      return [que, loQueSiguio(t, c, 'no convertimos')];
     };
     const renglon = (x, extra) => `<li class="bache-accion text-[11px] text-ink"${extra || ''}>${x}</li>`;
     /* Lo que no es consecuencia de ningún error, con su porqué. */
@@ -2340,6 +2343,10 @@ const SGADD_PBP = (function () {
       if (motivo === 'SEGUIDA') return rival ? 'Otra anotación seguida nuestra' : 'Otra anotación seguida de ellos';
       return { TECNICA: 'Libre de técnica', CUARTO: 'Arranque del cuarto', ARRANQUE: 'Arranque del partido', SIN: 'Sin una acción atribuible' }[motivo];
     };
+    /* Verde lo que sumamos nosotros, rojo lo del rival, gris lo que no dejó puntos. */
+    const fila = (t, que, como, pts, extra) => (pasos
+      ? `<li class="bache-accion pp-paso ${pts ? (t.lado === 'rival' ? 'pp-fav' : 'pp-con') : 'pp-cero'}"${extra}><b>${pts ? '+' + pts : '0'}</b><span>${que}</span><em>${como}</em></li>`
+      : renglon(que + ' → ' + como, extra));
     /* Las filas en el orden en que pasaron: cada suelto, antes del final que le sigue. */
     const enOrden = (t, accion) => {
       const filas = [];
@@ -2350,10 +2357,10 @@ const SGADD_PBP = (function () {
           if (!juntos.has(clave)) juntos.set(clave, { v, p: [] });
           juntos.get(clave).p.push(v[0]);
         });
-        juntos.forEach(({ v, p }) => filas.push(renglon(porQue(t, v) + ' → ' + loAnotado(t, p), ' data-suelto="' + v[1] + '"')));
-        if (n < t.fin.length) filas.push(renglon(accion(t, t.fin[n])));
+        juntos.forEach(({ v, p }) => filas.push(fila(t, porQue(t, v), loAnotado(t, p), puntosDe(t, p), ' data-suelto="' + v[1] + '"')));
+        if (n < t.fin.length) { const [que, como] = accion(t, t.fin[n]); filas.push(fila(t, que, como, puntosDe(t, t.fin[n][3].p), '')); }
       }
-      return `<ul class="bache-acciones mt-1">${filas.join('')}</ul>`;
+      return pasos ? `<ol class="bache-acciones pp-pasos mt-1">${filas.join('')}</ol>` : `<ul class="bache-acciones mt-1">${filas.join('')}</ul>`;
     };
     const laSuma = (t) => {
       const suma = t.fin.reduce((a, f) => a + puntosDe(t, f[3].p), 0) + puntosDe(t, t.suelto.map((v) => v[0]));

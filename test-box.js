@@ -132,6 +132,31 @@ const respaldo = new Function(...Object.keys(amb), funcion('equiposRespaldoBox')
 respaldo(); respaldo();
 check('el respaldo repinta el post-partido en modo box score, una sola vez', hecho.length === 1 && hecho[0] === 'BOX:p0:{"sinPbp":true}', hecho);
 check('y ese modo trae los bloques de box y la tarjeta de pelota', /const conPbp = !\(opciones && opciones\.sinPbp\)/.test(src) && /SGADD_BOXUI\.partido\(propio, riv\)/.test(src) && /equiposAlertaPelota\(V, ?propio, ?previo\)/.test(src));
+/* La función REAL, sin paquete: el respaldo repinta con `equiposDetallePartido` sobre la demo. */
+{
+  const fs = require('fs'), vm = require('vm');
+  const DEMO = require('./js/sgadd-demo.js'), PP = require('./js/sgadd-postpartido.js');
+  const crudo = DEMO.rehidratar(JSON.parse(fs.readFileSync('./demo/datos-demo.json', 'utf8')));
+  const H = crudo.hojas || crudo, T = S.tramoPorDefecto(S.combinacionesTorneoFase(H));
+  const full = S.construirIndice(H, { fase: T.fase, torneo: T.torneo });
+  const e1 = full.get('EQUIPO 1'), id = e1.partidos[e1.partidos.length - 1].__id;
+  let pintado = '';
+  const caja2 = { getAttribute: () => null, set outerHTML(h) { pintado = h; } };
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const ctx = { console, require, module: { exports: {} }, SGADD: S, SGADD_PARTIDO: P, SGADD_BOXUI: V, SGADD_BOX: B, SGADD_POSTPARTIDO: PP,
+    SGADD_PBP: { activa: () => true, espacioPartido: (e, r, t) => '<div class="pbp-montaje" data-pbp-tipo="' + t + '"></div>' },
+    SGADD_APP: { estado: { idx: full }, idxPrevio: () => null, idxRegular: () => null },
+    SGADD_UI: Object.assign({}, require('./js/sgadd-ui.js'), { pieInforme: () => '' }), SGADD_RENDIMIENTO: require('./js/sgadd-rendimiento.js'),
+    escapeHtml: esc, escapeAttr: esc, document: { getElementById: (i) => (i === 'detallePartido' ? caja2 : null), querySelector: () => null, querySelectorAll: () => [] } };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('./js/sgadd-equipos.js', 'utf8'), ctx);
+  vm.runInContext('EQUIPOS.equipo = "EQUIPO-1"; EQUIPOS.partido = ' + JSON.stringify(id) + '; equiposRespaldoBox();', ctx);
+  check('sin paquete, la función real repinta en modo box: sin montajes y con sus bloques', /data-pp-box="1"/.test(pintado) && !/pbp-montaje/.test(pintado)
+    && /id="boxPartido"/.test(pintado) && /id="boxScores"/.test(pintado) && />Quiénes</.test(pintado), pintado.slice(0, 200));
+  check('y sin nada roto', pintado && !/undefined|NaN|\[object/.test(pintado));
+}
+
 let manuales = 0;
 const sinJugar = new Function('SGADD_BOX', 'SGADD_BOXUI', 'SGADD_AUTH', 'SGADD', 'EQUIPOS', 'clasifFilaDe', funcion('equiposFaseSinJugar') + 'return equiposFaseSinJugar;')(
   B, V, { puedeVerEquipo: () => true }, S, { equipo: 'ATENAS-A' }, () => ({ manuales: manuales }));

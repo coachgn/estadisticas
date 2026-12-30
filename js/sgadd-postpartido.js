@@ -27,6 +27,7 @@ const SGADD_POSTPARTIDO = (function () {
   const fin = (v) => typeof v === 'number' && isFinite(v);
   const n0 = (v) => fin(v) ? String(Math.round(v)) : '';
   const coma = (v, d) => v.toFixed(d === undefined ? 1 : d).replace('.', ',');
+  const pl = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
   const n1 = (v) => fin(v) ? coma(Math.round(v * 10) / 10).replace(',0', '') : '';
   const dec1 = (v) => fin(v) ? coma(v) : '';
   const signo = (v, d) => {
@@ -70,28 +71,57 @@ const SGADD_POSTPARTIDO = (function () {
     return a !== null && b !== null ? a - b : null;
   }
 
-  /** La frase del primer bloque: el resultado y UNA razón. PURA. */
-  function quePaso(m) {
+  /**
+   * El cuarto de mayor parcial del ganador. `rompio`: además quedó arriba al
+   * cierre de ese cuarto y en todos los cortes que siguieron. PURA.
+   */
+  function cuartoClave(c, d) {
+    if (!c || !d) return null;
+    const s = Math.sign(d);
+    let mejor = null, acc = 0;
+    const acumulado = [];
+    for (let i = 0; i < 4 && i < c.p.length; i++) {
+      if (c.p[i] === null || c.r[i] === null) return null;
+      const g = (c.p[i] - c.r[i]) * s;
+      acc += g;
+      acumulado.push(acc);
+      if (g >= 8 && (!mejor || g > mejor.g)) mejor = { i: i, g: g };
+    }
+    if (!mejor) return null;
+    mejor.rompio = Math.abs(d) >= 8 && mejor.g >= 0.5 * Math.abs(d) && acumulado.slice(mejor.i).every(v => v > 0);
+    return mejor;
+  }
+
+  /** La frase del primer bloque: el resultado y UNA razón. `sinRotura` es la neutra. PURA. */
+  function quePaso(m, sinRotura) {
     if (!fin(m.margen)) return '';
     const d = m.margen;
     if (!d) return 'Se empató.';
     const cab = (d > 0 ? 'Se ganó por ' : 'Se perdió por ') + Math.abs(d);
     const c = m.cuartos;
     if ((c && c.ot) || m.ot) return cab + ' en el suplementario.';
-    if (c) {
-      let mejor = null;
-      for (let i = 0; i < 4 && i < c.p.length; i++) {
-        if (c.p[i] === null || c.r[i] === null) continue;
-        const g = (c.p[i] - c.r[i]) * Math.sign(d);
-        if (g >= 8 && g >= 0.5 * Math.abs(d) && (!mejor || g > mejor.g)) mejor = { i: i, g: g };
-      }
-      if (mejor) return cab + ' y el partido se rompió en el ' + ORDINAL[mejor.i] + ' cuarto: ' + c.p[mejor.i] + ' a ' + c.r[mejor.i] + '.';
+    const q_ = cuartoClave(c, d);
+    if (q_) {
+      const parcial = ORDINAL[q_.i] + ' cuarto: ' + c.p[q_.i] + ' a ' + c.r[q_.i] + '.';
+      return q_.rompio && !sinRotura ? cab + ' y el partido se rompió en el ' + parcial : cab + '. La mayor diferencia fue en el ' + parcial;
     }
     if (fin(m.previsto)) {
       if (Math.abs(d - m.previsto) <= 5 && Math.sign(m.previsto) === Math.sign(d)) return cab + ', cerca de lo que daba la previa (' + signo(m.previsto) + ').';
       return cab + '; la previa daba ' + signo(m.previsto) + '.';
     }
     return cab + '.';
+  }
+
+  /** ¿Hubo empate o cambio de líder después del cuarto `i` (0 a 3)? PURA. */
+  function seDiscutio(linea, i, margen) {
+    const s = Math.sign(margen), corte = (i + 1) * 600;
+    let alCorte = 0;
+    for (const x of linea || []) {
+      const d = (x[1] - x[2]) * s;
+      if (x[0] <= corte) alCorte = d;
+      else if (d <= 0) return true;
+    }
+    return alCorte <= 0;
   }
 
   const TIPO_FRASE = { T3: ['con el triple', 'en los triples', 'los triples'], T2: ['con los dobles', 'en los dobles', 'los dobles'],
@@ -103,14 +133,21 @@ const SGADD_POSTPARTIDO = (function () {
     if (!o || !fin(m.margen) || !m.margen) return '';
     const s = Math.sign(m.margen), g = s > 0;
     const tc = m.tc;   // { p: {i, c, efg}, r: {…} } o null
-    let vol = 0, peor = false, mejorEfg = false;
+    let vol = 0, peor = false;
     if (tc && fin(tc.p.i) && fin(tc.r.i)) {
       vol = (tc.p.i - tc.r.i) * s;   // del lado ganador
-      if (fin(tc.p.efg) && fin(tc.r.efg)) { peor = (tc.p.efg - tc.r.efg) * s < 0; mejorEfg = !peor; }
+      if (fin(tc.p.efg) && fin(tc.r.efg)) peor = (tc.p.efg - tc.r.efg) * s < 0;
     }
     const veredicto = g ? 'Se ganó' : 'Se perdió';
-    if (vol >= 8 && peor) {
-      return veredicto + ' por cantidad, no por puntería: ' + vol + ' tiros de campo ' + (g ? 'más, con peor porcentaje.' : 'menos, con mejor porcentaje.');
+    /* «Cantidad» o «puntería» solo se dice si los puntos de CAMPO del ganador son el mayor aporte. */
+    const aporte = (ids) => o.tipos.filter(t => ids.indexOf(t.id) >= 0).reduce((a, t) => a + t.dif * s, 0);
+    const campo = aporte(['T2', 'T3']);
+    const porElCampo = campo > 0 && campo > aporte(['T1']);
+    if (porElCampo && vol >= 8 && peor) {
+      return veredicto + ' por cantidad, no por puntería: ' + vol + ' tiros de campo ' + (g ? 'más, con peor eFG%.' : 'menos, con mejor eFG%.');
+    }
+    if (porElCampo && !g && vol <= -8 && fin(tc.p.efg) && tc.r.efg - tc.p.efg >= 0.05) {
+      return 'Se perdió por puntería, no por cantidad: ' + (-vol) + ' tiros de campo más, con ' + pct(tc.p.efg) + ' % de eFG contra ' + pct(tc.r.efg) + ' %.';
     }
     const orden = o.tipos.map(t => ({ id: t.id, v: t.dif * s })).sort((a, b) => b.v - a.v);
     const favor = orden[0], contra = orden[orden.length - 1];
@@ -141,7 +178,7 @@ const SGADD_POSTPARTIDO = (function () {
     return { c: c, i: i, efg: c !== null && i > 0 && c3 !== null ? (c + 0.5 * c3) / i : null };
   };
 
-  const MIN_TRIPLES_OJO = 4, TOV_OJO = 0.08;
+  const MIN_TRIPLES_OJO = 4, TOV_OJO = 0.08, MIN_PREVIOS_OJO = 3;
   /**
    * A lo sumo UN aviso. PURA. `hab`: { t3P, t3R, efgP } de los partidos
    * PREVIOS; sin habitual no hay aviso.
@@ -149,9 +186,11 @@ const SGADD_POSTPARTIDO = (function () {
   function ojo(x) {
     const hab = x.habituales || {}, d = x.margen;
     if (!x.riv || !fin(d)) return null;
+    /* Un «habitual» de uno o dos partidos no es habitual. */
+    const basta = { p: hab.nP >= MIN_PREVIOS_OJO, r: hab.nR >= MIN_PREVIOS_OJO };
     const cands = [['p', x.propio, hab.t3P], ['r', x.riv, hab.t3R]].map(([lado, l, h]) => {
       const c = val(l && l.fila, 'T3C'), i = val(l && l.fila, 'T3I');
-      if (c === null || !i || !fin(h)) return null;
+      if (c === null || !i || !fin(h) || !basta[lado]) return null;
       const esp = Math.round(h * i), dif = c - esp;
       if (Math.abs(dif) < MIN_TRIPLES_OJO) return null;
       if (!(3 * Math.abs(dif) >= Math.abs(d) / 3 || Math.abs(d) < 10)) return null;
@@ -159,7 +198,7 @@ const SGADD_POSTPARTIDO = (function () {
     }).filter(Boolean).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
     if (cands.length) return cands[0];
     const f = (x.factores || []).find(k => k.k === 'PP%');
-    if (f && fin(f.habitualRival) && fin(f.rival) && f.rival - f.habitualRival >= TOV_OJO - 1e-9) {
+    if (f && basta.r && fin(f.habitualRival) && fin(f.rival) && f.rival - f.habitualRival >= TOV_OJO - 1e-9) {
       const efg = (x.factores || []).find(k => k.k === 'eFG%');
       const tapo = d > 0 && efg && fin(efg.habitual) && efg.habitual - efg.propio >= 0.03 ? efg : null;
       return { tipo: 'perdidas', valor: f.rival, habitual: f.habitualRival, n: val(x.riv.fila, 'PP'),
@@ -170,27 +209,57 @@ const SGADD_POSTPARTIDO = (function () {
 
   /* ------------------------------------------------- fuera de lo habitual */
 
-  const UNIDAD = { PTS: 'pts', RT: 'reb', AST: 'ast', PLAYS: 'jugadas' };
+  const UNIDAD = { PTS: ['pts', 'pts'], RT: ['reb', 'reb'], AST: ['ast', 'ast'], PR: ['recupero', 'recuperos'], PP: ['pérdida', 'pérdidas'], PLAYS: ['jugada', 'jugadas'] };
+  /* Lo que un jugador tiene que hacer para que se lo nombre en una frase. */
+  const PISO = { PTS: 8, RT: 7, AST: 4 };
   const rotulos = (lado) => {
     const P = partidoMod();
     const r = P && P.rotulador ? P.rotulador((lado && lado.box) || []) : (j) => core().texto(j['NOMBRES']).split(',')[0];
     return (j) => titulo(r(j));
   };
 
-  /** Máximo 5 nuestros y 3 de ellos, sin repetir jugador, del más atípico al menos. PURA. */
+  /** La marca que se muestra de un jugador: PLAYS solo si no hay otra atípica. PURA. */
+  function destacadoDe(x) {
+    const lista = [];
+    const sumar = (marcas, ids) => ids.forEach((k) => {
+      const m = marcas && marcas[k], v = x.fila[k];
+      if (m && m.atipico && fin(v)) lista.push({ clave: k, z: m.z, media: m.media, valor: v });
+    });
+    sumar(x.marcas, ['PTS', 'RT', 'AST']);
+    sumar(x.otras, ['PR', 'PP']);
+    if (!lista.length) sumar(x.marcas, ['PLAYS']);
+    if (lista.length) return lista.sort((a, b) => Math.abs(b.z) - Math.abs(a.z))[0];
+    return x.marcas ? null : x.destacado;
+  }
+
+  /**
+   * Máximo 5 nuestros y 3 de ellos, sin repetir jugador. Sin rivales fuera de
+   * lo habitual van sus 3 goleadores contra su promedio previo. PURA.
+   */
   function fuera(a, propio, riv) {
+    const item = (rot, x, d) => ({ clave: claveP(x.fila['NOMBRES']), nombre: rot(x.fila), completo: core().texto(x.fila['NOMBRES']),
+      dorsal: core().texto(x.fila['DORSAL']).trim(), fila: x.fila, id: d.clave, valor: d.valor, media: d.media, z: d.z,
+      unidad: UNIDAD[d.clave][d.valor === 1 ? 0 : 1] });
     const de = (lista, lado, tope) => {
       if (!lado) return [];
       const rot = rotulos(lado), vistos = new Set();
-      return (lista || []).filter(x => x.destacado && x.fiable && UNIDAD[x.destacado.clave])
-        .sort((p, q) => Math.abs(q.destacado.z) - Math.abs(p.destacado.z))
-        .filter((x) => { const k = claveP(x.fila['NOMBRES']); if (vistos.has(k)) return false; vistos.add(k); return true; })
+      return (lista || []).filter(x => x.fiable).map(x => ({ x: x, d: destacadoDe(x) })).filter(y => y.d && UNIDAD[y.d.clave])
+        .sort((p, q) => (p.d.clave === 'PLAYS') - (q.d.clave === 'PLAYS') || Math.abs(q.d.z) - Math.abs(p.d.z))
+        .filter((y) => { const k = claveP(y.x.fila['NOMBRES']); if (vistos.has(k)) return false; vistos.add(k); return true; })
         .slice(0, tope)
-        .map(x => ({ clave: claveP(x.fila['NOMBRES']), nombre: rot(x.fila), completo: core().texto(x.fila['NOMBRES']),
-          dorsal: core().texto(x.fila['DORSAL']).trim(), fila: x.fila,
-          id: x.destacado.clave, unidad: UNIDAD[x.destacado.clave], valor: x.destacado.valor, media: x.destacado.media, z: x.destacado.z }));
+        .map(y => item(rot, y.x, y.d));
     };
-    return { nuestros: de(a && a.propios, propio, 5), ellos: de(a && a.rivales, riv, 3) };
+    const out = { nuestros: de(a && a.propios, propio, 5), ellos: de(a && a.rivales, riv, 3), goleadores: false };
+    if (!out.ellos.length && riv) {
+      const rot = rotulos(riv);
+      const marcas = new Map(((a && a.rivales) || []).map(x => [claveP(x.fila['NOMBRES']), x.marcas && x.marcas.PTS]));
+      out.ellos = (riv.box || []).filter(j => val(j, 'PTS') > 0).sort((x, y) => y['PTS'] - x['PTS']).slice(0, 3).map((j) => {
+        const m = marcas.get(claveP(j['NOMBRES']));
+        return item(rot, { fila: j }, { clave: 'PTS', valor: j['PTS'], media: m ? m.media : null, z: 0 });
+      });
+      out.goleadores = out.ellos.length > 0;
+    }
+    return out;
   }
 
   /** La frase de «Quiénes» con lo que sabe el box score. No dice con quién jugó nadie. PURA. */
@@ -201,17 +270,23 @@ const SGADD_POSTPARTIDO = (function () {
     const goleador = filas.slice().sort((a, b) => b['PTS'] - a['PTS'])[0];
     if (!goleador['PTS']) return '';
     const igual = filas.filter(j => j['PTS'] === goleador['PTS']);
-    let f = igual.length > 2 ? '' : igual.map(rot).join(' y ') + (igual.length > 1 ? ' hicieron ' : ' hizo ') + goleador['PTS'] + (igual.length > 1 ? ' puntos cada uno.' : ' puntos.');
-    const otro = (fueraLista || []).find(x => x.z > 0 && x.clave !== claveP(goleador['NOMBRES']));
+    const nombrados = new Set(igual.length > 2 ? [] : igual.map(j => claveP(j['NOMBRES'])));
+    let f = igual.length > 2 ? '' : igual.map(rot).join(' y ') + (igual.length > 1 ? ' hicieron ' : ' hizo ') + pl(goleador['PTS'], 'punto', 'puntos') + (igual.length > 1 ? ' cada uno.' : '.');
+    const rebotes = (nombre, n, ro) => ' ' + nombre + ' tomó ' + pl(n, 'rebote', 'rebotes') + (ro ? ', ' + pl(ro, 'ofensivo', 'ofensivos') : '') + '.';
+    const otro = (fueraLista || []).find(x => x.z > 0 && PISO[x.id] && x.valor >= PISO[x.id] && !nombrados.has(x.clave));
     if (otro) {
-      if (igual.length <= 2 && igual.some(j => claveP(j['NOMBRES']) === otro.clave)) return f;
-      if (otro.id === 'RT') {
-        const ro = val(otro.fila, 'RO');
-        f += ' ' + otro.nombre + ' sostuvo el rebote: ' + n0(otro.valor) + (ro ? ', con ' + ro + ' ofensivos' : '') + '.';
-      } else if (otro.id === 'AST') f += ' ' + otro.nombre + ' repartió ' + n0(otro.valor) + ' asistencias.';
-      else if (otro.id === 'PTS') f += ' ' + otro.nombre + ' sumó ' + n0(otro.valor) + ', sobre un promedio de ' + dec1(otro.media) + '.';
+      if (otro.id === 'RT') f += rebotes(otro.nombre, otro.valor, val(otro.fila, 'RO'));
+      else if (otro.id === 'AST') f += ' ' + otro.nombre + ' repartió ' + pl(otro.valor, 'asistencia', 'asistencias') + '.';
+      else f += ' ' + otro.nombre + ' sumó ' + n0(otro.valor) + ', sobre un promedio de ' + dec1(otro.media) + '.';
+    } else {
+      const max = Math.max(0, ...filas.map(j => val(j, 'RT') || 0));
+      const top = filas.filter(j => val(j, 'RT') === max);
+      if (max >= PISO.RT && top.length === 1) {
+        const mismo = igual.length === 1 && nombrados.has(claveP(top[0]['NOMBRES']));
+        f += rebotes(mismo ? 'Además,' : rot(top[0]), max, val(top[0], 'RO'));
+      }
     }
-    return f;
+    return f.trim();
   }
 
   /* ------------------------------------------------------ lo del play-by-play */
@@ -253,10 +328,10 @@ const SGADD_POSTPARTIDO = (function () {
     const marc = r.con.pf + ' a ' + r.con.pc;
     let frase;
     if (r.con.dif > 0) {
-      frase = 'Con ' + juntos + ' juntos fue ' + marc + ' en ' + min + ' minutos.';
+      frase = 'Con ' + juntos + ' juntos fue ' + marc + ' en ' + pl(min, 'minuto', 'minutos') + '.';
       if (r.resto.seg) frase += r.resto.dif ? ' El resto se ' + gano(r.resto.dif) + '.' : ' El resto fue parejo.';
     } else {
-      frase = 'Ni la mejor pareja, ' + juntos + ', sacó ventaja: ' + marc + ' en ' + min + ' minutos.';
+      frase = 'Ni la mejor pareja, ' + juntos + ', sacó ventaja: ' + marc + ' en ' + pl(min, 'minuto', 'minutos') + '.';
     }
     return { frase: frase, nombres: nombres, dif: r.con.dif, min: min, drtg: r.con.drtg };
   }
@@ -268,13 +343,14 @@ const SGADD_POSTPARTIDO = (function () {
   const DE_TONO = { pos: 'ok', aviso: 'me', neg: 'no' };
 
   /* Redondeo que NUNCA contradice el veredicto: si el número corto cambiaría
-     quién gana la comparación, se muestra con un decimal más. */
-  function buscadoTxt(umbral, real, cumple, escala, dec, texto) {
-    for (let d = dec; d <= dec + 2; d++) {
+     quién gana la comparación, lo buscado y lo que salió ganan un decimal. */
+  function comparar(umbral, real, cumple, escala, dec, texto) {
+    for (let d = dec; ; d++) {
       const f = Math.pow(10, d), u = Math.round(umbral * escala * f) / f, v = Math.round(real * escala * f) / f;
-      if (texto(u, v) === cumple || d === dec + 2) return coma(u, d);
+      if (texto(u, v) === cumple || d === dec + 2) return { u: coma(u, d), v: coma(v, d), limite: u === v && texto(u, v) !== cumple };
     }
   }
+  const LIMITE = 'justo en el límite';
 
   /**
    * Las filas VISIBLES del plan y su cuenta: el titular y la barrita de arriba
@@ -293,14 +369,15 @@ const SGADD_POSTPARTIDO = (function () {
         const nuestro = lado === 'nuestro';
         const arriba = d.inv ? !nuestro : nuestro;      // ¿conviene un número alto?
         const cumple = DE_TONO[x.tono] === 'ok';
-        let buscado = '';
+        let buscado = '', salio = dec1(x.real * 100);
         if (fin(x.contra)) {
-          const t = buscadoTxt(x.contra, x.real, cumple, 100, 1, (u, v) => (arriba ? v >= u : v <= u));
-          buscado = t + (arriba ? ' o más' : ' o menos');
+          const t = comparar(x.contra, x.real, cumple, 100, 1, (u, v) => (arriba ? v >= u : v <= u));
+          buscado = t.limite ? LIMITE : t.u + (arriba ? ' o más' : ' o menos');
+          salio = t.v;
         }
         const estrella = d.estrella && (d.previstoR === true) === (lado === 'ellos');
         out[lado].push({ estado: DE_TONO[x.tono], que: (DUELO_ROT[d.id] || d.corto) + (estrella ? ' · el duelo que decidía' : ''),
-          buscado: buscado, salio: dec1(x.real * 100) });
+          buscado: buscado, salio: salio, duelo: true });
       });
     });
     filas.filter(f => f.bloque === 'volumen' && f.datos).forEach((f) => {
@@ -310,13 +387,10 @@ const SGADD_POSTPARTIDO = (function () {
         const max = it.dir === 'max';
         const estado = it.cumple ? 'ok' : it.tono === 'neg' ? 'no' : 'me';
         /* Nuestro: quedar DENTRO de la zona. De ellos: dejarlos AFUERA. */
-        let buscado;
-        if (lado === 'nuestro') {
-          buscado = buscadoTxt(it.umbral, it.real, it.cumple, 1, 0, (u, v) => (max ? v <= u : v >= u)) + (max ? ' o menos' : ' o más');
-        } else {
-          buscado = (max ? 'más de ' : 'menos de ') + buscadoTxt(it.umbral, it.real, it.cumple, 1, 0, (u, v) => (max ? v > u : v < u));
-        }
-        out[lado].push({ estado: estado, que: VOL_ROT[it.id] || it.label, buscado: buscado, salio: n0(it.real) });
+        const nuestro = lado === 'nuestro';
+        const t = comparar(it.umbral, it.real, !!it.cumple, 1, 0, nuestro ? (u, v) => (max ? v <= u : v >= u) : (u, v) => (max ? v > u : v < u));
+        const buscado = t.limite ? LIMITE : nuestro ? t.u + (max ? ' o menos' : ' o más') : (max ? 'más de ' : 'menos de ') + t.u;
+        out[lado].push({ estado: estado, que: VOL_ROT[it.id] || it.label, buscado: buscado, salio: t.v });
       });
     });
     const m = filas.find(f => f.bloque === 'margen' && f.datos);
@@ -325,9 +399,9 @@ const SGADD_POSTPARTIDO = (function () {
     if (q) {
       const d = q.datos, porc = /%$/.test(d.id), esc_ = porc ? 100 : 1;
       const estado = q.estado === 'ok' ? 'ok' : d.tono === 'aviso' || d.tono === 'pos' ? 'me' : 'no';
-      out.quiebre = { estado: estado, label: d.label,
-        buscado: (d.mejor > 0 ? 'por debajo de ' : 'por encima de ') + buscadoTxt(d.corte, d.real, estado === 'ok', esc_, 1, (u, v) => (d.mejor > 0 ? v < u : v > u)),
-        salio: dec1(d.real * esc_) };
+      const t = comparar(d.corte, d.real, estado === 'ok', esc_, 1, (u, v) => (d.mejor > 0 ? v < u : v > u));
+      out.quiebre = { estado: estado, label: d.label, salio: t.v,
+        buscado: t.limite ? LIMITE : (d.mejor > 0 ? 'por debajo de ' : 'por encima de ') + t.u };
     }
     const todas = out.nuestro.concat(out.ellos, out.margen ? [out.margen] : [], out.quiebre ? [out.quiebre] : []);
     todas.forEach((x) => { out[x.estado]++; });
@@ -337,12 +411,15 @@ const SGADD_POSTPARTIDO = (function () {
 
   const EST = { ok: ['✓', 'Se cumplió'], me: ['~', 'A medias'], no: ['✗', 'No se cumplió'] };
   const marca = (e) => `<span class="pp-pe pp-${e}" role="img" aria-label="${EST[e][1]}" title="${EST[e][1]}">${EST[e][0]}</span>`;
+  const GRUPO = { intocable: 'no se suelta', foco: 'foco', fuente: 'fuente de ayuda', cristal: 'box-out' };
+  /** El ✓ / ~ / ✗ de un estado del motor (`parcial` incluido); sin veredicto, nada. */
+  const veredicto = (e) => (EST[e] || e === 'parcial') ? marca(EST[e] ? e : 'me') : '';
   const tituloPlan = (r) => r.total ? r.ok + ' de ' + r.total + ' cumplidos, ' + r.me + ' a medias y ' + r.no + ' no' : 'Sin puntos del plan para contrastar';
 
   /** La vista nueva del plan contra la realidad (dos columnas). `extra`: el detalle de siempre. */
   function planHtml(planReal, extra) {
     const r = resumenPlan(planReal);
-    const col = (rotulo, clase, filas) => `<div><h4><i class="pp-dot ${clase}"></i>${rotulo}</h4>${filas.map(x =>
+    const col = (rotulo, clase, filas) => `<div><h4><i class="pp-dot ${clase}"></i>${rotulo}</h4><div class="pp-pf pp-ph"><span></span><span></span><span class="pp-pp">Buscado</span><b>Salió</b></div>${filas.map(x =>
       `<div class="pp-pf" data-pp-fila="${x.estado}">${marca(x.estado)}<span>${esc(x.que)}</span><span class="pp-pp">${esc(x.buscado)}</span><b>${esc(x.salio)}</b></div>`).join('')}</div>`;
     const P = partidoMod();
     const danio = ((planReal && planReal.danio) || []).filter(m => m.real);
@@ -352,12 +429,13 @@ const SGADD_POSTPARTIDO = (function () {
     if (r.quiebre) pie.push(`<div data-pp-fila="${r.quiebre.estado}" data-plan-quiebre="1"><b>Dónde se quiebra</b> ${esc(r.quiebre.label)} ${esc(r.quiebre.buscado)} → <b class="pp-t-${r.quiebre.estado}">${esc(r.quiebre.salio)} ${EST[r.quiebre.estado][0]}</b></div>`);
     if (danio.length) pie.push(`<div data-plan-danio="1"><b>Los que más dañaron</b> ${danio.map((m) => {
       const e = m.estado === 'no' ? 'no' : 'me';
-      return `${esc(titulo(rot ? rot(m.nombre) : m.nombre.split(',')[0]))} ${fin(m.pre && m.pre.pts) ? n1(m.pre.pts) + ' → ' : ''}<b class="pp-t-${e}">${n0(m.real.pts)} ${EST[e][0]}</b>`
+      return `${esc(titulo(rot ? rot(m.nombre) : m.nombre.split(',')[0]))}${GRUPO[m.grupo] ? ' <span class="pp-gru">(' + GRUPO[m.grupo] + ')</span>' : ''} ${fin(m.pre && m.pre.pts) ? n1(m.pre.pts) + ' → ' : ''}<b class="pp-t-${e}">${n0(m.real.pts)} ${EST[e][0]}</b>`
         + (m.grupo === 'intocable' && fin(m.real.t3i) ? ` · triples ${m.real.t3c} de ${m.real.t3i}` : '');
     }).join(' · ')}</div>`);
     return `<div class="pp-plan">
       <div class="pp-plan-cab"><h4 data-pp-plan-titulo="1">${tituloPlan(r)}</h4>${planReal && planReal.muestraChica ? '<span class="rend-chip rend-t-aviso" title="Uno de los dos equipos llegó con menos de 3 partidos">⚠ muestra chica</span>' : ''}</div>
       <div class="pp-p2">${col('Lo nuestro', 'pp-n', r.nuestro)}${col('Lo de ellos', 'pp-r', r.ellos)}</div>
+      ${r.nuestro.concat(r.ellos).some(x => x.duelo) ? '<small>En los cuatro duelos, lo buscado es lo que venía concediendo la otra defensa.</small>' : ''}
       ${pie.length ? `<div class="pp-pj">${pie.join('')}</div>` : ''}
       ${extra || ''}
     </div>`;
@@ -383,7 +461,6 @@ const SGADD_POSTPARTIDO = (function () {
     };
     const habitual = (v) => fin(v) ? 'habitual ' + pct(v) + ' %' : '';
     const item = (id, corto_, tit, valor, ref, linea) => ({ id: id, corto: corto_, titulo: tit, valor: valor, ref: ref, linea: linea });
-    const de = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
 
     /* --- Mantener --- */
     /* Lo que la card de factores marca «Parejo» no se manda a mantener ni corregir contra el rival. */
@@ -392,20 +469,22 @@ const SGADD_POSTPARTIDO = (function () {
     if (tov && fin(tov.habitualRival) && tov.rival - tov.habitualRival >= 0.025) {
       const rob = lider(x.propio, 'PR', 3);
       mantener.push(item('robar', 'la presión sobre la pelota', 'Hacerles perder la pelota', pct(tov.rival) + ' %', 'su ' + habitual(tov.habitualRival),
-        (val(r, 'PP') !== null ? de(val(r, 'PP'), 'pérdida', 'pérdidas') + ' de ellos.' : '') + (rob ? ' ' + rob.nombre + ' recuperó ' + rob.v + '.' : '')));
+        (val(r, 'PP') !== null ? pl(val(r, 'PP'), 'pérdida', 'pérdidas') + ' de ellos.' : '') + (rob ? ' ' + rob.nombre + ' recuperó ' + rob.v + '.' : '')));
     }
-    if (ro && ro.gano === true) {
+    const noPeor = (y) => !fin(y.habitual) || (y.inv ? y.propio <= y.habitual : y.propio >= y.habitual);
+    const libres = val(p, 'T1I') !== null && val(r, 'T1I') !== null ? val(p, 'T1I') - val(r, 'T1I') : null;
+    if (ro && ro.gano === true && noPeor(ro)) {
       const t = lider(x.propio, 'RO', 2);
       mantener.push(item('ro', 'el rebote ofensivo', 'Ir al rebote ofensivo', pct(ro.propio) + ' %', habitual(ro.habitual),
-        (val(p, 'RO') !== null && val(r, 'RO') !== null ? val(p, 'RO') + ' rebotes ofensivos contra ' + val(r, 'RO') + '.' : '') + (t ? ' ' + t.nombre + ' tomó ' + t.v + '.' : '')));
+        (val(p, 'RO') !== null && val(r, 'RO') !== null ? pl(val(p, 'RO'), 'rebote ofensivo', 'rebotes ofensivos') + ' contra ' + val(r, 'RO') + '.' : '') + (t ? ' ' + t.nombre + ' tomó ' + t.v + '.' : '')));
     }
-    if (tov && ((claro('PP%') && tov.gano === true) || (fin(tov.habitual) && tov.habitual - tov.propio >= 0.025))) {
+    if (tov && noPeor(Object.assign({}, tov, { inv: true })) && ((claro('PP%') && tov.gano === true) || (fin(tov.habitual) && tov.habitual - tov.propio >= 0.025))) {
       mantener.push(item('cuidar', 'el cuidado de la pelota', 'Cuidar la pelota', pct(tov.propio) + ' %', habitual(tov.habitual),
-        val(p, 'PP') !== null && val(r, 'PP') !== null ? de(val(p, 'PP'), 'pérdida', 'pérdidas') + ' contra ' + val(r, 'PP') + '.' : ''));
+        val(p, 'PP') !== null && val(r, 'PP') !== null ? pl(val(p, 'PP'), 'pérdida', 'pérdidas') + ' contra ' + val(r, 'PP') + '.' : ''));
     }
-    if (rtl && rtl.gano === true && (!fin(rtl.habitual) || rtl.propio >= rtl.habitual)) {
+    if (rtl && rtl.gano === true && noPeor(rtl) && libres > 0) {
       mantener.push(item('atacar', 'las idas a la línea', 'Atacar para ir a la línea', pct(rtl.propio) + ' %', habitual(rtl.habitual),
-        val(p, 'T1I') !== null && val(r, 'T1I') !== null ? de(val(p, 'T1I'), 'libre tirado', 'libres tirados') + ' contra ' + val(r, 'T1I') + '.' : ''));
+        val(p, 'T1I') !== null && val(r, 'T1I') !== null ? pl(val(p, 'T1I'), 'libre tirado', 'libres tirados') + ' contra ' + val(r, 'T1I') + '.' : ''));
     }
     if (efg && efg.gano === true && fin(efg.habitual) && efg.propio >= efg.habitual) {
       mantener.push(item('tiro', 'la calidad de tiro', 'Sostener la calidad de tiro', pct(efg.propio) + ' %', habitual(efg.habitual),
@@ -419,10 +498,10 @@ const SGADD_POSTPARTIDO = (function () {
     if (ast) mantener.push(item('pase', 'el pase extra', 'Buscar al compañero', pct(ast.partido) + ' %', habitual(ast.habitual), 'Más canastas asistidas que lo habitual.'));
 
     /* --- Corregir, por prioridad --- */
-    if (rtl && rtl.gano === false) {
+    if (rtl && rtl.gano === false && libres !== null && libres < 0) {
       const t = lider(x.riv, 'T1I', 4);
       corregir.push(item('linea', 'los libres que se regalan', 'No mandarlos a la línea', val(r, 'T1I') !== null ? String(val(r, 'T1I')) : pct(rtl.rival) + ' %',
-        val(r, 'T1I') !== null ? 'libres del rival' : 'TL/TC del rival',
+        val(r, 'T1I') !== null ? (val(r, 'T1I') === 1 ? 'libre del rival' : 'libres del rival') : 'TL/TC del rival',
         (t ? t.nombre + ' tiró ' + t.v + '. ' : '') + 'Cortarle el camino antes de que llegue a definir.'));
     }
     const interior = x.plan && x.plan.interior;
@@ -434,12 +513,12 @@ const SGADD_POSTPARTIDO = (function () {
     if (ro && ro.gano === false) {
       const t = lider(x.riv, 'RO', 2);
       corregir.push(item('rebote', 'el cierre del rebote', 'Cargar el cierre del rebote', pct(ro.rival) + ' %', 'RO% del rival',
-        'Contacto antes de que salte el tiro.' + (t ? ' ' + t.nombre + ' tomó ' + t.v + ' ofensivos.' : '')));
+        'Contacto antes de que salte el tiro.' + (t ? ' ' + t.nombre + ' tomó ' + pl(t.v, 'ofensivo', 'ofensivos') + '.' : '')));
     }
     if (claro('PP%') && tov.gano === false && !(fin(tov.habitual) && tov.propio <= tov.habitual)) {
       const t = lider(x.propio, 'PP', 3);
       corregir.push(item('perdidas', 'las pérdidas', 'Cuidar la pelota', pct(tov.propio) + ' %', habitual(tov.habitual),
-        (val(p, 'PP') !== null && val(r, 'PP') !== null ? val(p, 'PP') + ' pérdidas contra ' + val(r, 'PP') + '.' : '') + (t ? ' ' + t.nombre + ' perdió ' + t.v + '.' : '') + ' Revisar en el video cómo se perdieron.'));
+        (val(p, 'PP') !== null && val(r, 'PP') !== null ? pl(val(p, 'PP'), 'pérdida', 'pérdidas') + ' contra ' + val(r, 'PP') + '.' : '') + (t ? ' ' + t.nombre + ' perdió ' + t.v + '.' : '') + ' Revisar en el video cómo se perdieron.'));
     }
     const tiro = (col, clave, id, corto_, tit, linea) => {
       const c = val(p, col + 'C'), i = val(p, col + 'I'), h = x.habituales && x.habituales[clave];
@@ -489,6 +568,8 @@ const SGADD_POSTPARTIDO = (function () {
       serie: (x.serie || []).filter(fin),
       nombres: { p: corto(propio.equipo.nombre), r: riv ? corto(riv.equipo.nombre) : '' },
     };
+    const clave = cuartoClave(cq, margen);
+    m.rompio = clave && clave.rompio && !(cq.ot || x.ot) ? { q: clave.i, neutra: quePaso(m, true) } : null;
     m.frases = { que: quePaso(m), porque: porQue(m), quien: fraseBox(propio, m.fuera.nuestros), ajustar: fraseAjustar(m.ajustar) };
     return m;
   }
@@ -504,19 +585,22 @@ const SGADD_POSTPARTIDO = (function () {
     const c = m.cuartos;
     if (!c) return '';
     const cols = c.rotulos.map((r, i) => (r === 'Supl.' ? '5fr' : '10fr')).join(' ');
-    const fila = (l, lado, pts, otro) => {
+    /* El resaltado es de la COLUMNA del cuarto más importante, o de ninguna. */
+    const dif = c.p.map((v, i) => (v === null || c.r[i] === null ? null : v - c.r[i]));
+    let clave = -1;
+    dif.forEach((v, i) => { const g = v === null ? 0 : v * Math.sign(m.margen || 0); if (i < 4 && g >= 8 && (clave < 0 || g > dif[clave] * Math.sign(m.margen))) clave = i; });
+    const fila = (l, lado, pts) => {
       const url = logo ? logo(l.equipo.nombre) : null;
       return `<div class="pp-qf" role="row"><span class="pp-qe" role="rowheader" title="${esc(l.equipo.nombre)}">${url ? `<img src="${esc(url)}" alt="">` : ''}${dot(lado)}<b>${esc(lado === 'p' ? m.nombres.p : m.nombres.r)}</b></span>${
-        pts.map((v, i) => `<span role="cell" class="${v !== null && otro[i] !== null && v > otro[i] ? 'pp-qg' : ''}">${v === null ? '' : v}</span>`).join('')
+        pts.map((v, i) => `<span role="cell" class="${i === clave ? 'pp-qg' : ''}">${v === null ? '' : v}</span>`).join('')
       }<span role="cell"><b>${n0(val(l.fila, 'PTS'))}</b></span></div>`;
     };
-    const dif = c.p.map((v, i) => (v === null || c.r[i] === null ? null : v - c.r[i]));
     const tono = (d) => d > 0 ? 'pp-t-ok' : d < 0 ? 'pp-t-no' : '';
     return `<div id="cuartosPartido" class="pp-qt" role="table" aria-label="Puntos por cuarto" style="--pp-cols:${cols}">
       <div class="pp-qf pp-qh" role="row"><span></span>${c.rotulos.map(r => `<span role="columnheader">${r}</span>`).join('')}<span role="columnheader">Final</span></div>
-      ${fila(propio, 'p', c.p, c.r)}${fila(riv, 'r', c.r, c.p)}
+      ${fila(propio, 'p', c.p)}${fila(riv, 'r', c.r)}
       <div class="pp-qf pp-qd" role="row"><span role="rowheader"><span class="pp-largo">Parcial de ${esc(m.nombres.p)}</span><span class="pp-corto" aria-hidden="true">+/−</span></span>${
-        dif.map(d => `<span role="cell" class="${tono(d)}">${d === null ? '' : signo(d, 0)}</span>`).join('')}<span role="cell" class="${tono(m.margen)}"><b>${signo(m.margen, 0)}</b></span></div>
+        dif.map((d, i) => `<span role="cell" class="${tono(d)}${i === clave ? ' pp-qg' : ''}">${d === null ? '' : signo(d, 0)}</span>`).join('')}<span role="cell" class="${tono(m.margen)}"><b>${signo(m.margen, 0)}</b></span></div>
     </div>`;
   }
 
@@ -558,7 +642,9 @@ const SGADD_POSTPARTIDO = (function () {
     if (mo.maxF > 0) pico(mo.maxF, 'Máxima: +' + mo.maxF, [0, 2]);
     if (mo.maxC < 0) pico(mo.maxC, 'Mínima: −' + (-mo.maxC), [1, 3]);
     (parciales || []).forEach((p) => {
-      tags += rotulo(Number(px((p.t0 + p.t1) / 2)), p.nuestra ? 'Ráfaga ' + p.pts + '-0' : 'Rival 0-' + p.pts, p.nuestra ? [0, 2, 1, 3] : [1, 3, 0, 2]);
+      /* Del respaldo de quiebres no hay parcial sin respuesta: es la diferencia que se abrió. */
+      const texto = p.swing ? (p.nuestra ? '' : 'Rival ') + '+' + p.pts + ' en este tramo' : p.nuestra ? 'Ráfaga ' + p.pts + '-0' : 'Rival 0-' + p.pts;
+      tags += rotulo(Number(px((p.t0 + p.t1) / 2)), texto, p.nuestra ? [0, 2, 1, 3] : [1, 3, 0, 2]);
     });
     const desc = 'Diferencia a favor de ' + corto(paq.equipo) + ' durante el partido: máxima ' + signo(mo.maxF, 0) + ', mínima ' + signo(mo.maxC, 0)
       + ', final ' + signo(difs[difs.length - 1], 0);
@@ -657,7 +743,7 @@ const SGADD_POSTPARTIDO = (function () {
     }).join('');
     const cuenta = orden.map((t, i) => (i ? (t.dif < 0 ? ' − ' : ' + ') : (t.dif < 0 ? '−' : '')) + Math.abs(t.dif)).join('');
     const n = Math.abs(m.margen);
-    return card('De dónde salieron los ' + n + (n === 1 ? ' punto' : ' puntos') + (m.margen < 0 ? ' de diferencia' : ''),
+    return card((n === 1 ? 'De dónde salió el punto' : 'De dónde salieron los ' + n + ' puntos') + (m.margen < 0 ? ' de diferencia' : ''),
       `<div class="pp-div">${filas}<div class="pp-dtot"><span>${cuenta}</span><b class="${m.margen > 0 ? 'pp-t-ok' : m.margen < 0 ? 'pp-t-no' : ''}">= ${signo(m.margen, 0)}</b></div></div>`);
   }
 
@@ -692,9 +778,9 @@ const SGADD_POSTPARTIDO = (function () {
         <small>${mas ? 'Lleno: lo habitual · rayado: los ' + extra + ' de más · vacío: errados.' : 'Lleno: convertidos · punteado: los ' + extra + ' que faltaron para lo habitual · vacío: errados.'} Es una cuenta simple, no descuenta rebotes.</small>`;
     } else {
       titulo_ = 'Cuidado: las pérdidas del rival no son lo habitual';
-      cuerpo = `<p>${esc(rival)} pierde la pelota en el ${pct(o.habitual)} % de sus jugadas y acá llegó al <b>${pct(o.valor)} %</b>${o.n !== null ? ' (' + o.n + ' pérdidas)' : ''}.${
+      cuerpo = `<p>${esc(rival)} pierde la pelota en el ${pct(o.habitual)} % de sus jugadas y acá llegó al <b>${pct(o.valor)} %</b>${o.n !== null ? ' (' + pl(o.n, 'pérdida', 'pérdidas') + ')' : ''}.${
         o.efg !== null ? ' Esa diferencia tapó que nosotros tiramos <b>' + pct(o.efg) + ' %</b> de eFG% contra ' + pct(o.efgHab) + ' % habitual.' : ''}</p>
-        <small>Es una cuenta simple sobre un partido, no descuenta rebotes.</small>`;
+`;
     }
     return card(titulo_, cuerpo, { clase: 'pp-ojo', attrs: 'data-pp-ojo="1"' });
   }
@@ -703,8 +789,8 @@ const SGADD_POSTPARTIDO = (function () {
   function notaFactor(f, propio, riv) {
     const a = propio.fila, b = riv.fila, v = (x, k) => val(x, k);
     const hay = (l) => l.every(x => x !== null);
-    if (f.k === 'PP%') return hay([v(a, 'PP'), v(b, 'PP')]) ? v(a, 'PP') + ' pérdidas contra ' + v(b, 'PP') : '';
-    if (f.k === 'RO%') return hay([v(a, 'RO'), v(b, 'RO')]) ? v(a, 'RO') + ' rebotes ofensivos contra ' + v(b, 'RO') : '';
+    if (f.k === 'PP%') return hay([v(a, 'PP'), v(b, 'PP')]) ? pl(v(a, 'PP'), 'pérdida', 'pérdidas') + ' contra ' + v(b, 'PP') : '';
+    if (f.k === 'RO%') return hay([v(a, 'RO'), v(b, 'RO')]) ? pl(v(a, 'RO'), 'rebote ofensivo', 'rebotes ofensivos') + ' contra ' + v(b, 'RO') : '';
     if (f.k === 'RTL%') return hay([v(a, 'T1C'), v(a, 'T1I'), v(b, 'T1C'), v(b, 'T1I')]) ? v(a, 'T1C') + ' de ' + v(a, 'T1I') + ' libres contra ' + v(b, 'T1C') + ' de ' + v(b, 'T1I') : '';
     const p = tiroCampo(a), r = tiroCampo(b);
     return hay([p.c, p.i, r.c, r.i]) ? p.c + ' de ' + p.i + ' de campo contra ' + r.c + ' de ' + r.i : '';
@@ -763,19 +849,27 @@ const SGADD_POSTPARTIDO = (function () {
   };
   /** El avatar de un jugador del box; `completar` le pone la foto del paquete. */
   function avatarJugador(completo, dorsal, lado, equipo) {
+    /* Sin foto ni dorsal, la inicial del APELLIDO. */
+    const inicial = String(completo || '').trim().charAt(0).toUpperCase();
     const U = unidades();
     if (!U) return '';
     const d = /^\d{1,3}$/.test(String(dorsal || '')) ? String(Number(dorsal)) : '';
-    return `<span class="pp-av" data-pp-foto="${esc(claveP(completo))}" data-pp-lado="${lado}">${U.avatarHtml(completo, d, fotoNombre(completo, equipo), '')}</span>`;
+    return `<span class="pp-av" data-pp-foto="${esc(claveP(completo))}" data-pp-lado="${lado}">${U.avatarHtml(completo, d, fotoNombre(completo, equipo), '', inicial)}</span>`;
   }
 
-  function fueraHtml(lista, lado, equipo, tit, m) {
-    if (!lista.length) return '';
+  /* Una sola escala por dato para TODAS las filas, nuestras y de ellos. */
+  function escalas(lista) {
     const max = {};
-    lista.forEach((x) => { max[x.unidad] = Math.max(max[x.unidad] || 1, x.valor, x.media); });
+    lista.forEach((x) => { max[x.id] = Math.max(max[x.id] || 1, x.valor, fin(x.media) ? x.media : 0); });
+    return max;
+  }
+  function fueraHtml(lista, lado, equipo, tit, max) {
+    if (!lista.length) return '';
+    const ancho = (v, id) => (100 * Math.max(0, v) / (max[id] * 1.12)).toFixed(1);
     return card(tit, lista.map((x) => `<div class="pp-fh" data-pp-fuera="${lado}">${avatarJugador(x.completo, x.dorsal, lado, equipo)}
-      <div><b>${esc(x.nombre)}</b><div class="pp-nb"><i class="${lado === 'favor' ? 'pp-bn' : 'pp-br'}" style="width:${(100 * x.valor / (max[x.unidad] * 1.12)).toFixed(1)}%"></i><u style="left:${(100 * Math.max(0, x.media) / (max[x.unidad] * 1.12)).toFixed(1)}%"></u></div></div>
-      <span class="pp-nv"><b>${n0(x.valor)}</b> ${x.unidad}<small>hab. ${dec1(x.media)}</small></span></div>`).join('') + '<small>La línea es su promedio de los partidos anteriores.</small>');
+      <div><b>${esc(x.nombre)}</b><div class="pp-nb"><i class="${lado === 'favor' ? 'pp-bn' : 'pp-br'}" style="width:${ancho(x.valor, x.id)}%"></i>${fin(x.media) ? `<u style="left:${ancho(x.media, x.id)}%"></u>` : ''}</div></div>
+      <span class="pp-nv"><b>${n0(x.valor)}</b> ${x.unidad}${fin(x.media) ? `<small>hab. ${dec1(x.media)}</small>` : ''}</span></div>`).join('')
+      + (lista.some(x => fin(x.media)) ? '<small>La línea es su promedio de los partidos anteriores.</small>' : ''));
   }
 
   function minutosHtml(propio, equipo) {
@@ -810,7 +904,7 @@ const SGADD_POSTPARTIDO = (function () {
     /* `cabeza`: el título, la frase y el primer dibujo, que en el papel no se separan. */
     const bloque = (i, cabeza, resto) => `<section class="pp-bloque" id="pp-${ids[i]}" aria-labelledby="pp-${ids[i]}-t"><div class="pp-cabeza">
       <h3 class="pp-k" id="pp-${ids[i]}-t">${nom[i]}</h3>
-      <p class="pp-frase" data-pp-frase="${ids[i]}"${m.frases[ids[i]] ? '' : ' hidden'}>${esc(m.frases[ids[i]])}</p>${cabeza}</div>${resto}</section>`;
+      <p class="pp-frase" data-pp-frase="${ids[i]}"${i === 0 && m.rompio ? ` data-pp-rompio="${m.rompio.q}" data-pp-margen="${m.margen}" data-pp-neutra="${esc(m.rompio.neutra)}"` : ''}${m.frases[ids[i]] ? '' : ' hidden'}>${esc(m.frases[ids[i]])}</p>${cabeza}</div>${resto}</section>`;
     const nav = `<nav class="pp-nav" data-no-print aria-label="Bloques del post-partido">${ids.map((id, i) =>
       `<button type="button" data-pp-ir="pp-${id}"${i ? '' : ' aria-current="true"'} onclick="SGADD_POSTPARTIDO.ir('pp-${id}')">${nom[i]}</button>`).join('')}</nav>`;
 
@@ -834,9 +928,10 @@ const SGADD_POSTPARTIDO = (function () {
         det('Reloj de posesión y lectura táctica', 'cuándo se tiró y cómo se defendió el cierre', (s.reloj || '') + (s.lectura || '')),
       ]);
 
+    const max = escalas(m.fuera.nuestros.concat(m.fuera.ellos));
     const listas = dos([
-      fueraHtml(m.fuera.nuestros, 'favor', propio.equipo.nombre, 'Los nuestros, fuera de lo habitual', m),
-      riv ? fueraHtml(m.fuera.ellos, 'contra', riv.equipo.nombre, 'Los de ellos, fuera de lo habitual', m) : '',
+      fueraHtml(m.fuera.nuestros, 'favor', propio.equipo.nombre, 'Los nuestros, fuera de lo habitual', max),
+      riv ? fueraHtml(m.fuera.ellos, 'contra', riv.equipo.nombre, m.fuera.goleadores ? 'Los de ellos · sus goleadores' : 'Los de ellos, fuera de lo habitual', max) : '',
     ]);
     const quienCab = o.conPbp ? (s.conQuien || '') : minutosHtml(propio, propio.equipo.nombre);
     const quien = listas + detalle([
@@ -924,7 +1019,7 @@ const SGADD_POSTPARTIDO = (function () {
     qa(raiz, '[data-pp-foto]').forEach((n) => {
       if (q(n, 'img')) return;
       const f = fotos.get(n.getAttribute('data-pp-lado') + '|' + n.getAttribute('data-pp-foto'));
-      if (f) poner(n, U.avatarHtml(f.nombre, f.dorsal, f.foto, ''));
+      if (f) poner(n, U.avatarHtml(f.nombre, f.dorsal, f.foto, '', f.nombre.trim().charAt(0).toUpperCase()));
     });
 
     const mo = momentos(pp);
@@ -936,12 +1031,18 @@ const SGADD_POSTPARTIDO = (function () {
       if (t && t.style && mo.fin > 2400) t.style.setProperty('--pp-cols', '10fr 10fr 10fr 10fr ' + Math.round((mo.fin - 2400) / 60) + 'fr');
     }
 
+    /* «Se rompió» se cae si después de ese cuarto hubo empate o cambio de líder. */
+    const rota = q(raiz, '[data-pp-rompio]');
+    if (rota && pp.linea && seDiscutio(pp.linea, +rota.getAttribute('data-pp-rompio'), +rota.getAttribute('data-pp-margen'))) {
+      rota.textContent = rota.getAttribute('data-pp-neutra');
+    }
+
     const cq = conQuienFrase(paq, pp);
     if (cq) {
       frase(raiz, 'quien', cq.frase);
       if (cq.dif >= 8) {
         sumarItem(raiz, 'mantener', { id: 'pareja', corto: 'a ' + cq.nombres.join(' y ') + ' juntos', titulo: 'Volver a probar a ' + cq.nombres.join(' y '),
-          valor: signo(cq.dif, 0), ref: 'en ' + cq.min + ' minutos',
+          valor: signo(cq.dif, 0), ref: 'en ' + pl(cq.min, 'minuto', 'minutos'),
           linea: (fin(cq.drtg) ? 'Con ellos se recibieron ' + Math.round(cq.drtg) + ' puntos cada 100 posesiones. ' : '') + 'Es un solo partido: mirarlo en video.' }, MAX_MANTENER);
       }
     }
@@ -1050,7 +1151,7 @@ const SGADD_POSTPARTIDO = (function () {
   }
 
   return {
-    corto, cuartos, margenDe, quePaso, porQue, origenDe, ojo, fuera, fraseBox, momentos, conQuienFrase,
+    corto, cuartos, margenDe, cuartoClave, seDiscutio, destacadoDe, veredicto, quePaso, porQue, origenDe, ojo, fuera, fraseBox, momentos, conQuienFrase,
     resumenPlan, tituloPlan, planHtml, ajustar, fraseAjustar, modelo, vista,
     cuartosHtml, curvaHtml, parcialesCurva, perfilTiroHtml, itemHtml, fotosDelPaquete,
     completar, podar, ir, seguir, desplegar, replegar, esperarImagenes,

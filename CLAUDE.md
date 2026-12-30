@@ -225,7 +225,7 @@ node test-unidades.js       # 107 tests · los quintetos a elección: tramos →
 node test-conquien.js       # 102 tests · «Con quién se ganó y con quién se perdió» del post-partido: la suma exacta, las franjas,
                            #             las parejas, la lectura por regla fija, el `?`, la selección por partido y el orden (punto 197)
 
-node test-postpartido.js    #  70 tests · el post-partido en cuatro bloques: las frases por regla, la suma exacta por tipo de tiro, el plan contado igual que las filas,
+node test-postpartido.js    #  99 tests · el post-partido en cuatro bloques: las frases por regla, la suma exacta por tipo de tiro, el plan contado igual que las filas,
                            #             las fotos de los dos equipos, las degradaciones y 3000 partidos al azar (punto 198)
 
 node test-escalones.js      #  22 tests · el criterio ÚNICO de meta por tercios (P0-33 · P34-66 · P67-100) que usan el Diagnóstico y Ciclos (punto 174)
@@ -435,7 +435,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=426`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=427`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

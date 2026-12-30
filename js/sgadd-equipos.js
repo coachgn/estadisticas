@@ -1663,10 +1663,10 @@ function equiposDetallePartido(idx, e, id, opciones) {
         <div class="pp-res">
           <span class="${gano ? 'pp-t-ok' : 'pp-t-no'}">${escapeHtml(String(propio.fila['PTS'] || 0))}</span>${
             riv ? ' – ' + escapeHtml(String(riv.fila['PTS'] || 0)) : ''}
-          <small>${escapeHtml(SGADD.formatearFecha(part.fecha))}${hora ? ' · ' + escapeHtml(hora) + ' h' : ''}${
-            estadio ? ' · ' + escapeHtml(estadio) : ''} · ${gano ? 'Ganado' : 'Perdido'}</small>
         </div>
         ${riv ? marcador(riv, false) : '<div></div>'}
+        <small class="pp-meta">${escapeHtml(SGADD.formatearFecha(part.fecha))}${hora ? ' · ' + escapeHtml(hora) + ' h' : ''}${
+          estadio ? ' · ' + escapeHtml(estadio) : ''} · ${gano ? 'Ganado' : 'Perdido'}</small>
       </div>
     </div>`;
 
@@ -1770,7 +1770,7 @@ function equiposDetallePartido(idx, e, id, opciones) {
         <p class="text-[11px] dato-sec">${escapeHtml((planReal && planReal.motivo) || 'No se pudo rearmar el scouting previo a este partido.')}</p></div>`;
     }
     const detalle = planReal.filas.map(f => `<li><b>${escapeHtml(f.titulo)}</b> · ${escapeHtml(f.previsto)} <span class="dato-sec">→</span> ${escapeHtml(f.real)}</li>`).join('')
-      + planReal.tresCosas.map(t => `<li><b>${escapeHtml(t.titulo)}</b> · ${escapeHtml(t.texto)}</li>`).join('');
+      + planReal.tresCosas.map(t => `<li data-plan-tres="${escapeAttr(t.estado)}">${SGADD_POSTPARTIDO.veredicto(t.estado)} <b>${escapeHtml(t.titulo)}</b> · ${escapeHtml(t.texto)}</li>`).join('');
     return `
       <div class="mb-5 rend-raiz" id="planRealidad" data-plan-realidad="1">
         ${SGADD_POSTPARTIDO.planHtml(planReal, `<details class="rend-detalle mt-2"><summary>Ver el detalle</summary>
@@ -2078,6 +2078,12 @@ function equiposDetallePartido(idx, e, id, opciones) {
     </p>`;
 
   /* La vara previa de la noche: el % habitual de cada uno ANTES de jugar. */
+  const previosDe = (lado) => {
+    try {
+      const eq = lado && previo && previo.idx ? previo.idx.get(lado.equipo.clave) : null;
+      return eq && eq.partidos ? eq.partidos.length : 0;
+    } catch (err) { return 0; }
+  };
   const habitualDe = (lado, k) => {
     try {
       const b = previo ? previo.idx : null;
@@ -2101,7 +2107,7 @@ function equiposDetallePartido(idx, e, id, opciones) {
   const ultimoT = typeof SGADD.num === 'function' ? SGADD.num(propio.fila['PTS OT']) : null;
   const m = SGADD_POSTPARTIDO.modelo({ propio: propio, riv: riv, a: a, dec: dec, factores: factoresM, planReal: planReal, serie: serie,
     ot: typeof ultimoT === 'number' && ultimoT > 0,
-    habituales: { t3P: habitualDe(propio, 'T3%'), t3R: habitualDe(riv, 'T3%'), t2P: habitualDe(propio, 'T2%'), t1P: habitualDe(propio, 'T1%') } });
+    habituales: { nP: previosDe(propio), nR: previosDe(riv), t3P: habitualDe(propio, 'T3%'), t3R: habitualDe(riv, 'T3%'), t2P: habitualDe(propio, 'T2%'), t1P: habitualDe(propio, 'T1%') } });
 
   const cuerpo = SGADD_POSTPARTIDO.vista({
     m: m, propio: propio, riv: riv, conPbp: conPbp, logo: logoDe, avanzadas: a.avanzadas, avanzadasRival: a.avanzadasRival,

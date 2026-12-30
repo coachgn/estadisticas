@@ -1929,3 +1929,13 @@ Reglas que no se rompen:
 - **Papel**: `desplegar()` abre todo y `replegar()` lo devuelve; se esperan las fotos hasta 2,5 s. `.pp-cabeza` (título + frase + primer dibujo) es `inline-block` porque `break-inside` solo no alcanzaba dentro de la celda de la hoja firmada.
 - **La navegación usa `scrollIntoView`**, nunca `location.hash` (es la ruta de la app).
 - La clase de fila de jugador es `.pp-fh`: `.pp-no` es el estado «no cumplido».
+
+Segunda vuelta (revisión y prueba con partidos reales):
+
+- **«Se rompió»** exige margen ≥ 8, parcial ≥ 8 y la mitad del margen, y al ganador arriba en ese corte y en todos los siguientes; con la línea del paquete, además sin empate ni cambio de líder después. Si no, «La mayor diferencia fue en…».
+- **«Cantidad» / «puntería»** solo si los puntos de CAMPO del ganador son el mayor aporte.
+- **Mantener no elogia lo que estuvo peor** que el habitual, y las dos de la línea exigen la diferencia de libres tirados a favor de lo que dicen.
+- **El aviso «Cuidado»** pide 3 partidos previos.
+- **Frases**: piso para nombrar un aporte (8 puntos, 7 rebotes, 4 asistencias).
+- **Fuera de lo habitual**: PTS, RT, AST, PR, PP (`otras` en `desviosLado`); PLAYS solo si no hay otra. Una escala por dato para los dos equipos; sin rivales atípicos, sus 3 goleadores.
+- **Ráfagas y baches como tarjetas** (`.pp-pasos`) solo en el post-partido (`bachesHtml(..., { pasos: true })`); en Ciclos quedan como estaban.

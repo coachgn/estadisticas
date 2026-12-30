@@ -49,18 +49,58 @@ const o = V.origenDe(P, R, margen);
 check('la suma por tipo de tiro es el margen exacto', o && o.tipos.reduce((a, t) => a + t.dif, 0) === margen, margen);
 check('si no suma, no hay card', V.origenDe(P, R, margen + 1) === null);
 check('gana con el triple', /^Se ganó con el triple\./.test(V.porQue({ margen: margen, origen: o, tc: { p: { i: 64, efg: .5 }, r: { i: 64, efg: .4 } } })), V.porQue({ margen: margen, origen: o }));
-check('por cantidad y no por puntería', V.porQue({ margen: 5, origen: o, tc: { p: { i: 80, efg: .4 }, r: { i: 65, efg: .5 } } }) === 'Se ganó por cantidad, no por puntería: 15 tiros de campo más, con peor porcentaje.');
-check('en derrota, espejado', /Se perdió por cantidad.*menos, con mejor porcentaje/.test(V.porQue({ margen: -5, origen: V.origenDe(R, P, -15) || o, tc: { p: { i: 60, efg: .55 }, r: { i: 75, efg: .45 } } })));
+check('por cantidad y no por puntería', V.porQue({ margen: 5, origen: o, tc: { p: { i: 80, efg: .4 }, r: { i: 65, efg: .5 } } }) === 'Se ganó por cantidad, no por puntería: 15 tiros de campo más, con peor eFG%.');
+check('en derrota, espejado', /Se perdió por cantidad.*menos, con mejor eFG%/.test(V.porQue({ margen: -5, origen: V.origenDe(R, P, -15) || o, tc: { p: { i: 60, efg: .55 }, r: { i: 75, efg: .45 } } })));
 check('sin origen, sin frase', V.porQue({ margen: 4, origen: null }) === '');
 
 bloque('EL AVISO «CUIDADO»');
-const hab = { t3P: 0.3, t3R: 0.3 };
+const hab = { t3P: 0.3, t3R: 0.3, nP: 10, nR: 10 };
 const aviso = V.ojo({ propio: P, riv: R, margen: margen, habituales: hab, factores: [] });
 check('triples muy por encima de lo habitual', aviso && aviso.lado === 'p' && aviso.dif === 12 - Math.round(.3 * 24), JSON.stringify(aviso));
 check('también cuando entró MENOS', (V.ojo({ propio: equipo('A', { T3C: 2 }), riv: R, margen: -6, habituales: hab, factores: [] }) || {}).dif < 0);
 check('sin habitual no hay aviso', V.ojo({ propio: P, riv: R, margen: margen, habituales: {}, factores: [] }) === null);
 check('una diferencia chica no avisa', V.ojo({ propio: equipo('A', { T3C: 8 }), riv: R, margen: 4, habituales: hab, factores: [] }) === null);
 check('pérdidas del rival 8 puntos sobre lo suyo', (V.ojo({ propio: equipo('A', { T3C: 7 }), riv: R, margen: 4, habituales: hab, factores: factores(P, R, { 'PP%': { rival: .25, habitualRival: .14 } }) }) || {}).tipo === 'perdidas');
+
+check('con menos de 3 partidos previos de esa muestra no hay aviso', V.ojo({ propio: P, riv: R, margen: margen, habituales: { t3P: .3, t3R: .3, nP: 2, nR: 2 }, factores: factores(P, R, { 'PP%': { rival: .3, habitualRival: .14 } }) }) === null
+  && V.ojo({ propio: P, riv: R, margen: margen, habituales: { t3P: .3, t3R: .3, nP: 3, nR: 0 }, factores: [] }).lado === 'p');
+{
+  const m = { margen: 6, ojo: V.ojo({ propio: equipo('A', { T3C: 7 }), riv: R, margen: 6, habituales: hab, factores: factores(P, R, { 'PP%': { rival: .25, habitualRival: .14 } }) }) };
+  const h = V.vista({ m: Object.assign(V.modelo({ propio: P, riv: R, habituales: hab, factores: [] }), { ojo: m.ojo }), propio: P, riv: R, conPbp: true, montaje: () => '', sec: {} });
+  check('en el aviso de pérdidas no se habla de rebotes', /las pérdidas del rival/.test(h) && !/no descuenta rebotes/.test(h));
+}
+
+bloque('«SE ROMPIÓ» SOLO SI NO SE VOLVIÓ A DISCUTIR (1)');
+const rota = { margen: 10, cuartos: { p: [30, 10, 20, 20], r: [18, 24, 14, 14] } };
+check('parcial grande pero el ganador quedó abajo después: neutra', V.quePaso(rota) === 'Se ganó por 10. La mayor diferencia fue en el primer cuarto: 30 a 18.', V.quePaso(rota));
+check('margen menor a 8 nunca «se rompió»', !/rompió/.test(V.quePaso({ margen: 7, cuartos: { p: [30, 20, 20, 20], r: [19, 22, 21, 21] } })));
+check('parcial de 8 lejos de la mitad del margen: neutra', /La mayor diferencia fue/.test(V.quePaso({ margen: 30, cuartos: { p: [28, 20, 20, 20], r: [20, 13, 13, 12] } })));
+check('sin parcial de 8 del ganador, la previa', V.quePaso({ margen: 10, previsto: 9, cuartos: { p: [20, 20, 20, 20], r: [18, 17, 17, 18] } }) === 'Se ganó por 10, cerca de lo que daba la previa (+9).');
+check('con la línea: un empate después del cuarto lo desmiente', V.seDiscutio([[0, 0, 0], [500, 20, 8], [900, 30, 30], [2400, 80, 66]], 0, 14) === true
+  && V.seDiscutio([[0, 0, 0], [500, 20, 8], [900, 30, 25], [2400, 80, 66]], 0, 14) === false);
+check('y el paquete cambia la frase por la neutra', /data-pp-rompio/.test(V.vista({ m: V.modelo({ propio: conQ(equipo('A', { T3C: 12 }), [30, 21, 20, 19]), riv: conQ(equipo('B', { T3C: 7 }), [15, 20, 20, 20]), factores: [] }), propio: P, riv: R, montaje: () => '', sec: {} })));
+
+bloque('CANTIDAD O PUNTERÍA (2)');
+const orig = (t3, t2, t1) => ({ tipos: [{ id: 'T2', dif: t2 }, { id: 'T3', dif: t3 }, { id: 'T1', dif: t1 }] });
+const punteria = { margen: -9, origen: orig(-9, -2, 2), tc: { p: { i: 78, efg: .359 }, r: { i: 65, efg: .483 } } };
+check('derrota por puntería, con prioridad sobre «en los triples»', V.porQue(punteria) === 'Se perdió por puntería, no por cantidad: 13 tiros de campo más, con 35,9 % de eFG contra 48,3 %.', V.porQue(punteria));
+check('si la derrota la explican los libres, no se habla de puntería', !/puntería/.test(V.porQue(Object.assign({}, punteria, { origen: orig(0, -1, -8) }))));
+check('«por cantidad» exige que los puntos de campo sean el mayor aporte', !/cantidad/.test(V.porQue({ margen: 9, origen: orig(0, 2, 7), tc: { p: { i: 80, efg: .4 }, r: { i: 65, efg: .5 } } }))
+  && !/cantidad/.test(V.porQue({ margen: 9, origen: orig(-3, -1, 13), tc: { p: { i: 80, efg: .4 }, r: { i: 65, efg: .5 } } })));
+check('y dice «peor eFG%»', /con peor eFG%\./.test(V.porQue({ margen: 9, origen: orig(6, 2, 1), tc: { p: { i: 80, efg: .4 }, r: { i: 65, efg: .5 } } })));
+
+bloque('MANTENER NO ELOGIA LO QUE ESTUVO PEOR (3)');
+{
+  const ids = (f, p, q) => { const x = V.ajustar({ propio: p, riv: q, factores: f, a: {}, habituales: {} }); return x.mantener.concat(x.corregir).map(y => y.id); };
+  const peor = factores(P, R, { 'PP%': { propio: .16, rival: .22, habitual: .12, habitualRival: .22 }, 'RO%': { propio: .30, rival: .22, habitual: .40, gano: true } });
+  const r_ = ids(peor, P, R);
+  check('ni «cuidar la pelota» ni «ir al rebote» si fue peor que lo habitual', r_.indexOf('cuidar') < 0 && r_.indexOf('ro') < 0, r_.join());
+  const pocos = equipo('A', { T1I: 12, T1C: 9 }), muchos = equipo('B', { T1I: 25, T1C: 9 });
+  const linea = factores(P, R, { 'RTL%': { propio: .3, rival: .2, habitual: .25, gano: true } });
+  check('«atacar la línea» exige haber tirado más libres', ids(linea, pocos, muchos).indexOf('atacar') < 0 && ids(linea, muchos, pocos).indexOf('atacar') >= 0);
+  const regala = factores(P, R, { 'RTL%': { propio: .1, rival: .35, gano: false } });
+  check('«no mandarlos a la línea» exige que ellos hayan tirado más', ids(regala, muchos, pocos).indexOf('linea') < 0 && ids(regala, pocos, muchos).indexOf('linea') >= 0);
+}
 
 bloque('PLAN CONTRA REALIDAD');
 const duelo = (id, inv, nos, ellos, extra) => ({ bloque: 'duelos', datos: Object.assign({ id: id, inv: inv, corto: id, estrella: false, nos: nos, ellos: ellos }, extra) });
@@ -85,6 +125,9 @@ check('en pérdidas al revés', /o menos$/.test(fila('nuestro', 'Pérdidas').bus
 check('del rival se busca dejarlo afuera', fila('ellos', 'Tiros de campo').buscado === 'más de 63' || /más de/.test(fila('ellos', 'Tiros de campo').buscado));
 const redondeo = V.resumenPlan({ ok: true, filas: [{ bloque: 'volumen', titulo: 'Nuestro volumen', datos: { items: [{ id: 'tc', dir: 'min', umbral: 73.4, real: 73, cumple: false, tono: 'aviso' }] } }] });
 check('el número redondeado no contradice el veredicto', redondeo.nuestro[0].buscado === '73,4 o más', redondeo.nuestro[0].buscado);
+const lim = V.resumenPlan({ ok: true, filas: [duelo('eFG%', false, { contra: .5, real: .5000001, tono: 'aviso' }, { contra: .529, real: .5291, tono: 'neg' })] });
+check('lo buscado y lo que salió con los mismos decimales (9)', lim.ellos[0].buscado === '52,90 o menos' && lim.ellos[0].salio === '52,91', JSON.stringify(lim.ellos[0]));
+check('y si aun así son iguales, «justo en el límite»', lim.nuestro[0].buscado === 'justo en el límite', JSON.stringify(lim.nuestro[0]));
 check('sin plan, vacío', V.resumenPlan(null).total === 0 && V.resumenPlan({ ok: false }).total === 0);
 
 bloque('QUÉ AJUSTAR');
@@ -104,7 +147,34 @@ check('la frase de box no dice quién jugó con quién', /hizo 18 puntos\./.test
 const empate = equipo('X', {}, [{ NOMBRES: 'UNO, A', PTS: 13 }, { NOMBRES: 'DOS, B', PTS: 13 }]);
 check('dos goleadores empatados se nombran juntos', V.fraseBox(empate, []) === 'Uno y Dos hicieron 13 puntos cada uno.', V.fraseBox(empate, []));
 
+check('pisos de volumen: 2 asistencias no se nombran (4)', !/asistenc/.test(V.fraseBox(P, [{ clave: 'x', nombre: 'Z', id: 'AST', valor: 2, z: 3, fila: {} }])));
+{
+  const q = equipo('X', {}, [{ NOMBRES: 'UNO, A', PTS: 20, RT: 2 }, { NOMBRES: 'DOS, B', PTS: 5, RT: 9, RO: 6 }, { NOMBRES: 'TRES, C', PTS: 4, RT: 3 }]);
+  check('el reboteador único de 7 o más se nombra (5)', V.fraseBox(q, []) === 'Uno hizo 20 puntos. Dos tomó 9 rebotes, 6 ofensivos.', V.fraseBox(q, []));
+}
+
+bloque('FUERA DE LO HABITUAL (14 y 15)');
+{
+  const marca_ = (media, z) => ({ media: media, z: z, atipico: Math.abs(z) >= 1.5 });
+  const x = (marcas, otras, fila) => ({ fila: fila, fiable: true, marcas: marcas, otras: otras || {}, destacado: null });
+  check('PLAYS solo si no hay otra', V.destacadoDe(x({ PLAYS: marca_(5, 4), PTS: marca_(8, 1.6) }, null, { PTS: 20, PLAYS: 18 })).clave === 'PTS'
+    && V.destacadoDe(x({ PLAYS: marca_(5, 4) }, null, { PLAYS: 18 })).clave === 'PLAYS');
+  check('pérdidas y recuperos cuentan antes que PLAYS', V.destacadoDe(x({ PLAYS: marca_(5, 4) }, { PP: marca_(1, 2) }, { PLAYS: 18, PP: 6 })).clave === 'PP');
+  const vacio_ = V.fuera({ propios: [], rivales: [x({ PTS: marca_(9.5, .2) }, {}, R.box[0])] }, P, R);
+  check('sin rivales atípicos van sus 3 goleadores', vacio_.goleadores && vacio_.ellos.length === 3 && vacio_.ellos[0].valor === 18 && vacio_.ellos[0].media === 9.5 && vacio_.ellos[1].media === null);
+  const m = V.modelo({ propio: P, riv: R, a: { propios: [dev(P, 0, 'PTS', 19, 5, 3), dev(P, 1, 'AST', 5, 1, 3)], rivales: [dev(R, 0, 'PTS', 38, 10, 3)] }, factores: [] });
+  const h = V.vista({ m: m, propio: P, riv: R, montaje: () => '', sec: {} });
+  const anchos = (h.match(/data-pp-fuera[\s\S]*?pp-b[nr]" style="width:[\d.]+/g) || []).map(t => +t.split('width:')[1]);
+  check('misma escala por dato entre nuestros y ellos', anchos.length === 3 && Math.abs(anchos[0] - anchos[2] / 2) < .2 && anchos[1] !== anchos[0], anchos.join());
+  const sinAt = V.vista({ m: V.modelo({ propio: P, riv: R, a: { propios: [], rivales: [] }, factores: [] }), propio: P, riv: R, montaje: () => '', sec: {} });
+  check('con su título', /Los de ellos · sus goleadores/.test(sinAt) && !/undefined|NaN/.test(sinAt));
+}
+
 bloque('LO DEL PLAY-BY-PLAY');
+{
+  const h = V.curvaHtml({ equipo: 'A' }, { linea: [[0, 0, 0], [600, 20, 9], [2400, 60, 50]] }, [{ t0: 0, t1: 600, pts: 11, nuestra: true, swing: true }]);
+  check('el respaldo de quiebres no dice «Ráfaga N-0» (7)', /\+11 en este tramo/.test(h) && !/Ráfaga 11-0/.test(h));
+}
 const pp = { rival: 'PIVOT INTERNO', linea: [[0, 0, 0], [60, 2, 0], [600, 2, 5], [900, 8, 5], [1200, 8, 8], [1800, 8, 12]],
   nombres: { 1: ['UNO, A', '4'], 2: ['DOS, B', '7'], 9: ['RIVAL, C', '0'], 10: ['GEMELO, D', '1'], 11: ['GEMELO, D', '2'] }, ids: [1, 2, 9, 10, 11], tramos: [[0, 2400, [0, 1], [2, 3, 4]]] };
 const mo = V.momentos(pp);
@@ -126,7 +196,7 @@ const SEC = { momentum: '<div id="momentumPartido">m</div>', plan: '<div id="pla
   quintetos: '<div id="quintetosPartido">q</div>', box: '<div id="boxScores">b</div>', focos: '<div id="focosPartido">f</div>', proximo: '<div id="proximoCruce">x</div>' };
 function armar(o_) {
   const propio = o_.propio, riv = o_.riv;
-  const m = V.modelo({ propio: propio, riv: riv, a: o_.a || a, factores: riv ? factores(propio, riv) : [], planReal: o_.plan, habituales: hab, serie: o_.serie || [3, -4, 8], dec: o_.dec });
+  const m = V.modelo({ propio: propio, riv: riv, a: o_.a || a, factores: o_.factores || (riv ? factores(propio, riv) : []), planReal: o_.plan, habituales: hab, serie: o_.serie || [3, -4, 8], dec: o_.dec });
   return { m: m, html: V.vista({ m: m, propio: propio, riv: riv, conPbp: !!o_.pbp, logo: () => null, avanzadas: { pos: 74 }, montaje: (t) => '<div class="pbp-montaje" data-pbp-tipo="' + t + '"></div>', sec: o_.sec || SEC }) };
 }
 const limpio = (h) => !/undefined|NaN|\bnull\b|>\s*—\s*</.test(h);
@@ -154,15 +224,29 @@ check('perfil de tiro con la misma escala y su id', /id="perfilTiro"/.test(perfi
 bloque('A FUERZA BRUTA (3000 partidos al azar)');
 let semilla = 7;
 const azar = (a_, b) => { semilla = (semilla * 48271) % 2147483647; return a_ + semilla % (b - a_ + 1); };
-const fallas = { suma: 0, signo: 0, plan: 0, roto: 0, topes: 0 };
+const fallas = { suma: 0, signo: 0, plan: 0, roto: 0, topes: 0, rompio: 0, causa: 0, tonos: 0, elogio: 0 };
 for (let n = 0; n < 3000; n++) {
   const lado = (nombre) => equipo(nombre, { T2C: azar(5, 30), T2I: azar(30, 50), T3C: azar(0, 16), T3I: azar(16, 35), T1C: azar(0, 20), T1I: azar(20, 30), RO: azar(0, 20), PP: azar(3, 25) });
   const p = lado('TIRADOR ELITE'), q = lado('PIVOT INTERNO');
   const d = V.margenDe(p, q);
   if (azar(0, 1)) { const partir = (t) => { const x = Math.floor(t / 4); return [x + azar(-6, 6), x, x, 0].map((v, i, l_) => i === 3 ? t - l_[0] - 2 * x : v); }; conQ(p, partir(p.fila.PTS)); conQ(q, partir(q.fila.PTS)); }
-  const tono = () => ['pos', 'aviso', 'neg'][azar(0, 2)];
-  const pl = { ok: true, filas: [duelo('eFG%', false, { contra: azar(40, 60) / 100, real: azar(40, 60) / 100, tono: tono() }, { contra: .5, real: .5, tono: tono() }), { bloque: 'margen', datos: { antes: azar(-20, 20) + .3, real: d, tono: tono() } }] };
-  const t = armar({ propio: p, riv: q, plan: azar(0, 1) ? pl : null, pbp: azar(0, 1) });
+  /* El tono sale de los NÚMEROS, como en el motor: contra lo que concede el otro y contra el habitual. */
+  const par = (arriba) => {
+    const contra = azar(1000, 6000) / 10000, antes = azar(1000, 6000) / 10000, real = azar(0, 1) ? contra + azar(-12, 12) / 10000 : azar(1000, 6000) / 10000;
+    const le = (v) => (arriba ? real >= v : real <= v);
+    return { contra: contra, real: real, tono: le(contra) ? 'pos' : le(antes) ? 'aviso' : 'neg' };
+  };
+  const vol = (dir, nuestro) => {
+    const umbral = azar(100, 800) / 10, real = azar(0, 1) ? Math.round(umbral) : azar(5, 85);
+    const dentro = dir === 'max' ? real <= umbral : real >= umbral, cumple = nuestro ? dentro : !dentro;
+    return { id: 'tc', dir: dir, umbral: umbral, real: real, cumple: cumple, tono: cumple ? 'pos' : 'neg' };
+  };
+  const inv = !!azar(0, 1);
+  const pl = { ok: true, filas: [duelo(inv ? 'PP%' : 'eFG%', inv, par(!inv), par(inv)), { bloque: 'volumen', titulo: 'Nuestro volumen', datos: { items: [vol(azar(0, 1) ? 'max' : 'min', true)] } }, { bloque: 'volumen', titulo: 'Volumen del rival', datos: { items: [vol(azar(0, 1) ? 'max' : 'min', false)] } }, { bloque: 'margen', datos: { antes: azar(-20, 20) + .3, real: d, tono: d > 0 ? 'pos' : 'neg' } }] };
+  const tasa = () => azar(10, 45) / 100;
+  const fx = factores(p, q).map((f) => Object.assign(f, { propio: tasa(), rival: tasa(), habitual: tasa(), habitualRival: tasa() }));
+  fx.forEach((f) => { f.gano = f.inv ? f.propio < f.rival : f.propio > f.rival; });
+  const t = armar({ propio: p, riv: q, factores: fx, plan: azar(0, 1) ? pl : null, pbp: azar(0, 1) });
   const m = t.m;
   if (m.origen && m.origen.tipos.reduce((s_, x) => s_ + x.dif, 0) !== d) fallas.suma++;
   const frases = m.frases.que + ' ' + m.frases.porque;
@@ -170,6 +254,32 @@ for (let n = 0; n < 3000; n++) {
   const vis = (V.planHtml(pl).match(/data-pp-fila=/g) || []).length;
   if (vis !== V.resumenPlan(pl).total) fallas.plan++;
   if (!limpio(t.html)) fallas.roto++;
+  /* Lo que se ve no contradice el ✓/✗. */
+  const rp = V.resumenPlan(pl);
+  rp.nuestro.concat(rp.ellos).forEach((x) => {
+    if (x.buscado === 'justo en el límite') return;
+    const num = (v) => Number(String(v).replace(/[^\d,]/g, '').replace(',', '.'));
+    const b = num(x.buscado), sv = num(x.salio);
+    const cumple = /o más/.test(x.buscado) ? sv >= b : /o menos/.test(x.buscado) ? sv <= b : /más de/.test(x.buscado) ? sv > b : sv < b;
+    if (cumple !== (x.estado === 'ok')) fallas.tonos++;
+  });
+  if (/se rompió/.test(m.frases.que)) {
+    const c = m.cuartos; let acc = 0, desde = m.rompio.q;
+    for (let i = 0; i < 4; i++) { acc += (c.p[i] - c.r[i]) * Math.sign(d); if (i >= desde && acc <= 0) fallas.rompio++; }
+    if (Math.abs(d) < 8) fallas.rompio++;
+  }
+  const o_ = m.origen;
+  if (o_ && /cantidad|puntería/.test(m.frases.porque)) {
+    const ap = (ids) => o_.tipos.filter(x => ids.indexOf(x.id) >= 0).reduce((s_, x) => s_ + x.dif * Math.sign(d), 0);
+    if (!(ap(['T2', 'T3']) > 0 && ap(['T2', 'T3']) > ap(['T1']))) fallas.causa++;
+  }
+  m.ajustar.mantener.forEach((x) => {
+    const f = (k) => m.factores.find(y => y.k === k);
+    if (x.id === 'atacar' && !(p.fila.T1I > q.fila.T1I)) fallas.elogio++;
+    if (x.id === 'ro' && f('RO%').propio < f('RO%').habitual) fallas.elogio++;
+    if (x.id === 'cuidar' && f('PP%').propio > f('PP%').habitual) fallas.elogio++;
+  });
+  if (m.ajustar.corregir.some(x => x.id === 'linea') && !(q.fila.T1I > p.fila.T1I)) fallas.elogio++;
   if (m.ajustar.mantener.length > 4 || m.ajustar.corregir.length > 5 || m.fuera.nuestros.length > 5 || m.fuera.ellos.length > 3) fallas.topes++;
 }
 check('la suma por tipo es siempre el margen', !fallas.suma, fallas.suma);
@@ -177,6 +287,10 @@ check('ninguna frase contradice el signo', !fallas.signo, fallas.signo);
 check('el titular del plan es igual a las filas visibles', !fallas.plan, fallas.plan);
 check('nunca undefined, NaN ni null en el HTML', !fallas.roto, fallas.roto);
 check('las listas respetan su tope', !fallas.topes, fallas.topes);
+check('lo buscado, lo que salió y el ✓/✗ no se contradicen', !fallas.tonos, fallas.tonos);
+check('«se rompió» nunca con el marcador discutido después', !fallas.rompio, fallas.rompio);
+check('«cantidad» o «puntería» solo cuando el campo explica el margen', !fallas.causa, fallas.causa);
+check('no se elogia ni se corrige al revés de los números', !fallas.elogio, fallas.elogio);
 
 bloque('EL CABLEADO');
 const index = fs.readFileSync('./index.html', 'utf8'), eq = fs.readFileSync('./js/sgadd-equipos.js', 'utf8'), pbpJs = fs.readFileSync('./js/sgadd-pbp.js', 'utf8');

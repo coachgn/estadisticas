@@ -50,6 +50,8 @@ const SGADD_PARTIDO = (function () {
   /* En cuáles marcamos desvío. Contar rebotes de un partido contra el
      promedio tiene sentido; el T3% de 2 intentos, no. */
   const COLS_DESVIO = ['PTS', 'RT', 'AST', 'PLAYS'];
+  /* Solo para «fuera de lo habitual» del post-partido (punto 198): no pintan el box. */
+  const COLS_OTRAS = ['PR', 'PP'];
 
   /* ---------------------------------------------------------------------
      MÉTRICAS AVANZADAS DEL PARTIDO
@@ -121,7 +123,16 @@ const SGADD_PARTIDO = (function () {
         }
       });
 
-      return { fila: j, marcas: marcas, destacado: mayor, fiable: fiable };
+      const otras = {};
+      (lado.boxDelRival || !idx ? [] : COLS_OTRAS).forEach(k => {
+        const st = idx.statJugador(j.__clave, k);
+        const v = j[k];
+        if (!st || st.n < MIN_PARTIDOS_JUGADOR || typeof v !== 'number' || !st.desvio) return;
+        const z = (v - st.media) / st.desvio;
+        otras[k] = { z: z, media: st.media, atipico: Math.abs(z) >= Z_ATIPICO, n: st.n };
+      });
+
+      return { fila: j, marcas: marcas, otras: otras, destacado: mayor, fiable: fiable };
     });
   }
 
