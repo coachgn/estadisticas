@@ -38,52 +38,11 @@ const SGADD_BOXUI = (function () {
   const grilla = (cards) => '<div class="rend-raiz"><div class="rend-grid">' + cards + '</div></div>';
   /* `data-box-vacio`: una card que solo tiene el motivo no se puede tildar en el PDF. */
   const vacio = (t) => '<p class="rend-mini" data-box-vacio="1">' + esc(t) + '</p>';
-  const cobertura = (c) => c.validos + ' de ' + c.total + ' partidos';
   /* Lo de poca muestra va plegado; en el papel no sale y se dice cuántos son. */
   const plegado = (n, cuerpo, titulo, papel) => !n ? '' : '<details class="box-pocos"><summary>' + titulo + ' (' + n + ')</summary>' + cuerpo + '</details>'
     + '<p class="rend-mini box-papel">' + n + (n === 1 ? ' jugador ' : ' jugadores ') + papel + ' no se ' + (n === 1 ? 'lista.' : 'listan.') + '</p>';
   const tabla = (cab, filas, clase) => '<div class="scrollbox"><table class="box-tabla' + (clase ? ' ' + clase : '') + '"><thead><tr>' + cab.map((c) => '<th scope="col">' + c + '</th>').join('')
     + '</tr></thead><tbody>' + filas + '</tbody></table></div>';
-
-  /* ===================================================== CON Y SIN */
-
-  /* Menos de 5 puntos de diferencia es ruido: ni verde ni rojo. */
-  const DIF_CLARA = 5, MIN_PARTIDO = 8, MIN_PISO = 40;
-
-  /**
-   * Por 40 minutos en la temporada; en puntos crudos en un partido.
-   * `o.muestra`: alcanza para comparar; `o.barra`: la de poca muestra no la lleva.
-   */
-  function filaConSin(nombre, sub, con, sin, dif, max, o) {
-    const clara = o.muestra && esNum(dif) && Math.abs(dif) >= DIF_CLARA;
-    return '<li class="box-cs' + (o.tenue ? ' box-tenue' : '') + '"><span class="box-cs-n">' + esc(nombre)
-      + '<small>' + esc(sub + (o.muestra && esNum(dif) && !clara ? ' · sin diferencia clara' : '')) + '</small></span>'
-      + '<span><em>Con</em>' + signo(con) + '</span><span><em>Sin</em>' + signo(sin) + '</span>'
-      + '<span><em>Dif.</em>' + valor(dif, signo(dif), !clara) + '</span>' + (o.barra ? barra(clara ? dif : 0, max) : '') + '</li>';
-  }
-
-  /** Quiénes van a la vista y con qué escala: los de muestra suficiente; en un
-      ciclo (nadie llega) los de 40 minutos; si no, todos. */
-  function reparto(jugadores) {
-    const conDif = jugadores.filter(j => esNum(j.dif));
-    let firmes = conDif.filter(j => j.fiable);
-    if (!firmes.length) firmes = conDif.filter(j => j.minCon >= MIN_PISO);
-    if (!firmes.length) firmes = conDif;
-    return { firmes: firmes, pocos: jugadores.filter(j => firmes.indexOf(j) === -1),
-      max: Math.max(1, ...firmes.map(j => Math.abs(j.dif))) };
-  }
-  const filaTemporada = (j, max, aparte) => filaConSin(j.nombre,
-    f0(j.minCon) + ' min con · ' + j.pj + ' PJ' + (aparte ? ' · pocos minutos' : ''),
-    j.netCon, j.netSin, j.dif, max, { muestra: j.fiable, tenue: aparte, barra: !aparte && j.fiable });
-
-  function listaConSin(r) {
-    const x = reparto(r.jugadores);
-    const lista = (l, aparte) => '<ul class="box-lista">' + l.map(j => filaTemporada(j, x.max, aparte)).join('') + '</ul>';
-    return lista(x.firmes, false) + plegado(x.pocos.length, lista(x.pocos, true), 'Pocos minutos', 'con pocos minutos');
-  }
-
-  const conSinCuerpo = (r, pie) => !r.ok ? vacio(r.motivo)
-    : '<p class="rend-mini">Puntos de diferencia cada 40 minutos, con él en cancha y sin él · ' + cobertura(r.cobertura) + '.' + (pie || '') + '</p>' + listaConSin(r);
 
   /* ===================================================== EQUIPOS · ROTACIÓN */
 
@@ -91,31 +50,40 @@ const SGADD_BOXUI = (function () {
   const MIN_LADO = 3;
   function filaMinutos(j, conDif) {
     const d = esNum(j.ganados) && esNum(j.perdidos) ? j.ganados - j.perdidos : null;
-    return '<tr><th scope="row">' + esc(j.nombre) + '</th><td>' + f0(j.ganados) + '</td><td>' + f0(j.perdidos) + '</td>'
+    return '<tr><th scope="row">' + esc(j.nombre) + '</th><td>' + j.pj + '</td><td>' + f0(j.min) + '</td><td>' + f0(j.ganados) + '</td><td>' + f0(j.perdidos) + '</td>'
       + (conDif ? '<td>' + (d === null ? '—' : signo(d, 0) + ' min') + '</td>' : '') + '</tr>';
   }
-  function tablaMinutos(primera, ganados, perdidos, jugadores) {
+  function tablaMinutos(ganados, perdidos, jugadores) {
     const conDif = ganados >= MIN_LADO && perdidos >= MIN_LADO;
     const corto = ganados < perdidos ? 'ganados' : 'perdidos';
     return (conDif ? '' : '<p class="rend-mini">Con menos de ' + MIN_LADO + ' partidos ' + corto + ', la diferencia no dice nada todavía.</p>')
-      + tabla([primera, 'Ganados (' + ganados + ')', 'Perdidos (' + perdidos + ')'].concat(conDif ? ['Diferencia'] : []),
+      + tabla(['Jugador', 'PJ', 'Min', 'Ganados (' + ganados + ')', 'Perdidos (' + perdidos + ')'].concat(conDif ? ['Diferencia'] : []),
         jugadores.map(j => filaMinutos(j, conDif)).join(''));
   }
 
-  function minutos(r) {
+  /* `pj`: los partidos de la tabla de posiciones. Los que no traen planilla de
+     jugadores cuentan ahí y no en la rotación, y se dice. */
+  function minutos(r, pj) {
     if (!r) return vacio('No hay box score de este equipo en este período.');
     const ficha = (l, v, s) => '<div class="rend-ficha rend-t-info"><div class="rend-ficha-l">' + l + '</div><div class="rend-ficha-v">' + v
       + '</div><div class="rend-ficha-s">' + s + '</div></div>';
     return '<div class="rend-fichas">'
       + ficha('Los 5 que más juegan', pct(r.cinco), 'de los minutos')
       + ficha('Con 10 min o más', f1(r.de10.todos), 'por noche · ' + f1(r.de10.ganados) + ' en ganados, ' + f1(r.de10.perdidos) + ' en perdidos') + '</div>'
-      + tablaMinutos('Jugador', r.ganados, r.perdidos, r.jugadores);
+      + tablaMinutos(r.ganados, r.perdidos, r.jugadores)
+      + sinPlanilla(pj - r.partidos);
   }
 
-  function rotacionEquipo(idx, e) {
+  /* Puede faltar o estar cargada con otra fecha que `Base Datos E`: no cruza. */
+  const sinPlanilla = (n) => n > 0 ? '<p class="rend-mini">' + (n === 1
+    ? '1 partido no está contado: su planilla de jugadores falta o tiene otra fecha.'
+    : n + ' partidos no están contados: sus planillas de jugadores faltan o tienen otra fecha.') + '</p>' : '';
+
+  function rotacionEquipo(idx, e, pj) {
     const B = motor();
-    return grilla(card({ subcard: 'equipo.box.con-sin', ancho: true }, 'Con él y sin él', conSinCuerpo(B.conYSinTemporada(idx, e.clave)))
-      + card({ subcard: 'equipo.box.minutos', ancho: true }, 'Minutos en ganados y en perdidos', minutos(B.rotacionTemporada(idx, e.clave))));
+    const enIndice = (e.partidos || []).length;
+
+    return grilla(card({ subcard: 'equipo.box.minutos', ancho: true }, 'Minutos en ganados y en perdidos', minutos(B.rotacionTemporada(idx, e.clave), Math.max(pj || 0, enIndice))));
   }
 
   /* ===================================================== EQUIPOS · TIRO */
@@ -171,17 +139,20 @@ const SGADD_BOXUI = (function () {
 
   /* ===================================================== JUGADOR */
 
-  function rotacionJugador(idx, j) {
-    const B = motor(), clave = core().claveEquipo(j['EQUIPO']), k = j.__clave;
-    const r = B.conYSinTemporada(idx, clave), rot = B.rotacionTemporada(idx, clave);
-    const uno = r.ok ? r.jugadores.find(x => x.clave === k) : null;
-    const m = rot ? rot.jugadores.find(x => x.clave === k) : null;
-    /* La barra va en la escala del PLANTEL: contra sí mismo siempre se veía llena. */
-    const cuerpo = (uno ? '<p class="rend-mini">Puntos de diferencia del equipo cada 40 minutos · ' + cobertura(r.cobertura) + '.</p><ul class="box-lista">'
-      + filaTemporada(uno, reparto(r.jugadores).max, !uno.fiable) + '</ul>'
-      : vacio(r.ok ? 'No jugó en los partidos con +/-.' : r.motivo))
-      + (m ? tablaMinutos('Minutos por partido', m.pjGanados, m.pjPerdidos, [Object.assign({}, m, { nombre: 'Jugados' })]) : '');
-    return '<div class="rend-raiz"><div class="rend-card box-card" data-subcard="quintetos.box"><h5 class="rend-card-t">Con él y sin él</h5>' + cuerpo + '</div></div>';
+  /* Sus minutos, partidos y cómo se reparten según el resultado. Va en la
+     pestaña General: solo no alcanzaba para una solapa. */
+  function minutosJugador(idx, j) {
+    const rot = motor().rotacionTemporada(idx, core().claveEquipo(j['EQUIPO']));
+    const m = rot ? rot.jugadores.find(x => x.clave === j.__clave) : null;
+    /* El mismo piso que la tabla del equipo: con menos partidos de un lado la
+       comparación no dice nada y la card no se muestra. */
+    if (!m || m.pjGanados < MIN_LADO || m.pjPerdidos < MIN_LADO) return '';
+    const ficha = (l, v, s) => '<div class="rend-ficha rend-t-info"><div class="rend-ficha-l">' + l + '</div><div class="rend-ficha-v">' + v
+      + '</div><div class="rend-ficha-s">' + s + '</div></div>';
+    const lado = (n) => 'min por partido · ' + n + (n === 1 ? ' partido' : ' partidos');
+    return '<div class="rend-raiz mb-6"><div class="rend-card box-card" data-subcard="general.minutos"><h5 class="rend-card-t">Minutos en ganados y en perdidos</h5><div class="rend-fichas">'
+      + ficha('En los partidos contados', f1(m.min), lado(m.pj)) + ficha('En ganados', f1(m.ganados), lado(m.pjGanados)) + ficha('En perdidos', f1(m.perdidos), lado(m.pjPerdidos))
+      + '</div></div></div>';
   }
 
   /* ===================================================== DE DÓNDE SALIÓ */
@@ -206,37 +177,19 @@ const SGADD_BOXUI = (function () {
 
   /* ===================================================== EL PARTIDO */
 
-  function conSinPartido(propio, margen) {
-    const B = motor();
-    const l = B.conYSin(propio.box, margen, B.duracion(propio.fila, propio.box));
-    if (!l) return '';
-    const orden = l.slice().sort((a, b) => b.min - a.min);
-    const max = Math.max(1, ...orden.map(j => Math.abs(j.con - j.sin)));
-    const hizo = (f) => [['PTS', 'pts'], ['RT', 'reb'], ['AST', 'ast'], ['PP', 'pérd.']]
-      .filter(([k]) => esNum(f[k])).map(([k, r]) => f[k] + ' ' + (r === 'pts' && f[k] === 1 ? 'pt' : r)).join(' · ');
-    const lista = (l2, aparte) => '<ul class="box-lista box-dos">' + l2.map(j => filaConSin(j.nombre, f0(j.min) + ' min · ' + hizo(j.fila), j.con, j.sin, j.con - j.sin, max,
-      { muestra: !aparte && j.min >= MIN_PARTIDO, tenue: j.min < MIN_PARTIDO, barra: !aparte })).join('') + '</ul>';
-    const firmes = orden.filter(j => j.min >= MIN_PARTIDO), pocos = orden.filter(j => j.min < MIN_PARTIDO);
-    return card({ ancho: true }, 'Con quién se ganó y con quién se perdió',
-      '<p class="rend-mini">Diferencia del equipo en sus minutos y en los que miró · un partido es una foto: no juzga al jugador.</p>'
-      + lista(firmes.length ? firmes : orden, false) + (firmes.length ? plegado(pocos.length, lista(pocos, true), 'Pocos minutos', 'con menos de ' + MIN_PARTIDO + ' minutos') : ''));
-  }
-
-  /** Los dos bloques del post-partido, o '' si no hay con qué. */
+  /** El bloque del post-partido, o '' si no hay con qué. */
   function partido(propio, riv) {
     if (!propio || !riv) return '';
     const o = motor().origenDelMargen(propio.fila, riv.fila);
-    const margen = esNum(propio.fila.PTS) && esNum(riv.fila.PTS) ? propio.fila.PTS - riv.fila.PTS : null;
-    /* A todo el ancho las dos: lado a lado, la corta quedaba con medio hueco. */
-    const cards = (o ? card({ ancho: true }, 'De dónde salió la diferencia', origen(o)) : '') + conSinPartido(propio, margen);
-    return cards ? '<div class="mb-6 rend-raiz" id="boxPartido"><div class="rend-grid">' + cards + '</div></div>' : '';
+    return o ? '<div class="mb-6 rend-raiz" id="boxPartido"><div class="rend-grid">' + card({ ancho: true }, 'De dónde salió la diferencia', origen(o)) + '</div></div>' : '';
   }
 
   /** La quinta directriz del plan: las pérdidas propias y lo que costaron. */
   function cuidado(lado, habitualPct) {
     const c = motor().cuidadoPelota(lado, habitualPct);
     if (!c) return null;
-    const quien = c.lider ? ' Quien más perdió: ' + core().texto(c.lider.NOMBRES) + ' (' + c.lider.PP + ').' : '';
+    const P = typeof SGADD_PARTIDO !== 'undefined' ? SGADD_PARTIDO : require('./sgadd-partido.js');
+    const quien = c.lider ? ' Quien más perdió: ' + P.rotulador(lado.box)(c.lider) + ' (' + c.lider.PP + ').' : '';
     if (c.demas === null) return { tono: 'info', titulo: 'Cuidado de la pelota', texto: c.pp + ' pérdidas, sin partidos previos contra los que medirlas.' + quien };
     const mal = c.demas >= 1, bien = c.demas <= -1;
     return { tono: mal ? 'neg' : bien ? 'pos' : 'info', titulo: 'Cuidado de la pelota',
@@ -270,8 +223,8 @@ const SGADD_BOXUI = (function () {
         + c.record.g + '-' + c.record.p + (m.cerrado ? '' : ' · ciclo abierto: ' + m.partidos + ' de ' + m.n + ' partidos') + '</p>' + partidos)
       + card({}, 'ORTG · DRTG · NET del ciclo', ratings)
       + card({}, 'Los 4 factores del ciclo', factores)
-      + (c.origen ? card({}, 'De dónde salió la diferencia', origen(c.origen, 'en el ciclo')) : '')
-      + card({}, 'Con quién se ganó y con quién se perdió', conSinCuerpo(c.conYSin, ' Con cuatro partidos es una foto: no juzga al jugador.'))) + '</div>';
+      /* A todo el ancho: sola en su fila, a media grilla quedaba un hueco. */
+      + (c.origen ? card({ ancho: true }, 'De dónde salió la diferencia', origen(c.origen, 'en el ciclo')) : '')) + '</div>';
   }
 
   /* ===================================================== LA FASE QUE NO JUGÓ */
@@ -284,7 +237,7 @@ const SGADD_BOXUI = (function () {
       + ' · ' + tramo.partidos + (tramo.partidos === 1 ? ' partido' : ' partidos') + '</button></div>';
   }
 
-  return { rotacionEquipo, tiroEquipo, rotacionJugador, partido, cuidado, ciclo, faseNoJugada, origen };
+  return { rotacionEquipo, tiroEquipo, minutosJugador, partido, cuidado, ciclo, faseNoJugada, origen };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SGADD_BOXUI;

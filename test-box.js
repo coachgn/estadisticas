@@ -29,26 +29,13 @@ check('pérdidas a favor como posesiones y puntos, fuera del margen', o.causas.p
 check('datos que no cierran o faltan → null', B.origenDelMargen(Object.assign({}, NOS, { PTS: 99 }), RIV) === null
   && B.origenDelMargen(Object.assign({}, NOS, { T3I: '' }), RIV) === null && B.origenDelMargen(NOS, null) === null);
 
-console.log('2 · con él y sin él');
+console.log('2 · filas de prueba');
 const jug = (n, min, mm, mas) => Object.assign({ NOMBRES: n, __clave: n, MIN: min, '+/-': mm, PTS: 1, RT: 2, AST: 0, PP: 1, T2C: 0, T2I: 2, T3C: 0, T3I: 0, T1C: 1, T1I: 2 }, mas);
 const box = (mms) => mms.map((m, i) => jug('J' + i, i < 5 ? 40 : 0, m));
 const BOX = box([10, 10, 10, 10, 10, 0]);
-const c = B.conYSin(BOX, 10, 40);
-check('con = +/-, sin = margen − con, solo los que jugaron', c.length === 5 && c[0].con === 10 && c[0].sin === 0 && c[0].minSin === 0);
-check('Σ(+/-) que no cierra con 5 × margen → null', B.conYSin(box([0, 0, 0, 0, 3]), 10, 40) === null);
-check('tolerancia de 5', B.conYSin(box([10, 10, 10, 10, 15]), 10, 40) !== null && B.conYSin(box([10, 10, 10, 10, 16]), 10, 40) === null);
-check('columna vacía o toda en cero → null', B.conYSin(box(['', '', '', '', '']), 10, 40) === null && B.conYSin(box([0, 0, 0, 0, 0]), 0, 40) === null);
-check('el partido dura fila.MIN / 5', B.duracion({ MIN: 225 }, BOX) === 45);
-
 const partido = (i, margen, box_) => ({ id: 'p' + i, margen: margen, fila: { MIN: 200 }, box: box_ });
 const rota = (con) => [20, 20, 20, 20, 20, 20, 20, 20, 20, 20].map((m, i) => jug('J' + i, m, i < 5 ? con : 10 - con));
 const seis = [0, 1, 2, 3, 4, 5].map(i => partido(i, 10, rota(8)));
-const t = B.conYSinDe(seis);
-check('suma por partidos y lleva a 40 minutos', t.ok && cerca(t.jugadores[0].netCon, 16) && cerca(t.jugadores[0].netSin, 4) && cerca(t.jugadores[0].dif, 12), t.jugadores[0]);
-check('muestra suficiente: ≥5 PJ, ≥100 con y ≥60 sin', t.jugadores[0].fiable === true && B.conYSinDe(seis.slice(0, 4)).jugadores[0].fiable === false);
-check('cobertura y menos de 3 válidos → motivo, sin filas', B.conYSinDe(seis.slice(0, 2).concat([partido(9, 3, rota(8))])).ok === false
-  && B.conYSinDe(seis.concat([partido(9, 3, rota(8))])).cobertura.validos === 6 && B.conYSinDe(seis.concat([partido(9, 3, rota(8))])).cobertura.total === 7);
-
 console.log('3 · un índice a mano: minutos, tiro, ciclo');
 const equipo = { clave: 'A', nombre: 'ATENAS A', partidos: [] }, otro = { clave: 'B', nombre: 'UNIVERSAL', partidos: [] };
 const partidos = {};
@@ -86,10 +73,14 @@ check('la card: «No jugó esta fase» y el botón al otro tramo', /No jugó est
 
 console.log('5 · la vista');
 const vistas = V.rotacionEquipo(idx, equipo) + V.tiroEquipo(idx, equipo) + V.ciclo(idx, 'A', undefined, 'ATENAS A');
-check('las cuatro sub-cards, sin basura', ['con-sin', 'minutos', 'tiradores', 'tiro-concedido'].every(s => vistas.indexOf('data-subcard="equipo.box.' + s + '"') !== -1) && sinBasura(vistas));
+check('las tres sub-cards, sin basura', ['minutos', 'tiradores', 'tiro-concedido'].every(s => vistas.indexOf('data-subcard="equipo.box.' + s + '"') !== -1) && sinBasura(vistas));
 check('no nombra lo que la cuenta no tiene', !/laboratorio|play-by-play/i.test(vistas));
 const noche = V.partido(partidos.p0.lados[0], partidos.p0.lados[1]);
-check('post-partido: de dónde salió y con quién; 1 punto en singular', /De dónde salió la diferencia/.test(noche) && sinBasura(noche) && !/\b1 pts ·/.test(noche));
+check('post-partido: de dónde salió la diferencia', /De dónde salió la diferencia/.test(noche) && sinBasura(noche));
+/* El +/- quedó solo como columna del box score (regla 3 bis, punto 196). */
+const SIN_MASMENOS = /con él|sin él|con y sin|con quién se ganó|\+\/-|data-subcard="equipo\.box\.con-sin"/i;
+check('ninguna vista de box reparte el +/- por jugador', !SIN_MASMENOS.test(vistas + noche));
+check('el motor tampoco', ['conYSin', 'conYSinDe', 'conYSinTemporada'].every(k => !(k in B)) && !('conYSin' in B.cicloBox(idx, 'A', 4)));
 check('los nombres se escapan', !/<img/.test(V.faseNoJugada('<img>', { id: 'x', label: 'y', partidos: 1 })));
 check('cuidado de la pelota: de más contra lo habitual, en puntos', /2,6/.test(V.cuidado({ fila: Object.assign({}, NOS, { PP: 10 }), box: [jug('J1', 20, 0, { PP: 4 })] }, 0.1).texto));
 
@@ -104,33 +95,21 @@ check('filas del rival sin minutos cuentan como no tenerlas', P.planAjuste(lado(
 check('con jugadores del rival con minutos, el plan de siempre', !P.planAjuste(lado([]), lado([jug('X', 20, 0, { T3C: 4, T3I: 8 })]), {}, [], idxP).sinJugadores);
 
 console.log('7 · ruido, poca muestra y lo que falta');
-/* La fila de un jugador: su bloque <li> entero. */
-const de = (html, n) => (html.match(new RegExp('<li class="box-cs[^"]*"><span class="box-cs-n">' + n + '<.*?</li>')) || [''])[0];
-const firme = (i, m) => partido(i, 10, rota(m));
-const chico = V.rotacionEquipo(Object.assign({}, idx, { partido: (i) => Object.assign({}, partidos[i], { lados: [Object.assign({}, partidos[i].lados[0], { box: rota(5) }), partidos[i].lados[1]] }) }), equipo);
-check('menos de 5 de diferencia cada 40: neutro y «sin diferencia clara»', /sin diferencia clara/.test(de(chico, 'J0')) && !/rend-t-(pos|neg)/.test(de(chico, 'J0')) && !/dbar-pos/.test(de(chico, 'J0')), de(chico, 'J0'));
-check('5 o más, con muestra, se pinta', /rend-t-pos/.test(de(V.rotacionEquipo(idx, equipo), 'J0')));
 const mixto = Object.assign({}, idx, { partido: (i) => Object.assign({}, partidos[i], { lados: [Object.assign({}, partidos[i].lados[0],
   { box: rota(8).map(j => jug(j.NOMBRES, 20, j['+/-'], { T2C: 1, T2I: 2, T3I: 0, T1I: 0 })).concat([jug('COLADO', 1, 0, { T2I: 1, T3I: 0, T1I: 0 })]) }), partidos[i].lados[1]] }) });
-const rm = V.rotacionEquipo(mixto, equipo);
-check('pocos minutos: plegados, sin barra y contados en el papel', /<details class="box-pocos"><summary>Pocos minutos \(1\)/.test(rm) && !/dbar/.test(de(rm, 'COLADO'))
-  && /1 jugador con pocos minutos no se lista/.test(rm) && rm.indexOf('COLADO') > rm.indexOf('box-pocos'));
 const tm = V.tiroEquipo(mixto, equipo);
 check('tiradores sin 10 tiros de ningún tipo: plegados', /Pocos tiros \(1\)/.test(tm) && tm.indexOf('COLADO') > tm.indexOf('box-pocos') && /data-l="3 puntos"/.test(tm));
 const min = V.rotacionEquipo(idx, equipo);
 check('con menos de 3 partidos de un lado no hay Diferencia de minutos', /Con menos de 3 partidos perdidos/.test(min) && !/>Diferencia</.test(min));
-const rj = V.rotacionJugador(idx, { EQUIPO: 'A', __clave: 'J5' });
-check('la card del jugador se arma y la barra va en la escala del plantel', /data-subcard="quintetos.box"/.test(rj) && sinBasura(rj) && /width:/.test(rj));
-const escala = V.rotacionJugador(Object.assign({}, idx, { partido: (i) => Object.assign({}, partidos[i], { lados: [Object.assign({}, partidos[i].lados[0],
-  { box: [20, 20, 20, 20, 20].map((m, k) => jug('J' + k, m, k ? 12 : 2)).concat([20, 20, 20, 20, 20].map((m, k) => jug('R' + k, m, 0))) }), partidos[i].lados[1]] }) }), { EQUIPO: 'A', __clave: 'J0' });
-check('quien no es el de más diferencia no llena la barra', /width:(?!50\.0)[\d.]+%/.test(escala), escala.match(/width:[\d.]+%/));
+check('la tabla de minutos trae partidos y promedio por jugador', />PJ<\/th><th scope="col">Min</.test(min), min.slice(-600, -300));
+/* Seis ganados y ningún perdido: debajo del piso, la card del jugador no va (sección 11). */
+check('el jugador sin perdidos: sin card', V.minutosJugador(idx, { EQUIPO: 'A', __clave: 'J5' }) === '');
+check('sin partidos suyos, nada', V.minutosJugador(idx, { EQUIPO: 'A', __clave: 'NADIE' }) === '');
 const conTag = Object.assign({}, idx, { partido: (i) => Object.assign({}, partidos[i], { lados: [Object.assign({}, partidos[i].lados[0],
   { box: rota(8).map((j, k) => Object.assign({}, j, { NOMBRES: k ? j.NOMBRES : '<img src=x>', __clave: j.__clave, T2I: 3 })) }), partidos[i].lados[1]] }) });
-const esc = V.rotacionEquipo(conTag, equipo) + V.tiroEquipo(conTag, equipo) + V.rotacionJugador(conTag, { EQUIPO: 'A', __clave: 'J0' });
+const esc = V.rotacionEquipo(conTag, equipo) + V.tiroEquipo(conTag, equipo);
 check('los nombres de las tablas y listas de jugadores van escapados', !/<img/.test(esc) && /&lt;img/.test(esc));
 check('una card con solo el motivo se marca', /data-box-vacio/.test(V.tiroEquipo({ get: () => null, partido: () => null, leer: () => null }, equipo)));
-check('+/- que no cierra: lo dice así', /no trae un \+\/- que cierre/.test(B.conYSinDe([0, 1, 2].map(i => partido(i, 10, rota(8).map(j => Object.assign(j, { '+/-': 9 }))))).motivo)
-  && /no trae el \+\/-/.test(B.conYSinDe([0, 1, 2].map(i => partido(i, 10, rota(0).map(j => Object.assign({}, j, { '+/-': '' }))))).motivo));
 const sinDatoIdx = Object.assign({}, idx, { partido: (i) => ({ lados: [Object.assign({}, partidos[i].lados[0], { fila: Object.assign({}, NOS, { PTS: '', T3C: '' }) }), partidos[i].lados[1]] }),
   get: () => ({ clave: 'A', nombre: 'ATENAS A', partidos: equipo.partidos.map(x => Object.assign({}, x)) }) });
 const c5 = B.cicloBox(sinDatoIdx, 'A', 4);
@@ -162,6 +141,59 @@ check('fase no jugada: la card con el botón al otro tramo', /No jugó esta fase
 manuales = 1;
 check('con partidos a mano de la fase: jugó, sin estadísticas', /Jugó esta fase, sin estadísticas cargadas/.test(sinJugar(st, null, null)));
 check('si jugó con estadísticas, no hay card', sinJugar({ hojas: hojas, idx: { get: () => ({ partidos: [1] }) } }, null, null) === null);
+
+console.log('9 · el box del rival: solo en partido(id)');
+{
+  const hojaDe = (filas) => ({ cols: Object.keys(filas[0]), filas: filas });
+  const eq = (equipo, r) => ({ PARTIDO: 'ATENAS A vs UNIVERSAL', EQUIPO: equipo, FECHA: '01/03/2026', FASE: 'REGULAR', CONDICION: r, PTS: 70, MIN: 200 });
+  const j = (n, equipo, pts) => ({ PARTIDO: 'ATENAS A vs UNIVERSAL', NOMBRES: n, EQUIPO: equipo, FASE: 'REGULAR', MIN: 30, PTS: pts, RT: 3, AST: 2, T3C: 0, T3I: 0 });
+  const base = { 'Base Datos E': hojaDe([eq('ATENAS A', 'LOCAL'), eq('UNIVERSAL', 'VISITANTE')]), 'Base Datos J': hojaDe([j('PROPIO, P', 'ATENAS A', 10)]) };
+  const con = Object.assign({}, base, { 'Box del rival': hojaDe([j('RIVAL, R', 'UNIVERSAL', 22)]) });
+  const a = S.construirIndice(base, {}), b = S.construirIndice(con, {});
+  const plano = (v) => JSON.stringify(v, (k, x) => x instanceof Map ? Array.from(x.entries()) : x instanceof Set ? Array.from(x) : x);
+  const k = S.claveEquipo('ATENAS A'), kr = S.claveEquipo('UNIVERSAL');
+  check('el índice es idéntico: liga, equipos y jugadores', plano(a.liga) === plano(b.liga) && plano(a.lista()) === plano(b.lista()), null);
+  check('el rival no entra a jugadorPartidos ni a statJugador', !b.liga.jugadorPartidos.has(S.clavePersona('RIVAL, R')) && b.statJugador(S.clavePersona('RIVAL, R'), 'PTS') === null);
+  const id = a.get(k).partidos[0].__id;
+  const pa = a.partido(id), pb = b.partido(id);
+  const lado = (p, c) => p.lados.find(l => l.equipo.clave === c);
+  check('partido(id) suma el box del rival, con las normalizaciones de J', lado(pa, kr).box.length === 0 && lado(pb, kr).box.length === 1
+    && lado(pb, kr).boxDelRival === true && lado(pb, kr).box[0].__id === id && lado(pb, kr).box[0]['T3%'] === lado(pb, k).box[0]['T3%'], lado(pb, kr).box);
+  check('y el lado propio no cambia', plano(lado(pa, k).box) === plano(lado(pb, k).box) && lado(pb, k).boxDelRival === false);
+  const M = require('./js/sgadd-muestra.js');
+  const T = M.recortarTemporada(con, {}, { claveEquipo: S.claveEquipo, fecha: S.fecha, texto: S.texto, limpiar: S.limpiarNombre });
+  check('la temporada completa no lo pierde ni lo deduplica por equipo', T.hojas['Box del rival'] && T.hojas['Box del rival'].filas.length === 1, Object.keys(T.hojas));
+}
+
+console.log('10 · rotación y pelota con apellidos repetidos');
+{
+  const e = { clave: 'A', nombre: 'ATENAS A', partidos: equipo.partidos };
+  const sinDato = 'planilla';
+  check('rotación: PJ de la tabla mayor que los de la planilla lo dice', /1 partido no está contado: su planilla de jugadores falta o tiene otra fecha\./.test(V.rotacionEquipo(idx, e, 7)), V.rotacionEquipo(idx, e, 7).slice(-200));
+  check('en plural', /2 partidos no están contados: sus planillas de jugadores faltan o tienen otra fecha\./.test(V.rotacionEquipo(idx, e, 8)));
+  check('si coinciden, no dice nada', V.rotacionEquipo(idx, e, 6).indexOf(sinDato) === -1);
+  const lado = { fila: Object.assign({}, NOS, { PP: 20 }), box: [{ NOMBRES: 'NATALE, MARTINIANO', PP: 6, MIN: 30 }, { NOMBRES: 'DIAZ, L', PP: 1, MIN: 20 }] };
+  const c = V.cuidado(lado, 0.1);
+  check('«Cuidado de la pelota» usa el apellido', /Quien más perdió: NATALE \(6\)/.test(c.texto), c.texto);
+}
+
+console.log('11 · la card de minutos del jugador');
+{
+  const armar = (margenes) => {
+    const e = { clave: 'A', nombre: 'ATENAS A', partidos: [] }, ps = {};
+    margenes.forEach((m, i) => {
+      e.partidos.push({ __id: 'm' + i, __fecha: new Date(2026, 3, i + 1) });
+      ps['m' + i] = { lados: [{ equipo: e, fila: { PTS: 60 + m, MIN: 200 }, box: rota(8) }, { equipo: otro, fila: { PTS: 60 }, box: [] }] };
+    });
+    return { get: () => e, partido: (i) => ps[i] };
+  };
+  const j = (pj) => ({ __clave: 'J0', EQUIPO: 'A', PJ: pj });
+  check('con 2 perdidos la card no se muestra', V.minutosJugador(armar([5, 5, 5, 5, -5, -5]), j(6)) === '');
+  check('con 2 ganados tampoco', V.minutosJugador(armar([5, 5, -5, -5, -5]), j(5)) === '');
+  const h = V.minutosJugador(armar([5, 5, 5, -5, -5, -5]), j(7));
+  check('con 3 y 3 se muestra, rotulada «En los partidos contados» y sin aviso aunque el PJ sea mayor', /data-subcard="general\.minutos"/.test(h)
+    && /En los partidos contados/.test(h) && !/>Todos</.test(h) && !/planilla/.test(h) && sinBasura(h) && !SIN_MASMENOS.test(h), h);
+}
 
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');
 process.exit(mal ? 1 : 0);

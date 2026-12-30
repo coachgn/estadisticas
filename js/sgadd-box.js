@@ -2,7 +2,7 @@
    SGADD · LAS CUENTAS DE BOX SCORE (punto 196) · motor PURO
 
    Una categoría sin la capa de play-by-play no sabe cuándo pasó cada cosa,
-   pero sí quién estaba cuando se ganó (el +/-), de qué tiro salieron los
+   pero sí cuántos minutos jugó cada uno, de qué tiro salieron los
    puntos y con qué acierto. Acá se hace solo esa aritmética: nada de reloj,
    zonas, tramos ni quintetos.
 
@@ -22,10 +22,6 @@ const SGADD_BOX = (function () {
 
   /* [columna de convertidos, de intentos, rótulo, puntos que vale] */
   const TIPOS = [['T2', 'Dobles', 2], ['T3', 'Triples', 3], ['T1', 'Libres', 1]];
-  const MIN_VALIDOS = 3;                      // partidos con +/- usable para decir algo
-  const FIABLE = { pj: 5, con: 100, sin: 60 }; // por debajo, sin color
-  const TOL_MASMENOS = 5;                      // Σ(+/-) contra 5 × margen
-
   /* ===================================================== DE DÓNDE SALIÓ */
 
   /** ¿Los tres tipos reconstruyen los puntos? Sin eso, partir el margen
@@ -82,31 +78,6 @@ const SGADD_BOX = (function () {
 
   const conMinutos = (box) => (box || []).filter(j => esNum(j.MIN) && j.MIN > 0);
 
-  /** Minutos de partido (un jugador): la fila de equipo trae 200. */
-  function duracion(filaEquipo, box) {
-    const m = filaEquipo && filaEquipo.MIN;
-    const total = esNum(m) && m >= 100 ? m : conMinutos(box).reduce((a, j) => a + j.MIN, 0);
-    return total > 0 ? total / 5 : null;
-  }
-
-  /**
-   * `con` es el +/- del jugador; `sin`, lo que quedó del margen. null si la
-   * columna está vacía o no cierra (Σ +/- = 5 × margen): en varios libros
-   * viene en cero y «con él, empate» sería falso.
-   */
-  function conYSin(box, margen, minEquipo) {
-    const l = conMinutos(box);
-    if (!l.length || !esNum(margen) || !esNum(minEquipo)) return null;
-    if (l.some(j => !esNum(j['+/-']))) return null;
-    if (l.every(j => j['+/-'] === 0)) return null;
-    const suma = l.reduce((a, j) => a + j['+/-'], 0);
-    if (Math.abs(suma - 5 * margen) > TOL_MASMENOS) return null;
-    return l.map(j => ({
-      clave: j.__clave || core().clavePersona(j.NOMBRES), nombre: core().texto(j.NOMBRES), fila: j,
-      min: j.MIN, minSin: Math.max(0, minEquipo - j.MIN), con: j['+/-'], sin: margen - j['+/-'],
-    }));
-  }
-
   /* ===================================================== LOS PARTIDOS DEL EQUIPO */
 
   /** Los partidos del índice abierto con el lado nuestro y el del rival. */
@@ -124,41 +95,6 @@ const SGADD_BOX = (function () {
         pts: lado.fila.PTS, ptsRival: ptsR, nombreRival: riv ? riv.equipo.nombre : '' };
     }).filter(Boolean);
   }
-
-  function conYSinDe(partidos) {
-    const por = new Map();
-    let validos = 0, conColumna = 0;
-    const conBox = partidos.filter(p => conMinutos(p.box).length);
-    conBox.forEach((p) => {
-      const l = conYSin(p.box, p.margen, duracion(p.fila, p.box));
-      if (!l) {
-        if (conMinutos(p.box).some(j => esNum(j['+/-']) && j['+/-'] !== 0)) conColumna++;
-        return;
-      }
-      validos++;
-      l.forEach((j) => {
-        const x = por.get(j.clave) || { clave: j.clave, nombre: j.nombre, pj: 0, minCon: 0, minSin: 0, con: 0, sin: 0 };
-        x.pj++; x.minCon += j.min; x.minSin += j.minSin; x.con += j.con; x.sin += j.sin;
-        por.set(j.clave, x);
-      });
-    });
-    const jugadores = Array.from(por.values()).map((x) => {
-      const netCon = div(x.con * 40, x.minCon), netSin = div(x.sin * 40, x.minSin);
-      return Object.assign(x, { netCon: netCon, netSin: netSin,
-        dif: netCon !== null && netSin !== null ? netCon - netSin : null,
-        fiable: x.pj >= FIABLE.pj && x.minCon >= FIABLE.con && x.minSin >= FIABLE.sin });
-    }).sort((a, b) => b.minCon - a.minCon);
-    const cobertura = { validos: validos, total: partidos.length };
-    if (validos < MIN_VALIDOS) {
-      return { ok: false, cobertura: cobertura, jugadores: [],
-        motivo: validos ? 'Solo ' + validos + ' de ' + partidos.length + ' partidos traen un +/- que cierra con el resultado: hacen falta ' + MIN_VALIDOS + '.'
-          : conColumna ? 'La planilla no trae un +/- que cierre con el resultado.'
-            : 'La planilla no trae el +/- de estos partidos.' };
-    }
-    return { ok: true, jugadores: jugadores, cobertura: cobertura };
-  }
-
-  const conYSinTemporada = (idx, clave) => conYSinDe(partidosDe(idx, clave));
 
   /* ===================================================== LOS MINUTOS */
 
@@ -318,7 +254,6 @@ const SGADD_BOX = (function () {
       factores: conRival.length ? FACTORES.map(([k, label, invertida]) => ({ id: k, label: label, invertida: invertida,
         propio: mios[k], rival: suyos[k], temporada: temp(k), temporadaRival: temp(k.replace('%', ' Opp%')) })) : [],
       origen: conRival.length ? origenDelMargen(f, o) : null,
-      conYSin: conYSinDe(ps),
     };
   }
 
@@ -349,7 +284,7 @@ const SGADD_BOX = (function () {
   }
 
   return {
-    TIPOS, MIN_VALIDOS, FIABLE, origenDelMargen, conYSin, duracion, partidosDe, conYSinDe, conYSinTemporada,
+    TIPOS, origenDelMargen, partidosDe,
     rotacionTemporada, tiradores, tiroConcedido, cuidadoPelota, ventanasBox, cicloBox, tramoConPartidos,
   };
 })();

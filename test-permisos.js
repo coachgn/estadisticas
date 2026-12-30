@@ -1654,6 +1654,16 @@ titulo('LA LISTA DE ADMINS NO VIAJA AL NAVEGADOR');
     /require\('\.\.\/admins-lista\.js'\)/.test(copia));
 }
 
+/* El cartel de plan de cada sección de pago describe lo suyo. */
+{
+  const UI = require('./js/sgadd-ui.js');
+  const de = (seccion, plan) => UI.sinAcceso({ motivo: 'REQUIERE_PLAN', plan: plan, seccion: seccion });
+  const c = de('Ciclos', 'ORO'), s = de('Scouting', 'PLATA');
+  check('Ciclos: cartel propio, sin hablar del informe pre-partido', /Ciclos está en el Plan ORO/.test(c) && /Cada cuatro partidos, un informe de qué cambió/.test(c)
+    && /de dónde salió la diferencia\. Tu plan actual no lo incluye\./.test(c) && !/pre-partido/.test(c), c);
+  check('Scouting conserva el suyo', /El informe pre-partido arma el plan defensivo/.test(s));
+}
+
 console.log(NL + (fail === 0 ? '✓ TODO OK' : '✗ HAY FALLAS') +
   '   ' + ok + ' pasaron, ' + fail + ' fallaron');
 process.exit(fail ? 1 : 0);

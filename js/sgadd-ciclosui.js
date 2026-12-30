@@ -683,7 +683,7 @@ const SGADD_CICLOSUI = (function () {
     return r && r.idx ? r.idx : idx;
   };
 
-  const BAJADA_BOX = 'Cada ciclo agrupa cuatro partidos seguidos: resultados, ratings, los 4 factores, de dónde salió la diferencia y con quién se ganó.';
+  const BAJADA_BOX = 'Cada ciclo agrupa cuatro partidos seguidos: resultados, ratings, los 4 factores, y de dónde salió la diferencia.';
 
   function htmlBox(tramo) {
     const idx = temporadaBox(tramo);

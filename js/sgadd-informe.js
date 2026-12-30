@@ -167,7 +167,6 @@ const SGADD_INFORME = (function () {
       ] }),
       /* Sin la capa, estas dos ocupan el lugar de Quintetos y Mapa de tiro (punto 196). */
       sec('rotacion', 'Rotación', { tab: 'pbp', box: true, subs: [
-        sub('equipo.box.con-sin', 'Con él y sin él'),
         sub('equipo.box.minutos', 'Minutos en ganados y en perdidos'),
       ] }),
       sec('tiro', 'Tiro', { tab: 'pbp-tiro', box: true, subs: [

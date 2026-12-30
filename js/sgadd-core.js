@@ -2332,12 +2332,12 @@
 
     liga.jugadorPartidos = new Map(); // clavePersona -> filas de sus partidos
 
-    const hbj = hojas['Base Datos J'];
-    if (hbj) {
-      hbj.filas.forEach(fila => {
+    /* Una fila de box lista para usar, o null si es de otro tramo. La comparten
+       `Base Datos J` y el box del rival, para que se normalicen igual. */
+    function filaBox(fila) {
         const faseFila = texto(fila['FASE']).toUpperCase();
-        if (faseFila && faseFila !== fase) return;
-        if (!enTorneo(fila)) return;   // [multi-torneo] el índice es de UNA competencia
+        if (faseFila && faseFila !== fase) return null;
+        if (!enTorneo(fila)) return null;   // [multi-torneo] el índice es de UNA competencia
         /* Mismo join que las hojas de equipo: sin heredar la FECHA, el id
            de esta fila nunca cruza con el de `Base Datos E` y el box score
            del partido queda huérfano. */
@@ -2360,7 +2360,15 @@
         datos.__fecha = fecha(fEfectiva);
         datos.__clave = clavePersona(fila['NOMBRES']);
         datos.__equipo = claveEquipo(fila['EQUIPO']);
+        return datos;
+    }
 
+    const hbj = hojas['Base Datos J'];
+    if (hbj) {
+      hbj.filas.forEach(fila => {
+        const datos = filaBox(fila);
+        if (!datos) return;
+        const id = datos.__id;
         if (!liga.boxPorPartido.has(id)) liga.boxPorPartido.set(id, []);
         liga.boxPorPartido.get(id).push(datos);
 
@@ -2368,6 +2376,17 @@
         liga.jugadorPartidos.get(datos.__clave).push(datos);
       });
     }
+
+    /* EL BOX DEL RIVAL (punto 196): lo que el servidor le manda a un cliente de
+       sus propios partidos. Vive en un mapa aparte que SOLO lee `partido(id)`:
+       no entra a jugadores, distribuciones, rachas ni alertas. */
+    const boxDelRival = new Map();
+    ((hojas['Box del rival'] || {}).filas || []).forEach(fila => {
+      const datos = filaBox(fila);
+      if (!datos) return;
+      if (!boxDelRival.has(datos.__id)) boxDelRival.set(datos.__id, []);
+      boxDelRival.get(datos.__id).push(datos);
+    });
 
     /* Índice de partidos por equipo, con su id canónico. */
     equipos.forEach(e => {
@@ -2602,15 +2621,22 @@
      */
     function partido(id) {
       const box = liga.boxPorPartido.get(id) || [];
+      const ajeno = boxDelRival.get(id) || [];
+      const porMinutos = (a, b) => (b['MIN'] || 0) - (a['MIN'] || 0);
       const lados = [];
       equipos.forEach(e => {
         const fe = e.partidosPorId.get(id);
         if (!fe) return;
+        const suyo = box.filter(b => b.__equipo === e.clave);
+        const deAfuera = suyo.length ? [] : ajeno.filter(b => b.__equipo === e.clave);
         lados.push({
           equipo: e,
           fila: fe,
           factores: e.factoresPorId.get(id) || null,
-          box: box.filter(b => b.__equipo === e.clave).sort((a, b) => (b['MIN'] || 0) - (a['MIN'] || 0)),
+          box: (suyo.length ? suyo : deAfuera).sort(porMinutos),
+          /* Esa planilla es la del rival en un partido propio: de él no hay
+             partido a partido, y quien promedie entre fechas no debe usarla. */
+          boxDelRival: deAfuera.length > 0,
         });
       });
       if (!lados.length) return null;
@@ -2624,7 +2650,7 @@
         lados: lados,
         propio: lados.find(l => esEquipoPropio(l.equipo.clave)) || null,
         completo: lados.length === 2,
-        conBox: box.length > 0,
+        conBox: box.length > 0 || ajeno.length > 0,
       };
     }
 

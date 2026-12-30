@@ -64,6 +64,7 @@ const SGADD_FICHA = (function () {
         { id: 'general.sintesis', label: 'Síntesis · impacto, eficiencia y conclusión' },
         { id: 'general.condicion', label: 'Local y visitante' },
         { id: 'general.kpis', label: 'Indicadores clave · TS%, AST-PP, RT y PePP%' },
+        { id: 'general.minutos', label: 'Minutos en ganados y en perdidos', soloBox: true },
         { id: 'general.uso', label: cartaDe('uso', 'Uso e impacto') },
         { id: 'general.pases', label: cartaDe('pases', 'Pases y pérdidas') },
         { id: 'general.tablas', label: 'Marcador y contexto · otras estadísticas' },
@@ -86,10 +87,6 @@ const SGADD_FICHA = (function () {
          papel (en pantalla muestran el aviso). El mapa salió de Tiro. */
       sec('quintetos', { pre: false, soloPbp: true, subs: [
         { id: 'quintetos.jugador', label: 'Sus quintetos, tríos, dúos y On/Off', pbp: true },
-      ] }),
-      /* Sin la capa, su lugar lo toma la rotación de box score (punto 196). */
-      sec('rotacion', { tab: 'quintetos', label: 'Rotación', pregunta: '¿Cómo le va al equipo con él y sin él?', pre: false, soloBox: true, subs: [
-        { id: 'quintetos.box', label: 'Con él y sin él · minutos en ganados y perdidos' },
       ] }),
       sec('mapa', { pre: true, soloPbp: true, subs: [
         { id: 'mapa.zonas', label: 'Mapa de tiro y diagnóstico · play-by-play', pbp: true },
@@ -270,7 +267,12 @@ const SGADD_FICHA = (function () {
   /* ---------------------------------------------------------------------
      EL ÁRBOL DE CHECKBOXES (lo usan el modal individual y el pack)
      --------------------------------------------------------------------- */
-  function arbolHtml(sel, disponible, estArbol) {
+  /* La card de minutos puede no tener qué mostrar (pocos ganados o perdidos):
+     entonces no se ofrece. En el pack alcanza con que un jugador la tenga. */
+  const conDato = (idx, jugadores) => (y) => y.id !== 'general.minutos' || typeof jugadoresMinutosSinCapa !== 'function'
+    || jugadores.some(j => !!jugadoresMinutosSinCapa(idx, j));
+
+  function arbolHtml(sel, disponible, estArbol, subVale) {
     const est = estArbol || estructura();
     const pbp = pbpActiva();
     return est.filter(vale).map((x) => {
@@ -295,7 +297,7 @@ const SGADD_FICHA = (function () {
               <input type="checkbox" data-met="${esc(m.id)}" data-de="${esc(x.id)}" ${sel.metricas[m.id] ? 'checked' : ''} class="w-3.5 h-3.5" style="accent-color:var(--acento)">
               <span class="text-xs text-muted">${esc(m.label)}</span></label>`).join('')}</div>`;
       } else if (x.subs.length) {
-        hijos = x.subs.map((y) => {
+        hijos = x.subs.filter(y => vale(y) && (!subVale || subVale(y))).map((y) => {
           const ok = !y.pbp || pbp;
           return `<label class="flex items-center gap-2 py-1 rounded px-2 ${ok ? 'cursor-pointer hover:bg-surface2' : 'opacity-40'}">
               <input type="checkbox" data-sub="${esc(y.id)}" data-de="${esc(x.id)}" ${sel.subs[y.id] && ok ? 'checked' : ''} ${ok ? '' : 'disabled'} class="w-3.5 h-3.5" style="accent-color:var(--acento)">
@@ -370,7 +372,7 @@ const SGADD_FICHA = (function () {
     if (!SGADD_AUTH.puedeVerEquipo(ctx.j && ctx.j['EQUIPO'])) return;
     modal('modalFicha', 'Ficha del jugador · PDF',
       esc(ctx.j['NOMBRES']) + ' · ' + esc(SGADD.limpiarNombre(ctx.j['EQUIPO'])) + ' · elegí cards y sub-cards',
-      arbolHtml(elegidas(), x => jugadoresTabDisponible(ctx.idx, ctx.j, x.tab)),
+      arbolHtml(elegidas(), x => jugadoresTabDisponible(ctx.idx, ctx.j, x.tab), null, conDato(ctx.idx, [ctx.j])),
       boton('Cancelar', 'SGADD_FICHA.cerrar()') + boton('Generar', 'SGADD_FICHA.generar()', true));
   }
 
@@ -435,7 +437,7 @@ const SGADD_FICHA = (function () {
       ${['1 · Cards', '2 · Jugadores', '3 · Generar'].map((t, i) => `<span class="${pack.paso === i + 1 ? 'text-accent' : ''}">${t}</span>`).join(' → ')}</p>`;
     let cuerpo = '', acciones = boton('Cancelar', 'SGADD_FICHA.cerrar()');
     if (pack.paso === 1) {
-      cuerpo = pasos + arbolHtml(elegidas(), null, estructuraPack().concat(estructura()))
+      cuerpo = pasos + arbolHtml(elegidas(), null, estructuraPack().concat(estructura()), conDato(idx, lista))
         + '<p class="text-[11px] text-muted mt-2">A cada jugador le entra lo que tenga datos: una pestaña sin datos suficientes se saltea en su ficha.</p>';
       acciones += boton('Siguiente', 'SGADD_FICHA.pasoPack(2)', true);
     } else if (pack.paso === 2) {

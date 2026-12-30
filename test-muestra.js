@@ -518,6 +518,15 @@ async function fase3() {
   check('la familia 2: la vara es la de los jugadores en esa condición', cloc.body.vara
     && cloc.body.vara.jugadores === idxL.liga.jugadores.length && cloc.body.vara.jugadores < full.liga.jugadores.length + 1000);
 
+  {
+    const conBox = Object.assign({}, HOJAS, { 'Box del rival': { cols: HOJAS['Base Datos J'].cols, filas: HOJAS['Base Datos J'].filas } });
+    const r = M.recortarPorCondicion(conBox, TRAMO, { tipo: 'condicion', valor: 'LOCAL' });
+    const B = r.hojas['Box del rival'].filas, Jt = r.hojas['Base Datos J'].filas;
+    const ctx = B.filter(f => String(f['EQUIPO']).indexOf('CONTEXTO ') === 0);
+    check('punto 196: el box del rival del lado que no cumple queda como CONTEXTO, no se pierde',
+      Jt.length > 0 && ctx.length > 0 && B.length === Jt.length + ctx.length, [B.length, Jt.length, ctx.length]);
+  }
+
   titulo('10 ter · el panel con el log recortado y la vara del servidor');
   const EQ = base.lista()[0];
   const hojasCliente = Object.assign({}, HOJAS, { 'Base Datos J': Object.assign({}, HOJAS['Base Datos J'], {

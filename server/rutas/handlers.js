@@ -379,7 +379,8 @@ async function manejarEquipos(peticion, deps) {
     console.error('[sgadd] alertas:', e && e.stack ? e.stack : e);
   }
 
-  const rec = reglas.recortarLibro(libro, sesion);
+  /* El box del rival en los partidos propios (punto 196), salvo en la muestra. */
+  const rec = reglas.recortarLibro(libro, sesion, { boxRival: !ctx.cortesia });
   /* El plan que se hace valer, una sola vez: lo mira el panel para el
      distintivo y lo miden los bloques de abajo. */
   const planVigente = ctx.cortesia ? AUTH.normalizarPlan(ctx.cortesia.plan || 'PLATA')
@@ -453,7 +454,8 @@ async function manejarEquipos(peticion, deps) {
       /* LAS ALERTAS, YA CALCULADAS. El detector necesita el log partido a
          partido de cada jugador, que es justo lo que el recorte no manda:
          se corre acá, sobre el libro COMPLETO, y viaja solo el resultado.
-         Ninguna fila de `Base Datos J` de un rival cruza al navegador. */
+         De un rival solo cruza la planilla de los partidos propios, en la
+         pseudo-hoja `Box del rival` (punto 196), nunca su partido a partido. */
       alertas: alertasDelTramo.alertas,
       tramoAlertas: { fase: alertasDelTramo.fase, torneo: alertasDelTramo.torneo },
       faltantes: libro.faltantes,

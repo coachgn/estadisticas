@@ -41,7 +41,7 @@ const SGADD_MUESTRA = (function () {
      (PROMEDIOS, ACUMULADO) se DESCARTAN: traen la temporada ya calculada, y
      el TOTAL de un recorte se rearma desde las maestras. Dejar `ACUMULADO J`
      haría que los jugadores salieran con los totales de la temporada. */
-  const HOJAS_PARTIDO = ['Base Datos E', 'Base Datos J', '4 FACTORES'];
+  const HOJAS_PARTIDO = ['Base Datos E', 'Base Datos J', '4 FACTORES', 'Box del rival'];
   /* Debajo de esto el número del período se lee «en su media»: un 2,5 % de
      diferencia contra su propia temporada es ruido de redondeo y de muestra. */
   const TOLERANCIA_MEDIA = 0.025;
@@ -286,7 +286,7 @@ const SGADD_MUESTRA = (function () {
     const salida = {};
     Object.keys(rec.hojas).forEach(nombre => {
       const H = rec.hojas[nombre];
-      const col = nombre === 'Base Datos J' ? 'NOMBRES' : 'EQUIPO';
+      const col = nombre === 'Base Datos J' || nombre === 'Box del rival' ? 'NOMBRES' : 'EQUIPO';
       const ya = new Set();
       const filas = [];
       (H.filas || []).forEach(f => {
@@ -419,7 +419,7 @@ const SGADD_MUESTRA = (function () {
       return dia;
     };
     const salida = { 'Base Datos E': { cols: (E && E.cols) || [], filas: filasE } };
-    ['4 FACTORES', 'Base Datos J'].forEach(nombre => {
+    ['4 FACTORES', 'Base Datos J', 'Box del rival'].forEach(nombre => {
       const H = hojas && hojas[nombre];
       if (!H) return;
       const out = [];
@@ -431,7 +431,7 @@ const SGADD_MUESTRA = (function () {
         if (!incluidos.has(id)) return;
         const eq = d.claveEquipo(f['EQUIPO']);
         if (cumplen.has(id + '|' + eq)) out.push(f);
-        else if (nombre === '4 FACTORES') out.push(Object.assign({}, f, { EQUIPO: CONTEXTO + d.limpiar(f['EQUIPO']) }));
+        else if (nombre !== 'Base Datos J') out.push(Object.assign({}, f, { EQUIPO: CONTEXTO + d.limpiar(f['EQUIPO']) }));
       });
       salida[nombre] = { cols: H.cols || [], filas: out };
     });

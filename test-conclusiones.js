@@ -115,8 +115,10 @@ check('Jugadores: GENERAL · TIRO · RENDIMIENTO · EVOLUCIÓN · PARTIDOS · QU
 check('el mapa del jugador salió de Tiro a su propia solapa', /case 'mapa':\s+return jugadoresBloqueMapaPbp\(j\);/.test(JUG_SRC)
   && !/\$\{jugadoresBloqueMapaPbp\(j\)\}/.test(JUG_SRC));
 check('sin la capa las solapas muestran las cuentas de box score (punto 196), no un aviso',
-  /SGADD_BOXUI\.rotacionEquipo\(idx, e\) : SGADD_BOXUI\.tiroEquipo\(idx, e\)/.test(EQ_SRC)
-  && /SGADD_BOXUI\.rotacionJugador\(idx, j\)/.test(JUG_SRC) && !/avisoSinCapa/.test(EQ_SRC + JUG_SRC + PBP_SRC));
+  /SGADD_BOXUI\.rotacionEquipo\(idx, e, tabla && tabla\.pj\) : SGADD_BOXUI\.tiroEquipo\(idx, e\)/.test(EQ_SRC)
+  && /SGADD_BOXUI\.minutosJugador\(idx, j\)/.test(JUG_SRC) && !/avisoSinCapa/.test(EQ_SRC + JUG_SRC + PBP_SRC));
+check('punto 196: los dos box scores van uno debajo del otro, el propio primero',
+  /grid grid-cols-1 gap-6" id="boxScores">\s*\$\{boxScore\(propio/.test(EQ_SRC));
 check('las pestañas de Equipos ya no usan statCard sueltas', (EQ_SRC.match(/SGADD_UI\.statCard\(/g) || []).length === 1);
 check('el play-by-play se monta en su ranura, y la carga fallida no deja cartel', /tipo === 'conclusiones'/.test(PBP_SRC) && /espacioConclusiones/.test(PBP_SRC));
 check('el informe del equipo ofrece el Diagnóstico por partes, y no lo repite en la ficha', /equipo\.diagnostico\.sostener/.test(INF_SRC) && !/data-subcard="equipo\.ficha\.conclusiones"/.test(INF_SRC));

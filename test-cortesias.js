@@ -226,6 +226,7 @@ const pedido = (tok, params, query, body) => ({ headers: tok ? { authorization: 
   check('y la marca del pase', datos.body.alcance.cortesia && datos.body.alcance.cortesia.id === id);
   const bj = datos.body.hojas['Base Datos J'];
   const iEq = bj[0].indexOf('EQUIPO');
+  check('el pase no recibe el box del rival', !datos.body.hojas['Box del rival']);
   check('Base Datos J recortada a SU equipo', bj.length > 1 && bj.slice(1).every(f => f[iEq] === BO), bj);
   check('PROMEDIOS J completa, como un Plata (rankings con contexto)', datos.body.hojas['PROMEDIOS J'].length === 3);
   check('ni un sheetId en el libro', JSON.stringify(datos.body).indexOf(ID_LNB) === -1);

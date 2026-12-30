@@ -337,6 +337,20 @@ titulo('7 · las etiquetas: triples, baja, rotación y sin estadísticas');
 
   /* Baja y rotación, con los lados reales de la liga mutada y el desvío FORZADO
      (así el caso no depende del azar de la liga armada). */
+  /* Punto 196: de un box «del rival» no salen ni la baja ni la rotación. */
+  {
+    const delBox = (f) => f.etiquetas.some(e => e.id === 'baja' || e.id === 'rotacion');
+    const L2 = ligaArmada({ semilla: 3 });
+    const suyos = Array.from(L2.cajas.keys()).filter(id => id.includes(equipo))
+      .map(id => L2.cajas.get(id).lados.find(l => l.equipo.clave === equipo));
+    suyos.forEach((l, k) => { if (k % 3 === 0) l.box.forEach((j, i) => { j.MIN = i < 5 ? 36 : 3; }); });
+    const de = (firma) => FO.deLiga(L2.idx, { firma: firma }).porEquipo.get(equipo).filas.filter(delBox).length;
+    const propio = de('propio');
+    suyos.forEach(l => { l.boxDelRival = true; });
+    const ajeno = de('ajeno');
+    check('boxDelRival: la forma no usa ese box', propio > 0 && ajeno === 0, [propio, ajeno]);
+  }
+
   const ladosDe = (id) => {
     const pt = L.idx.partido(id);
     const mio = pt.lados.find(l => l.equipo.clave === equipo), otr = pt.lados.find(l => l !== mio);

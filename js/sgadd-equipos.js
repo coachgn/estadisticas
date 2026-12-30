@@ -49,7 +49,7 @@ const EQUIPOS_TABS = [
 /* SIN LA CAPA las dos solapas del play-by-play muestran lo que sale del box
    score (punto 196): mismo id en la ruta, otro nombre y otra pregunta. */
 const EQUIPOS_TABS_BOX = {
-  'pbp':      { label: 'Rotación', pregunta: '¿Con quién rinde el equipo y cómo reparte los minutos?' },
+  'pbp':      { label: 'Rotación', pregunta: '¿Cómo reparte los minutos en ganados y en perdidos?' },
   'pbp-tiro': { label: 'Tiro',     pregunta: '¿Quién tira, de qué y cuánto rinde?' },
 };
 
@@ -756,7 +756,8 @@ function equiposTab(idx, e, id) {
     case 'pbp-tiro':
       if (typeof SGADD_PBP === 'undefined' || !SGADD_PBP.activa()) {
         if (typeof SGADD_BOXUI === 'undefined') return '';
-        return id === 'pbp' ? SGADD_BOXUI.rotacionEquipo(idx, e) : SGADD_BOXUI.tiroEquipo(idx, e);
+        const tabla = typeof clasifFilaDe === 'function' ? clasifFilaDe(idx, e.clave) : null;
+        return id === 'pbp' ? SGADD_BOXUI.rotacionEquipo(idx, e, tabla && tabla.pj) : SGADD_BOXUI.tiroEquipo(idx, e);
       }
       return id === 'pbp' ? SGADD_PBP.espacio(e.nombre, 'equipo')
         : SGADD_PBP.espacio(e.nombre, 'equipo', null, 'mapa', equiposIdentidadReloj(idx, e));
@@ -1567,6 +1568,12 @@ function equiposBarraVictoria(prob, nombreP, nombreR, col) {
   </div>`;
 }
 
+/* La frase de «no hay jugadores del rival», con mayúscula inicial. */
+function equiposSinRival() {
+  const t = SGADD_PARTIDO.sinPlanillaRival();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /* =====================================================================
    DETALLE DE UN PARTIDO · sub-vista dentro del tab Partidos
    ===================================================================== */
@@ -1689,7 +1696,7 @@ function equiposDetallePartido(idx, e, id) {
         <div class="rounded-lg border border-red-400/40 bg-red-400/5 p-3 hover:border-red-400 hover:shadow-lg transition-all duration-200">
           <p class="text-[10px] uppercase tracking-wider text-red-400 font-display mb-1.5">🎯 Atención al rival</p>
           ${(rec.vigilar.map(t => `<p class="text-xs text-white leading-relaxed mb-1.5 last:mb-0">${escapeHtml(t)}</p>`).join('')
-            || '<p class="text-xs dato-sec">' + (riv && riv.box.length ? 'Ningún rival tuvo un pico atípico.' : 'Este informe no incluye a los jugadores del rival.') + '</p>')}
+            || '<p class="text-xs dato-sec">' + (riv && riv.box.length ? 'Ningún rival tuvo un pico atípico.' : escapeHtml(equiposSinRival()) + '.') + '</p>')}
         </div>
       </div>
     </div>`;
@@ -1725,7 +1732,7 @@ function equiposDetallePartido(idx, e, id) {
         ${conPbpPlan(propio, riv, dec)}
       </div></div>
       <p class="text-[11px] dato-sec mt-2 leading-snug">${dec.plan.sinJugadores
-        ? 'Este informe no incluye a los jugadores del rival: las lecturas salen de su fila de equipo en la noche, y la decisión táctica la toma el cuerpo técnico.'
+        ? escapeHtml(equiposSinRival()) + ': las lecturas salen de su fila de equipo en la noche, y la decisión táctica la toma el cuerpo técnico.'
         : 'Sale del box score de la noche y de los nombres que desequilibraron. La planilla no trae posiciones ni tipo de jugada: las lecturas dicen cómo jugó cada uno, y la decisión táctica la toma el cuerpo técnico.'}</p>
       <details class="rend-detalle mt-3"><summary>Notas por desvío contra el promedio</summary>${bloqueRecViejo.replace('id="proximoCruce"', '')}</details>
     </div>`;
@@ -1780,7 +1787,7 @@ function equiposDetallePartido(idx, e, id) {
     const GRUPO = { intocable: 'no se suelta', foco: 'foco', fuente: 'fuente de ayuda', cristal: 'box-out' };
     const danio = (planReal.danio || []).map((m) => `
       <div class="plan-t plan-danio rend-t-${m.estado === 'no' ? 'neg' : 'aviso'}" data-plan-danio="1">
-        <div class="plan-t-l"><span>${escapeHtml(SGADD_PARTIDO.nombreCorto({ NOMBRES: m.nombre }))}</span><span>${escapeHtml(GRUPO[m.grupo] || 'marca')}</span></div>
+        <div class="plan-t-l"><span>${escapeHtml(SGADD_PARTIDO.rotulador(riv && riv.box)(m.nombre))}</span><span>${escapeHtml(GRUPO[m.grupo] || 'marca')}</span></div>
         <div class="plan-f"><span>Pts</span><span>${n1(m.pre.pts)}<em>→</em>${num(m.estado === 'no' ? 'neg' : 'aviso', String(m.real.pts), m.resultado)}</span></div>
         ${m.grupo === 'intocable' ? `<div class="plan-f"><span>T3</span><span>${num(m.estado === 'no' ? 'neg' : 'aviso', m.real.t3c + '/' + m.real.t3i)}</span></div>` : ''}
       </div>`).join('');
@@ -2113,7 +2120,7 @@ function equiposDetallePartido(idx, e, id) {
   const boxScore = (lado, desvios, titulo, esRival) => {
     if (!lado || !lado.box.length) {
       return `<div><h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">${escapeHtml(titulo)}</h5>
-              <p class="text-xs dato-sec">${esRival ? 'Este informe no incluye a los jugadores del rival.' : 'Sin box score cargado para este partido.'}</p></div>`;
+              <p class="text-xs dato-sec">${esRival ? escapeHtml(equiposSinRival()) + '.' : 'Sin box score cargado para este partido.'}</p></div>`;
     }
     /* El +/- del EQUIPO es el margen del partido, no la suma de la columna:
        con 5 en cancha esa suma da ~5x el margen. Por eso sale de
@@ -2126,6 +2133,7 @@ function equiposDetallePartido(idx, e, id) {
              title="Margen del partido. El +/- del equipo NO es la suma de los +/- individuales.">
          ${escapeHtml(SGADD.formatear('+/-', margen))}</span>`;
     const cols = SGADD_PARTIDO.COLS_BOX;
+    const rot = SGADD_PARTIDO.rotulador(lado.box);
     const filas = desvios.map(d => {
       const j = d.fila;
       const flojo = !d.fiable;
@@ -2134,7 +2142,7 @@ function equiposDetallePartido(idx, e, id) {
         <tr class="border-b border-hairline/40 last:border-0 ${flojo ? 'opacity-50 fila-tenue' : ''}
                    ${dest ? (dest.z > 0 ? 'bg-green-400/5' : 'bg-red-400/5') : ''}">
           <td class="py-1.5 pr-3 text-xs whitespace-nowrap ${dest ? 'text-white font-medium' : 'text-white'}">
-            ${escapeHtml(dorsalBox(j) + SGADD_PARTIDO.nombreCorto(j))}
+            ${escapeHtml(dorsalBox(j) + rot(j))}
             ${dest ? `<span class="ml-1 text-[10px] font-mono ${dest.z > 0 ? 'text-green-400' : 'text-red-400'}"
               title="${escapeAttr(dest.clave + ' ' + SGADD.formatear(dest.clave, dest.valor) + ' vs ' + SGADD.formatear(dest.clave, dest.media) + ' de promedio')}">
               ${dest.z > 0 ? '▲' : '▼'}${escapeHtml(dest.clave)}</span>` : ''}
@@ -2177,8 +2185,8 @@ function equiposDetallePartido(idx, e, id) {
       margen del equipo en el partido, que <b>no</b> es la suma de los individuales (en cancha hay cinco a la vez).
     </p>`;
 
-  /* Los dos box scores van lado a lado: en A4 juntos se llevan la mitad de
-     la hoja, y en columna no entrarían con el resto del informe. */
+  /* Los box scores van uno debajo del otro, el propio primero: lado a lado las
+     trece columnas no entran y la de +/- quedaba cortada. */
   return `
     <div id="detallePartido">
       ${cabecera}
@@ -2197,7 +2205,7 @@ function equiposDetallePartido(idx, e, id) {
       ${relojPartido}
       ${mapaPartido}
       ${quintetos}
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6" id="boxScores">
+      <div class="grid grid-cols-1 gap-6" id="boxScores">
         ${boxScore(propio, a.propios, 'Box score · ' + propio.equipo.nombre)}
         ${riv ? boxScore(riv, a.rivales, 'Box score · ' + riv.equipo.nombre, true) : ''}
       </div>

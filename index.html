@@ -527,9 +527,6 @@
   .box-tabla tbody th { font-weight: 600; color: var(--ink, #f5f4f2); }
   .box-tabla td b.box-v { display: block; }
   .box-lista { display: grid; gap: .1rem; margin-bottom: .4rem; font-size: 12px; color: var(--ink, #f5f4f2); font-variant-numeric: tabular-nums; }
-  .box-cs { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 3.6rem) minmax(3.5rem, 7rem); gap: .15rem .5rem; align-items: center; padding: .3rem 0; border-bottom: 1px solid var(--hairline, #2a2a2a); }
-  .box-cs-n { overflow-wrap: anywhere; font-weight: 600; }
-  .box-cs em { display: block; font-style: normal; font-size: 9px; text-transform: uppercase; color: var(--muted, #8a8a8a); }
   .box-lista .dbar { display: block; }
   .box-or { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 4.8rem; gap: .1rem .6rem; align-items: center; padding: .3rem 0; }
   .box-or small { grid-column: 1 / -1; }
@@ -543,7 +540,6 @@
   .box-pocos > summary::before { content: '▸'; }
   .box-pocos[open] > summary::before { content: '▾'; }
   .box-papel { display: none; }
-  @media screen and (min-width: 1100px) { #boxPartido .box-dos { grid-template-columns: 1fr 1fr; column-gap: 1.5rem; } }
   /* En el teléfono, «Quién tira» es una tarjeta por jugador con los tres tiros en fila. */
   @media screen and (max-width: 639px) {
     .box-tiradores thead { display: none; }
@@ -554,13 +550,11 @@
     .box-tiradores td::before { content: attr(data-l); display: block; font-size: 9px; text-transform: uppercase; color: var(--muted, #8a8a8a); }
   }
   @media screen and (max-width: 520px) {
-    .box-cs { grid-template-columns: minmax(0, 1fr) repeat(3, 3.1rem); }
-    .box-cs .dbar { grid-column: 1 / -1; }
     .box-tabla { font-size: 11px; }
   }
   @media print {
     .box-tabla { font-size: 7pt; } .box-lista, .box-causas { font-size: 7.5pt; }
-    .box-tabla tr, .box-cs, .box-or { break-inside: avoid; page-break-inside: avoid; }
+    .box-tabla tr, .box-or { break-inside: avoid; page-break-inside: avoid; }
     /* Las listas largas sí se parten entre hojas: enteras dejarían media hoja en blanco. */
     .rend-card.box-card { break-inside: auto !important; page-break-inside: auto !important; }
     .box-boton, .box-pocos { display: none !important; }

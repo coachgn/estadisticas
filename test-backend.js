@@ -85,6 +85,7 @@ const LIBRO = {
     ['PARTIDO', 'NOMBRES', 'EQUIPO', 'PTS'],
     ['DEPORTIVO LA PLATA vs A. MAYO', 'BOTTE, IGNACIO', 'DEPORTIVO LA PLATA - MM', 18],
     ['A. MAYO vs UNIVERSITARIO', 'BORRAJO, FRANCISCO', 'A. MAYO - MM', 22],
+    ['DEPORTIVO LA PLATA vs A. MAYO', 'RIVAL, DE LA NOCHE', 'A. MAYO - MM', 12],
   ],
 };
 
@@ -367,6 +368,48 @@ titulo('EL sheetId NO SALE · el objetivo entero del backend');
     rCli.body.alcance.hojasCompletas.indexOf('Base Datos E') !== -1);
   check('el admin no tiene ninguna recortada',
     rAdm.body.alcance.hojasRecortadas.length === 0);
+
+  /* Punto 196 · el box del rival en los partidos propios, y en ningún otro. */
+  const rival = (rCli.body.hojas['Box del rival'] || []).slice(1);
+  check('el cliente recibe al rival de SU partido', rival.length === 1 && rival[0][1] === 'RIVAL, DE LA NOCHE', JSON.stringify(rival));
+  check('ni una fila de un partido ajeno', !/BORRAJO|UNIVERSITARIO/.test(JSON.stringify(rCli.body.hojas['Box del rival']) + JSON.stringify(rCli.body.hojas['Base Datos J'])));
+  check('el admin no la recibe duplicada', !rAdm.body.hojas['Box del rival']);
+  const R = require('./server/lib/reglas.js');
+  const libroR = { hojas: { 'Base Datos E': LIBRO['Base Datos E'], 'Base Datos J': LIBRO['Base Datos J'] }, hojasTexto: { 'Base Datos J': LIBRO['Base Datos J'] } };
+  ['BRONCE', 'PLATA', 'ORO'].forEach(plan => {
+    const r = R.recortarLibro(libroR, { email: 'dt@example.test', rol: 'CLIENTE', plan: plan, equipoAsignado: 'DEPORTIVO LA PLATA' }, { boxRival: true });
+    check(plan + ': recibe el box del rival, con el texto alineado', r.hojas['Box del rival'].length === 2 && r.hojasTexto['Box del rival'][1][1] === 'RIVAL, DE LA NOCHE'
+      && r.hojas['Base Datos J'].length === 2, JSON.stringify(r.hojas['Box del rival']));
+  });
+  check('sin pedirlo (la muestra de cortesía) no viaja', !R.recortarLibro(libroR, { email: 'dt@example.test', rol: 'CLIENTE', plan: 'PLATA', equipoAsignado: 'DEPORTIVO LA PLATA' }).hojas['Box del rival']);
+  check('sin equipo asignado, nada', !R.recortarLibro(libroR, { email: 'dt@example.test', rol: 'CLIENTE', plan: 'ORO' }, { boxRival: true }).hojas['Box del rival']);
+  {
+    /* «FINAL» en dos fechas: el texto solo no identifica el partido. */
+    const E = [['FECHA', 'PARTIDO', 'EQUIPO'], ['01/03', 'FINAL', 'DEPORTIVO LA PLATA'], ['01/03', 'FINAL', 'RIVAL UNO'],
+      ['08/03', 'FINAL', 'OTRO A'], ['08/03', 'FINAL', 'OTRO B']];
+    const fj = (f, eq, n) => [f, 'FINAL', n, eq];
+    const Jt = [['FECHA', 'PARTIDO', 'NOMBRES', 'EQUIPO'], fj('01/03', 'DEPORTIVO LA PLATA', 'MIO, A'), fj('01/03', 'RIVAL UNO', 'RIV, B'),
+      fj('08/03', 'OTRO A', 'AJENO, C'), fj('08/03', 'OTRO B', 'AJENO, D'), fj('', 'RIVAL UNO', 'SIN FECHA, E'), fj('', 'OTRO A', 'AJENO, F')];
+    const s = { email: 'dt@example.test', rol: 'CLIENTE', plan: 'PLATA', equipoAsignado: 'DEPORTIVO LA PLATA' };
+    const v = (R.recortarLibro({ hojas: { 'Base Datos E': E, 'Base Datos J': Jt } }, s, { boxRival: true }).hojas['Box del rival'] || []).slice(1).map(f => f[2]);
+    check('«FINAL» en dos fechas: solo el rival de la mía; sin fecha no se sabe cuál es y no viaja', JSON.stringify(v) === JSON.stringify(['RIV, B']), JSON.stringify(v));
+  }
+  {
+    const s = { email: 'dt@example.test', rol: 'CLIENTE', plan: 'PLATA', equipoAsignado: 'DEPORTIVO LA PLATA' };
+    const de = (E, J) => (R.recortarLibro({ hojas: { 'Base Datos E': [['FECHA', 'PARTIDO', 'EQUIPO']].concat(E), 'Base Datos J': [['FECHA', 'PARTIDO', 'NOMBRES', 'EQUIPO']].concat(J) } }, s, { boxRival: true }).hojas['Box del rival'] || []).slice(1).map(f => f[2]);
+    const E = (f, eq) => [[f, 'X', 'DEPORTIVO LA PLATA'], [f, 'X', eq]];
+    [['UNI', 'UNI - MM'], ['NÁUTICO', 'NAUTICO'], ['1° UNI', 'UNI']].forEach(([enE, enJ]) => {
+      const v = de(E('01/03/2026', enE), [['01/03/2026', 'X', 'R', enJ]]);
+      check('rival «' + enE + '» en E y «' + enJ + '» en J: es el mismo', v.join() === 'R', v.join());
+    });
+    ['1/3/26', '1/3/2026'].forEach(f => {
+      const v = de(E('01/03/2026', 'UNI'), [[f, 'X', 'R', 'UNI']]);
+      check('la fecha «' + f + '» es la misma que 01/03/2026', v.join() === 'R', v.join());
+    });
+    check('sin fecha y con un solo partido de ese texto, viaja', de(E('01/03/2026', 'UNI'), [['', 'X', 'R', 'UNI']]).join() === 'R');
+    /* El caso real de Deportivo: E y J traen fechas distintas del mismo partido. */
+    check('E 14/05 y J 21/05: el rival viaja igual', de(E('14/05/2026', 'UNI'), [['21/05/2026', 'X', 'P', 'DEPORTIVO LA PLATA'], ['21/05/2026', 'X', 'R', 'UNI']]).join() === 'R');
+  }
 
   /* ================================================================== */
   titulo('SIN TOKEN · el servidor no atiende');
@@ -1307,9 +1350,12 @@ titulo('ALERTAS EN EL SERVIDOR · se detecta al rival sin mandar su log');
     bdjCliente.every(fila => !/A\. MAYO/.test(fila[3])));
   /* Su nombre sí aparece —en el padrón y en la alerta— pero sus minutos
      partido a partido no: es exactamente la línea del diseño. */
-  check('su nombre aparece (padrón y alerta) pero no su historial',
-    /RIVAL, PARADO/.test(cuerpo) &&
-    !/"A\. MAYO - MM","REGULAR",24/.test(cuerpo));
+  /* Desde el punto 196 su planilla SÍ viaja, pero aparte y solo de los
+     partidos contra el club: nunca como historial en `Base Datos J`. */
+  const cruces = resp.body.hojas['Box del rival'].slice(1);
+  check('su planilla va aparte y solo de los partidos contra el club',
+    cruces.length === 8 && cruces.every(fila => /^DEPORTIVO LA PLATA vs/.test(fila[1]) && /A\. MAYO/.test(fila[3])),
+    JSON.stringify(cruces.map(x => x[1])));
   /* Su promedio de temporada SÍ viaja —es el número que muestra cualquier
      ranking— pero su historial partido a partido no. Esa es la línea. */
   check('su promedio de temporada sí, porque es el benchmark',

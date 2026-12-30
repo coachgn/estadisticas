@@ -790,13 +790,13 @@ titulo('31 · El tablero en la vista');
   const PUESTOS = () => (vista().match(/data-w="([^"]+)"/g) || []).map(x => x.slice(8, -1)).join();
   const GUARDADOS = () => en('SGADD_RESUMENUI.almacen.leer().orden.map(function (x) { return x.id; }).join()');
   en('var CAPA196 = true; var SGADD_PBP = { activa: function () { return CAPA196; }, espacio: function () { return ""; }, pedir: function () { return new Promise(function () {}); }, montarPendientes: function () {}, onOffDe: function () { return null; } }; var PEDIR196 = simuladorPedirOnOff; simuladorPedirOnOff = function () { return null; }');
-  en('SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "equipo.pbp.clutch", ancho: 12 }, { id: "equipo.box.con-sin", ancho: 12 }, { id: "cruce", ancho: 12 }] })');
+  en('SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "equipo.pbp.clutch", ancho: 12 }, { id: "equipo.box.tiradores", ancho: 12 }, { id: "cruce", ancho: 12 }] })');
   const antes196 = GUARDADOS(), conCapa = PUESTOS();
   en('CAPA196 = false; SGADD_RESUMENUI.restablecer()');
   const sinCapa = PUESTOS();
   en('SGADD_RESUMENUI.mover("cruce", -1)');
   en('CAPA196 = true; SGADD_RESUMENUI.restablecer()');
-  check('tablero guardado con capa, sin capa y con capa: cada modo ve lo suyo', conCapa === 'equipo.pbp.clutch,cruce' && sinCapa === 'equipo.box.con-sin,cruce', [conCapa, sinCapa]);
+  check('tablero guardado con capa, sin capa y con capa: cada modo ve lo suyo', conCapa === 'equipo.pbp.clutch,cruce' && sinCapa === 'equipo.box.tiradores,cruce', [conCapa, sinCapa]);
   check('y lo que un modo no muestra no se pierde, ni reordenando sin la capa', GUARDADOS().split(',').sort().join() === antes196.split(',').sort().join() && /equipo\.pbp\.clutch/.test(PUESTOS()), GUARDADOS());
   en('SGADD_PBP = undefined; simuladorPedirOnOff = PEDIR196; SGADD_RESUMENUI.original(true); SGADD_RESUMENUI.restablecer()');
 }

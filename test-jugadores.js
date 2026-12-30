@@ -1208,8 +1208,8 @@ check('cada sección de la ficha apunta a un tab real de Jugadores',
 check('el log de partidos es una opción, destildada por defecto',
   FICHA.SECCIONES.some(x => x.id === 'partidos' && !x.pre),
   FICHA.SECCIONES.map(x => x.id).join(','));
-check('general, tiro, evolución, mapa y diagnóstico vienen tildadas; partidos y quintetos no', FICHA.SECCIONES.filter(x => ['partidos', 'quintetos', 'rotacion'].indexOf(x.id) === -1).every(x => x.pre)
-  && !FICHA.SECCIONES.find(x => x.id === 'quintetos').pre && !FICHA.SECCIONES.find(x => x.id === 'rotacion').pre);
+check('general, tiro, evolución, mapa y diagnóstico vienen tildadas; partidos y quintetos no', FICHA.SECCIONES.filter(x => ['partidos', 'quintetos'].indexOf(x.id) === -1).every(x => x.pre)
+  && !FICHA.SECCIONES.find(x => x.id === 'quintetos').pre);
 
 /* La evolución es la única con SUBSECCIONES: no es "sí o no" sino cuáles de
    las 14 métricas. Antes se exportaba solo la que estaba en pantalla y el DT
@@ -1579,6 +1579,19 @@ console.log('\n' + 'EL RANKING DEL PLANTEL' + '\n' + '─'.repeat(70));
   const st = J.jugadoresStatDe(h1.partidos, 'PTS');
   check('la banda de consistencia sale del historial continuo (con 1 partido de playoff no habría)', st && st.n === 4 && J.jugadoresStatDe(h0.partidos, 'PTS') === null);
   delete global.SGADD_APP;
+}
+
+/* Punto 196: una ruta vieja a «quintetos» sin la capa abre General con su botón activo. */
+{
+  const ini = jugJs.indexOf('function jugadoresFicha(');
+  const fin = jugJs.indexOf('\n}', ini) + 2;
+  let activo = null, pintada = null;
+  const tabs = [{ id: 'general', pregunta: 'g' }, { id: 'tiro', pregunta: 't' }];
+  const estado = { tab: 'quintetos' };
+  new Function('JUGADORES', 'jugadoresTabsVisibles', 'jugadoresTabDisponible', 'jugadoresHeader', 'SGADD_UI', 'escapeHtml', 'jugadoresTab',
+    jugJs.slice(ini, fin) + '\njugadoresFicha(null, {});')(estado, () => tabs, () => true, () => '', { tabs: (t, a) => { activo = a; return ''; } },
+    (x) => x, (i, j, id) => { pintada = id; return ''; });
+  check('ruta vieja a «quintetos» sin capa: General pintada y marcada', activo === 'general' && pintada === 'general' && estado.tab === 'general', [activo, pintada]);
 }
 
 console.log((fail === 0 ? '✓ TODO OK' : '✗ HAY FALLAS') + '   ' + ok + ' pasaron, ' + fail + ' fallaron');
