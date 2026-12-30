@@ -557,6 +557,36 @@ console.log('─'.repeat(70));
     !/dentro de su promedio/.test(vig) || /promedio previo \([^)]+ en \d+ partidos\)/.test(vig), vig);
 }
 
+/* Punto 196 · a un cliente el rival le llega sin jugadores: el plan sale de su fila de equipo. */
+{
+  const fila = { PTS: 60, PP: 12, RO: 8, T2C: 15, T2I: 30, T3C: 6, T3I: 20, AST: 14, TCC: 21 };
+  const lr = { fila: fila, factores: { 'RO%': 0.4 }, box: [], equipo: { clave: 'UNIVERSAL' } };
+  const lp = { fila: fila, factores: {}, box: [], equipo: { clave: 'ATENAS A' } };
+  const pl = P.planAjuste(lp, lr, {}, [], { liga: { jugadoresPorEquipo: 10 }, leer: () => ({ valor: 0.25, tipo: 0.25 }) });
+  const t = JSON.stringify(pl);
+  check('196: las cuatro directrices salen de la fila de equipo, sin nombres', pl.sinJugadores && ['perimetro', 'interior', 'generacion', 'segundas'].every(k => pl[k] && !pl[k].nombres.length) && /6 triples de 20/.test(t) && /15 de 30 dobles/.test(t) && /14 asistencias/.test(t), t);
+  check('196: no afirma «Ningún rival…» ni que falta una planilla', !/Ningún rival|Falta la planilla/.test(t) && pl.segundas && /40,0|40/.test(pl.segundas.texto), t);
+
+  /* La vara es la de los partidos PREVIOS (`base`), no la del tramo abierto. */
+  const idxCon = (v) => ({ liga: { jugadoresPorEquipo: 10 }, leer: () => (v === null ? null : { valor: v, tipo: v }) });
+  const con = (base, mas) => P.planAjuste(lp, Object.assign({}, lr, { fila: Object.assign({}, fila, mas) }), {}, [], idxCon(0.6), null, base);
+  const previo = con(idxCon(0.2));                                // 6/20 = 30 % contra 20 % previo (60 % en el tramo)
+  check('196: el habitual es el previo, no el del tramo', /contra 20,0 % habitual/.test(previo.perimetro.texto) && /mejor que lo suyo/.test(previo.perimetro.texto) && previo.perimetro.lectura === true, previo.perimetro);
+  check('196: dentro del umbral es «como acostumbra»; claramente abajo, «peor»', /Tiró como acostumbra:/.test(con(idxCon(0.31)).perimetro.texto)
+    && /Tiró peor de lo que acostumbra/.test(con(idxCon(0.4)).perimetro.texto) && con(idxCon(0.4)).perimetro.lectura === false);
+  const ro = (liga) => P.planAjuste(lp, lr, {}, [], idxCon(liga)).segundas.lectura;
+  check('196: el rebote ofensivo pide 3 puntos sobre la liga para ser directriz', ro(0.39) === false && ro(0.37) === true);
+  check('196: la referencia de liga del RO% sigue en el tramo', /contra 60,0 % de la liga/.test(previo.segundas.texto), previo.segundas);
+  [null, idxCon(null)].forEach((base) => {
+    const s = con(base);
+    check('196: sin habitual previo, solo el dato y sin lectura', ['perimetro', 'interior', 'generacion'].every(k => /Sin partidos previos contra los que medirlo/.test(s[k].texto)
+      && !/acostumbra|habitual/.test(s[k].texto) && s[k].lectura === false), s.perimetro);
+  });
+  /* Fase de un solo partido: el tramo abierto es la propia noche. */
+  const uno = P.planAjuste(lp, Object.assign({}, lr, { fila: Object.assign({}, fila, { T3C: 12, T3I: 20 }) }), {}, [], idxCon(0.6), null, null);
+  check('196: fase de un partido, 12/20 triples no es «como acostumbra»', /12 triples de 20/.test(uno.perimetro.texto) && !/acostumbra/.test(uno.perimetro.texto), uno.perimetro);
+}
+
 console.log('\n' + '═'.repeat(70));
 console.log((fail === 0 ? '✓ TODO OK' : '✗ HAY FALLAS') + '   ' + ok + ' pasaron, ' + fail + ' fallaron');
 process.exit(fail ? 1 : 0);

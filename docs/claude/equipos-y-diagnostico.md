@@ -702,3 +702,24 @@ Primera pestaña de la ficha de Equipos, a la izquierda de General; sin entrada 
 - **Títulos que llevan**: un solo mapa (`DESTINOS`, `destinoDe`, `SIN_DESTINO`) en el motor; la vista decide si hay enlace (`destinoVisible`: plan, pase, capa y rival). Navegan con `pushState` (`equiposSaltar`, sin tocar `equiposVerTab`) para que «Atrás» vuelva a Resumen.
 - **Barra**: período a la izquierda; Personalizar (o Listo) y «Exportar PDF» contra el margen derecho.
 - **En los tests** (`vm`), un `typeof SGADD_INFORME` evaluado antes de cargar el módulo queda `undefined` en esa función: el título de un widget propio no arma el catálogo.
+
+## 196. LAS CUENTAS DE BOX SCORE (2026-12-29)
+
+Assets en `?v=424`. Una categoría sin la capa veía huecos (Quintetos y Mapa de tiro con aviso, cinco widgets menos, dos secciones muertas en el PDF, Ciclos con error). `js/sgadd-box.js` (motor PURO) y `js/sgadd-boxui.js` (vista) los llenan con la planilla. `test-box.js` lo fija.
+
+**Reglas**
+- Quién ve qué lo decide `SGADD_PBP.activa()`. **Con la capa nada cambia** (hay test). La excepción: un partido sin play-by-play muestra las cards de box score en su lugar (`equiposRespaldoBox`).
+- Nunca se inventa reloj, zonas, tramos, parciales, quintetos ni minutos. No se nombra lo que la cuenta no tiene.
+- `origenDelMargen`: dobles + triples + libres = margen, exacto; volumen y acierto por punto medio. Pérdidas y rebote ofensivo explican el volumen y **no se suman**. Sin las columnas que cierran los puntos, `null`.
+- El +/- solo vale si Σ(+/-) = 5 × margen (±5) y no está todo en cero. En la temporada: por 40 minutos, fila atenuada con menos de 5 PJ, 100 min con o 60 sin, y nada con menos de 3 partidos válidos.
+- **A un cliente el servidor le recorta los jugadores rivales siempre** (`reglas.recortarLibro`): sin ellos (o sin minutos), `planAjuste` arma las cuatro directrices con la fila de EQUIPO del rival (triples, dobles, asistencias, rebote ofensivo; el habitual es el de los partidos PREVIOS y el RO% va contra la liga del tramo, con 3 puntos de piso para «mejor» o «peor»; sin partidos previos, solo el dato) y no nombra a nadie (**también con la capa**). El texto es «Este informe no incluye a los jugadores del rival», nunca «falta la planilla».
+- **Habilitada no es con datos:** `alcance.capas` declara `pbp` solo si existe el índice del paquete, propio o del torneo (`pbp.capasConDatos`, memo 5 min / 1 min). Con KV caído o lento (1,5 s) se conserva lo declarado. Los permisos de `/api/v1/pbp` no cambian.
+- **Un error de red nunca cae al modo box:** el respaldo del post-partido y el ciclo de box score salen solo con `SIN_DATOS` (o sin servidor); con 5xx o timeout va el error. En Ciclos, antes de la respuesta se muestra «cargando».
+- Ruido y muestra: verde o rojo recién con 5 puntos de diferencia y muestra suficiente (en un partido, 8 minutos); lo de poca muestra va plegado y en el papel no sale, con la línea que dice cuántos. La Diferencia de minutos pide 3 partidos de cada lado. Dato ausente es `null`, nunca cero ni derrota.
+
+**Dónde aparece**
+- Equipos: las solapas `pbp` y `pbp-tiro` se llaman **Rotación** y **Tiro** (mismos ids de ruta). Jugadores: **Rotación** (su con y sin); la de Mapa de tiro no se ofrece y la ruta vieja va a Tiro.
+- Post-partido: «De dónde salió la diferencia», «Con quién se ganó y con quién se perdió» y la quinta directriz «Cuidado de la pelota». Reemplaza a `avisoSinCapa` (punto 143).
+- Resumen → Personalizar: grupo «Rotación y tiro» (`equipo.box.*`). Informe PDF: secciones «Rotación» y «Tiro» y sus atajos.
+- Ciclos sin paquete y sin la capa: resultados, ratings contra la temporada, 4 factores, margen y con y sin. Se calcula sobre la **temporada**, no sobre la fase abierta. No se sella ni se publica.
+- Fase que el equipo no jugó: «No jugó esta fase» y el botón al tramo donde sí.

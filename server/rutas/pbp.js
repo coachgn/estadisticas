@@ -135,6 +135,52 @@ function sinCiclos(paq) {
   return out;
 }
 
+/* HABILITADA NO ES CON DATOS (punto 196). El catálogo puede declarar la capa
+   en una categoría que todavía no tiene ningún paquete subido: el panel le
+   ofrecería las pestañas del play-by-play vacías en vez de las de box score.
+   Por eso `alcance.capas` solo declara `pbp` si existe el índice. Los
+   permisos de /api/v1/pbp NO cambian con esto.
+
+   Ante una falla se CONSERVA lo declarado: nunca sacarle la capa a quien la
+   tiene porque KV no contestó. Y el memo es corto para «no hay», así la
+   primera subida se ve enseguida. */
+const MEMO_HAY = 5 * 60 * 1000, MEMO_NO = 60 * 1000, ESPERA = 1500;
+const memo = new WeakMap();   // por almacén: cada entorno (y cada test) el suyo
+
+async function hayIndice(almacen, claves) {
+  let m = memo.get(almacen);
+  if (!m) memo.set(almacen, m = new Map());
+  const k = claves.join(' ');
+  const previo = m.get(k);
+  if (previo && previo.vence > Date.now()) return previo.hay;
+  let reloj;
+  try {
+    const leer = (async () => {
+      for (const clave of claves) {
+        const r = await almacen.leerCampos(clave, [CAMPO_INDICE]);
+        if (r && r[CAMPO_INDICE]) return true;
+      }
+      return false;
+    })();
+    const hay = await Promise.race([leer, new Promise((_, no) => { reloj = setTimeout(() => no(new Error('KV lento')), ESPERA); })]);
+    m.set(k, { hay: hay, vence: Date.now() + (hay ? MEMO_HAY : MEMO_NO) });
+    return hay;
+  } finally { clearTimeout(reloj); }
+}
+
+/** Las capas declaradas, sin `pbp` si no tiene ni un paquete (propio o el del torneo). */
+async function capasConDatos(declaradas, cascadaCatalogo, clubId, slug, deps) {
+  const capas = declaradas || [];
+  if (capas.indexOf(CAPA) === -1) return capas;
+  const almacen = (deps && deps.kv) || kv;
+  try {
+    if (!almacen.configurado()) return capas;
+    const c = claveDeDatos(cascadaCatalogo, clubId, slug);
+    const hay = await hayIndice(almacen, typeof c === 'string' ? [c] : [c.propia, c.torneo]);
+    return hay ? capas : capas.filter(x => x !== CAPA);
+  } catch (e) { return capas; }
+}
+
 async function manejarPbp(peticion, deps) {
   const ctx = await resolver(peticion, deps);
   if (ctx.error) return ctx.error;
@@ -172,4 +218,4 @@ async function manejarPbp(peticion, deps) {
   };
 }
 
-module.exports = { manejarPbp, sinCiclos, claveKV, claveDeDatos, campoDeEquipo, CAMPO_INDICE, PREFIJO, CAPA };
+module.exports = { manejarPbp, capasConDatos, sinCiclos, claveKV, claveDeDatos, campoDeEquipo, CAMPO_INDICE, PREFIJO, CAPA };

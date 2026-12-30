@@ -40,6 +40,8 @@ const SGADD_FICHA = (function () {
      LA ESTRUCTURA · secciones (pestañas) y sus sub-cards
      --------------------------------------------------------------------- */
   const pbpActiva = () => typeof SGADD_PBP !== 'undefined' && !!SGADD_PBP.activa && !!SGADD_PBP.activa();
+  /** Lo que esta categoría puede imprimir: ni opciones muertas ni repetidas. */
+  const vale = (x) => (pbpActiva() ? !x.soloBox : !x.soloPbp);
   function tabDe(id) {
     const t = (typeof JUGADORES_TABS !== 'undefined' ? JUGADORES_TABS : []).find(x => x.id === id);
     return t || { id: id, label: id, pregunta: '' };
@@ -84,6 +86,10 @@ const SGADD_FICHA = (function () {
          papel (en pantalla muestran el aviso). El mapa salió de Tiro. */
       sec('quintetos', { pre: false, soloPbp: true, subs: [
         { id: 'quintetos.jugador', label: 'Sus quintetos, tríos, dúos y On/Off', pbp: true },
+      ] }),
+      /* Sin la capa, su lugar lo toma la rotación de box score (punto 196). */
+      sec('rotacion', { tab: 'quintetos', label: 'Rotación', pregunta: '¿Cómo le va al equipo con él y sin él?', pre: false, soloBox: true, subs: [
+        { id: 'quintetos.box', label: 'Con él y sin él · minutos en ganados y perdidos' },
       ] }),
       sec('mapa', { pre: true, soloPbp: true, subs: [
         { id: 'mapa.zonas', label: 'Mapa de tiro y diagnóstico · play-by-play', pbp: true },
@@ -213,7 +219,7 @@ const SGADD_FICHA = (function () {
         ${jugadoresHeader(idx, j)}
         ${j.__califica ? '' : `<p class="ficha-aviso">~ ${esc(JUGADORES_MOTIVO_SIN_RESPALDO)}</p>`}
       </section>`);
-    est.filter(x => seccionEntra(x, sel) && (!x.soloPbp || pbpActiva()) && jugadoresTabDisponible(idx, j, x.tab)).forEach((x) => {
+    est.filter(x => seccionEntra(x, sel) && vale(x) && jugadoresTabDisponible(idx, j, x.tab)).forEach((x) => {
       /* La evolución no usa el tab entero: un gráfico por métrica elegida. */
       const cuerpo = x.metricas
         ? charts(() => JUGADORES_METRICAS_EVOLUCION.filter(m => sel.metricas[m.id])
@@ -267,7 +273,7 @@ const SGADD_FICHA = (function () {
   function arbolHtml(sel, disponible, estArbol) {
     const est = estArbol || estructura();
     const pbp = pbpActiva();
-    return est.map((x) => {
+    return est.filter(vale).map((x) => {
       const hay = disponible ? disponible(x) : true;
       const fila = `<label class="flex items-center gap-2.5 py-1.5 rounded px-2 -mx-2 transition-all duration-200 ${hay ? 'cursor-pointer hover:bg-surface2' : 'opacity-40'}">
           <input type="checkbox" data-sec="${esc(x.id)}" ${sel.secciones[x.id] && hay ? 'checked' : ''} ${hay ? '' : 'disabled'}
@@ -452,7 +458,7 @@ const SGADD_FICHA = (function () {
       acciones += boton('Atrás', 'SGADD_FICHA.pasoPack(1)') + boton('Siguiente', 'SGADD_FICHA.pasoPack(3)', true);
     } else {
       const n = lista.filter(j => pack.elegidos[jugadoresSlug(j)]).length;
-      const secs = estructuraPack().concat(estructura()).filter(x => seccionEntra(x, elegidas())).map(x => x.label);
+      const secs = estructuraPack().concat(estructura()).filter(x => vale(x) && seccionEntra(x, elegidas())).map(x => x.label);
       cuerpo = pasos + `<p class="text-sm text-white mb-1" data-pack-resumen="1">${n} jugador${n === 1 ? '' : 'es'} · ${secs.length ? esc(secs.join(', ')) : 'ninguna card'}</p>
         <p class="text-[11px] text-muted">Un solo PDF: cada jugador arranca en una hoja nueva, en orden de minutos. Lo que un jugador no tiene se saltea, sin dejar huecos.</p>
         ${n && secs.length ? '' : '<p class="text-[11px] text-yellow-400 mt-2">Elegí al menos un jugador y una card.</p>'}`;

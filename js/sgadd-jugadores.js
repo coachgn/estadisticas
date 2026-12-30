@@ -2835,6 +2835,8 @@ function jugadoresGrilla(idx) {
 
 function jugadoresFicha(idx, j) {
   const visibles = jugadoresTabsVisibles();
+  /* Un link viejo a «Mapa de tiro» cae en Tiro, no en General. */
+  if (JUGADORES.tab === 'mapa' && !visibles.some(t => t.id === 'mapa')) JUGADORES.tab = 'tiro';
   const tabs = visibles.map(t => ({ id: t.id, label: t.label, disponible: jugadoresTabDisponible(idx, j, t.id) }));
   const actual = visibles.find(t => t.id === JUGADORES.tab) || visibles[0];
   return [
@@ -2861,10 +2863,14 @@ function jugadoresConclusiones(idx, j) {
     ranura: pbp ? SGADD_PBP.espacioConclusiones(j['EQUIPO'], j['NOMBRES']) : '' });
 }
 
-/** Las pestañas de la ficha: la de Rendimiento solo con la capa `pbp`. */
+/** Las pestañas de la ficha: la de Rendimiento solo con la capa `pbp`. Sin
+    ella, Quintetos es «Rotación» (punto 196) y Mapa de tiro no está: lo que
+    habría ahí ya lo dice la solapa Tiro. */
 function jugadoresTabsVisibles() {
   const pbp = typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa && SGADD_PBP.activa();
-  return JUGADORES_TABS.filter(t => !t.pbp || pbp);
+  if (pbp) return JUGADORES_TABS.slice();
+  return JUGADORES_TABS.filter(t => !t.pbp && t.id !== 'mapa').map(t => t.id !== 'quintetos' ? t
+    : Object.assign({}, t, { label: 'Rotación', pregunta: '¿Cómo le va al equipo con él y sin él?' }));
 }
 
 function jugadoresTabDisponible(idx, j, id) {
@@ -2938,7 +2944,7 @@ function jugadoresTab(idx, j, id) {
     case 'rendimiento': return jugadoresTabRendimiento(j);
     case 'evolucion': return jugadoresTabEvolucion(idx, j);
     case 'partidos':  return jugadoresTabPartidos(idx, j);
-    case 'quintetos': return jugadoresTabQuintetos(j);
+    case 'quintetos': return jugadoresTabQuintetos(j, idx);
     case 'mapa':      return jugadoresBloqueMapaPbp(j);
     case 'diagnostico': return jugadoresConclusiones(idx, j);
     default:          return '';
@@ -3555,7 +3561,7 @@ function jugadoresTabRendimiento(j) {
    reusa este tab y no espera a un pedido que puede no haber vuelto. */
 function jugadoresBloqueMapaPbp(j) {
   if (typeof SGADD_PBP === 'undefined' || !j) return '';
-  if (!SGADD_PBP.activa()) return SGADD_PBP.avisoSinCapa ? SGADD_PBP.avisoSinCapa('Mapa de tiro') : '';
+  if (!SGADD_PBP.activa()) return '';
   return `
     <div class="rend-card no-imprimir mapa-pbp-jugador" data-subcard-de="mapa.zonas mapa.reloj mapa.reloj-tramos mapa.reloj-franjas">
       <h5 class="rend-card-t">Mapa de tiro y diagnóstico individual · play-by-play</h5>
@@ -3565,9 +3571,9 @@ function jugadoresBloqueMapaPbp(j) {
 
 /* La solapa QUINTETOS del jugador (2026-10-26): las alineaciones de su
    equipo en las que está él y su On/Off, del mismo paquete. */
-function jugadoresTabQuintetos(j) {
+function jugadoresTabQuintetos(j, idx) {
   if (typeof SGADD_PBP === 'undefined' || !j) return '';
-  if (!SGADD_PBP.activa()) return SGADD_PBP.avisoSinCapa ? SGADD_PBP.avisoSinCapa('Quintetos') : '';
+  if (!SGADD_PBP.activa()) return typeof SGADD_BOXUI !== 'undefined' && idx ? SGADD_BOXUI.rotacionJugador(idx, j) : '';
   return SGADD_PBP.espacioQuintetosJugador(j['NOMBRES'], j['EQUIPO']);
 }
 

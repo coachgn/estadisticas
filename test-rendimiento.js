@@ -113,7 +113,7 @@ const jug = fs.readFileSync('./js/sgadd-jugadores.js', 'utf8');
 const pbp = fs.readFileSync('./js/sgadd-pbp.js', 'utf8');
 const idx = fs.readFileSync('./index.html', 'utf8');
 check('la pestaña Rendimiento se declara con pbp: true', /id: 'rendimiento',[^\n]*pbp: true/.test(jug));
-check('la ficha filtra las pestañas por la capa', /function jugadoresTabsVisibles\(\)[\s\S]{0,200}!t\.pbp \|\| pbp/.test(jug) && /jugadoresTabsVisibles\(\)/.test(jug.slice(jug.indexOf('function jugadoresFicha'))));
+check('la ficha filtra las pestañas por la capa', /function jugadoresTabsVisibles\(\)[\s\S]{0,260}!t\.pbp && t\.id !== 'mapa'/.test(jug) && /jugadoresTabsVisibles\(\)/.test(jug.slice(jug.indexOf('function jugadoresFicha'))));
 check('el tab pinta el lugar de montaje del play-by-play', /espacioRendimiento\(j\['NOMBRES'\], j\['EQUIPO'\]\)/.test(jug));
 check('sgadd-pbp monta la card con SGADD_RENDIMIENTO', /data-pbp-rendimiento/.test(pbp) && /SGADD_RENDIMIENTO\.html\(paq, nombreRendimiento\)/.test(pbp));
 check('el script se carga después de sgadd-pbp.js', idx.indexOf('sgadd-rendimiento.js') > idx.indexOf('sgadd-pbp.js'));

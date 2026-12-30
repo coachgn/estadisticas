@@ -29,7 +29,7 @@ const declarados = est.reduce((a, x) => a.concat(x.subs.map(y => y.id)), []);
 /* Desde el punto 195 marcan también los módulos que arman un bloque propio
    adentro de una pestaña (diagnóstico, unidades, desvío, resumen). */
 const ARCHIVOS = ['js/sgadd-equipos.js', 'js/sgadd-pbp.js', 'js/sgadd-informe.js', 'js/sgadd-conclusiones.js',
-  'js/sgadd-unidades.js', 'js/sgadd-resumenui.js', 'js/sgadd-forma.js'];
+  'js/sgadd-unidades.js', 'js/sgadd-resumenui.js', 'js/sgadd-forma.js', 'js/sgadd-boxui.js'];
 const fuente = ARCHIVOS.map(f => fs.readFileSync(f, 'utf8')).join('\n');
 
 seccion('1 · La estructura sale del código de la vista');
@@ -182,7 +182,7 @@ seccion('5 · El modal y la impresión');
     /data-sec="x"/.test(arbol) && /data-sub="x\.a"[^>]*checked/.test(arbol) && !/data-sub="x\.b"[^>]*checked/.test(arbol)
     && /inf-abrir/.test(arbol) && /disabled/.test(arbol) && /sin &lt;la capa&gt;/.test(arbol) && !/<la capa>/.test(arbol));
   check('la casilla de sección tiene tercer estado', /indeterminate/.test(IN));
-  check('y ofrece los atajos', /ATAJOS\.map\(a => `<button type="button"[^`]*onclick="SGADD_INFORME\.atajo\('\$\{a\.id\}'\)"/.test(IN));
+  check('y ofrece los atajos', /atajosVisibles\(\)\.map\(a => `<button type="button"[^`]*onclick="SGADD_INFORME\.atajo\('\$\{a\.id\}'\)"/.test(IN));
   const marca = (id, texto) => ({ getAttribute: () => id, textContent: texto, querySelector: () => null, querySelectorAll: () => [] });
   const vac = I.vaciosDe({ querySelectorAll: () => [marca('x.a', 'Tiene dato')] }, e3);
   check('lo que este equipo no tiene se deshabilita con su motivo', !vac['x.a'] && vac['x.b'] === 'sin datos de este equipo', vac);
@@ -322,6 +322,22 @@ seccion('11 · Lo deshabilitado no va, «Preparando…» y la matriz al final (p
   check('el aviso se ve hasta que abre la impresión', /aviso\(true\);/.test(IN) && IN.indexOf('aviso(false);\n      window.print()') !== IN.indexOf('window.print()') && /aviso\(false\);\s*window\.print\(\);/.test(IN));
   check('«Insight clave» sin patrón se deshabilita con su motivo', /m\.insight = m\['equipo\.personalidad\.insight'\] = MOTIVO_SIN_PATRON/.test(IN));
   check('en papel la matriz va al final del Diagnóstico', /card\.insertBefore\(matriz, card\.querySelector\(':scope > details'\)\)/.test(IN));
+}
+
+/* Punto 196 · el informe de una cuenta sin la capa. */
+{
+  const antes = global.SGADD_PBP;
+  let capa = true;
+  global.SGADD_PBP = { activa: () => capa };
+  const ids = () => I.estructuraVisible().map(x => x.id);
+  check('CON la capa: Quintetos y Mapa de tiro, y ninguna de box score', ids().indexOf('pbp') !== -1 && ids().indexOf('rotacion') === -1 && ids().indexOf('tiro') === -1, ids());
+  const subsCapa = I.estructuraVisible().find(x => x.id === 'diagnostico').subs.length;
+  capa = false;
+  check('SIN la capa: Rotación y Tiro en su lugar', ids().indexOf('rotacion') !== -1 && ids().indexOf('tiro') !== -1 && ids().indexOf('pbp') === -1 && ids().indexOf('pbp-tiro') === -1, ids());
+  const diag = I.estructuraVisible().find(x => x.id === 'diagnostico').subs;
+  check('y las piezas de la capa del Diagnóstico no se listan', diag.length === subsCapa - 3 && diag.every(s => !s.pbp), diag.length);
+  check('los atajos son «Solo Tiro» y «Solo Rotación»', Object.values(I.atajosVisibles()).length > 0 && /Solo Tiro/.test(JSON.stringify(I.atajosVisibles())) && /Solo Rotación/.test(JSON.stringify(I.atajosVisibles())), I.atajosVisibles());
+  global.SGADD_PBP = antes;
 }
 
 console.log('\n' + (mal ? '✗ HAY FALLAS   ' : '✓ TODO OK   ') + ok + ' pasaron, ' + mal + ' fallaron');

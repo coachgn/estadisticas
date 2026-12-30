@@ -582,12 +582,14 @@ const SGADD_RESUMEN = (function () {
   /* Sub-cards que se calculan contra la temporada (la forma contra lo
      proyectado, el diagnóstico): con 4 partidos no dicen nada. */
   const DE_TEMPORADA = ['equipo.general.termometro', 'equipo.condicion.desvio-condicion', 'equipo.condicion.desvio-calendario',
-    'equipo.partidos.tabla'].concat(PIEZAS_DIAGNOSTICO);
+    'equipo.partidos.tabla',
+    /* Con y sin y los minutos piden muestra (punto 196): con cuatro partidos no dicen nada. */
+    'equipo.box.con-sin', 'equipo.box.minutos'].concat(PIEZAS_DIAGNOSTICO);
   /* Del play-by-play, solo las que se sostienen solas al podar el resto. Las
      rotaciones no: sus controles viven en el bloque de quintetos. */
   const PBP_SUELTAS = ['equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas', 'equipo.pbp.clutch',
     'equipo.tiro.mapa-zonas', 'equipo.tiro.mapa-diagnostico'];
-  const ANCHAS = ['equipo.general.termometro', 'equipo.plantel.tabla', 'equipo.partidos.tabla',
+  const ANCHAS = ['equipo.box.con-sin', 'equipo.box.tiradores', 'equipo.general.termometro', 'equipo.plantel.tabla', 'equipo.partidos.tabla',
     'equipo.pbp.quintetos-destacados', 'equipo.pbp.quintetos-todas', 'equipo.tiro.mapa-zonas',
     'equipo.diagnostico.encabezado', 'equipo.diagnostico.dimensiones', 'equipo.diagnostico.proyeccion',
     'equipo.diagnostico.matriz', 'equipo.diagnostico.momentos', 'equipo.diagnostico.tipos', 'equipo.diagnostico.prescripciones'];
@@ -606,6 +608,12 @@ const SGADD_RESUMEN = (function () {
       if (PBP_SUELTAS.indexOf(x.id) !== -1) sueltas.push(item(x.id, x.label, tab, true));
     }));
     out.push({ grupo: 'pbp', label: 'Play-by-play', items: sueltas });
+    /* Sin la capa toman su lugar (punto 196): quién ofrece cada grupo lo decide la vista. */
+    const box = [];
+    ['rotacion', 'tiro'].forEach(id => sec(id).subs.forEach((x) => {
+      box.push(Object.assign(item(x.id, x.label, id === 'tiro' ? 'pbp-tiro' : 'pbp'), { box: true }));
+    }));
+    out.push({ grupo: 'box', label: 'Rotación y tiro', items: box });
     return out.filter(g => g.items.length);
   }
 

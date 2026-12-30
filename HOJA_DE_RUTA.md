@@ -106,11 +106,10 @@ El backend ya existe: login, permisos, catálogo en KV y predicciones congeladas
 |---|---|---|
 | 1 | **Baches y ráfagas** (punto 194) | Post-partido, publicado el 2026-12-29. Informe de ciclo, en curso |
 | 2 | **RESUMEN del equipo** e informe PDF a elección (puntos 131 y 195) | Publicado el 2026-12-29 |
-| 3 | **Tabla de fuerza real**: el orden ajustado por rivales, al lado de la tabla de posiciones | Pendiente |
-| 4 | **Etapas por DT**: antes y después de un cambio de entrenador | Pendiente. El dato viene en las ligas con ingesta |
-| 5 | **Contexto cargado a mano**: motivo, fecha y link de una baja; ley del ex; antes y después de un fichaje | Pendiente |
-| 6 | **Encargos y libreta del scout** | Pendiente. Hoy Fichajes es de administración |
-| 7 | **Adaptabilidad jugador-equipo** | Después del 6. Sin porcentaje de compatibilidad hasta validarlo |
+| 3 | **Etapas por DT**: antes y después de un cambio de entrenador | Pendiente. El dato viene en las ligas con ingesta |
+| 4 | **Contexto cargado a mano**: motivo, fecha y link de una baja; ley del ex; antes y después de un fichaje | Pendiente |
+| 5 | **Encargos y libreta del scout** | Pendiente. Hoy Fichajes es de administración |
+| 6 | **Adaptabilidad jugador-equipo** | Después del 5. Sin porcentaje de compatibilidad hasta validarlo |
 
-**Medido y descartado por ahora:** el cansancio en el Simulador (días seguidos: 0,4 ± 1,9 puntos). **Bloqueado:** perfil
+**Medido y descartado por ahora:** la tabla de fuerza real (el orden ajustado por rivales al lado de la de posiciones): no paga lo que cuesta (904 partidos: +2,4 puntos de acierto sobre la tabla, IC −0,2 a +5,0); el cansancio en el Simulador (días seguidos: 0,4 ± 1,9 puntos). **Bloqueado:** perfil
 de árbitros, la fuente no los publica. **Postergado:** motor automático de noticias, por mantenimiento y permisos.

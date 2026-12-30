@@ -832,6 +832,13 @@ console.log('\nCSP de index.html');
   check('y apunta al archivo publicado en npm, no al minificado del CDN', html.indexOf('chart.umd.min.js') === -1);
 }
 
+/* Punto 196 · las cuentas de box score. */
+{
+  const pos = (n) => html.search(new RegExp('<script src="js/' + n + '\\.js\\?v='));
+  check('sgadd-box y sgadd-boxui van en el arranque, después del Resumen', pos('sgadd-box') > pos('sgadd-resumen') && pos('sgadd-boxui') > pos('sgadd-box'));
+  check('y cargan como módulos', typeof require('./js/sgadd-box.js').cicloBox === 'function' && typeof require('./js/sgadd-boxui.js').ciclo === 'function');
+}
+
 console.log((fail === 0 ? '✓ TODO OK' : '✗ HAY FALLAS') + '   ' + ok + ' pasaron, ' + fail + ' fallaron');
   process.exit(fail ? 1 : 0);
 })();

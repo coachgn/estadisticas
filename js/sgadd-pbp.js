@@ -4207,13 +4207,6 @@ const SGADD_PBP = (function () {
     </div>`;
   }
 
-  /** Quintetos y Mapa de tiro SIN la capa de play-by-play (2026-10-26): la
-      solapa se ve igual y dice qué le falta, en vez de desaparecer. */
-  function avisoSinCapa(que) {
-    return `<div class="rend-raiz"><div class="rend-alerta rend-t-info" role="note" data-pbp-sin-capa="1"><b><span aria-hidden="true">◆</span> ${esc(que)}</b>
-      <span>Sale del play-by-play oficial. Esta categoría todavía no tiene cargado ese análisis: aparece acá apenas se habilite.</span></div></div>`;
-  }
-
   /* ------------------------------------------------------------------ vivo */
 
   function destino() {
@@ -4366,10 +4359,23 @@ const SGADD_PBP = (function () {
             : tipo === 'rotaciones' ? rotacionesCard(paq)
             : tipo === 'mapa' ? mapaCard(paq, { propio: paqPropio, fijo: contexto === 'scouting', identidad: leerIdentidad(nodo) }) : html(paq, { contexto: contexto, equipo: nodo.getAttribute('data-pbp-equipo') || '' });
           /* Post-partido sin datos del play-by-play: la sección no se muestra (v331). */
-          if (/^partido-/.test(tipo || '') && sinDatosPartido(nodo)) { quitarSeccionPartido(nodo, tipo); return; }
+          if (/^partido-/.test(tipo || '') && sinDatosPartido(nodo)) {
+            const vivo = nodo.isConnected;
+            quitarSeccionPartido(nodo, tipo);
+            if (vivo && !pp && typeof equiposRespaldoBox === 'function') equiposRespaldoBox();
+            return;
+          }
           activar(nodo, paq);
         }).catch((e) => {
-          if (/^partido-/.test(tipo || '')) { quitarSeccionPartido(nodo, tipo); return; }
+          if (/^partido-/.test(tipo || '')) {
+            /* El respaldo es para «no hay paquete»: con un 5xx o sin red el
+               paquete puede estar, y mostrar el de box score sería mentir. El
+               nodo se mira ANTES de sacarlo: si ya no estaba, es otro partido. */
+            const vivo = nodo.isConnected;
+            quitarSeccionPartido(nodo, tipo);
+            if (vivo && e && e.codigo === 'SIN_DATOS' && typeof equiposRespaldoBox === 'function') equiposRespaldoBox();
+            return;
+          }
           if (!nodo.isConnected) return;
           if (nombreTramos || tipo === 'conclusiones' || tipo === 'rival-frias' || tipo === 'rival-foda' || tipo === 'rival-cuartos') { nodo.innerHTML = ''; return; }
           nodo.innerHTML = vacio(esc(e && e.message ? e.message : 'No se pudo cargar el análisis.'));
@@ -4568,7 +4574,7 @@ const SGADD_PBP = (function () {
     CAPA, NOMBRES_ZONA, FAMILIAS, ZONAS, GEOMETRIA, MIN_LIGA_HEX,
     html, mapaCard, jugador, jugadorVista, paqFiltrado, partidosDelFiltro, filtroJugador, barraFiltroJugador, VENTANAS_JUGADOR, mapa, capaTiros, bloqueSecciones, tieneSecciones, geometriaZonas, zonaGeometrica,
     rotacionesCard, diagnosticoZonas, diagnosticoJugador, cruceZonas, diagnosticoRival, rivalFriasHtml, espacioRival, fodaPbp, cuartosPatrones, juegoPorCuartoHtml, cuartosCruzadoHtml, espacioCuartos, marcasDiagnostico, lecturaTactica, colorDelta, varaHex,
-    activa, espacio, espacioJugador, espacioQuintetosJugador, quintetosJugador, onOffDe, avisoSinCapa, espacioRendimiento, espacioConclusiones, montarPendientes, activar, apellido, pedir, _cache: cache,
+    activa, espacio, espacioJugador, espacioQuintetosJugador, quintetosJugador, onOffDe, espacioRendimiento, espacioConclusiones, montarPendientes, activar, apellido, pedir, _cache: cache,
     partidoDe, mapaPartido, momentumPartido, quintetosPartido, espacioPartido, MIN_TIROS_DIAGNOSTICO,
     quiebres, quiebresHtml, bachesDe, bachesHtml, parcialesDeBaches, clavesDeParciales, causasDe, quintetoNuestro, ordenTramos, anotadoresEn, rotacionesDe, rotacionesPartido, cierreDelSet, cierreHtml, pinturaRival, pinturaHtml, lecturaPartido, planRelojHtml, canchaEnVentana, periodoDeT,
     relojTabla, relojIdentidad, relojPerfilJugador, relojEquipo, relojJugador, relojPartido, relojReparto, FRANJAS_RELOJ,

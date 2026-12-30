@@ -216,8 +216,11 @@ const pedido = (tok, params, query, body) => ({ headers: tok ? { authorization: 
   check('ni un sheetId en el catálogo', JSON.stringify(cat.body).indexOf(ID_LNB) === -1);
   check('el cliente Boca no aparece', !cat.body.clubes.some(c => c.id === 'boca'));
 
+  /* La capa se declara solo si hay paquete (punto 196). */
+  MEM.hashes['sgadd:pbp:lnb:lnb-unica'] = { __indice: '{}' };
   const rqEq = await conGuard('/api/v1/equipos/lnb', { clubId: 'lnb' }, { categoria: 'lnb-unica' });
   const datos = await H.manejarEquipos(rqEq, deps);
+  delete MEM.hashes['sgadd:pbp:lnb:lnb-unica'];
   check('el libro sale', datos.status === 200, datos.body);
   check('con plan PLATA y la capa pbp', datos.body.alcance.plan === 'PLATA' && datos.body.alcance.capas.indexOf('pbp') !== -1);
   check('y la marca del pase', datos.body.alcance.cortesia && datos.body.alcance.cortesia.id === id);

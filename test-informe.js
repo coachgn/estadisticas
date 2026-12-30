@@ -12,7 +12,8 @@ I.SECCIONES.forEach(s => console.log('  ' + (s.pre ? '[x]' : '[ ]') + ' ' + s.la
 console.log('\nVERIFICACIONES');
 console.log('─'.repeat(70));
 /* Desde el punto 195 son 14 (suman Resumen y Diagnóstico) y cada una con sus sub-cards (test-equipo-pdf.js). */
-check('hay 14 secciones seleccionables', I.SECCIONES.length === 14, String(I.SECCIONES.length));
+/* 16 con Rotación y Tiro, las que reemplazan a las del play-by-play sin la capa (punto 196). */
+check('hay 16 secciones declaradas y 14 a la vista', I.SECCIONES.length === 16 && I.estructuraVisible().length === 14, String(I.SECCIONES.length));
 check('las claves para scouting vienen premarcadas',
   ['ficha', 'insight', 'personalidad', '4factores'].every(id => I.SECCIONES.find(s => s.id === id).pre));
 check('las secundarias vienen desmarcadas',

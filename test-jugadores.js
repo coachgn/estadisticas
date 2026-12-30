@@ -1208,8 +1208,8 @@ check('cada sección de la ficha apunta a un tab real de Jugadores',
 check('el log de partidos es una opción, destildada por defecto',
   FICHA.SECCIONES.some(x => x.id === 'partidos' && !x.pre),
   FICHA.SECCIONES.map(x => x.id).join(','));
-check('general, tiro, evolución, mapa y diagnóstico vienen tildadas; partidos y quintetos no', FICHA.SECCIONES.filter(x => x.id !== 'partidos' && x.id !== 'quintetos').every(x => x.pre)
-  && !FICHA.SECCIONES.find(x => x.id === 'quintetos').pre);
+check('general, tiro, evolución, mapa y diagnóstico vienen tildadas; partidos y quintetos no', FICHA.SECCIONES.filter(x => ['partidos', 'quintetos', 'rotacion'].indexOf(x.id) === -1).every(x => x.pre)
+  && !FICHA.SECCIONES.find(x => x.id === 'quintetos').pre && !FICHA.SECCIONES.find(x => x.id === 'rotacion').pre);
 
 /* La evolución es la única con SUBSECCIONES: no es "sí o no" sino cuáles de
    las 14 métricas. Antes se exportaba solo la que estaba en pantalla y el DT

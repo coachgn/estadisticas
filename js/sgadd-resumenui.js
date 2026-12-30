@@ -517,8 +517,9 @@ const SGADD_RESUMENUI = (function () {
     }
     if (d.seccion === 'fixture') return M.agendaEstado !== 'sin' && entra('fixture') ? { seccion: d.seccion, rotulo: 'Fixture' } : null;
     const marca = d.sub || (d.tab === 'diagnostico' ? 'equipo.diagnostico.sostener' : id);
-    if (!permitido(M, { id: marca, tab: d.tab, pbp: /^pbp/.test(d.tab), temporada: R.DE_TEMPORADA.indexOf(marca) !== -1 })) return null;
-    const t = (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []).filter(x => x.id === d.tab)[0];
+    const box = /^equipo\.box\./.test(marca);
+    if (!permitido(M, { id: marca, tab: d.tab, pbp: !box && /^pbp/.test(d.tab), box: box, temporada: R.DE_TEMPORADA.indexOf(marca) !== -1 })) return null;
+    const t = pestanas().filter(x => x.id === d.tab)[0];
     return t ? { tab: d.tab, sub: d.sub, rotulo: t.label } : null;
   }
 
@@ -1260,12 +1261,16 @@ const SGADD_RESUMENUI = (function () {
 
   const tableroActual = () => almacen.leer() || R.tableroInicial(estado.movil);
 
+  /* Las pestañas como se ven: sin la capa, dos cambian de nombre (punto 196). */
+  const pestanas = () => (typeof equiposTabsOfrecidas === 'function') ? equiposTabsOfrecidas()
+    : (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []);
+
   /* Los nombres salen de la estructura del informe: es la lista de las cards
      de Equipos, y una segunda copia se desactualiza sola. */
   function catalogo() {
     const est = (typeof SGADD_INFORME !== 'undefined' && SGADD_INFORME.estructura) ? SGADD_INFORME.estructura() : [];
     const rotulo = (tab) => {
-      const t = (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []).filter(x => x.id === tab)[0];
+      const t = pestanas().filter(x => x.id === tab)[0];
       return t ? t.label : '';
     };
     return [{ grupo: 'resumen', label: 'Resumen', items: R.WIDGETS }].concat(R.catalogo(est, rotulo));
@@ -1275,6 +1280,7 @@ const SGADD_RESUMENUI = (function () {
   function permitido(M, item) {
     if (!item.tab) return true;
     if (item.pbp) return !M.pase && hayPbp();
+    if (item.box && (M.pase || hayPbp())) return false;
     /* El pase no ve nada proyectado. */
     if (M.pase && item.temporada && item.id !== 'equipo.partidos.tabla') return false;
     return typeof equiposTabDisponible !== 'function' || !!equiposTabDisponible(M.idx, M.e, item.tab);

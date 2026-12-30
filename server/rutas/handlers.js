@@ -32,6 +32,7 @@ const sheets = require('../lib/google-sheets.js');
 const etiquetas = require('../lib/etiquetas.js');
 const MULTI = require('../lib/multilibro.js');
 const PADRON_J = require('../lib/padron-j.js');
+const PBP = require('./pbp.js');
 const AUTH = require('../lib/compartido/sgadd-auth.js');
 const NUCLEO = require('../lib/compartido/sgadd-core.js');
 
@@ -331,6 +332,9 @@ async function manejarEquipos(peticion, deps) {
   /* Los dorsales (2026-10-08): la misma lectura, la misma clave. */
   const pDorsales = pPadronJ.then(v => PADRON_J.dorsalesDelPadron(v));
 
+  /* La capa cuenta solo si hay paquetes (`capasConDatos`), en paralelo con el libro. */
+  const pCapas = PBP.capasConDatos(cat.laboratorio, cascada.catalogo, cat.clubId, cat.slug, deps);
+
   let libro;
   try {
     libro = await sheets.obtenerLibro(cat.sheetId, deps);
@@ -421,7 +425,7 @@ async function manejarEquipos(peticion, deps) {
         /* LAS CAPAS DE LABORATORIO de la categoría (punto 62). El panel las
            mira para ofrecer los bloques de play-by-play, y `/api/v1/pbp`
            las hace cumplir: la pestaña es la vidriera, no el guard. */
-        capas: cat.laboratorio || [],
+        capas: await pCapas,
         /* El pase de cortesía, para la barra de la muestra y el Scouting
            híbrido (el rival sale de la demo, no de la liga). */
         cortesia: ctx.cortesia ? { id: ctx.cortesia.id, vence: ctx.cortesia.vence } : null,

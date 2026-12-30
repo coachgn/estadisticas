@@ -43,7 +43,9 @@ const SGADD_INFORME = (function () {
   /* ---------------------------------------------------------------------
      LA ESTRUCTURA · secciones y sus sub-cards
      --------------------------------------------------------------------- */
-  const preguntaDe = (tab) => {
+  const preguntaDe = (tab, box) => {
+    /* Las de box score (punto 196) traen su pregunta: la de la capa habla de la cancha. */
+    if (box && typeof EQUIPOS_TABS_BOX !== 'undefined' && EQUIPOS_TABS_BOX[tab]) return EQUIPOS_TABS_BOX[tab].pregunta;
     const t = (typeof EQUIPOS_TABS !== 'undefined' ? EQUIPOS_TABS : []).find(x => x.id === tab);
     return t ? t.pregunta : '';
   };
@@ -57,7 +59,7 @@ const SGADD_INFORME = (function () {
    */
   function estructura() {
     const sec = (id, label, extra) => Object.assign({ id: id, label: label, tab: null, pre: false, subs: [] }, extra,
-      { pregunta: extra && extra.tab ? preguntaDe(extra.tab) : '' });
+      { pregunta: extra && extra.tab ? preguntaDe(extra.tab, extra.box) : '' });
     const sub = (id, label, extra) => Object.assign({ id: id, label: label }, extra);
     /* El orden es el de las pestañas en pantalla (EQUIPOS_TABS), con la ficha
        general y el insight de portada. */
@@ -163,6 +165,15 @@ const SGADD_INFORME = (function () {
         sub('equipo.tiro.tendencias-fuga', 'Tendencias · puntos de fuga'),
         sub('equipo.tiro.tendencias-top', 'Tendencias · top 3 por zona y franja'),
       ] }),
+      /* Sin la capa, estas dos ocupan el lugar de Quintetos y Mapa de tiro (punto 196). */
+      sec('rotacion', 'Rotación', { tab: 'pbp', box: true, subs: [
+        sub('equipo.box.con-sin', 'Con él y sin él'),
+        sub('equipo.box.minutos', 'Minutos en ganados y en perdidos'),
+      ] }),
+      sec('tiro', 'Tiro', { tab: 'pbp-tiro', box: true, subs: [
+        sub('equipo.box.tiradores', 'Quién tira y cuánto rinde'),
+        sub('equipo.box.tiro-concedido', 'Lo nuestro contra lo que nos tiran'),
+      ] }),
       sec('diagnostico', 'Diagnóstico para el cuerpo técnico', { tab: 'diagnostico', pre: true, subs: [
         sub('equipo.diagnostico.encabezado', 'Encabezado y filosofía'),
         sub('equipo.diagnostico.sostener', 'Qué sostener'),
@@ -177,6 +188,14 @@ const SGADD_INFORME = (function () {
         sub('equipo.diagnostico.prescripciones', 'Prescripciones desde el mapa y el reloj', { pbp: true }),
       ] }),
     ];
+  }
+
+  /** Lo que ESTA categoría puede imprimir: con la capa, sin las de box score;
+      sin ella, ni las del play-by-play ni sus sub-cards. Sin filas muertas. */
+  function estructuraVisible(est) {
+    const conCapa = hayPbp();
+    return (est || estructura()).filter(x => (conCapa ? !x.box : !x.pbp))
+      .map(x => (conCapa ? x : Object.assign({}, x, { subs: x.subs.filter(y => !y.pbp) })));
   }
 
   /* ---------------------------------------------------------------------
@@ -211,9 +230,17 @@ const SGADD_INFORME = (function () {
     { id: 'diagnostico', label: 'Diagnóstico', secciones: ['diagnostico'] },
     { id: 'resumen', label: 'Resumen', secciones: ['resumen'] },
   ];
+  /* Sin la capa, los dos atajos por bloque apuntan a lo que hay. */
+  const ATAJOS_BOX = {
+    tiro: { id: 'tiro', label: 'Solo Tiro', secciones: ['ofensiva', 'tiro'] },
+    quintetos: { id: 'quintetos', label: 'Solo Rotación', secciones: ['rotacion', 'plantel'] },
+  };
+  const atajosVisibles = () => (hayPbp() ? ATAJOS : ATAJOS.map(a => ATAJOS_BOX[a.id] || a));
   function seleccionAtajo(id, est) {
     const e = est || estructura();
-    const a = ATAJOS.find(x => x.id === id);
+    /* Con las secciones de box score a la vista manda su juego de atajos. */
+    const box = e.some(x => x.box) && !e.some(x => x.pbp);
+    const a = (box && ATAJOS_BOX[id]) || ATAJOS.find(x => x.id === id);
     if (!a) return seleccionPorDefecto(e);
     const s = { secciones: {}, subs: {} };
     e.forEach((x) => {
@@ -349,7 +376,8 @@ const SGADD_INFORME = (function () {
      duplicar en el modal las condiciones de cada card.
      --------------------------------------------------------------------- */
   const sinDatos = (nodo) => !String(nodo.textContent || '').trim() && !nodo.querySelector('canvas,svg,img')
-    || (!!nodo.querySelector('[data-pbp-vacio]') && !nodo.querySelector('table,svg,canvas,li'));
+    || (!!nodo.querySelector('[data-pbp-vacio]') && !nodo.querySelector('table,svg,canvas,li'))
+    || (!!nodo.querySelector('[data-box-vacio]') && !nodo.querySelector('table,li,.rend-ficha'));
 
   /** Los ids que NO salen. PURA sobre un DOM. */
   function vaciosDe(raiz, est) {
@@ -367,7 +395,7 @@ const SGADD_INFORME = (function () {
   const montar = (nodo) => (typeof SGADD_PBP !== 'undefined' ? conTecho(SGADD_PBP.montarPendientes(nodo), 5000) : Promise.resolve());
 
   function sondear(ctx) {
-    const est = estructura();
+    const est = estructuraVisible();
     return resumenListo(ctx.idx, ctx.e).then(() => {
       const sonda = document.createElement('div');
       sonda.id = 'informeSonda';
@@ -422,9 +450,9 @@ const SGADD_INFORME = (function () {
        motivo: el PDF sale del panel. */
     const eq = ctx && ctx.e;
     if (eq && !SGADD_AUTH.puedeVerEquipo(eq.clave)) return;
-    const est = estructura();
+    const est = estructuraVisible();
     const arbol = arbolInforme(elegidas(), est, motivosBase(ctx, est));
-    const atajos = ATAJOS.map(a => `<button type="button" class="inf-atajo" onclick="SGADD_INFORME.atajo('${a.id}')">${esc(a.label)}</button>`).join('');
+    const atajos = atajosVisibles().map(a => `<button type="button" class="inf-atajo" onclick="SGADD_INFORME.atajo('${a.id}')">${esc(a.label)}</button>`).join('');
 
     const cont = document.createElement('div');
     cont.id = 'modalInforme';
@@ -500,7 +528,7 @@ const SGADD_INFORME = (function () {
     });
     sincronizarArbol(m);
   }
-  const atajo = (id) => volcar(seleccionAtajo(id));
+  const atajo = (id) => volcar(seleccionAtajo(id, estructuraVisible()));
   const marcarTodas = () => atajo('completo');
   const nada = () => volcar({ secciones: {}, subs: {} });
 
@@ -594,7 +622,7 @@ const SGADD_INFORME = (function () {
        `setTimeout(limpiar, 400)` el informe se borraba a sí mismo antes de
        imprimirse si el diálogo tardaba. El timeout de 60 s queda solo como
        red de seguridad por si `afterprint` no llega. */
-    const est = estructura();
+    const est = estructuraVisible();
     const act = activos(sel, est);
     montar(salida).then(() => setTimeout(() => {
       /* Lo que no llegó a tener contenido se poda como lo destildado, con su
@@ -732,7 +760,7 @@ const SGADD_INFORME = (function () {
     /* El PDF no puede salir con «calculando la forma…»: se calcula acá, sincrónico. */
     if (typeof equiposFormaLiga === 'function') equiposFormaLiga(idx, true);
     const sel = selArg || elegidas();
-    const est = estructura();
+    const est = estructuraVisible();
     const act = activos(sel, est);
     const p = (typeof SGADD_PERSONALIDAD !== 'undefined') ? SGADD_PERSONALIDAD.perfil(idx, e) : null;
     const pl = SGADD_APP.planillaActual();
@@ -779,7 +807,7 @@ const SGADD_INFORME = (function () {
   /* `SECCIONES` queda por compatibilidad: las secciones de la estructura. */
   return {
     get SECCIONES() { return estructura(); },
-    ATAJOS, estructura, seleccionPorDefecto, seleccionAtajo, elegidas, activos, seccionEntra, disponible,
+    ATAJOS, atajosVisibles, estructura, estructuraVisible, seleccionPorDefecto, seleccionAtajo, elegidas, activos, seccionEntra, disponible,
     armar, abrir, cerrar, generar, atajo, marcarTodas, nada, tocar, plegar, arbolInforme, vaciosDe, sinAyudas, paraImprimir, sincronizarArbol,
     prefijarCanvas, PREFIJO_CANVAS,
   };

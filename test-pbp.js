@@ -253,6 +253,27 @@ function paquete(equipo) {
   check('  y /equipos le declara la capa en `alcance.capas`: el panel le ofrece las pestañas',
     eqR.status === 200 && JSON.stringify(eqR.body.alcance.capas) === '["pbp"]', eqR.body.alcance || eqR.body);
 
+  /* HABILITADA NO ES CON DATOS (punto 196): `alcance.capas` declara `pbp`
+     solo si hay índice, propio o del torneo. */
+  const kvCon = (campos, falla) => { const vistos = []; return { vistos, configurado: () => true,
+    leerCampos: async (k, c) => { vistos.push(k); if (falla === 'error') throw new Error('KV'); if (falla === 'lento') return new Promise(() => {});
+      return campos[k] ? { [c[0]]: campos[k] } : {}; } }; };
+  const capas = (almacen, slug, cat) => PBP.capasConDatos(['pbp'], cat || CAT, 'boca', slug || 'boca-lnb', { kv: almacen });
+  const kTorneo = PBP.claveKV('liga-x', 'liga-x-unica'), kPropia = PBP.claveKV('boca', 'boca-lnb');
+  check('habilitada y con datos propios: se declara', JSON.stringify(await capas(kvCon({ [kPropia]: {} }))) === '["pbp"]');
+  check('habilitada y sin ningún paquete: no se declara', JSON.stringify(await capas(kvCon({}))) === '[]');
+  const vacia = kvCon({ [kTorneo]: {} });
+  check('clave propia vacía y el torneo con datos: se declara, mirando las dos', JSON.stringify(await capas(vacia)) === '["pbp"]' && vacia.vistos.join() === [kPropia, kTorneo].join(), vacia.vistos);
+  check('heredada del torneo, con los datos en el torneo', JSON.stringify(await capas(kvCon({ [kTorneo]: {} }), 'boca-sin')) === '["pbp"]');
+  check('KV con error: se conserva lo declarado', JSON.stringify(await capas(kvCon({}, 'error'))) === '["pbp"]');
+  check('KV lento (más de 1,5 s): se conserva lo declarado', JSON.stringify(await capas(kvCon({}, 'lento'))) === '["pbp"]');
+  check('sin KV configurado: se conserva', JSON.stringify(await capas({ configurado: () => false })) === '["pbp"]');
+  const memo = kvCon({ [kPropia]: {} });
+  await capas(memo); await capas(memo);
+  check('el resultado queda en el memo: una sola lectura', memo.vistos.length === 1, memo.vistos);
+  const sinPbp = kvCon({});
+  check('sin la capa declarada no se lee nada', JSON.stringify(await PBP.capasConDatos([], CAT, 'boca', 'boca-lnb', { kv: sinPbp })) === '[]' && !sinPbp.vistos.length);
+
   /* La zona manda: apagarla ahí les llega a todos los que heredan, y no a
      quien declaró la suya. */
   const zonaOff = mutar.aplicar(altaRiver.catalogo, 'cambiar_laboratorio', { club: 'liga-x', categoria: 'liga-x-unica', capas: '' }, catalogo.validar);
@@ -335,10 +356,15 @@ function paquete(equipo) {
 
   const cargarEquipos = (ctx) => { vm.runInContext(fs.readFileSync('./js/sgadd-equipos.js', 'utf8'), ctx); return ctx; };
   cargarEquipos(conCapa); cargarEquipos(sinCapa);
+  /* Las cuentas de box score (punto 196) tienen su propio test: acá solo importa quién las llama. */
+  [conCapa, sinCapa].forEach(c => vm.runInContext('var SGADD_BOXUI = { rotacionEquipo: () => "BOX-ROTACION", tiroEquipo: () => "BOX-TIRO" }', c));
   const ids = (ctx) => JSON.stringify(vm.runInContext('equiposTabsOfrecidas().map(t => t.id)', ctx));
   check('Equipos: con la capa se ofrece la pestaña Quintetos', /"pbp"/.test(ids(conCapa)));
-  check('Equipos: SIN la capa la pestaña se ve igual y dice qué le falta (2026-10-26)', /"pbp"/.test(ids(sinCapa)) && /"partidos"/.test(ids(sinCapa))
-    && /data-pbp-sin-capa="1"/.test(vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp")', sinCapa)));
+  const rotulos = (ctx) => vm.runInContext('equiposTabsOfrecidas().filter(t => /^pbp/.test(t.id)).map(t => t.label).join()', ctx);
+  check('Equipos: SIN la capa la solapa es «Rotación», con las cuentas de box score (punto 196)', /"pbp"/.test(ids(sinCapa)) && /"partidos"/.test(ids(sinCapa))
+    && rotulos(sinCapa) === 'Rotación,Tiro' && vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp")', sinCapa) === 'BOX-ROTACION');
+  check('y CON la capa no cambia nada: mismos nombres y ninguna cuenta de box score', rotulos(conCapa) === 'Quintetos,Mapa de tiro'
+    && !/BOX-/.test(vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp")', conCapa)));
   check('la pestaña pinta el lugar del equipo y la sección lo monta después de pintar',
     /data-pbp-equipo="JUJUY BASQUET"/.test(vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp")', conCapa))
     && /SGADD_PBP\.montarPendientes\(root\)/.test(fs.readFileSync('./js/sgadd-equipos.js', 'utf8')));
@@ -699,8 +725,8 @@ function paquete(equipo) {
 
   /* ---- integración */
   const idsTiro = (ctx) => JSON.stringify(vm.runInContext('equiposTabsOfrecidas().map(t => t.id)', ctx));
-  check('Equipos: «Mapa de tiro» es su propia pestaña, siempre (sin la capa, con el aviso)', /"pbp-tiro"/.test(idsTiro(conCapa)) && /"pbp-tiro"/.test(idsTiro(sinCapa))
-    && /data-pbp-sin-capa="1"/.test(vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp-tiro")', sinCapa))
+  check('Equipos: «Mapa de tiro» es su propia pestaña; sin la capa es «Tiro» de box score', /"pbp-tiro"/.test(idsTiro(conCapa)) && /"pbp-tiro"/.test(idsTiro(sinCapa))
+    && vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp-tiro")', sinCapa) === 'BOX-TIRO'
     && /data-pbp-tipo="mapa"/.test(vm.runInContext('equiposTab(null, { nombre: "JUJUY BASQUET" }, "pbp-tiro")', conCapa)));
   check('Scouting: el mapa del rival es otra card del modal, solo con la capa', /"pbp-tiro"/.test(cards(conCapa)) && !/"pbp-tiro"/.test(cards(sinCapa)));
   check('«juego coral» ya no está en ningún módulo: es «juego colectivo»',

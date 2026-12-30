@@ -31,14 +31,16 @@ const declarados = est.reduce((a, x) => a.concat(x.subs.map(y => y.id)), []);
 
 seccion('1 · La estructura sale del código de la vista');
 {
-  const fuente = ['js/sgadd-jugadores.js', 'js/sgadd-pbp.js'].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+  const fuente = ['js/sgadd-jugadores.js', 'js/sgadd-pbp.js', 'js/sgadd-boxui.js'].map(f => fs.readFileSync(f, 'utf8')).join('\n');
   /* Las marcas `equipo.` son del informe del EQUIPO (test-equipo-pdf.js): viven en los mismos archivos. */
   const marcas = [...new Set((fuente.match(/data-subcard="([^"$]+)"/g) || []).map(m => m.slice(14, -1)))].filter(m => m.indexOf('equipo.') !== 0).sort();
   check('cada marca del render real está declarada en la estructura', marcas.every(m => declarados.indexOf(m) !== -1), marcas.filter(m => declarados.indexOf(m) === -1));
   check('y cada sub-card declarada tiene su marca en el render', declarados.every(d => marcas.indexOf(d) !== -1), declarados.filter(d => marcas.indexOf(d) === -1));
   /* Las pestañas sin pbp, en su orden, son las secciones salvo Rendimiento; Rendimiento (punto 140) entra aparte, solo con la capa pbp. */
   check('las secciones son las pestañas reales de Jugadores, con su nombre y su pregunta',
-    est.filter(x => x.id !== 'rendimiento').map(x => x.id).join() === J.JUGADORES_TABS.filter(t => !t.pbp).map(t => t.id).join() && est.every(x => x.label === J.JUGADORES_TABS.find(t => t.id === x.id).label && x.pregunta));
+    est.filter(x => x.id !== 'rendimiento' && !x.soloBox).map(x => x.id).join() === J.JUGADORES_TABS.filter(t => !t.pbp).map(t => t.id).join() && est.filter(x => !x.soloBox).every(x => x.label === J.JUGADORES_TABS.find(t => t.id === x.id).label && x.pregunta));
+  check('sin la capa, la Rotación de box score reemplaza a Quintetos (punto 196)', S('rotacion').soloBox === true && S('rotacion').tab === 'quintetos'
+    && S('rotacion').subs.map(y => y.id).join() === 'quintetos.box' && S('rotacion').label === 'Rotación');
   check('Rendimiento entra a la ficha: soloPbp, tildado, entre Tiro y Evolución, con su sub-card marcada en el render',
     S("rendimiento").soloPbp === true && S("rendimiento").pre === true && S("rendimiento").subs.map(y => y.id).join() === 'rendimiento.card' && S("rendimiento").subs[0].pbp === true
     && est.map(x => x.id).indexOf('rendimiento') === est.map(x => x.id).indexOf('tiro') + 1 && est.map(x => x.id).indexOf('evolucion') === est.map(x => x.id).indexOf('rendimiento') + 1

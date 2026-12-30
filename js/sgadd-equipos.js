@@ -46,6 +46,13 @@ const EQUIPOS_TABS = [
   { id: 'diagnostico',  label: 'Diagnóstico',  pregunta: '¿Qué sostener, qué ajustar, dónde se quiebra y cuánto vale mejorarlo?' },
 ]
 
+/* SIN LA CAPA las dos solapas del play-by-play muestran lo que sale del box
+   score (punto 196): mismo id en la ruta, otro nombre y otra pregunta. */
+const EQUIPOS_TABS_BOX = {
+  'pbp':      { label: 'Rotación', pregunta: '¿Con quién rinde el equipo y cómo reparte los minutos?' },
+  'pbp-tiro': { label: 'Tiro',     pregunta: '¿Quién tira, de qué y cuánto rinde?' },
+};
+
 /* ===================== RUTEO ===================== */
 
 function equiposLeerRuta() {
@@ -226,14 +233,34 @@ function equiposPintar() {
     ? inscriptoDe(idx, EQUIPOS.equipo) : null;
   if (sinDatos && !SGADD_AUTH.puedeVerEquipo(sinDatos.clave)) { equiposIrA(null); return; }
 
+  /* LA FASE QUE NO JUGÓ (punto 196): sin partidos en el tramo abierto pero
+     con partidos en otro de la misma categoría, se dice y se ofrece ir. La
+     fase por defecto de la app no se toca. */
+  const otraFase = (EQUIPOS.equipo && !EQUIPOS.partido) ? equiposFaseSinJugar(st, e, sinDatos) : null;
+
   SGADD_CHARTS.limpiar();
   root.innerHTML = [
     enResumen ? SGADD_APP.barra({ extra: volver }) : SGADD_APP.barra({ extra: volver, muestra: 'equipos' }),
     SGADD_APP.avisoMuestra(),
-    e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx),
+    otraFase || (e ? equiposFicha(idx, e) : sinDatos ? inscriptosFichaMinima(sinDatos) : equiposGrilla(idx)),
   ].filter(Boolean).join('');
   SGADD_CHARTS.dibujarPendientes();
   if (typeof SGADD_PBP !== 'undefined') SGADD_PBP.montarPendientes(root);
+}
+
+/** La card de «no jugó esta fase», o null si sí jugó (o no jugó en ninguna). */
+function equiposFaseSinJugar(st, e, sinDatos) {
+  if (typeof SGADD_BOX === 'undefined' || typeof SGADD_BOXUI === 'undefined' || !st.hojas) return null;
+  const nombre = EQUIPOS.equipo.replace(/-/g, ' ');
+  const enTramo = st.idx.get(nombre);
+  if (enTramo && enTramo.partidos && enTramo.partidos.length) return null;
+  const clave = (e || enTramo || sinDatos) ? (e || enTramo || sinDatos).clave : SGADD.claveEquipo(nombre);
+  if (!SGADD_AUTH.puedeVerEquipo(clave)) return null;
+  const tramo = SGADD_BOX.tramoConPartidos(st.hojas, clave);
+  /* Los partidos cargados a mano suman a la tabla pero no traen box score:
+     la fase SÍ la jugó. */
+  const fila = typeof clasifFilaDe === 'function' ? clasifFilaDe(st.idx, clave) : null;
+  return tramo ? SGADD_BOXUI.faseNoJugada((e || enTramo || sinDatos || {}).nombre || SGADD.limpiarNombre(nombre), tramo, !!(fila && fila.manuales > 0)) : null;
 }
 
 /** Panel con título, gráfico y su lectura. */
@@ -531,7 +558,7 @@ function equiposConclusiones(idx, e) {
 
 function equiposTabsOfrecidas() {
   const pbp = typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa();
-  return EQUIPOS_TABS.slice();
+  return EQUIPOS_TABS.map(t => (!pbp && EQUIPOS_TABS_BOX[t.id]) ? Object.assign({}, t, EQUIPOS_TABS_BOX[t.id]) : t);
 }
 
 function equiposFicha(idx, e) {
@@ -553,7 +580,7 @@ function equiposFicha(idx, e) {
 function equiposTabDisponible(idx, e, id) {
   if (id === 'plantel') return e.jugadores && e.jugadores.length > 0;
   if (id === 'partidos' || id === 'condicion') return e.partidos && e.partidos.length > 0;
-  if (id === 'pbp' || id === 'pbp-tiro') return typeof SGADD_PBP !== 'undefined';
+  if (id === 'pbp' || id === 'pbp-tiro') return typeof SGADD_PBP !== 'undefined' || typeof SGADD_BOXUI !== 'undefined';
   return true;
 }
 
@@ -727,8 +754,10 @@ function equiposTab(idx, e, id) {
     case 'partidos':  return equiposTabPartidos(idx, e);
     case 'pbp':
     case 'pbp-tiro':
-      if (typeof SGADD_PBP === 'undefined') return '';
-      if (!SGADD_PBP.activa()) return SGADD_PBP.avisoSinCapa ? SGADD_PBP.avisoSinCapa(id === 'pbp' ? 'Quintetos' : 'Mapa de tiro') : '';
+      if (typeof SGADD_PBP === 'undefined' || !SGADD_PBP.activa()) {
+        if (typeof SGADD_BOXUI === 'undefined') return '';
+        return id === 'pbp' ? SGADD_BOXUI.rotacionEquipo(idx, e) : SGADD_BOXUI.tiroEquipo(idx, e);
+      }
       return id === 'pbp' ? SGADD_PBP.espacio(e.nombre, 'equipo')
         : SGADD_PBP.espacio(e.nombre, 'equipo', null, 'mapa', equiposIdentidadReloj(idx, e));
     default:          return '';
@@ -1660,7 +1689,7 @@ function equiposDetallePartido(idx, e, id) {
         <div class="rounded-lg border border-red-400/40 bg-red-400/5 p-3 hover:border-red-400 hover:shadow-lg transition-all duration-200">
           <p class="text-[10px] uppercase tracking-wider text-red-400 font-display mb-1.5">🎯 Atención al rival</p>
           ${(rec.vigilar.map(t => `<p class="text-xs text-white leading-relaxed mb-1.5 last:mb-0">${escapeHtml(t)}</p>`).join('')
-            || '<p class="text-xs dato-sec">Ningún rival tuvo un pico atípico.</p>')}
+            || '<p class="text-xs dato-sec">' + (riv && riv.box.length ? 'Ningún rival tuvo un pico atípico.' : 'Este informe no incluye a los jugadores del rival.') + '</p>')}
         </div>
       </div>
     </div>`;
@@ -1686,7 +1715,7 @@ function equiposDetallePartido(idx, e, id) {
      después de pintar. Sin la capa, el plan lo dice en vez de callarlo. */
   const conPbpPlan = (p, r, d) => conPbp
     ? SGADD_PBP.espacioPartido(p.equipo.nombre, refPbp, 'partido-plan-reloj', d.ctx)
-    : V.alerta({ tono: 'info', icono: '🧠', titulo: 'Disciplina de posesión y reloj', texto: 'El cierre del set se lee con el play-by-play del partido (capa de laboratorio), que este equipo todavía no tiene.' });
+    : equiposAlertaPelota(V, propio, previo);
   const bloqueRec = !dec ? bloqueRecViejo : `
     <div id="proximoCruce" class="mt-6 pt-4 border-t border-hairline">
       <p class="text-[10px] uppercase tracking-widest text-accent font-display mb-3">📋 Plan de ajuste para el próximo cruce</p>
@@ -1695,8 +1724,9 @@ function equiposDetallePartido(idx, e, id) {
           ? V.alerta({ tono: dec.plan[k].lectura ? 'neg' : 'info', icono: ic, titulo: dec.plan[k].titulo, texto: dec.plan[k].texto }) : '').join('')}
         ${conPbpPlan(propio, riv, dec)}
       </div></div>
-      <p class="text-[11px] dato-sec mt-2 leading-snug">Sale del box score de la noche y de los nombres que desequilibraron. La planilla no trae posiciones ni tipo de jugada:
-        las lecturas dicen cómo jugó cada uno, y la decisión táctica la toma el cuerpo técnico.</p>
+      <p class="text-[11px] dato-sec mt-2 leading-snug">${dec.plan.sinJugadores
+        ? 'Este informe no incluye a los jugadores del rival: las lecturas salen de su fila de equipo en la noche, y la decisión táctica la toma el cuerpo técnico.'
+        : 'Sale del box score de la noche y de los nombres que desequilibraron. La planilla no trae posiciones ni tipo de jugada: las lecturas dicen cómo jugó cada uno, y la decisión táctica la toma el cuerpo técnico.'}</p>
       <details class="rend-detalle mt-3"><summary>Notas por desvío contra el promedio</summary>${bloqueRecViejo.replace('id="proximoCruce"', '')}</details>
     </div>`;
 
@@ -2080,10 +2110,10 @@ function equiposDetallePartido(idx, e, id) {
     if (/^\d{1,3}$/.test(d)) return '#' + Number(d) + ' ';
     return typeof torneoPrefijoDorsal === 'function' ? torneoPrefijoDorsal(j['NOMBRES'], j['EQUIPO']) : '';
   };
-  const boxScore = (lado, desvios, titulo) => {
+  const boxScore = (lado, desvios, titulo, esRival) => {
     if (!lado || !lado.box.length) {
       return `<div><h5 class="font-display uppercase tracking-wide text-xs text-accent mb-2">${escapeHtml(titulo)}</h5>
-              <p class="text-xs dato-sec">Sin box score cargado para este partido.</p></div>`;
+              <p class="text-xs dato-sec">${esRival ? 'Este informe no incluye a los jugadores del rival.' : 'Sin box score cargado para este partido.'}</p></div>`;
     }
     /* El +/- del EQUIPO es el margen del partido, no la suma de la columna:
        con 5 en cancha esa suma da ~5x el margen. Por eso sale de
@@ -2154,6 +2184,7 @@ function equiposDetallePartido(idx, e, id) {
       ${cabecera}
       ${planHtml}
       ${insight}
+      ${!conPbp && riv && typeof SGADD_BOXUI !== 'undefined' ? SGADD_BOXUI.partido(propio, riv) : ''}
       ${focosHtml}
       ${factores}
       ${radarFactores}
@@ -2168,12 +2199,47 @@ function equiposDetallePartido(idx, e, id) {
       ${quintetos}
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-6" id="boxScores">
         ${boxScore(propio, a.propios, 'Box score · ' + propio.equipo.nombre)}
-        ${riv ? boxScore(riv, a.rivales, 'Box score · ' + riv.equipo.nombre) : ''}
+        ${riv ? boxScore(riv, a.rivales, 'Box score · ' + riv.equipo.nombre, true) : ''}
       </div>
       ${notaBox}
       ${bloqueRec}
       <footer class="informe-pie solo-imprimir">${SGADD_UI.pieInforme()}</footer>
     </div>`;
+}
+
+/* La quinta directriz sin la capa: las pérdidas propias contra las de antes. */
+function equiposAlertaPelota(V, propio, previo) {
+  if (typeof SGADD_BOXUI === 'undefined') return '';
+  let habitual = null;
+  try {
+    const base = previo ? previo.idx : null;
+    const r = base && base.get(propio.equipo.clave) ? base.leer(propio.equipo.clave, 'PePP%') : null;
+    habitual = r && typeof r.valor === 'number' ? r.valor : null;
+  } catch (e) { habitual = null; }
+  const c = SGADD_BOXUI.cuidado(propio, habitual);
+  return c ? V.alerta({ tono: c.tono, icono: '🏀', titulo: c.titulo, texto: c.texto }) : '';
+}
+
+/* PARTIDO SIN PLAY-BY-PLAY en una categoría que sí tiene la capa: cuando el
+   paquete no trae esa noche, `sgadd-pbp.js` avisa y entran los bloques de box
+   score en el mismo lugar que en las categorías sin capa. */
+function equiposRespaldoBox() {
+  const caja = document.getElementById('detallePartido');
+  if (!caja || typeof SGADD_BOXUI === 'undefined' || document.getElementById('boxPartido')) return;
+  const idx = SGADD_APP.estado.idx;
+  const part = idx && EQUIPOS.partido ? idx.partido(EQUIPOS.partido) : null;
+  const e = idx && EQUIPOS.equipo ? idx.get(EQUIPOS.equipo.replace(/-/g, ' ')) : null;
+  const propio = part && e ? part.lados.find(l => l.equipo.clave === e.clave) : null;
+  const riv = propio ? part.lados.find(l => l !== propio) : null;
+  const html = SGADD_BOXUI.partido(propio, riv);
+  if (!html) return;
+  const antes = caja.querySelector('#decisionPartido');
+  if (antes) antes.insertAdjacentHTML('afterend', html);
+  else caja.insertAdjacentHTML('beforeend', html);
+  const plan = caja.querySelector('[data-plan-ajuste]');
+  const V = typeof SGADD_RENDIMIENTO !== 'undefined' ? SGADD_RENDIMIENTO.vista : null;
+  if (plan && V) plan.insertAdjacentHTML('beforeend', equiposAlertaPelota(V, propio,
+    SGADD_APP.idxPrevio ? SGADD_APP.idxPrevio(part.fecha, { temporada: true }) : null));
 }
 
 /* ---------------------------------------------------------------------

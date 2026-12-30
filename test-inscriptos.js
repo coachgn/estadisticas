@@ -117,6 +117,7 @@ check('la tabla HTML resuelve los inscriptos', /inscriptosFaltantes\(idx\)/.test
 const eq = fs.readFileSync('./js/sgadd-equipos.js', 'utf8');
 check('Equipos abre la ficha mínima', /inscriptosFichaMinima\(sinDatos\)/.test(eq));
 const sc = fs.readFileSync('./js/sgadd-scouting.js', 'utf8');
+check('y antes de la ficha vacía, la fase que no jugó (punto 196)', /const otraFase = [^;]*equiposFaseSinJugar\(st, e, sinDatos\)/.test(eq) && /otraFase \|\| \(/.test(eq));
 check('Scouting ofrece los inscriptos y muestra su ficha', /Sin partidos todavía/.test(sc) && /scoutCruceSinDatos/.test(sc));
 const ins_src = fs.readFileSync('./js/sgadd-inscriptos.js', 'utf8');
 check('el módulo no toca el índice', !/construirIndice|reindexar/.test(ins_src.replace(/\/\*[\s\S]*?\*\//g, '')));

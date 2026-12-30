@@ -570,7 +570,7 @@ const SGADD_PARTIDO = (function () {
         id: 'creacion', tono: asR && rivalC && rivalC.relevante && rivalC.aFavor ? 'neg' : 'info',
         titulo: 'Quién repartió el juego',
         texto: (asP ? quien(asP) + ': ' + nz(asP, 'AST') + ' asistencias de nuestro lado' : 'Nadie de nuestro lado llegó a 4 asistencias')
-          + '; ' + (asR ? quien(asR) + ': ' + nz(asR, 'AST') + ' del rival' : 'nadie del rival llegó a 4') + '. '
+          + '; ' + (asR ? quien(asR) + ': ' + nz(asR, 'AST') + ' del rival' : (lr.box && lr.box.length ? 'nadie del rival llegó a 4' : 'este informe no incluye a los jugadores del rival')) + '. '
           + (cr ? 'Nuestra circulación: ' + p1(cr.partido) + ' de canastas asistidas contra ' + p1(cr.habitual) + ' habitual. ' : '')
           + (rivalC ? 'La del rival: ' + p1(rivalC.partido) + ' contra ' + p1(rivalC.habitual) + '.' : ''),
         ficha: [], nombres: [asP, asR].filter(Boolean).map(quien),
@@ -634,7 +634,7 @@ const SGADD_PARTIDO = (function () {
     const ctx = { foco: foco, rivalDobles: dobles, rivalRo: nz(lr.fila, 'RO') || null, nuestroRd: nz(lp.fila, 'RD') || null };
     return { margen, gano: a.gano, factores, tarjetas, proyeccion: proy, ctx,
       previa: previa ? { partidos: (o.previa && o.previa.partidos) || 0, hasta: (o.previa && o.previa.hasta) || null, tramo: (o.previa && o.previa.tramo) || null, sinBase: !base } : null,
-      focos: focosPartido(base, lp, lr, a, factores), plan: planAjuste(lp, lr, a, factores, idx, o.plan) };
+      focos: focosPartido(base, lp, lr, a, factores), plan: planAjuste(lp, lr, a, factores, idx, o.plan, base) };
   }
 
   /** Lo que salió bien en ataque y en defensa, y conviene sostener. También en una derrota. */
@@ -667,6 +667,60 @@ const SGADD_PARTIDO = (function () {
     return { ataque, defensa };
   }
 
+  /** El plan con la fila de equipo del rival: las mismas cuatro categorías, sin nombrar a nadie. */
+  function planDeEquipo(lr, idx, base) {
+    const f = lr.fila || {};
+    const num = (k) => (typeof f[k] === 'number' && isFinite(f[k])) ? f[k] : null;
+    const leer = (de, k, campo) => {
+      try { const r = de && de.leer(lr.equipo.clave, k); return r && typeof r[campo] === 'number' ? r[campo] : null; } catch (e) { return null; }
+    };
+    /* El habitual es el de los partidos PREVIOS (puntos 158 y 160): con el tramo
+       abierto, el partido entraba en su propia vara. */
+    const habitual = (k) => leer(base, k, 'valor');
+    /* +1 mejor, -1 peor, 0 lo de siempre (menos de 3 puntos en una noche es ruido); null sin vara. */
+    const contraLoSuyo = (pct, h) => pct === null || h === null ? null : pct - h >= 0.03 - 1e-9 ? 1 : h - pct >= 0.03 - 1e-9 ? -1 : 0;
+    const segun = (d, mejor, igual, peor) => d === null ? 'Sin partidos previos contra los que medirlo.' : d > 0 ? mejor : d < 0 ? peor : igual;
+    const out = { perimetro: null, interior: null, generacion: null, segundas: null, reloj: null, sinJugadores: true };
+    const carta = (titulo, texto, lectura) => ({ titulo, texto, nombres: [], lectura });
+    const contra = (h) => h === null ? '' : ', contra ' + p1(h) + ' habitual';
+    const tiro = (col, k) => {
+      const c = num(col + 'C'), i = num(col + 'I');
+      if (c === null || !i) return null;
+      const h = habitual(k);
+      return { c, i, pct: c / i, h, d: contraLoSuyo(c / i, h) };
+    };
+    const t3 = tiro('T3', 'T3%');
+    if (t3) out.perimetro = carta('Contención perimetral',
+      'El rival metió ' + t3.c + ' triples de ' + t3.i + ' (' + p1(t3.pct) + contra(t3.h) + '). '
+      + segun(t3.d, 'Tiró de afuera mejor que lo suyo: llegar antes a la línea de tres y no regalar la ayuda desde el lado del tirador.',
+        'Tiró como acostumbra: sostener la mano arriba sin desarmar la pintura.',
+        'Tiró peor de lo que acostumbra: sostener la mano arriba sin desarmar la pintura.'), t3.d === 1);
+    const t2 = tiro('T2', 'T2%');
+    if (t2) out.interior = carta('Contención cerca del aro',
+      'Convirtió ' + t2.c + ' de ' + t2.i + ' dobles (' + p1(t2.pct) + contra(t2.h) + '). '
+      + segun(t2.d, 'Definió mejor que lo suyo: cerrar antes el camino al aro, con ayuda desde el lado débil.',
+        'Definió como acostumbra: sin ajuste especial en la pintura.',
+        'Definió peor de lo que acostumbra: sin ajuste especial en la pintura.'), t2.d === 1);
+    const ast = num('AST'), tcc = num('TCC');
+    if (ast !== null) {
+      const pct = tcc ? ast / tcc : null, h = habitual('AST%');
+      const d = contraLoSuyo(pct, h);
+      out.generacion = carta('Generación y asistencias',
+        'Repartió ' + ast + ' asistencias' + (pct === null ? '' : ' (' + p1(pct) + ' de sus canastas' + contra(h) + ')') + '. '
+        + segun(d, 'Movió la pelota más que de costumbre: negar la primera descarga y anticipar la línea de pase.',
+          'Generó por asistencia como acostumbra: sin ajuste especial.',
+          'Generó por asistencia peor de lo que acostumbra: sin ajuste especial.'), d === 1);
+    }
+    const ro = num('RO'), roRival = lr.factores ? lr.factores['RO%'] : null, roLiga = leer(idx, 'RO%', 'tipo');
+    if (ro !== null && typeof roRival === 'number' && roLiga !== null) {
+      const arriba = roRival - roLiga >= 0.03 - 1e-9;   // el mismo piso que el resto: menos es ruido
+      out.segundas = carta('Control de segundas oportunidades',
+        'Tomó ' + ro + ' rebotes ofensivos: RO% ' + p1(roRival) + ' contra ' + p1(roLiga) + ' de la liga. '
+        + (arriba ? 'Asignar un cierre de choque sobre su mejor reboteador: contacto antes de que salte el tiro.' : 'Sin ajuste especial.'), arriba);
+    }
+    return out;
+  }
+
   /**
    * El plan de ajuste para el próximo cruce, en cuatro categorías de ACCIÓN
    * (v331). No hay posiciones ni tipo de jugada en la planilla: cada
@@ -674,10 +728,14 @@ const SGADD_PARTIDO = (function () {
    * convertidos, asistencias, rebotes ofensivos). Con play-by-play, la zona
    * bajo el aro (Z1) y el reloj los completa el paquete.
    */
-  function planAjuste(lp, lr, a, factores, idx, plan) {
+  function planAjuste(lp, lr, a, factores, idx, plan, base) {
     const fiables = (lr.box || []).filter(j => nz(j, 'MIN') >= MIN_MINUTOS);
     const out = { perimetro: null, interior: null, generacion: null, segundas: null, reloj: null };
     const sinDato = (titulo, texto) => ({ titulo, texto, nombres: [], lectura: false });
+    /* SIN LOS JUGADORES DEL RIVAL (punto 196): a un cliente el servidor se los
+       recorta SIEMPRE, así que el plan sale de la fila de EQUIPO, que sí viaja.
+       Filas sin minutos cuentan como no tenerlas. */
+    if (!(lr.box || []).some(j => nz(j, 'MIN') > 0)) return planDeEquipo(lr, idx, base === undefined ? idx : base);
 
     /* 1 · Perímetro: quien más daño hizo de tres */
     const t3 = fiables.slice().sort((x, y) => nz(y, 'T3C') - nz(x, 'T3C'))[0];
@@ -752,7 +810,7 @@ const SGADD_PARTIDO = (function () {
       }
       const mS = de(out.segundas);
       if (mS && out.segundas.lectura && mS.grupo === 'cristal') con(out.segundas, 'Tenía box-out asignado en el plan: el cierre no alcanzó.');
-      if (!out.segundas.lectura && plan.jugadores && Object.keys(plan.jugadores).some(k => plan.jugadores[k].grupo === 'cristal')) {
+      if (out.segundas && !out.segundas.lectura && plan.jugadores && Object.keys(plan.jugadores).some(k => plan.jugadores[k].grupo === 'cristal')) {
         out.segundas.texto = 'El box-out asignado del plan funcionó: el rival no cargó el rebote ofensivo por encima de la liga. Se sostiene.';
       }
     }
