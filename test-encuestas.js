@@ -380,7 +380,8 @@ Object.keys(process.env).filter(k => /UPSTASH|KV_REST/i.test(k)).forEach(k => { 
   check('lleva el link y el nombre', link.mensaje.indexOf(link.link) !== -1 && /Hola Juan/.test(link.mensaje));
   check('dice cuánto tarda y cuántas preguntas', /3 minutos/.test(link.mensaje) && /8 preguntas/.test(link.mensaje));
   check('sin precios, «$» ni venta', !/\$|precio|plan |pesos|USD|descuento|oferta/i.test(link.mensaje));
-  check('sin huecos', !/undefined|null|NaN/.test(link.mensaje));
+  /* Sin el link: su código es al azar y puede traer «NaN» entre las letras. */
+  check('sin huecos', !/undefined|null|NaN/.test(link.mensaje.split(link.link).join('')), link.mensaje);
   check('el wa.me va al número del destinatario', link.whatsappUrl.indexOf('https://wa.me/' + NUM + '?text=') === 0);
   check('el texto del wa.me es el mensaje', decodeURIComponent(link.whatsappUrl.split('?text=')[1]) === link.mensaje);
   check('la regenerada tampoco lleva precios', !/\$|precio/i.test(reg2.body.mensaje));
