@@ -776,7 +776,7 @@ console.log('\n' + '─'.repeat(60));
     const canvas = { style: {}, getContext: () => ({}) };
     const chartInstances = {};
     function Chart(ctx, cfg) {
-      this.canvas = canvas; this.data = cfg.data; this.options = cfg.options;
+      this.canvas = canvas; this.data = cfg.data; this.options = cfg.options; this.$plugins = cfg.plugins;
       const eje = (k, largo) => ({
         getPixelForValue: (v) => { const o = this.options.scales[k]; return (v - o.min) / (o.max - o.min) * largo; },
         getValueForPixel: (p) => { const o = this.options.scales[k]; return o.min + p / largo * (o.max - o.min); },
@@ -787,8 +787,8 @@ console.log('\n' + '─'.repeat(60));
     }
     const api = new Function('document', 'Chart', 'SGADD_APP', 'chartInstances', 'LOGOS', 'ortgMovimientoReducido', 'requestAnimationFrame',
       'let ORTG_VENTANA = 0, ORTG_VENTANA_FALTA = false, equipoDestacado = -1; const ORTG_ANIM_MS = 950, BP = { movil: () => false };' +
-      'const esTactil = () => false, removeHighlight = () => {}, highlightPoint = () => {}, principalLideresOrtg = () => {}, renderPanelLogosFaltantes = () => {};' +
-      f.replace(/\/\* Definicion de los cuatro cuadrantes[\s\S]*$/, '') +
+      'const CUADRANTES = { elite: {}, def: {}, of: {}, bajo: {} }, esTactil = () => false, removeHighlight = () => {}, highlightPoint = () => {}, principalLideresOrtg = () => {}, renderPanelLogosFaltantes = () => {};' +
+      HTML.match(/function ortgNet\([\s\S]*?\n\}/)[0] + f.replace(/\/\* Definicion de los cuatro cuadrantes[\s\S]*$/, '') +
       ';return (n, op) => { ORTG_VENTANA = n; drawOrtgDrtgChart(op); };')(
       { getElementById: (id) => (id === 'ortgDrtgChart' ? canvas : null) }, Chart,
       { estado: { idx: idxDe(0) }, idxUltimos: idxDe }, chartInstances,
@@ -798,8 +798,15 @@ console.log('\n' + '─'.repeat(60));
       return JSON.stringify([o.x.min, o.x.max, o.y.min, o.y.max, c.$ortg.avgX, c.$ortg.avgY,
         c.data.datasets[0].data.map((d) => [d.name, c.scales.x.getPixelForValue(d.x), c.scales.y.getPixelForValue(d.y)])]);
     };
+    // Pararse sobre un equipo, ya quieto: Chart.js reusa el onProgress del gráfico desde el paso 0.
+    const hover = () => {
+      const g = chartInstances.ortgDrtg.$ortg, v0 = [g.avgX, g.avgY], ahora = Date.now;
+      Date.now = () => ahora() + 5000;
+      try { chartInstances.ortgDrtg.options.animation.onProgress({ currentStep: 0, numSteps: 950 }); } finally { Date.now = ahora; }
+      return Math.max(Math.abs(g.avgX - v0[0]), Math.abs(g.avgY - v0[1]));
+    };
     api(0); const antes = foto(), inst = chartInstances.ortgDrtg;
-    let salto = 0;
+    let salto = 0, corrido = 0;
     [4, 6, 10, 0].forEach((n) => {
       const px = () => [inst.scales.x.getPixelForValue(inst.$ortg.avgX), inst.scales.y.getPixelForValue(inst.$ortg.avgY)];
       const p0 = px();
@@ -808,14 +815,36 @@ console.log('\n' + '─'.repeat(60));
       if (!reducido) {
         salto = Math.max(salto, Math.abs(p0[0] - p1[0]), Math.abs(p0[1] - p1[1]));
         inst.options.animation.onComplete();
+        corrido = Math.max(corrido, hover());
       }
     });
-    return { igual: foto() === antes, misma: inst === chartInstances.ortgDrtg, salto };
+    return { igual: foto() === antes, misma: inst === chartInstances.ortgDrtg, salto, corrido, inst };
   };
   const ida = correr(false), quieto = correr(true);
   ok(ida.misma && ida.igual, 'Temporada → 4 → 6 → 10 → Temporada: mismo marco, mismas medias y cada equipo en su lugar');
   ok(ida.salto < 0.001, 'las líneas de media arrancan del píxel donde estaban, sin salto');
   ok(quieto.igual, 'con reduced-motion la vuelta a Temporada también queda igual');
+  ok(ida.corrido < 1e-9, 'pararse sobre un equipo no mueve las líneas de media');
+
+  /* La diagonal del NET medio: pasa por el cruce de las medias, baja de izquierda a
+     derecha y deja del lado de arriba a la derecha a los de mejor NET. */
+  const c = ida.inst, trazos = [], textos = [];
+  let desdeP = null;
+  c.chartArea = { left: 0, right: 1000, top: 0, bottom: 500 };
+  ['x', 'y'].forEach((k) => { c.scales[k].min = c.options.scales[k].min; c.scales[k].max = c.options.scales[k].max; });
+  c.ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? (t) => ({ width: t.length * 6 }) : k === 'moveTo' ? (x, y) => { desdeP = [x, y]; }
+    : k === 'lineTo' ? (x, y) => { trazos.push([desdeP, [x, y]]); } : k === 'fillText' ? (t) => { textos.push(t); } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  const plug = c.$plugins.find((p) => p.id === 'quadrant-plugin');
+  plug.beforeDatasetsDraw(c);
+  const diag = trazos.find(([a, b]) => Math.abs(a[0] - b[0]) > 1 && Math.abs(a[1] - b[1]) > 1);
+  const lado = (x, y) => (y - diag[0][1]) - (diag[1][1] - diag[0][1]) / (diag[1][0] - diag[0][0]) * (x - diag[0][0]);
+  ok(diag && diag[1][0] > diag[0][0] && diag[1][1] > diag[0][1]
+    && Math.abs(lado(c.scales.x.getPixelForValue(c.$ortg.avgX), c.scales.y.getPixelForValue(c.$ortg.avgY))) < 0.001,
+  'la diagonal del NET medio pasa por el cruce de las dos medias');
+  const netM = c.$ortg.avgX - c.$ortg.avgY;
+  ok(c.data.datasets[0].data.every((d) => (d.x - d.y > netM) === (lado(c.scales.x.getPixelForValue(d.x), c.scales.y.getPixelForValue(d.y)) < 0)),
+    'arriba y a la derecha de la diagonal, mejor NET que la media; del otro lado, peor');
+  ok(textos.includes('NET medio 0.0'), 'la diagonal lleva su rótulo con el valor · ' + textos.join(' | '));
 }
 if (fallados === 0) console.log('✓ TODO OK · ' + pasados + ' tests');
 else { console.log('✗ ' + fallados + ' FALLARON de ' + (pasados + fallados)); process.exitCode = 1; }

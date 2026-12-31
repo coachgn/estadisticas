@@ -73,7 +73,7 @@ const SGADD_TOUR = (function () {
         { h: 'Tabla de posiciones', cont: 'div', titulo: 'La tabla de posiciones',
           texto: 'Récord, diferencia y puntos a favor y en contra. Es la misma de la sección Clasificación, resumida.' },
         { css: '#ortgDrtgChart', cont: '.card', titulo: 'Ataque contra defensa',
-          texto: 'Cada punto es un equipo. Arriba a la derecha están los de ataque y defensa fuertes; las líneas punteadas marcan la media de la liga.' },
+          texto: 'Cada punto es un equipo. Arriba a la derecha están los de ataque y defensa fuertes; las líneas punteadas marcan la media de la liga y la diagonal, el NET medio.' },
         { css: '#buzonSlot button', titulo: 'La campanita: alertas de plantel',
           texto: 'Sabé qué jugadores de tu liga dejaron o volvieron a jugar. Tocala para ver el detalle y marcar lesionados, suspendidos o bajas: el cuerpo técnico lo ve compartido.' },
       ],
