@@ -5659,24 +5659,10 @@ function scoutRivalAyuda(conProb, provisorio, conBajas) {
 }
 
 /* La probabilidad de este cruce: la MISMA cuenta que «Próximos» del Resumen. */
-const SCOUT_ONOFF_PEDIDOS = new Set();
 function scoutRivalProb(base, nuestro, rival, nuestroLocal) {
   if (typeof SGADD_RESUMENUI === 'undefined' || !SGADD_RESUMENUI.proyectar) return null;
   const post = typeof SGADD_APP !== 'undefined' && SGADD_APP.enPostemporada && SGADD_APP.enPostemporada();
   const p = SGADD_RESUMENUI.proyectar(base, nuestro, [{ rivalClave: rival, esLocal: nuestroLocal }], post);
-  /* El On/Off de quien trae bajas cambia el número: se pide una vez y se
-     reescribe la card cuando llega. */
-  if (!p.falta && typeof simuladorPedirOnOff === 'function') {
-    [nuestro, rival].forEach((k) => {
-      const e = base.get(k);
-      if (!e || !p.opts.bajasDe(k).length) return;
-      const ficha = (typeof simuladorClaveOnOff === 'function') ? simuladorClaveOnOff(e.nombre) : e.nombre;
-      if (SCOUT_ONOFF_PEDIDOS.has(ficha)) return;
-      SCOUT_ONOFF_PEDIDOS.add(ficha);
-      const pedido = simuladorPedirOnOff(e.nombre);
-      if (pedido && pedido.then) pedido.then(() => scoutFormaRefrescar(), () => {});
-    });
-  }
   const f = p.sim.filas[0];
   return { partido: f && f.ok ? f.p : null, conBajas: p.conBajas, cuentaRival: p.opts.bajasDe(rival).length > 0 };
 }

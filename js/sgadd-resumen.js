@@ -332,8 +332,7 @@ const SGADD_RESUMEN = (function () {
   }
 
   const cache = new WeakMap();   // idx → Map(cruce + bajas → resultado)
-  const firma = (bajas) => (bajas || []).map(b => normNombre(b.nombre)
-    + (b.onOff && esNum(b.onOff.dif) ? '@' + b.onOff.dif : '')).sort().join(',');
+  const firma = (bajas) => (bajas || []).map(b => normNombre(b.nombre)).sort().join(',');
 
   function cruce(idx, local, visitante, bajasL, bajasV, n, reemplazo) {
     let m = cache.get(idx);

@@ -2,8 +2,8 @@
 
    Valor sobre reemplazo: las jugadas del ausente pasan a valer lo que
    rinde su reemplazo, sus minutos van a la rotación, el efecto se escala
-   por la parte de los partidos que jugó y, con play-by-play, se mezcla con
-   su On/Off. Corre sobre la demo (17 equipos) y sobre planteles armados a
+   por la parte de los partidos que jugó y se calibra contra lo medido en
+   partidos reales. El On/Off no entra en la cuenta. Corre sobre la demo (17 equipos) y sobre planteles armados a
    mano para los casos que la demo no tiene. */
 const fs = require('fs');
 const vm = require('vm');
@@ -125,18 +125,22 @@ titulo('6 · Dos bajas no se suman');
   check('cada una conserva su propio número', ab.jugadores.length === 2);
 }
 
-titulo('7 · Con play-by-play, el On/Off se mezcla');
+titulo('7 · La calibración escala y el On/Off no entra');
 {
   const S = idxSintetico();
-  const box = F.impactoBajas(S, 'AZUL', [{ nombre: 'ESTRELLA' }]);
-  const oo = F.impactoBajas(S, 'AZUL', [{ nombre: 'ESTRELLA', onOff: { dif: 20, minOn: 600, minOff: 400 } }]);
-  const chico = F.impactoBajas(S, 'AZUL', [{ nombre: 'ESTRELLA', onOff: { dif: 20, minOn: 30, minOff: 10 } }]);
-  check('la fuente dice box + on/off', oo.jugadores[0].fuente === 'box + on/off');
-  check('un On/Off de +20 con muestra empuja el costo hacia abajo', oo.net < box.net);
-  check('el peso crece con los minutos con y sin él', oo.jugadores[0].pesoOnOff > chico.jugadores[0].pesoOnOff);
-  check('con 10 minutos sin él casi no mueve', Math.abs(chico.net - box.net) < Math.abs(oo.net - box.net) / 4);
-  const sinDato = F.impactoBajas(S, 'AZUL', [{ nombre: 'ESTRELLA', onOff: { dif: null, minOn: 600, minOff: 400 } }]);
-  check('sin On/Off válido queda el box', sinDato.jugadores[0].fuente === 'box' && cerca(sinDato.net, box.net));
+  const L = [{ nombre: 'ESTRELLA' }], dos = [{ nombre: 'ESTRELLA' }, { nombre: 'B' }];
+  const cal = F.BAJAS.CALIBRACION;
+  const con = F.impactoBajas(S, 'AZUL', L), conDos = F.impactoBajas(S, 'AZUL', dos);
+  F.BAJAS.CALIBRACION = 1;
+  const sin = F.impactoBajas(S, 'AZUL', L), sinDos = F.impactoBajas(S, 'AZUL', dos);
+  F.BAJAS.CALIBRACION = cal;
+  check('la calibración es 1,5', cal === 1.5);
+  check('escala el ataque y la defensa de una baja', sin.net < 0 && cerca(con.ortg, sin.ortg * 1.5) && cerca(con.drtg, sin.drtg * 1.5));
+  check('y una sola vez en varias juntas', cerca(conDos.ortg, sinDos.ortg * 1.5) && cerca(conDos.drtg, sinDos.drtg * 1.5));
+  [20, -20, 3, 0].forEach((dif) => {
+    const oo = F.impactoBajas(S, 'AZUL', [{ nombre: 'ESTRELLA', onOff: { dif: dif, minOn: 600, minOff: 400 } }]);
+    check('un On/Off de ' + dif + ' no cambia el número', oo.ortg === con.ortg && oo.drtg === con.drtg && oo.jugadores[0].net === con.jugadores[0].net);
+  });
 }
 
 titulo('8 · Lo que no se puede calcular se dice');
@@ -174,46 +178,46 @@ titulo('9 · La pantalla · el badge y las bajas del buzón');
   const apagado = ctx.badge(Object.assign({}, r, { bajas: Object.assign({}, r.bajas, { aplicadas: false }) }), { local: lista, visitante: [] });
   check('apagadas: dice que el buzón las marca y no ajusta', /Sin ajuste/.test(apagado) && !/Ajustado por baja/.test(apagado));
   check('sin bajas no hay badge', ctx.badge(r, { local: [], visitante: [] }) === '');
+  check('ni el Simulador ni el Scouting piden el On/Off: no cambia el número', !/simuladorPedirOnOff\([^)]*(eqL|eqV)/.test(src) && !/simuladorPedirOnOff|onOff/.test(fs.readFileSync('./js/sgadd-scouting.js', 'utf8')));
 }
 
 titulo('Agregar una baja nunca mejora al equipo (todos los pares y tríos de la demo)');
 {
-  const net = (clave, l, oo) => {
-    const r = F.impactoBajas(IDX, clave, l.map(j => ({ nombre: j.nombre, onOff: oo ? oo(j) : null })));
+  const net = (clave, l) => {
+    const r = F.impactoBajas(IDX, clave, l.map(j => ({ nombre: j.nombre })));
     return r.ok ? r : null;
   };
-  /* On/Off de signo mezclado y fijo, para que el ajuste también entre. */
-  const conOnOff = (j) => ({ dif: (j.nombre.length % 3 - 1) * 9, minOn: 400, minOff: 300 });
-  [null, conOnOff].forEach((oo) => {
-    let pares = 0, malPares = 0, trios = 0, malTrios = 0, noCierra = 0, malP = 0, probs = 0;
-    EQ.forEach((e, iE) => {
-      const pl = F.plantelDe(IDX, e.clave);
-      const solo = pl.map(j => net(e.clave, [j], oo));
-      const rival = EQ.find(x => x.clave !== e.clave);
-      const p = (l) => F.simularEnfrentamiento(IDX, e.clave, rival.clave, { bajasLocal: l.map(j => ({ nombre: j.nombre, onOff: oo ? oo(j) : null })) }).bajas.margenConBajas;
-      const margenSolo = iE < 6 ? pl.map(j => p([j])) : null;
-      for (let a = 0; a < pl.length; a++) for (let b = a + 1; b < pl.length; b++) {
-        const r = net(e.clave, [pl[a], pl[b]], oo);
-        pares++;
-        if (!r || r.net > Math.min(solo[a].net, solo[b].net, 0) + 1e-9) malPares++;
-        /* Con un solo ausente con costo, el total es el suyo: el desglose cierra. */
-        const caro = r.jugadores.filter(x => !x.sinCosto);
-        if (caro.length === 1 && !cerca(r.net, caro[0].net, 1e-9)) noCierra++;
-        if (!caro.length && r.net !== 0) noCierra++;
-        if (margenSolo) { probs++; if (p([pl[a], pl[b]]) > Math.min(margenSolo[a], margenSolo[b]) + 1e-9) malP++; }
-        for (let c = b + 1; c < pl.length; c += 4) {
-          const t = net(e.clave, [pl[a], pl[b], pl[c]], oo);
-          trios++;
-          if (!t || [[a, b], [a, c], [b, c]].some(([x, y]) => t.net > net(e.clave, [pl[x], pl[y]], oo).net + 1e-9)) malTrios++;
-        }
+  /* On/Off de signo mezclado y fijo: ya no entra, así que no puede mover nada. */
+  const conOnOff = (j) => ({ nombre: j.nombre, onOff: { dif: (j.nombre.length % 3 - 1) * 9, minOn: 400, minOff: 300 } });
+  let pares = 0, malPares = 0, trios = 0, malTrios = 0, noCierra = 0, malP = 0, probs = 0, movidos = 0;
+  EQ.forEach((e, iE) => {
+    const pl = F.plantelDe(IDX, e.clave);
+    const solo = pl.map(j => net(e.clave, [j]));
+    const rival = EQ.find(x => x.clave !== e.clave);
+    const p = (l) => F.simularEnfrentamiento(IDX, e.clave, rival.clave, { bajasLocal: l.map(j => ({ nombre: j.nombre })) }).bajas.margenConBajas;
+    const margenSolo = iE < 6 ? pl.map(j => p([j])) : null;
+    for (let a = 0; a < pl.length; a++) for (let b = a + 1; b < pl.length; b++) {
+      const r = net(e.clave, [pl[a], pl[b]]);
+      pares++;
+      if (!r || r.net > Math.min(solo[a].net, solo[b].net, 0) + 1e-9) malPares++;
+      if (F.impactoBajas(IDX, e.clave, [conOnOff(pl[a]), conOnOff(pl[b])]).net !== r.net) movidos++;
+      /* Con un solo ausente con costo, el total es el suyo: el desglose cierra. */
+      const caro = r.jugadores.filter(x => !x.sinCosto);
+      if (caro.length === 1 && !cerca(r.net, caro[0].net, 1e-9)) noCierra++;
+      if (!caro.length && r.net !== 0) noCierra++;
+      if (margenSolo) { probs++; if (p([pl[a], pl[b]]) > Math.min(margenSolo[a], margenSolo[b]) + 1e-9) malP++; }
+      for (let c = b + 1; c < pl.length; c += 4) {
+        const t = net(e.clave, [pl[a], pl[b], pl[c]]);
+        trios++;
+        if (!t || [[a, b], [a, c], [b, c]].some(([x, y]) => t.net > net(e.clave, [pl[x], pl[y]]).net + 1e-9)) malTrios++;
       }
-    });
-    const cual = oo ? ' (con On/Off)' : '';
-    check('ningún par mejora respecto de cada una de sus bajas' + cual + ': ' + pares, pares > 500 && malPares === 0);
-    check('ningún trío mejora respecto de sus pares' + cual + ': ' + trios, trios > 500 && malTrios === 0);
-    check('el margen del cruce tampoco mejora' + cual + ': ' + probs, probs > 200 && malP === 0);
-    check('con un solo ausente con costo, el total es el suyo' + cual, noCierra === 0);
+    }
   });
+  check('ningún par mejora respecto de cada una de sus bajas: ' + pares, pares > 500 && malPares === 0);
+  check('ningún trío mejora respecto de sus pares: ' + trios, trios > 500 && malTrios === 0);
+  check('el margen del cruce tampoco mejora: ' + probs, probs > 200 && malP === 0);
+  check('con un solo ausente con costo, el total es el suyo', noCierra === 0);
+  check('en ningún par de la demo el On/Off mueve el número', movidos === 0);
   /* Los minutos son de todos los ausentes, también de los «sin costo». */
   const e = EQ.find(x => F.plantelDe(IDX, x.clave).some(j => F.impactoBajas(IDX, x.clave, [{ nombre: j.nombre }]).jugadores[0].sinCosto));
   const pl = F.plantelDe(IDX, e.clave);

@@ -282,7 +282,7 @@ node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la cach
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
 
-node test-resumen.js       # 255 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+node test-resumen.js       # 258 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
@@ -441,7 +441,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=437`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=438`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

@@ -953,14 +953,20 @@ const SGADD_4F = (function () {
 
      Y el efecto se escala por la parte de los partidos del equipo que el
      ausente jugó: si ya faltó la mitad de la temporada, la mitad de su
-     ausencia ya está en el rating. Con play-by-play, el On/Off de ese
-     jugador (Net con él − Net sin él) se mezcla con la estimación del box
-     score con el peso de sus minutos con y sin él.
+     ausencia ya está en el rating.
+
+     CALIBRACIÓN. Contar las bajas mejora el pronóstico, pero la cuenta se
+     queda corta: 941 partidos reales de 10 categorías, walk-forward, 1421
+     equipos-partido con un ausente de 10+ min, pendiente real/predicho
+     1,52 ±0,50. Box × 1,5 contra ×1: Brier −0,0031 ±0,0024 (×1,25 empata).
+
+     El On/Off NO entra: en la regresión conjunta el box pesa 1,55 (IC 1,00
+     a 2,06) y lo que agrega el On/Off −0,18 (−0,78 a 0,45); la fórmula
+     On/Off × % de minutos × 0,65 empeora contra no contar bajas.
      ===================================================================== */
   const BAJAS = {
     K_JUGADAS: 40,       // jugadas de la liga con que se encoge el PPP de cada uno
     K_MINUTOS: 60,       // minutos de la liga con que se encogen recuperos, tapones y rebote
-    K_ONOFF: 300,        // minutos (con y sin él) que pesa el On/Off contra el box score
     MIN_JUGADOR: 1,      // minutos de promedio para entrar a la rotación
     /* Curva de uso (prior de Dean Oliver): el que toma más jugadas de las
        que suele tomar rinde menos, ~1 punto de ORTG por cada punto de uso. */
@@ -972,6 +978,7 @@ const SGADD_4F = (function () {
     /* El reemplazo: mitad los compañeros que absorben los minutos, mitad el
        nivel de reemplazo de la liga (ver evaluar). */
     MEZCLA_REEMPLAZO: 0.5,
+    CALIBRACION: 1.5,    // lo medido contra resultados: la cuenta de box se queda corta
   };
 
   const num0 = (v) => (esNum(v) ? v : 0);
@@ -1007,8 +1014,7 @@ const SGADD_4F = (function () {
   const normNombre = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
   /**
-   * Impacto de las bajas de UN equipo. `bajas`: [{ nombre, motivo?, onOff? }]
-   * (onOff = { dif, minOn, minOff } del play-by-play, opcional).
+   * Impacto de las bajas de UN equipo. `bajas`: [{ nombre, motivo? }].
    * Devuelve { ok, ortg, drtg, net, jugadores: [{ nombre, ortg, drtg, net, ... }] }
    * con Δ en puntos por 100 posesiones (ORTG baja = negativo; DRTG sube = positivo).
    */
@@ -1098,7 +1104,8 @@ const SGADD_4F = (function () {
          suman, para la lista del Simulador). */
       const reparto = resto.map(j => ({ nombre: j.nombre, minExtra: j.min - plantel.find(p => p.nombre === j.nombre).min }))
         .filter(x => x.minExtra > 1e-9).sort((a, b) => b.minExtra - a.minExtra);
-      return { ortg: dOrtg, drtg: dDrtg, pppReemplazo: pppRepl, reparto: reparto, reemplazo: resto.filter(j => {
+      /* La calibración va acá y solo acá: vale para una baja y para varias. */
+      return { ortg: dOrtg * BAJAS.CALIBRACION, drtg: dDrtg * BAJAS.CALIBRACION, pppReemplazo: pppRepl, reparto: reparto, reemplazo: resto.filter(j => {
         const antes = plantel.find(p => p.nombre === j.nombre);
         return antes && j.min - antes.min > 0.5;
       }).map(j => ({ nombre: j.nombre, minExtra: j.min - plantel.find(p => p.nombre === j.nombre).min })).sort((a, b) => b.minExtra - a.minExtra).slice(0, 3) };
@@ -1113,40 +1120,20 @@ const SGADD_4F = (function () {
       /* Lo que el rating todavía le debe a su ausencia. */
       const escala = Math.max(0, Math.min(1, j.pj / pjEq));
       let ortg = ev.ortg * escala, drtg = ev.drtg * escala;
-      const fuente = ['box'];
-      let peso = 0, dO = 0, dD = 0;
-      const oo = b.onOff;
-      if (oo && esNum(oo.dif) && esNum(oo.minOn) && esNum(oo.minOff)) {
-        /* Net del equipo = f·Net con él + (1−f)·Net sin él; sin él, todo
-           pasa a ser «sin él»: Δ = −f·(con − sin). */
-        const f = Math.max(0, Math.min(1, j.min / 40));
-        const netOnOff = -f * oo.dif * escala;
-        peso = Math.min(oo.minOn, oo.minOff) / (Math.min(oo.minOn, oo.minOff) + BAJAS.K_ONOFF);
-        const netBox = ortg - drtg;
-        const net = peso * netOnOff + (1 - peso) * netBox;
-        /* El On/Off no separa ataque de defensa: se reparte como el box. */
-        const totalBox = Math.abs(ortg) + Math.abs(drtg);
-        const fracO = totalBox > 0 ? Math.abs(ortg) / totalBox : 0.5;
-        const delta = net - netBox;
-        dO = delta * fracO; dD = -delta * (1 - fracO);
-        ortg += dO; drtg += dD;
-        fuente.push('on/off');
-      }
       /* Una baja NUNCA mejora al equipo en la proyección. Si el box score
          dice que sí (el goleador de bajo PPP), lo que no ve es la jugada
          que él inventa: no se ajusta, y se dice. */
       let sinCosto = false;
-      if (ortg - drtg > 0) { sinCosto = true; ortg = 0; drtg = 0; dO = 0; dD = 0; }
+      if (ortg - drtg > 0) { sinCosto = true; ortg = 0; drtg = 0; }
       ausentes.push(j);
       out.jugadores.push({ sinCosto: sinCosto, nombre: j.nombre, motivo: b.motivo || null, min: j.min, usg: j.usg, ppp: j.ppp, pj: j.pj, pjEquipo: pjEq,
-        escala: escala, ortg: ortg, drtg: drtg, net: ortg - drtg, fuente: fuente.join(' + '), pesoOnOff: peso, reemplazo: ev.reemplazo, reparto: ev.reparto,
-        _dO: dO, _dD: dD });
+        escala: escala, ortg: ortg, drtg: drtg, net: ortg - drtg, reemplazo: ev.reemplazo, reparto: ev.reparto });
     });
     if (!out.jugadores.length) { out.motivo = 'ninguna baja con minutos en esta fase'; return out; }
 
     /* Juntos no se suman: los reemplazos se pisan. El box se evalúa con
        todos los que TIENEN costo afuera a la vez (con la escala media de lo
-       que faltaron) y el ajuste del On/Off de cada uno se suma encima. Los
+       que faltaron). Los
        «sin costo» aportan 0: metidos en la evaluación conjunta, sumar una
        baja neutra subía la probabilidad. */
     const conCosto = out.jugadores.map((x, i) => i).filter(i => !out.jugadores[i].sinCosto);
@@ -1160,8 +1147,7 @@ const SGADD_4F = (function () {
       if (memo.has(k)) return memo.get(k);
       const ev = evaluar(set.map(i => ausentes[i]));
       const escMedia = mediaDe(set.map(i => out.jugadores[i].escala));
-      let v = ev ? { ortg: ev.ortg * escMedia + set.reduce((s, i) => s + out.jugadores[i]._dO, 0),
-        drtg: ev.drtg * escMedia + set.reduce((s, i) => s + out.jugadores[i]._dD, 0) } : null;
+      let v = ev ? { ortg: ev.ortg * escMedia, drtg: ev.drtg * escMedia } : null;
       set.forEach((i) => {
         const sub = valorDe(set.filter(j => j !== i));
         if (!v || v.ortg - v.drtg > sub.ortg - sub.drtg) v = { ortg: sub.ortg, drtg: sub.drtg };
@@ -1177,7 +1163,6 @@ const SGADD_4F = (function () {
     out.reemplazo = min.reemplazo;
     out.reparto = min.reparto;
     if (out.ortg - out.drtg > 0) { out.ortg = 0; out.drtg = 0; out.sinCosto = true; }
-    out.jugadores.forEach(x => { delete x._dO; delete x._dD; });
     out.net = out.ortg - out.drtg;
     out.ok = true;
     out.reemplazoLiga = R;
@@ -1366,14 +1351,12 @@ function simuladorBajasDe(idx, clave) {
   const e = idx.get(clave);
   if (!e) return [];
   const lista = (idx.liga.jugadoresPorEquipo && idx.liga.jugadoresPorEquipo.get(e.clave)) || [];
-  const mapaOo = SIMULADOR.onOff[simuladorClaveOnOff(e.nombre)];
   const out = [];
   lista.forEach(j => {
     if (/TIPO/i.test(String(j['NOMBRES'] || ''))) return;
     const est = SGADD_BUZON.estadoDe(j['NOMBRES'], j['EQUIPO']);
     if (!est || (est.id !== 'SUSPENSO' && est.id !== 'BAJA')) return;
-    const oo = mapaOo instanceof Map ? mapaOo.get(simuladorNorm(j['NOMBRES'])) : null;
-    out.push({ nombre: j['NOMBRES'], motivo: est.emoji + ' ' + est.label, nota: est.nota || null, onOff: oo || null });
+    out.push({ nombre: j['NOMBRES'], motivo: est.emoji + ' ' + est.label, nota: est.nota || null });
   });
   return out;
 }
@@ -1389,8 +1372,9 @@ function simuladorNorm(s) {
   return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 }
 
-/** Con la capa de play-by-play, el On/Off de cada jugador del equipo. Se
-    pide UNA vez por equipo; al llegar, repinta. Sin capa, no se pide. */
+/** Con la capa de play-by-play, el On/Off de cada jugador del equipo. Lo usa
+    el Resumen para mostrarlo: no entra en la cuenta de las bajas. Se pide UNA
+    vez por equipo. Sin capa, no se pide. */
 function simuladorPedirOnOff(nombreEquipo) {
   if (!nombreEquipo) return;
   /* Fijada al pedir: si el DT cambia de categoría en el medio, la respuesta
@@ -1412,7 +1396,6 @@ function simuladorPedirOnOff(nombreEquipo) {
     });
     SIMULADOR.onOff[clave] = m;
     delete SIMULADOR.onOffEnCurso[clave];
-    simuladorPintar();
   }).catch(() => {
     /* Un corte de red no queda fijo: sin la clave, se vuelve a pedir. */
     delete SIMULADOR.onOff[clave];
@@ -1439,8 +1422,7 @@ function simuladorBadgeBajas(r, hay) {
     return imp.jugadores.map(j => {
       if (j.sinCosto) return `<li class="text-[11px] dato-sec">◆ Baja de <b>${escapeHtml(j.nombre)}</b> (${escapeHtml(nombreEq)}): el box score no le mide un costo, no se ajusta.</li>`;
       const ext = j.escala < 0.999 ? ` · jugó el ${Math.round(j.escala * 100)} % de los partidos` : '';
-      const oo = j.fuente.indexOf('on/off') !== -1 ? ' · con On/Off' : '';
-      return `<li class="text-[11px] text-white" title="ORTG ${simuladorFmt(j.ortg)} · DRTG ${simuladorFmt(j.drtg)} por 100 posesiones${ext}${oo}">⚠️ Ajustado por baja de <b>${escapeHtml(j.nombre)}</b> (${escapeHtml(nombreEq)}${j.motivo ? ' · ' + escapeHtml(j.motivo) : ''}): <span class="font-mono ${j.margen < 0 ? 'text-red-300' : 'text-green-300'}">${simuladorFmt(j.margen)} pts</span> en margen</li>`;
+      return `<li class="text-[11px] text-white" title="ORTG ${simuladorFmt(j.ortg)} · DRTG ${simuladorFmt(j.drtg)} por 100 posesiones${ext}">⚠️ Ajustado por baja de <b>${escapeHtml(j.nombre)}</b> (${escapeHtml(nombreEq)}${j.motivo ? ' · ' + escapeHtml(j.motivo) : ''}): <span class="font-mono ${j.margen < 0 ? 'text-red-300' : 'text-green-300'}">${simuladorFmt(j.margen)} pts</span> en margen</li>`;
     }).join('') + (imp.reemplazo && imp.reemplazo.length ? `<li class="text-[10px] dato-sec">Sus minutos van a ${imp.reemplazo.map(x => escapeHtml(x.nombre) + ' (+' + x.minExtra.toFixed(1).replace('.', ',') + ' min)').join(', ')}.</li>` : '');
   };
   const total = (hay.local.length + hay.visitante.length);
@@ -1684,8 +1666,6 @@ function simuladorResultado(idx) {
 
   const eqL = idx.get(SIMULADOR.equipoLocal), eqV = idx.get(SIMULADOR.equipoVisitante);
   const hay = { local: eqL ? simuladorBajasDe(idx, eqL.clave) : [], visitante: eqV ? simuladorBajasDe(idx, eqV.clave) : [] };
-  if (hay.local.length && eqL) simuladorPedirOnOff(eqL.nombre);
-  if (hay.visitante.length && eqV) simuladorPedirOnOff(eqV.nombre);
   const r = SGADD_4F.simularEnfrentamiento(idx, SIMULADOR.equipoLocal, SIMULADOR.equipoVisitante,
     SIMULADOR.aplicarBajas ? { bajasLocal: hay.local, bajasVisitante: hay.visitante } : null);
   if (!r.ok) return SGADD_UI.aviso('No se pudo simular', r.motivo, 'error');

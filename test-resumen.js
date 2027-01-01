@@ -297,8 +297,12 @@ titulo('12 · Escenario sin costo: se dice antes de tocar, y el feedback igual')
       var PEDIR0 = simuladorPedirOnOff; simuladorPedirOnOff = function (n) { PEDIDOS++; return null; };
       SGADD_RESUMENUI.restablecer(); vista0 = SGADD_RESUMENUI.html(IDX, EQ); SGADD_RESUMENUI.juega(CON.nombre, false)`);
   check('con la capa activa, el On/Off se pide al montar y una sola vez', en('PEDIDOS') === 1);
+  vista(); en('var SIN_OO = SGADD_RESUMENUI.estado.modelo.simEsc.margenMedio');
   en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[CON.nombre.toUpperCase(), { dif: 12, minOn: 500, minOff: 500 }]])'); vista();
-  check('y se le cuelga a la baja apagada acá', en('SGADD_RESUMENUI.estado.modelo.bajasEf[0].onOff.dif') === 12);
+  check('el On/Off que llega no cambia la proyección', en('SIN_OO !== null && SGADD_RESUMENUI.estado.modelo.simEsc.margenMedio === SIN_OO'));
+  en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[SIN.nombre.toUpperCase(), { dif: 4, minOn: 500, minOff: 500 }]]); SGADD_RESUMENUI.restablecer()');
+  h = vista();
+  check('sin costo y On/Off positivo: se muestra como dato y se aclara que no entra en la cuenta', />Sin costo<span class="rsm-largo"> medible<\/span>/.test(h) && /On\/Off \+4[^"]*es un dato aparte, no entra en la cuenta\./.test(h) && !/On\/Off neutro/.test(h));
   en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[SIN.nombre.toUpperCase(), { dif: -3, minOn: 500, minOff: 500 }]]); SGADD_RESUMENUI.restablecer()');
   check('con On/Off no mejor que sin él, la píldora lo nombra y los PJ se achican', />On\/Off neutro<span class="rsm-largo"> · \d+ PJ<\/span></.test(vista()));
   en(`var PAQ = { jugadores: { 1: { n: CON.nombre } }, quintetos: [{ ids: ['1', '2', '3', '4', '5'], min: 111, pf: 200, pc: 190, ortg: 100, drtg: 95 }] };
@@ -435,9 +439,10 @@ titulo('16 · El fixture que falla se vuelve a pedir');
   await new Promise(o => setTimeout(o, 5));
   check('la respuesta queda en la planilla desde la que se pidió', en('SIMULADOR.onOff["p1|" + EQ.nombre] instanceof Map && !SIMULADOR.onOff["p2|" + EQ.nombre]'));
   en('BUZON[J0.NOMBRES] = { id: "BAJA", emoji: "x", label: "Baja" }');
-  check('y no se cruza a la otra categoría', en('simuladorBajasDe(IDX, EQ.clave)[0].onOff') === null);
+  check('y no se cruza a la otra categoría', en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)]') === undefined);
   en('SGADD_APP.estado.planillaId = "p1"');
-  check('en la suya, sí', en('simuladorBajasDe(IDX, EQ.clave)[0].onOff.dif') === 7);
+  check('en la suya, sí', en('[...SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)].values()][0].dif') === 7);
+  check('las bajas que van a la cuenta no llevan On/Off', en('simuladorBajasDe(IDX, EQ.clave).length === 1 && !("onOff" in simuladorBajasDe(IDX, EQ.clave)[0])'));
   en('delete BUZON[J0.NOMBRES]; SIMULADOR.onOff = {}; SGADD_PBP = undefined; SGADD_APP.estado.planillaId = "x"');
   en(`var N = 0, CAE = true; var SGADD_DATA = { fixtureDeTorneo: function (t, z) { N++; return CAE ? Promise.reject(new Error('x')) : Promise.resolve({ zonas: { a: { partidos: [{ t: t }] } } }); } };`);
   await en("SGADD_FIXTURE.cargarVivo('t1', 'a')");
@@ -570,7 +575,7 @@ titulo('24 · Lo que dicen los «?»');
   en('SGADD_APP.enPostemporada = function () { return false; }; SGADD_APP.idxTemporada = function () { return null; }');
 }
 
-titulo('25 · Foco, anuncios y On/Off de los rivales');
+titulo('25 · Foco, anuncios y el On/Off solo del equipo propio');
 {
   sesion('ORO');
   en('SGADD_RESUMENUI.restablecer()');
@@ -600,8 +605,10 @@ titulo('25 · Foco, anuncios y On/Off de los rivales');
     simuladorPedirOnOff = function (n) { PIDE.push(n); return null; };
     SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture();`);
   vista(); vista();
-  check('pide el propio y el rival que tiene bajas, no los demás', en('PIDE.indexOf(EQ.nombre) !== -1 && PIDE.indexOf(RIVALES[0].nombre) !== -1 && PIDE.indexOf(RIVALES[1].nombre) === -1'), en('PIDE'));
-  check('cada uno una sola vez aunque se reintente al fallar', en('new Set(PIDE).size === 2'));
+  check('con un rival con bajas, pide el propio y nunca el del rival', en('PIDE.length > 0 && PIDE.every(function (n) { return n === EQ.nombre; })'), en('PIDE'));
+  en('PIDE = []; SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture(); simuladorPedirOnOff = function (n) { PIDE.push(n); return Promise.resolve(); }; SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map()');
+  vista(); en('SGADD_RESUMENUI.repintar()');
+  check('y una sola vez, aunque se repinte', en('PIDE.length') === 1, en('PIDE'));
   en('PIDE = []; var SGADD_CORTESIA = { activa: function () { return true; } }; SGADD_RESUMENUI.olvidarFixture()');
   vista();
   check('con pase de cortesía no pide nada', en('PIDE.length') === 0);

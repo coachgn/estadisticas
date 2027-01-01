@@ -1969,7 +1969,7 @@ En una postemporada interzonal (APB) el rival no está en el libro de la zona y 
 
 ## 172. LAS BAJAS DEL BUZÓN EN EL SIMULADOR · valor sobre reemplazo (2026-11-09)
 
-Assets en `?v=367`. `js/sgadd-4factores.js` (`impactoBajas`, `reemplazoLiga`, `plantelDe`, constantes `BAJAS`) y su copia en `server/lib/compartido/`. `test-bajas.js` (45) fija todo, sobre la demo y planteles armados a mano.
+Assets en `?v=367` (calibración y baja del On/Off, `?v=438`). `js/sgadd-4factores.js` (`impactoBajas`, `reemplazoLiga`, `plantelDe`, constantes `BAJAS`) y su copia en `server/lib/compartido/`. `test-bajas.js` fija todo, sobre la demo y planteles armados a mano.
 
 - **De dónde salen**: los jugadores del cruce que el buzón marca 🟡 SUSPENSO o 🔴 BAJA (`SGADD_BUZON.estadoDe`). Un ALTA juega. Se aplican solas y el DT las apaga con «Aplicar las bajas del buzón».
 - **El modelo de equipo no se toca**: `predecirCruce(…, { ajustes })` mueve ORTG/DRTG sobre una COPIA de cada equipo y el Monte Carlo corre con eso. Sin bajas, la proyección es byte a byte la de antes.
@@ -1978,17 +1978,35 @@ Assets en `?v=367`. `js/sgadd-4factores.js` (`impactoBajas`, `reemplazoLiga`, `p
 - **Defensa**: recuperos + tapones + medio rebote defensivo por minuto del ausente contra los que heredan sus minutos → posesiones rivales que se dejan de cortar × PPP de la liga. **Pesa la mitad** (`PESO_DEFENSA`): la planilla solo ve la defensa que corta la posesión.
 - PPP y tasas por minuto se **encogen** hacia el nivel de reemplazo con 40 jugadas / 60 minutos de la liga.
 - **Escala**: el efecto × (sus PJ / PJ del equipo). Si ya faltó la mitad de la temporada, la mitad de su ausencia ya está en el rating.
-- **Con la capa `pbp`**: el On/Off del jugador (`SGADD_PBP.onOffDe`) entra como Δnet = −(min/40) × (Net con él − Net sin él) × escala, mezclado con el box con peso min(con, sin) / (min(con, sin) + 300 min). Se reparte entre ataque y defensa como el box. Se pide una vez por equipo y repinta al llegar.
+- **Calibración** (`CALIBRACION: 1.5`): ΔORTG y ΔDRTG × 1,5 dentro de `evaluar`, así vale para una baja y para varias juntas.
+- **El On/Off no entra en la cuenta** (ver las mediciones). El Resumen lo muestra como dato del equipo propio; el Simulador y el Scouting no lo piden.
 - **Una baja nunca mejora al equipo**: si el box dice que sí, no se ajusta y el badge lo dice («el box score no le mide un costo»).
-- **Varias bajas no se suman**: el box se evalúa con todos afuera a la vez y el ajuste del On/Off de cada uno se suma encima.
+- **Varias bajas no se suman**: el box se evalúa con todos afuera a la vez.
 - **El badge** (cabecera del cruce): «⚠️ Ajustado por baja de [Jugador] ([equipo] · motivo del buzón): −X,X pts en margen», con ORTG/DRTG en el `title`, a quién van sus minutos y el margen sin y con las bajas. Margen por jugador = posesiones del cruce × su Δnet / 100, desde el lado de su equipo.
-- Medido en la demo, el jugador de más uso de cada equipo: de 0 (sin costo medible) a −4,3 de Net por 100 posesiones.
+- Medido en la demo, el jugador de más uso de cada equipo: de 0 (sin costo medible, 5 de 17) a −6,5 de Net por 100 posesiones (antes de calibrar, −4,3).
 
 ### Lo que NO hace
 - **Las predicciones congeladas del cron (punto 171) no usan bajas**: el servidor no lee el buzón de cada club. La calibración mide el modelo sin ellas.
 - Los duelos del Scouting llaman al simulador sin bajas.
-- Quintetos combinados (qué pasa con LOS CINCO sin él) no: el paquete trae el On/Off individual, no alineaciones contrafácticas.
+- Quintetos combinados (qué pasa con LOS CINCO sin él) no: la cuenta es por jugador.
 - **No verificado en el navegador**: el Simulador es de admin y la demo entra como PLATA; la pantalla se ejerció en un `vm`.
+
+### Calibración y On/Off, medidos contra resultados (v438)
+941 partidos reales de 10 categorías, walk-forward: 1421 equipos-partido con un ausente de 10+ minutos.
+
+| Variante | Resultado |
+|---|---|
+| Cuenta de box: pendiente real/predicho | 1,52 ±0,50 (se queda corta) |
+| Box × 1,5 contra ×1 · Brier | −0,0031 ±0,0024 |
+| Pesos ajustados en las otras ligas contra ×1 · Brier | −0,0031 ±0,0028 |
+| ×1,25 contra ×1,5 | empatan |
+
+Descartado, con su número:
+- **On/Off**: en la regresión conjunta el box pesa 1,55 (IC 1,00 a 2,06) y lo que agrega el On/Off, −0,18 (−0,78 a 0,45).
+- **On/Off × % de minutos × 0,65 con mínimo de muestra**: empeora contra no contar bajas (Brier +0,0061 ±0,0057).
+- **Tope a las palizas** (15, 20, 25 o 30 puntos) dentro de `ajustarModelo`: empeora o no mejora.
+
+Límite: el On/Off de esa medición se reconstruyó con el +/- del box score, no con los tramos del play-by-play.
 
 
 ## La vara del Simulador · `medir-simulador.js` (v411, 2026-12-06)
@@ -2089,9 +2107,9 @@ Hasta acá `impactoBajas` (punto 172) estaba justificado pero no medido contra r
 | **Los tres juntos** | 207 | **−0,21 ± 0,10** | **−2,24** |
 
 - **El ajuste mejora, fuera del ruido, y en los tres libros va en la misma dirección.** Con otra definición de habitual da lo mismo: con 10 minutos, t −2,25 (n 223); con 20 minutos, t −2,48 (n 175).
-- **Escalarlo no gana**: la pendiente del residuo sobre el ajuste da 1,6–2,9 (el ajuste se queda corto), pero ×1,5 y ×2 contra ×1 quedan dentro del ruido (t entre −1,2 y −1,7, según el umbral) y ×3 empeora. Se deja ×1.
+- **Escalarlo, con estos tres libros, no ganaba**: la pendiente del residuo sobre el ajuste daba 1,6–2,9, pero ×1,5 y ×2 contra ×1 quedaban dentro del ruido (t entre −1,2 y −1,7) y ×3 empeoraba. Con 10 categorías se pasó a ×1,5 (punto 172, «Calibración y On/Off»).
 - **Adivinar las bajas no sirve**: tomar como baja al habitual que faltó al partido ANTERIOR (lo único que se sabe sin el buzón) da ruido con los tres juntos (Δ −0,07, t −0,87; en Jujuy, +0,03). Por eso el Simulador no infiere bajas solo: el dato tiene que venir del buzón.
-- **Decisión**: el motor no se toca. Las bajas del buzón ya entran por defecto (`SIMULADOR.aplicarBajas = true`). Lo que mejora el Simulador acá es **operativo: cargar en el buzón las bajas confirmadas antes del partido.**
+- **Decisión** (de esa medición; la calibración de v438 la reemplaza en la escala): las bajas del buzón ya entran por defecto (`SIMULADOR.aplicarBajas = true`). Lo que mejora el Simulador acá es **operativo: cargar en el buzón las bajas confirmadas antes del partido.**
 
 ---
 
