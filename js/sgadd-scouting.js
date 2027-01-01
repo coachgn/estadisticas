@@ -5678,23 +5678,40 @@ function scoutRivalProb(base, nuestro, rival, nuestroLocal) {
     });
   }
   const f = p.sim.filas[0];
-  return { partido: f && f.ok ? f.p : null, conBajas: p.conBajas };
+  return { partido: f && f.ok ? f.p : null, conBajas: p.conBajas, cuentaRival: p.opts.bajasDe(rival).length > 0 };
 }
 
 /* Las bajas del rival, de la misma fuente que la probabilidad (buzón,
    suspendidos y dados de baja) y los minutos de sus propias filas. La nota
-   del buzón es privada: de acá sale solo el nombre y los minutos. */
+   del buzón es privada: de acá salen solo nombre, minutos y partidos.
+
+   En una eliminación el cliente recibe la temporada sin el plantel ajeno: se
+   toma el de la regular, que ya está cargada (la del reemplazo). Sin ninguno
+   de los dos se avisa; callarlo se leería como que no falta nadie. */
 function scoutRivalBajas(base, clave) {
-  if (typeof simuladorBajasDe !== 'function' || typeof SGADD_RESUMEN === 'undefined') return [];
-  const bajas = simuladorBajasDe(base, clave);
-  if (!bajas.length) return [];
-  const filas = base.liga.jugadoresPorEquipo.get(base.get(clave).clave) || [];
-  const corto = SGADD_RESUMEN.apellidos(filas.map(j => j['NOMBRES']).filter(n => !/TIPO/i.test(String(n || ''))));
-  return bajas.map((b) => {
+  const plantelEn = (idx) => {
+    const e = idx && idx.get(clave);
+    const filas = (e && idx.liga.jugadoresPorEquipo.get(e.clave)) || [];
+    return filas.filter(j => !/TIPO/i.test(String(j['NOMBRES'] || '')));
+  };
+  let fuente = base;
+  if (!plantelEn(fuente).length) {
+    try { fuente = SGADD_APP.idxRegular ? SGADD_APP.idxRegular() : null; } catch (e) { fuente = null; }
+  }
+  const filas = plantelEn(fuente);
+  if (!filas.length) return { lista: [], sinPlantel: true };
+  if (typeof simuladorBajasDe !== 'function' || typeof SGADD_RESUMEN === 'undefined') return { lista: [] };
+  const bajas = simuladorBajasDe(fuente, clave);
+  if (!bajas.length) return { lista: [] };
+  const corto = SGADD_RESUMEN.apellidos(filas.map(j => j['NOMBRES']));
+  const e = fuente.get(clave);
+  const pjEquipo = SGADD.num(e.pj) || SGADD.num(e.promedios && e.promedios['PJ'])
+    || Math.max.apply(null, filas.map(j => SGADD.num(j['PJ']) || 0));
+  return { lista: bajas.map((b) => {
     const j = filas.filter(f => f['NOMBRES'] === b.nombre)[0];
-    const min = j ? SGADD.num(j['MIN']) : null;
-    return { nombre: corto.get(b.nombre) || b.nombre, min: min };
-  });
+    return { nombre: corto.get(b.nombre) || b.nombre, min: j ? SGADD.num(j['MIN']) : null,
+      pj: j ? SGADD.num(j['PJ']) : null, pjEquipo: pjEquipo };
+  }) };
 }
 
 /** El cuerpo de la card; se reescribe cuando termina de calcularse la forma. */
@@ -5771,8 +5788,12 @@ function scoutRivalInterior() {
   /* Estable ya está dicho arriba («En lo esperado»): sin pie. */
   const pie = sem && sem.id !== 'estable' ? `<p class="text-[11px] text-muted mt-2">Forma: ${Math.abs(pts) + (Math.abs(pts) === 1 ? ' punto' : ' puntos') + ' por partido por ' + (pts > 0 ? 'encima' : 'debajo') + ' de lo esperado'} en los últimos ${forma.res.ventana.n}. Es cómo llega; no cambia el pronóstico.</p>` : '';
 
-  const falta = N.lineaBajas(scoutRivalBajas(base, r));
-  const bajasHtml = falta ? `<p class="nv-bajas" data-scout-bajas><b>${falta.fuerte}</b> ${escapeHtml(falta.resto)}</p>` : '';
+  const delRival = scoutRivalBajas(base, r);
+  const falta = N.lineaBajas(delRival.lista);
+  /* Si el número de al lado se calculó sin ellas, se dice en la misma línea. */
+  const sinContar = (falta && conProb && !(proj && proj.cuentaRival)) ? ' La probabilidad de ganar no las cuenta.' : '';
+  const bajasHtml = falta ? `<p class="nv-bajas" data-scout-bajas><b>${falta.fuerte}</b> ${escapeHtml(falta.resto + sinContar)}</p>`
+    : delRival.sinPlantel ? '<p class="nv-bajas nv-bajas-sin">No se pueden ver sus bajas: su plantel no está en esta vista.</p>' : '';
 
   return titulo(scoutRivalAyuda(!!prob, provisorio, !!falta), provisorio ? ' <span class="bento-chip">Provisorio</span>' : '') + `
       <p class="nv-concl nv-concl-g"><b>${escapeHtml(concl.posicion)}</b>${concl.aviso ? ' ' + escapeHtml(concl.aviso) : ''}${concl.forma ? ' ' + escapeHtml(concl.forma) : ''}</p>

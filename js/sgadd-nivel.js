@@ -26,6 +26,7 @@ const SGADD_NIVEL = (function () {
     MIN_PENDIENTES: 4,      // con menos publicados no se compara lo que queda
     PENDIENTES_MEDIANA: 0.5, // ni con menos de la mitad de lo que tiene la mayoría
     DIF_CALENDARIO: 0.02,   // la dificultad media tiene que acompañar al puesto
+    BAJA_PJ_MINIMO: 0.5,    // jugó menos de la mitad: sus minutos no son los que hoy deja libres
     PAREJO: 0.02,           // menos que esto entre el más y el menos exigido: no hay orden
     MIN_CONDICION: 3,       // con 1 o 2 partidos afuera (o en casa) no se dice nada
     MIN_CRUCES_MEJORES: 4,
@@ -401,29 +402,38 @@ const SGADD_NIVEL = (function () {
   }
 
   /**
-   * Quién le falta al rival, en una línea. `lista`: [{ nombre, min }] con los
-   * minutos por partido que juega cada uno (null si no están). Solo describe.
-   * Sin bajas no dice nada: que nadie las haya cargado no prueba que no falte
-   * nadie. Con un minuto sin dato no se da el total.
+   * Quién le falta al rival, en una línea. `lista`: [{ nombre, min, pj,
+   * pjEquipo }] con los minutos por partido que juega cada uno (null si no
+   * están). Solo describe. Sin bajas no dice nada: que nadie las haya cargado
+   * no prueba que no falte nadie.
+   *
+   * Quien promedia menos de lo que pide el Simulador para entrar a la rotación
+   * no se nombra. Con alguno que jugó pocos partidos no se da total: sus
+   * minutos son de los días que jugó, no lo que el equipo perdió en el torneo
+   * (la probabilidad ya lo descuenta con `pj/pjEquipo`).
    */
   function lineaBajas(lista) {
-    const l = (lista || []).map(x => ({ nombre: x.nombre, min: esNum(x.min) ? Math.round(x.min) : null }))
-      .sort((a, b) => (b.min === null ? -1 : b.min) - (a.min === null ? -1 : a.min));
+    const piso = f4().BAJAS.MIN_JUGADOR;
+    const l = (lista || []).filter(x => !(esNum(x.min) && x.min < piso)).map(x => ({
+      nombre: x.nombre, min: esNum(x.min) ? Math.round(x.min) : null,
+      jugo: (esNum(x.pj) && x.pjEquipo > 0 && x.pj < U.BAJA_PJ_MINIMO * x.pjEquipo) ? 'jugó ' + x.pj + ' de ' + x.pjEquipo : '',
+    })).sort((a, b) => (b.min === null ? -1 : b.min) - (a.min === null ? -1 : a.min));
     if (!l.length) return null;
-    const entero = l.every(x => x.min !== null);
-    const porPartido = (n) => n + ' min por partido';
-    if (l.length === 1) return { fuerte: 'Le falta:', resto: l[0].nombre + (entero ? ' (' + porPartido(l[0].min) + ')' : '') + '.' };
+    const conTotal = l.every(x => x.min !== null && !x.jugo);
     /* La unidad va en el total; sin total, en el primero que tiene número. */
-    let unidad = !entero;
-    const ve = l.slice(0, 3).map((x) => {
+    let unidad = !conTotal;
+    const decir = (x) => {
+      if (x.jugo) return x.nombre + ' (' + (x.min === null ? '' : x.min + ' min, ') + x.jugo + ')';
       if (x.min === null) return x.nombre;
-      const n = x.nombre + ' (' + (unidad ? porPartido(x.min) : x.min) + ')';
+      const n = x.nombre + ' (' + (unidad || l.length === 1 ? x.min + ' min por partido' : x.min) + ')';
       unidad = false;
       return n;
-    });
+    };
+    if (l.length === 1) return { fuerte: 'Le falta:', resto: decir(l[0]) + '.' };
+    const ve = l.slice(0, 3).map(decir);
     if (l.length > 3) ve.push((l.length - 3) + ' más');
-    const total = entero ? l.reduce((a, x) => a + x.min, 0) : 0;
-    return { fuerte: 'Le faltan:', resto: unir(ve) + (entero ? ': ' + total + (total === 1 ? ' minuto' : ' minutos') + ' por partido para repartir' : '') + '.' };
+    const total = conTotal ? l.reduce((a, x) => a + x.min, 0) : 0;
+    return { fuerte: 'Le faltan:', resto: unir(ve) + (conTotal ? ': sumaban ' + total + ' minutos por partido' : '') + '.' };
   }
 
   /* ===================== LOS «?» ===================== */
@@ -439,10 +449,10 @@ const SGADD_NIVEL = (function () {
     nivel: { t: 'Nivel', d: 'Por cuántos puntos gana o pierde un equipo según contra quién jugó: la tabla cuenta victorias, esto mide cómo juega. Por eso puede no coincidir con el puesto en NET RTNG de la cabecera.' },
     mejores: { t: 'Contra los mejores', d: 'El récord contra el tercio de arriba por nivel, sin contarse a sí mismo. Con pocos cruces es apenas un indicio.' },
     jugado: { t: 'Jugado y pendiente', d: 'Cada punto es un equipo y el escudo marca dónde está. Lo que queda es lo publicado de esta fase, sin suspendidos ni fechas mal cargadas.' },
-    tablaNivel: { t: 'Tabla contra Nivel', d: 'Avisa cuando su puesto en la tabla y en nivel difieren bastante (3 puestos en una liga de 17). Después suelen ganar un poco más o un poco menos que otros con su mismo récord, pero no siempre pasa.' },
+    tablaNivel: { t: 'Tabla contra Nivel', d: 'Avisa cuando su puesto en la tabla y en nivel difieren bastante (3 puestos en una liga de 17). Es un indicio: después ganaron apenas más, o apenas menos, que otros con su mismo récord.' },
     tuvo: { t: 'Calendario que tuvo', d: 'Qué tan difíciles fueron sus partidos contra jugar una vez con cada rival en cada cancha. Un récord bueno con calendario accesible se lee distinto.' },
     forma: { t: 'Forma', d: 'Puntos por partido por encima o por debajo de lo que se esperaba en sus últimos 4. Cuenta cómo llega; no cambia el pronóstico.' },
-    neutral: { t: 'Cancha neutral', d: 'La comparación de nivel sin ventaja para nadie y sin contar bajas. La otra cifra suma la localía y, si las hay, las bajas cargadas.' },
+    neutral: { t: 'Cancha neutral', d: 'La comparación de nivel sin ventaja para nadie y sin contar bajas. La otra cifra suma la localía y, cuando se pueden calcular, las bajas cargadas.' },
     bajas: { t: 'Bajas cargadas', d: 'Jugadores del rival marcados como suspendidos o dados de baja, con los minutos que jugaban por partido. Depende de lo que se cargó en la campana.' },
     provisorio: { t: 'Provisorio', d: 'Con menos de ' + U.MIN_PARTIDOS + ' partidos jugados el nivel todavía se mueve mucho. Tenelo en cuenta, no lo des por hecho.' },
   };

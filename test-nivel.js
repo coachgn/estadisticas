@@ -657,13 +657,19 @@ titulo('13 · Las bajas del rival');
   const t = (l) => { const x = N.lineaBajas(l); return x ? x.fuerte + ' ' + x.resto : null; };
   check('sin bajas, nada (no se dice «sin bajas»)', t([]) === null && t(null) === null);
   check('una', t([j('BASE', 27.6)]) === 'Le falta: BASE (28 min por partido).', t([j('BASE', 27.6)]));
-  check('dos, de más a menos minutos', t([j('ALERO', 19), j('BASE', 28)]) === 'Le faltan: BASE (28) y ALERO (19): 47 minutos por partido para repartir.', t([j('ALERO', 19), j('BASE', 28)]));
-  check('tres', t([j('BASE', 28), j('ALERO', 19), j('PIVOT', 5)]) === 'Le faltan: BASE (28), ALERO (19) y PIVOT (5): 52 minutos por partido para repartir.');
+  check('dos, de más a menos minutos', t([j('ALERO', 19), j('BASE', 28)]) === 'Le faltan: BASE (28) y ALERO (19): sumaban 47 minutos por partido.', t([j('ALERO', 19), j('BASE', 28)]));
+  check('tres', t([j('BASE', 28), j('ALERO', 19), j('PIVOT', 5)]) === 'Le faltan: BASE (28), ALERO (19) y PIVOT (5): sumaban 52 minutos por partido.');
   const cinco = t([j('SUPLENTE', 4), j('BASE', 28), j('JUVENIL', 6), j('ALERO', 19), j('PIVOT', 12)]);
-  check('cinco: los tres de más minutos, «y 2 más» y el total de todos', cinco === 'Le faltan: BASE (28), ALERO (19), PIVOT (12) y 2 más: 69 minutos por partido para repartir.', cinco);
+  check('cinco: los tres de más minutos, «y 2 más» y el total de todos', cinco === 'Le faltan: BASE (28), ALERO (19), PIVOT (12) y 2 más: sumaban 69 minutos por partido.', cinco);
   check('falta un minuto: sin número y sin total', t([j('SIN DATO', null), j('BASE', 28)]) === 'Le faltan: BASE (28 min por partido) y SIN DATO.'
     && t([j('SIN DATO', null)]) === 'Le falta: SIN DATO.', t([j('SIN DATO', null), j('BASE', 28)]));
-  check('también si el dato falta en uno de los que no se nombran', !/para repartir/.test(t([j('A', 20), j('B', 18), j('C', 16), j('D', null)])));
+  const pj = (nombre, min, jugo) => ({ nombre: nombre, min: min, pj: jugo, pjEquipo: 32 });
+  check('jugó pocos: se aclara en él y no hay total', t([pj('BASE', 28, 30), pj('REFUERZO', 30, 2)]) === 'Le faltan: REFUERZO (30 min, jugó 2 de 32) y BASE (28 min por partido).'
+    && t([pj('REFUERZO', 30, 2)]) === 'Le falta: REFUERZO (30 min, jugó 2 de 32).', t([pj('BASE', 28, 30), pj('REFUERZO', 30, 2)]));
+  check('con la mitad justa sí hay total', N.U.BAJA_PJ_MINIMO === 0.5 && /sumaban 58/.test(t([pj('BASE', 28, 16), pj('ALERO', 30, 32)])));
+  check('también quita el total si el de pocos partidos no se nombra', !/sumaban/.test(t([j('A', 20), j('B', 18), j('C', 16), pj('D', 10, 1)])));
+  check('menos de un minuto: no se nombra, y solo no hay línea', t([j('BASE', 28), j('JUVENIL', 0.4)]) === 'Le falta: BASE (28 min por partido).' && t([j('JUVENIL', 0.9)]) === null);
+  check('también si el dato falta en uno de los que no se nombran', !/sumaban/.test(t([j('A', 20), j('B', 18), j('C', 16), j('D', null)])));
 
   /* En la card, con los estados del buzón y la demo. */
   sesion('ORO');
@@ -679,7 +685,8 @@ titulo('13 · Las bajas del rival');
   const min = en('[0, 1].map(function (i) { return Math.round(SGADD.num(PLANTEL[i]["MIN"])); })');
   const linea = texto((/<p class="nv-bajas"[\s\S]*?<\/p>/.exec(h) || [''])[0]).trim();
   check('suspendido y baja sí, alta no; en orden y con el total', linea.indexOf('Le faltan: ') === 0 && linea.indexOf('(' + min[0] + ') y ') !== -1
-    && linea.indexOf('(' + min[1] + '): ' + (min[0] + min[1]) + ' minutos') !== -1, [linea, min]);
+    && linea.indexOf('(' + min[1] + '): sumaban ' + (min[0] + min[1]) + ' minutos') !== -1, [linea, min]);
+  check('cuando el % las cuenta, no se aclara nada', !/no las cuenta/.test(linea), linea);
   check('va entre los cuatro datos y la escalera', h.indexOf('nv-cuatro') < h.indexOf('nv-bajas') && h.indexOf('nv-bajas') < h.indexOf('nv-esc'));
   check('el ítem del «?» aparece con la línea', /Bajas cargadas/.test(h));
   check('la nota del buzón no sale', !/NOTA PRIVADA/.test(h));
@@ -694,8 +701,37 @@ titulo('13 · Las bajas del rival');
   check('un nombre malicioso va escapado', /&lt;img/.test(xss) && !/<img/.test(xss), xss);
   en('PLANTEL[0]["NOMBRES"] = NOMBRE_REAL; SGADD_BUZON.estadoDe = estadoAntes');
 
+  /* Eliminación del cliente: la temporada llega sin el plantel ajeno. */
+  en(`var SIN = (function () { var v = SGADD.construirIndice(H, { fase: T.fase, torneo: T.torneo }); v.liga.jugadoresPorEquipo.delete(RIVALES[0].clave); return v; })();
+    MARCAS = {}; MARCAS[PLANTEL[0]['NOMBRES']] = 'BAJA'; var REG2 = IDX; var temporadaAntes = SGADD_APP.idxTemporada;
+    SGADD_BUZON.estadoDe = function (n) { return MARCAS[n] ? { id: MARCAS[n], label: 'Estado', emoji: '' } : null; };
+    SGADD_APP.idxTemporada = function () { return { idx: SIN }; }; SGADD_APP.idxRegular = function () { return REG2; };
+    POST = true; SGADD_APP.estado.alcance = { hojasRecortadas: ['Base Datos J'] };`);
+  const parrafo = (h) => texto((/<p class="nv-bajas[\s\S]*?<\/p>/.exec(h) || [''])[0]).trim();
+  const conReg = parrafo(scout());
+  check('recortada: el plantel y los minutos salen de la regular', conReg.indexOf('Le falta: ') === 0 && /\(\d+ min/.test(conReg), conReg);
+  check('y si la probabilidad no las cuenta, se dice', / La probabilidad de ganar no las cuenta\.$/.test(conReg), conReg);
+  sesion('PLATA');
+  check('sin probabilidad en pantalla no se aclara', !/no las cuenta/.test(parrafo(scout())));
+  sesion('ORO');
+  en('MARCAS = {}');
+  check('con plantel y sin bajas: nada', !/nv-bajas|no está en esta vista/.test(scout()));
+  en('REG2 = null');
+  const sinReg = scout();
+  check('sin la regular tampoco: se dice que no se pueden ver', parrafo(sinReg) === 'No se pueden ver sus bajas: su plantel no está en esta vista.' && /nv-bajas nv-bajas-sin/.test(sinReg) && !/Bajas cargadas/.test(sinReg), parrafo(sinReg));
+  en('POST = false; SGADD_APP.estado.alcance = null; SGADD_APP.idxTemporada = temporadaAntes; SGADD_APP.idxRegular = undefined; SGADD_BUZON.estadoDe = estadoAntes');
+  check('el «?» de Cancha neutral no promete contar las bajas', /cuando se pueden calcular, las bajas/.test(N.AYUDA.neutral.d));
+
   const html = fs.readFileSync('./index.html', 'utf8');
-  check('en papel sale en negro y sin cortarse; en pantalla no desborda', /\.nv-bajas \{ break-inside: avoid; \}/.test(html) && /\.nv-bajas \{[^}]*overflow-wrap: anywhere/.test(html));
+  /* El color con el que sale en el papel: la regla de impresión que gana. */
+  const colorDe = (selector) => {
+    const reglas = html.match(/html\.modo-scout-print #scoutInforme [^{}]*\{[^}]*\}/g) || [];
+    const suyas = reglas.filter(r => r.split('{')[0].split(',').map(x => x.trim()).indexOf('html.modo-scout-print #scoutInforme ' + selector) !== -1 && /(^|[{;\s])color:/.test(r));
+    return suyas.length ? (/[{;\s]color: (#[0-9a-f]+) !important/.exec(suyas[suyas.length - 1]) || [])[1] : null;
+  };
+  check('en papel la línea sale en negro y el aviso en gris legible', colorDe('.nv-bajas') === '#111' && colorDe('.nv-bajas b') === '#111' && colorDe('.nv-bajas.nv-bajas-sin') === '#475569',
+    [colorDe('.nv-bajas'), colorDe('.nv-bajas b'), colorDe('.nv-bajas.nv-bajas-sin')]);
+  check('sin cortarse, y en pantalla no desborda', /\.nv-bajas \{ break-inside: avoid; \}/.test(html) && /\.nv-bajas \{[^}]*overflow-wrap: anywhere/.test(html));
   check('el buzón ya repinta el Scouting al cambiar un estado', /currentSection === 'scouting' && typeof scoutPintar === 'function'/.test(fs.readFileSync('./js/sgadd-buzon.js', 'utf8')));
 }
 
