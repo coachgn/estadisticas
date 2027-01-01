@@ -649,6 +649,15 @@ Assets en `?v=382`. Segunda vuelta del punto 177, con lo que el club vio navegan
 - **Al terminar Scouting** (el momento «aha») se ofrece «Agendar demo por WhatsApp»: ahí y solo ahí la guía vende algo.
 - Un paso cuyo objetivo no está se saltea en el acto (solo se espera si el paso preparó la pantalla).
 
+### 3 bis · La guía al día (2027-01-01, `?v=436`)
+- La guía había quedado en noviembre. Ahora recorre **Resumen** y su tablero a medida, el **post-partido en cuatro bloques**, la **ficha de un
+  jugador**, el movimiento de la tabla y, en Scouting, las 3 cosas, la versión perdedora y «cuando gana y cuando pierde».
+- **`extra`** en un recorrido: bloques que no son parada pero se explican con «explicar al tocar» (así no se alarga).
+- **`PESTANAS` va por sección** (`textoPestana(seccion, id)`): Equipos y Jugadores comparten ids, y la ficha de un jugador se explicaba
+  con los textos del equipo.
+- En Jugadores, **los rankings de la liga van segundos**: con un plantel abierto no están en pantalla y como última parada no se veían nunca.
+- **Regla**: pestaña nueva → texto en `PESTANAS`. `test-tour.js` lee las listas reales y se pone en rojo si falta.
+
 ### Lo que queda abierto
 - **Medición** (UTM y eventos), que es lo primero del resumen estratégico.
 - **La demo muestra el scouting completo** (anonimizado). Decisión de producto: lo escaso no es el informe sino tenerlo con

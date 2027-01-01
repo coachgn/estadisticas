@@ -232,7 +232,7 @@ node test-escalones.js      #  22 tests · el criterio ÚNICO de meta por tercio
 
 node test-pwa.js            #  23 tests · la PWA instalable: manifest, íconos, service worker (red primero), registro y botón de instalar (punto 175)
 
-node test-tour.js           # 146 tests · el hero de la landing, los logos sin contenedor, los planes sin precio y «a medida»,
+node test-tour.js           # 163 tests · el hero de la landing, los logos sin contenedor, los planes sin precio y «a medida»,
                            #             la demo como la de un usuario activo (estructura por liga, fixture, fechas) y el
                            #             recorrido guiado: nunca modal, se pausa y se retoma (puntos 177 y 178)
 
@@ -435,7 +435,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=435`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=436`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 

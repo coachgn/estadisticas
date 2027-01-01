@@ -56,6 +56,9 @@ const SGADD_TOUR = (function () {
      armar un cruce de ejemplo). Solo se ejecuta si el usuario empezó el
      recorrido: la guía nunca toca la pantalla por su cuenta.
 
+     `extra` no es parte del recorrido: son bloques que solo se explican
+     con «explicar al tocar», para no hacerlo interminable.
+
      LOS TEXTOS DESCRIBEN LO QUE LA SECCIÓN HACE DE VERDAD, y lo dicen
      en el idioma del cuerpo técnico: qué decisión ayuda a tomar.
      ===================================================================== */
@@ -73,7 +76,7 @@ const SGADD_TOUR = (function () {
         { h: 'Tabla de posiciones', cont: 'div', titulo: 'La tabla de posiciones',
           texto: 'Récord, diferencia y puntos a favor y en contra. Es la misma de la sección Clasificación, resumida.' },
         { css: '#ortgDrtgChart', cont: '.card', titulo: 'Ataque contra defensa',
-          texto: 'Cada punto es un equipo. Arriba a la derecha están los de ataque y defensa fuertes; las líneas punteadas marcan la media de la liga y la diagonal, el NET medio.' },
+          texto: 'Cada escudo es un equipo; arriba a la derecha, los fuertes en ataque y defensa; las líneas marcan la media de la liga y la diagonal, el NET medio. Con «Últimos 4, 6 o 10» ves quién cambió.' },
         { css: '#buzonSlot button', titulo: 'La campanita: alertas de plantel',
           texto: 'Sabé qué jugadores de tu liga dejaron o volvieron a jugar. Tocala para ver el detalle y marcar lesionados, suspendidos o bajas: el cuerpo técnico lo ve compartido.' },
       ],
@@ -85,13 +88,27 @@ const SGADD_TOUR = (function () {
         { h: 'Elegí un equipo', cont: '.card', titulo: 'Tu equipo, a fondo',
           texto: 'La card abre la ficha completa de tu equipo. A los rivales los analizás en Scouting y en las tablas de toda la liga, acá abajo.' },
         { h: 'Rankings de la liga', cont: '.card', titulo: 'Las tablas de toda la liga',
-          texto: '4 factores, ritmo, tiros y rebotes de todos los equipos. Tocá el título de una columna para ordenar.' },
+          texto: '4 factores, ritmo, tiros y rebotes de todos los equipos. Tocá una columna para ordenar y elegí el tramo: temporada o últimos 4, 6 o 10 partidos.' },
         { css: '.rend-raiz', antes: 'primerEquipo', titulo: 'Dónde está tu equipo contra la liga',
-          texto: 'Rating neto, ofensivo y defensivo con su percentil. El color te dice si está arriba, en rango o abajo de la liga.' },
+          texto: 'Rating neto, ofensivo y defensivo con su percentil. Abajo, sus últimos 4 partidos contra lo que se esperaba de él: si viene por encima, en línea o por debajo.' },
         { css: '[data-tab="general"]', cont: 'div', titulo: 'Las pestañas del equipo',
-          texto: 'General, ofensiva, defensiva, 4 factores, local y visitante, identidad táctica, plantel y partidos. Cada una responde una pregunta distinta.' },
+          texto: 'Cada una responde una pregunta: cómo llega, cómo ataca, cómo defiende, a qué juega, de quién depende, quién tira, qué pasó cada noche y qué conviene corregir.' },
+        { css: '#resumenRoot', antes: 'pestanaResumen', titulo: 'Resumen: cómo llega y qué se viene',
+          texto: 'Forma, próximos partidos, descanso, qué sostener y qué corregir, tiro y plantel en una pantalla. Elegís entre temporada y últimos 4.' },
+        { css: '#rsmPersonalizar', antes: 'pestanaResumen', titulo: 'Armá tu propio tablero',
+          texto: 'Con «Personalizar» agregás, sacás, agrandás y arrastrás tarjetas hasta dejar a la vista lo que mirás siempre. Queda guardado.' },
+        { css: '#pp-que', antes: 'ultimoPartido', titulo: 'El post-partido en cuatro bloques',
+          texto: 'Qué pasó, por qué, quiénes y qué ajustar: lo previsto contra lo real, de dónde salió la diferencia y las correcciones para el próximo. Abrimos el último partido de ejemplo.' },
         { txt: 'informe PDF', tag: 'button', titulo: 'El informe en PDF',
-          texto: 'Elegís qué secciones querés y sale listo para imprimir o mandar por WhatsApp.' },
+          texto: 'Elegís sección por sección y tarjeta por tarjeta qué entra, y sale listo para imprimir o mandar por WhatsApp.' },
+      ],
+      extra: [
+        { css: '#pp-porque', titulo: 'Por qué se ganó o se perdió',
+          texto: 'De dónde salieron los puntos de diferencia, quién tuvo más oportunidades y los cuatro factores de los dos equipos.' },
+        { css: '#pp-quien', titulo: 'Quiénes lo hicieron',
+          texto: 'Cómo se repartieron minutos y puntos, y qué jugadores de los dos equipos salieron de lo habitual.' },
+        { css: '#pp-ajustar', titulo: 'Qué ajustar',
+          texto: 'Qué mantener y qué corregir para el próximo partido, con el número que lo justifica.' },
       ],
     },
     jugadores: {
@@ -100,17 +117,21 @@ const SGADD_TOUR = (function () {
       pasos: [
         { h: 'Elegí un equipo', cont: '.card', titulo: 'El plantel de cada equipo',
           texto: 'Elegís un equipo y ves a todo su plantel ordenado por minutos. De ahí entrás a la ficha de cada jugador.' },
+        /* ANTES de abrir un plantel: con un equipo elegido esta tabla no
+           está, y como última parada no se llegaba a ver nunca. */
+        { h: 'Rankings de la liga', cont: '.card', titulo: 'Los rankings de la liga',
+          texto: 'Los 20 mejores de toda la competencia por métrica: producción, eficiencia, tiro de dos y de tres, libres, rebotes y creación. De la temporada o de los últimos 4, 6 o 10 partidos.' },
         { txt: 'TOP 3 del plantel', tag: 'summary', cont: 'details', antes: 'primerEquipoJugadores',
           titulo: 'TOP 3 del plantel',
           texto: 'Los tres mejores de tu equipo en cada dimensión: producción, eficiencia, tiro, rebotes y creación. Está plegado: tocalo para abrirlo.' },
-        { h: 'Plantel', cont: '.card', titulo: 'Tu plantel, jugador por jugador',
-          texto: 'Cada card muestra rol por minutos, etiquetas y números clave. Tocá una para abrir su ficha: perfil de tiro, evolución partido a partido y más.' },
-        { txt: 'Pack PLANTEL', tag: 'button', titulo: 'Pack PLANTEL',
+        { h: 'Plantel', cont: '.card', antes: 'primerEquipoJugadores', titulo: 'Tu plantel, jugador por jugador',
+          texto: 'Cada card muestra rol por minutos, etiquetas y números clave. Tocá una para abrir su ficha.' },
+        { txt: 'Pack PLANTEL', tag: 'button', antes: 'primerEquipoJugadores', titulo: 'Pack PLANTEL',
           texto: 'Bajás las fichas de todo el plantel en un solo PDF: elegís qué cards incluir y a qué jugadores. Ideal para una charla técnica.' },
-        { h: 'Ranking del plantel', cont: '.card', titulo: 'El ranking del plantel',
+        { h: 'Ranking del plantel', cont: '.card', antes: 'primerEquipoJugadores', titulo: 'El ranking del plantel',
           texto: 'Las mismas tablas de la liga pero adentro de tu equipo: cómo se reparte la producción entre los tuyos. Alterná entre promedios y totales.' },
-        { h: 'Rankings de la liga', cont: '.card', titulo: 'Los rankings de la liga',
-          texto: 'Los 20 mejores de toda la competencia por métrica: producción, eficiencia, tiro de dos y de tres, libres, rebotes y creación.' },
+        { css: '[data-tab="evolucion"]', cont: 'div', antes: 'primerJugador', titulo: 'La ficha de un jugador',
+          texto: 'Qué tipo de jugador es, de dónde anota, si está mejorando, qué hizo cada noche y qué conviene trabajarle. Abrimos uno de ejemplo; la ficha también sale en PDF.' },
       ],
     },
     clasificacion: {
@@ -119,6 +140,8 @@ const SGADD_TOUR = (function () {
       pasos: [
         { h: 'Tabla de posiciones', cont: 'div', titulo: 'La tabla completa',
           texto: 'Récord, diferencia de puntos y desglose de local y visitante, con las zonas de ascenso, repechaje y descenso que declare cada competencia.' },
+        { css: 'th[aria-label="Movimiento"]', titulo: 'Quién sube y quién baja',
+          texto: 'La flecha dice cuántos puestos subió o bajó cada equipo contra la tabla de la jornada anterior.' },
       ],
     },
     fixture: {
@@ -139,8 +162,14 @@ const SGADD_TOUR = (function () {
           texto: 'Elegís local y visitante y el informe se arma solo desde los box scores oficiales. No cargás nada.' },
         { css: '#scoutInforme [data-bloque="encabezado"]', antes: 'cruceEjemplo', titulo: 'Cómo llegan los dos',
           texto: 'Récord de cada equipo, último partido e historial directo. Armamos un cruce de ejemplo para que lo veas.' },
+        { css: '#scoutInforme [data-bloque="tres-cosas"]', titulo: 'Las 3 cosas del tiempo muerto',
+          texto: 'El duelo que decide, dónde se quiebra el rival y tu volumen límite. Si leés una sola tarjeta, que sea esta.' },
+        { css: '#scoutInforme [data-bloque="diagnostico"]', titulo: 'El rival en su peor versión',
+          texto: 'De quién depende, en qué es fuerte, por dónde se le escapa y qué le pasa en los partidos que pierde.' },
         { css: '#scoutInforme [data-bloque="matriz"]', titulo: 'Métrica por métrica',
           texto: 'Ritmo, eficiencia y rebote de los dos contra la mediana de la liga, con el puesto de cada uno.' },
+        { css: '#scoutInforme [data-bloque="ciclo"]', titulo: 'Cuando gana y cuando pierde',
+          texto: 'Los últimos 4 de cada equipo contra lo esperado, y qué le cambia entre ganar y perder: ataque, defensa, rebote y tiro.' },
         { css: '#scoutInforme [data-bloque="marcas"]', titulo: 'Quién marca a quién',
           texto: 'El plan defensivo colectivo con la marca sugerida jugador por jugador. El dato sugiere; decide el cuerpo técnico.' },
         { css: '#scoutInforme [data-bloque="claves"]', titulo: 'Las claves del partido',
@@ -148,24 +177,61 @@ const SGADD_TOUR = (function () {
         { txt: 'Exportar PDF', tag: 'button', titulo: 'Llevalo impreso',
           texto: 'Elegís las cards que querés y el informe sale en PDF, listo para el vestuario.' },
       ],
+      extra: [
+        { css: '#scoutInforme [data-bloque="duelos"]', titulo: 'Duelos cruzados',
+          texto: 'Tu ataque contra su defensa y al revés, factor por factor, y los volúmenes que conviene no pasar.' },
+        { css: '#scoutInforme [data-bloque="foda"]', titulo: 'FODA del partido',
+          texto: 'Qué hay que neutralizarle al rival, por dónde atacarlo y en qué poner el foco propio.' },
+        { css: '#scoutInforme [data-bloque="resumen"]', titulo: 'El criterio en un párrafo',
+          texto: 'A qué juega el rival, por quién pasa su ataque y cuál es la decisión defensiva más cara.' },
+        { css: '#scoutInforme [data-bloque="jugadores"]', titulo: 'Sus jugadores clave',
+          texto: 'Los tres primeros de cada métrica dentro del plantel rival: amenaza principal, precaución y foco complementario.' },
+        { css: '#scoutInforme [data-bloque="resto"]', titulo: 'El resto de su plantel',
+          texto: 'Los que juegan menos: cuánto están en cancha y cuál es su arma principal.' },
+        { css: '#scoutInforme [data-bloque="marcas-tabla"]', titulo: 'Marca por marca',
+          texto: 'Por dónde ataca y dónde hace más daño cada rival, y qué vía conviene cerrarle. La directiva la firma el cuerpo técnico.' },
+      ],
     },
   };
 
-  /* Qué dice cada pestaña de la ficha de un equipo, para «explicar al
-     tocar». Texto corto: es lo que hay que saber antes de abrirla. */
+  /* Qué dice cada pestaña de la ficha, para «explicar al tocar». Texto
+     corto: es lo que hay que saber antes de abrirla. VAN SEPARADAS por
+     sección porque Equipos y Jugadores comparten ids (`general`,
+     `partidos`, `diagnostico`): con una sola lista, la ficha de un jugador
+     se explicaba con los textos del equipo. `test-tour.js` las compara con
+     las pestañas reales: una pestaña nueva sin texto pone la suite en rojo. */
   const PESTANAS = {
-    general: 'El resumen del equipo: rating, métricas clave contra la liga y sus últimos partidos.',
-    ofensiva: 'Cómo ataca: eficiencia, tiro y de dónde le llegan los puntos.',
-    defensiva: 'Cómo defiende: qué permite al rival y dónde se le escapa.',
-    '4factores': 'Los cuatro factores del básquet —tiro, pérdidas, rebote y libres— de ataque y defensa.',
-    condicion: 'Cómo rinde de local y de visitante.',
-    personalidad: 'Ocho ejes de identidad táctica contra la liga. Ninguno es bueno o malo: describen estilo.',
-    plantel: 'Todo el plantel con sus números y el peso de cada uno.',
-    partidos: 'Partido por partido, con box score y lo que decidió cada uno.',
-    pbp: 'Quintetos, dúos y tríos que más rinden juntos.',
-    'pbp-tiro': 'El mapa de tiro por zona contra la liga.',
-    diagnostico: 'Qué sostener, qué ajustar y qué corregir, con el costo de cada cosa.',
+    equipos: {
+      resumen: 'Cómo llega el equipo y qué se le viene: forma, próximos partidos, descanso, qué sostener y qué corregir. El tablero se arma a tu gusto.',
+      general: 'El equipo contra la liga: métricas clave, evolución, forma contra lo esperado y sus últimos partidos.',
+      ofensiva: 'Cómo ataca: eficiencia, tiro y de dónde le llegan los puntos.',
+      defensiva: 'Cómo defiende: qué permite al rival y dónde se le escapa.',
+      '4factores': 'Los cuatro factores del básquet —tiro, pérdidas, rebote y libres— de ataque y defensa.',
+      condicion: 'Cómo rinde de local y de visitante.',
+      personalidad: 'Ocho ejes de identidad táctica contra la liga. Ninguno es bueno o malo: describen estilo.',
+      plantel: 'De quién depende: los minutos partido a partido y los números de cada uno. Tocá hasta cinco jugadores para verlos juntos.',
+      partidos: 'Cada noche, lo esperado contra lo que pasó. Abrí un partido para ver qué pasó, por qué, quiénes y qué ajustar.',
+      pbp: 'Con quién rinde el equipo: el mejor quinteto, el más usado y los que elijas vos.',
+      'pbp-tiro': 'Quién tira, de qué y cuánto rinde, y lo que te tira el rival. Con jugada a jugada suma el mapa por zona.',
+      diagnostico: 'Qué sostener, qué ajustar, dónde se quiebra y cuánto vale mejorarlo.',
+    },
+    jugadores: {
+      general: 'Qué tipo de jugador es: rol por minutos, perfiles técnicos y función en la cancha.',
+      tiro: 'De dónde anota: volumen, acierto y puntos por intento de cada vía, contra la liga.',
+      rendimiento: 'Lo que el jugada a jugada le dice al cuerpo técnico sobre él.',
+      evolucion: 'Si está mejorando: la métrica que elijas partido a partido, con su banda normal y las noches fuera de serie.',
+      partidos: 'Qué hizo cada noche, su racha y si rinde distinto de local y de visitante.',
+      quintetos: 'Con quién rinde el equipo cuando él está en cancha.',
+      mapa: 'Desde dónde tira, cuándo y con qué rédito.',
+      diagnostico: 'Qué sostenerle, qué ajustarle, dónde se quiebra y cuánto vale mejorarlo.',
+    },
   };
+
+  /** El texto de una pestaña en SU sección, o null. */
+  function textoPestana(seccion, id) {
+    const lista = Object.prototype.hasOwnProperty.call(PESTANAS, seccion) ? PESTANAS[seccion] : null;
+    return lista && Object.prototype.hasOwnProperty.call(lista, id) ? lista[id] : null;
+  }
 
   const MAX_OFERTA_MS = 14000;
 
@@ -317,17 +383,44 @@ const SGADD_TOUR = (function () {
 
   /* Las acciones que preparan la pantalla. Solo corren si el usuario
      empezó el recorrido; fallan en silencio: la guía no es crítica. */
+  function abrirPestana(id) {
+    const b = document.querySelector('#view-root [data-tab="' + id + '"]');
+    if (b && !b.disabled) b.click();
+  }
   const ANTES = {
     primerEquipo: function () {
       if (document.querySelector('[data-tab="general"]')) return;
       const b = document.querySelector('.card-equipo');
       if (b) b.click();
     },
+    pestanaResumen: function () {
+      ANTES.primerEquipo();
+      if (!document.querySelector('#resumenRoot')) abrirPestana('resumen');
+    },
+    ultimoPartido: function () {
+      if (document.querySelector('#pp-que')) return;
+      ANTES.primerEquipo();
+      abrirPestana('partidos');
+      const b = document.querySelector('#view-root [onclick*="equiposVerPartido"]');
+      if (b) b.click();
+    },
     primerEquipoJugadores: function () {
+      /* Con la ficha de un jugador abierta no hay plantel: se vuelve. */
+      if (document.querySelector('#view-root [data-tab="evolucion"]')) {
+        if (typeof jugadoresVolver === 'function') jugadoresVolver();
+        return;
+      }
       /* En Jugadores el plantel ya aparece si hay un solo equipo visible
          (el de la demo); si no, hay que elegir uno. */
       if (document.querySelector('#view-root summary')) return;
       const b = document.querySelector('.card-equipo');
+      if (b) b.click();
+    },
+    primerJugador: function () {
+      if (document.querySelector('#view-root [data-tab="evolucion"]')) return;
+      ANTES.primerEquipoJugadores();
+      const b = document.querySelector('#view-root button[onclick*="jugadoresIrA"]')
+        || document.querySelector('#view-root [onclick*="jugadoresIrA"]');
       if (b) b.click();
     },
     cruceEjemplo: function () {
@@ -396,7 +489,9 @@ const SGADD_TOUR = (function () {
       new MutationObserver(function () {
         clearTimeout(t);
         t = setTimeout(alRepintar, 450);
-      }).observe(raiz, { childList: true });
+        /* `subtree`: la ficha de un equipo se repinta ADENTRO de su propio
+           contenedor (al terminar de calcular la forma), no en la raíz. */
+      }).observe(raiz, { childList: true, subtree: true });
     }
     setTimeout(alRepintar, 900);
   }
@@ -491,6 +586,19 @@ const SGADD_TOUR = (function () {
     };
   }
 
+  /** Trae el objetivo a la vista, sin que lo tape la barra de la demo. */
+  function traer(el) {
+    try {
+      /* EL MARGEN SALE DE LA BARRA DE LA DEMO, que va fija arriba y en el
+         telefono mide ~145px: con un margen fijo el objetivo quedaba
+         tapado por ella (medido a 375px). */
+      const barra = document.querySelector('.demo-barra');
+      const alto = barra ? Math.ceil(barra.getBoundingClientRect().height) : 0;
+      el.style.scrollMarginTop = Math.max(90, alto + 16) + 'px';
+      el.scrollIntoView({ block: esTelefono() ? 'start' : 'center', behavior: movimientoReducido() ? 'auto' : 'smooth' });
+    } catch (e) {}
+  }
+
   function mostrarPaso(r, i, el) {
     est.objetivo = el;
     const paso = r.pasos[i];
@@ -516,15 +624,7 @@ const SGADD_TOUR = (function () {
     card.querySelector('[data-tour="atras"]').addEventListener('click', function () { irA(est.i, -1, false); });
     card.querySelector('[data-tour="sigue"]').addEventListener('click', function () { irA(est.i, 1, false); });
     card.querySelector('[data-tour="pausa"]').addEventListener('click', function () { cerrar(true); });
-    try {
-      /* EL MARGEN SALE DE LA BARRA DE LA DEMO, que va fija arriba y en el
-         telefono mide ~145px: con un margen fijo el objetivo quedaba
-         tapado por ella (medido a 375px). */
-      const barra = document.querySelector('.demo-barra');
-      const alto = barra ? Math.ceil(barra.getBoundingClientRect().height) : 0;
-      el.style.scrollMarginTop = Math.max(90, alto + 16) + 'px';
-      el.scrollIntoView({ block: esTelefono() ? 'start' : 'center', behavior: movimientoReducido() ? 'auto' : 'smooth' });
-    } catch (e) {}
+    traer(el);
     setTimeout(reubicar, movimientoReducido() ? 0 : 350);
     reubicar();
     actualizarBoton();
@@ -583,6 +683,16 @@ const SGADD_TOUR = (function () {
       const f = $('tourFoco');
       const c = $('tourCard');
       if (!est.activo || !est.objetivo || !f || !c) return;
+      /* LA SECCIÓN SE REPINTÓ y el nodo que se señalaba ya no está: se
+         vuelve a buscar la misma parada. Pasaba la primera vez que se abría
+         un equipo, y el recuadro quedaba apuntando a la nada. */
+      if (!document.body.contains(est.objetivo)) {
+        const r0 = est.ayuda ? null : recorridoDe(est.seccion);
+        const nuevo = r0 && r0.pasos[est.i] ? resolver(r0.pasos[est.i]) : null;
+        if (!nuevo) return;
+        est.objetivo = nuevo;
+        traer(nuevo);      // el repintado también perdió el desplazamiento
+      }
       if (!document.body.contains(est.objetivo) || !visible(est.objetivo)) return;
       const r = est.objetivo.getBoundingClientRect();
       const pad = 6;
@@ -693,17 +803,18 @@ const SGADD_TOUR = (function () {
     const tab = blanco.closest('[data-tab]');
     if (tab) {
       const id = tab.getAttribute('data-tab');
-      if (PESTANAS[id]) return { el: tab, titulo: tab.textContent.trim(), texto: PESTANAS[id] };
+      const texto = textoPestana(seccionActual(), id);
+      if (texto) return { el: tab, titulo: tab.textContent.trim(), texto: texto };
     }
     const campana = blanco.closest('#buzonSlot');
     if (campana) return { el: campana.querySelector('button') || campana, titulo: 'La campanita: alertas de plantel',
       texto: 'Sabé qué jugadores de tu liga dejaron o volvieron a jugar, y marcá lesionados, suspendidos o bajas.' };
     const equipo = blanco.closest('.card-equipo');
-    if (equipo) return { el: equipo, titulo: 'Un equipo de la liga', texto: 'Abre su ficha completa: rating, métricas contra la liga, plantel y partidos.' };
+    if (equipo) return { el: equipo, titulo: 'Un equipo de la liga', texto: 'Abre su ficha completa: cómo llega, métricas contra la liga, plantel, partidos y diagnóstico.' };
     const r = recorridoDe(seccionActual());
     if (r) {
       let mejor = null; let area = Infinity;
-      r.pasos.forEach(function (p) {
+      r.pasos.concat(r.extra || []).forEach(function (p) {
         const el = resolver(p);
         if (el && el.contains(blanco)) {
           const b = el.getBoundingClientRect();
@@ -781,7 +892,7 @@ const SGADD_TOUR = (function () {
   iniciar();
 
   return {
-    RECORRIDOS, PESTANAS, recorridoDe, normalizar, vecino, visibles, posicion, ubicar,
+    RECORRIDOS, PESTANAS, textoPestana, recorridoDe, normalizar, vecino, visibles, posicion, ubicar,
     leerPrefs, CLAVE, MAX_OFERTA_MS, empezar, cerrar, montar, resolver,
     estado: est,
   };

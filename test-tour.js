@@ -377,6 +377,58 @@ check('y en las otras secciones la guía no vende nada',
 check('un paso cuyo objetivo no está se saltea en el acto, sin esperar',
   /const intentos = paso\.antes \? 8 : 2/.test(tourSrc));
 
+/* LA GUÍA NO PUEDE QUEDARSE ATRÁS DE LA APP (2027-01-01). Entre noviembre y
+   fin de año se sumaron Resumen, el post-partido en bloques y las cuentas de box
+   score, y la guía siguió contando la pantalla vieja sin que nada avisara. Las
+   listas se leen del código real, no se copian acá. */
+const pestanasDe = (archivo, nombre) => {
+  const src = leer(archivo).replace(/\r\n/g, '\n');
+  const ini = src.indexOf('const ' + nombre + ' = [');
+  const bloque = ini === -1 ? '' : src.slice(ini, src.indexOf('\n]', ini));
+  return (bloque.match(/\{ id: '[^']+'/g) || []).map(x => x.slice(7, -1));
+};
+const tabsReales = {
+  equipos: pestanasDe('js/sgadd-equipos.js', 'EQUIPOS_TABS'),
+  jugadores: pestanasDe('js/sgadd-jugadores.js', 'JUGADORES_TABS'),
+};
+check('se leen las pestañas reales de Equipos y de Jugadores',
+  tabsReales.equipos.length >= 12 && tabsReales.jugadores.length >= 8, JSON.stringify(tabsReales));
+Object.keys(tabsReales).forEach(sec => {
+  const sinTexto = tabsReales[sec].filter(id => !TOUR.textoPestana(sec, id));
+  check('toda pestaña de ' + sec + ' tiene su explicación', sinTexto.length === 0, sinTexto.join(', '));
+  const sobran = Object.keys(TOUR.PESTANAS[sec]).filter(id => tabsReales[sec].indexOf(id) === -1);
+  check('y no se explica ninguna de ' + sec + ' que ya no existe', sobran.length === 0, sobran.join(', '));
+});
+check('la ficha de un jugador no se explica con los textos del equipo',
+  ['general', 'partidos', 'diagnostico'].every(id => TOUR.textoPestana('jugadores', id) !== TOUR.textoPestana('equipos', id)));
+check('una sección sin pestañas no inventa un texto',
+  TOUR.textoPestana('principal', 'general') === null && TOUR.textoPestana('equipos', 'toString') === null);
+
+const scoutSrc = leer('js/sgadd-scouting.js');
+const todosLosPasos = (sec) => TOUR.RECORRIDOS[sec].pasos.concat(TOUR.RECORRIDOS[sec].extra || []);
+const bloquesGuia = todosLosPasos('scouting').map(p => (/data-bloque="([^"]+)"/.exec(p.css || '') || [])[1]).filter(Boolean);
+const bloquesReales = [...new Set((scoutSrc.match(/data-bloque="[a-z-]+"/g) || []).map(x => x.slice(13, -1)))];
+check('todo bloque de Scouting que nombra la guía existe en el informe',
+  bloquesGuia.length >= 13 && bloquesGuia.every(b => bloquesReales.indexOf(b) !== -1),
+  bloquesGuia.filter(b => bloquesReales.indexOf(b) === -1).join(', '));
+check('los bloques que no son parada igual se explican al tocar, con texto corto',
+  secciones.every(s => (TOUR.RECORRIDOS[s].extra || []).every(p =>
+    p.css && p.titulo.length <= 42 && p.texto.length >= 30 && p.texto.length <= 260))
+  && /r\.pasos\.concat\(r\.extra \|\| \[\]\)/.test(tourSrc));
+check('Equipos recorre el Resumen, el tablero a medida y el post-partido en cuatro bloques',
+  /#resumenRoot/.test(JSON.stringify(TOUR.RECORRIDOS.equipos)) && /#rsmPersonalizar/.test(JSON.stringify(TOUR.RECORRIDOS.equipos))
+  && /#pp-que/.test(JSON.stringify(TOUR.RECORRIDOS.equipos)));
+const titulosJug = TOUR.RECORRIDOS.jugadores.pasos.map(p => p.titulo);
+check('los rankings de la liga van ANTES de abrir un plantel: después no están en pantalla',
+  titulosJug.indexOf('Los rankings de la liga') < titulosJug.indexOf('TOP 3 del plantel'));
+check('Jugadores llega hasta la ficha de un jugador', titulosJug[titulosJug.length - 1] === 'La ficha de un jugador');
+check('ninguna parte de la guía cuenta pestañas a mano: el número envejece',
+  !/(ocho|diez|once|doce|\d+) pestañas/.test(JSON.stringify(TOUR.RECORRIDOS) + JSON.stringify(LAN.SECCIONES)));
+
+check('si la sección se repinta, la guía vuelve a buscar su parada en vez de señalar un nodo viejo',
+  /!document\.body\.contains\(est\.objetivo\)/.test(tourSrc) && /est\.objetivo = nuevo;\s+traer\(nuevo\)/.test(tourSrc)
+  && /childList: true, subtree: true/.test(tourSrc));
+
 /* El motor puro. */
 check('normalizar saca acentos, mayúsculas y signos',
   TOUR.normalizar('Líderes · Promedios') === 'lideres promedios' && TOUR.normalizar(null) === '');
