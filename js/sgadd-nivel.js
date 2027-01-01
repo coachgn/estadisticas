@@ -329,18 +329,22 @@ const SGADD_NIVEL = (function () {
   /** Tabla contra nivel y forma, en una frase cada una. `tabla` y `nivel` son
       puestos entre los MISMOS equipos. */
   function conclusionRival(o) {
-    let posicion;
+    /* La diferencia entre tabla y nivel es una pista, no un pronóstico. Medido
+       en 307 tramos de 4 partidos: a igual récord, esos equipos ganaron
+       +0,22 ±0,32 y −0,24 ±0,30 de 4. Dirección correcta, sin certeza. */
+    let posicion, aviso = '';
     if (o.provisorio) posicion = 'Son pocos partidos: el nivel todavía se mueve.';
     else if (!esNum(o.tabla)) posicion = 'Por nivel es el ' + o.nivel + '.º de ' + o.de + '.';
     else {
       const d = o.tabla - o.nivel, corte = umbralPuestos(o.de);
-      posicion = d >= corte ? 'Es mejor de lo que dice la tabla.'
-        : d <= -corte ? 'La tabla lo muestra mejor de lo que juega.' : 'Su puesto coincide con su nivel.';
+      posicion = d >= corte ? 'Juega mejor de lo que muestra su puesto.'
+        : d <= -corte ? 'Juega peor de lo que muestra su puesto.' : 'Su puesto coincide con su nivel.';
+      if (Math.abs(d) >= corte) aviso = 'Es una señal, no una garantía.';
     }
     const s = o.forma;
     const forma = !s ? '' : s.id === 'estable' ? 'Llega en su nivel habitual.'
       : 'Llega en ' + (s.id === 'alza' ? 'alza' : 'caída') + (s.fuerte ? ' clara' : '') + '.';
-    return { posicion: posicion, forma: forma };
+    return { posicion: posicion, aviso: aviso, forma: forma };
   }
 
   /**
@@ -396,6 +400,32 @@ const SGADD_NIVEL = (function () {
     return out;
   }
 
+  /**
+   * Quién le falta al rival, en una línea. `lista`: [{ nombre, min }] con los
+   * minutos por partido que juega cada uno (null si no están). Solo describe.
+   * Sin bajas no dice nada: que nadie las haya cargado no prueba que no falte
+   * nadie. Con un minuto sin dato no se da el total.
+   */
+  function lineaBajas(lista) {
+    const l = (lista || []).map(x => ({ nombre: x.nombre, min: esNum(x.min) ? Math.round(x.min) : null }))
+      .sort((a, b) => (b.min === null ? -1 : b.min) - (a.min === null ? -1 : a.min));
+    if (!l.length) return null;
+    const entero = l.every(x => x.min !== null);
+    const porPartido = (n) => n + ' min por partido';
+    if (l.length === 1) return { fuerte: 'Le falta:', resto: l[0].nombre + (entero ? ' (' + porPartido(l[0].min) + ')' : '') + '.' };
+    /* La unidad va en el total; sin total, en el primero que tiene número. */
+    let unidad = !entero;
+    const ve = l.slice(0, 3).map((x) => {
+      if (x.min === null) return x.nombre;
+      const n = x.nombre + ' (' + (unidad ? porPartido(x.min) : x.min) + ')';
+      unidad = false;
+      return n;
+    });
+    if (l.length > 3) ve.push((l.length - 3) + ' más');
+    const total = entero ? l.reduce((a, x) => a + x.min, 0) : 0;
+    return { fuerte: 'Le faltan:', resto: unir(ve) + (entero ? ': ' + total + (total === 1 ? ' minuto' : ' minutos') + ' por partido para repartir' : '') + '.' };
+  }
+
   /* ===================== LOS «?» ===================== */
 
   const AYUDA = {
@@ -409,10 +439,11 @@ const SGADD_NIVEL = (function () {
     nivel: { t: 'Nivel', d: 'Por cuántos puntos gana o pierde un equipo según contra quién jugó: la tabla cuenta victorias, esto mide cómo juega. Por eso puede no coincidir con el puesto en NET RTNG de la cabecera.' },
     mejores: { t: 'Contra los mejores', d: 'El récord contra el tercio de arriba por nivel, sin contarse a sí mismo. Con pocos cruces es apenas un indicio.' },
     jugado: { t: 'Jugado y pendiente', d: 'Cada punto es un equipo y el escudo marca dónde está. Lo que queda es lo publicado de esta fase, sin suspendidos ni fechas mal cargadas.' },
-    tablaNivel: { t: 'Tabla contra Nivel', d: 'Compara su puesto en la tabla con su puesto en nivel y avisa si difieren bastante (3 puestos en una liga de 17). No adelanta cuánto va a ganar.' },
+    tablaNivel: { t: 'Tabla contra Nivel', d: 'Avisa cuando su puesto en la tabla y en nivel difieren bastante (3 puestos en una liga de 17). Después suelen ganar un poco más o un poco menos que otros con su mismo récord, pero no siempre pasa.' },
     tuvo: { t: 'Calendario que tuvo', d: 'Qué tan difíciles fueron sus partidos contra jugar una vez con cada rival en cada cancha. Un récord bueno con calendario accesible se lee distinto.' },
     forma: { t: 'Forma', d: 'Puntos por partido por encima o por debajo de lo que se esperaba en sus últimos 4. Cuenta cómo llega; no cambia el pronóstico.' },
     neutral: { t: 'Cancha neutral', d: 'La comparación de nivel sin ventaja para nadie y sin contar bajas. La otra cifra suma la localía y, si las hay, las bajas cargadas.' },
+    bajas: { t: 'Bajas cargadas', d: 'Jugadores del rival marcados como suspendidos o dados de baja, con los minutos que jugaban por partido. Depende de lo que se cargó en la campana.' },
     provisorio: { t: 'Provisorio', d: 'Con menos de ' + U.MIN_PARTIDOS + ' partidos jugados el nivel todavía se mueve mucho. Tenelo en cuenta, no lo des por hecho.' },
   };
 
@@ -494,7 +525,7 @@ const SGADD_NIVEL = (function () {
     U, nivel, dificultad, basePropia, tercio, NOMBRE_TERCIO, extremo, ranking, calendarioJugado, calendarioPendiente,
     minimoPendientes, rankingPendiente, tramo, umbralPuestos,
     contraMejores, distancia, fraseOrden, conclusionProximos, conclusionCalendario, conclusionRival,
-    paraPrepararlo, AYUDA, ayudaDe, escaleraHtml, de, tabla,
+    paraPrepararlo, lineaBajas, AYUDA, ayudaDe, escaleraHtml, de, tabla,
   };
 })();
 

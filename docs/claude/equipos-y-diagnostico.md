@@ -768,6 +768,8 @@ Dos preguntas: qué tengo por delante (Resumen) y a quién me enfrento (Scouting
 **Dónde**
 - Resumen: «Próximos N» en filas (dificultad y, con Plan Oro, probabilidad) y la card «Tu calendario» («Su calendario» y sin «vos» si el equipo no es el del club; «en la zona» solo si todos los comparados son de la zona). El escenario de bajas mueve la probabilidad y el récord, no el nivel ni la dificultad. En eliminación no hay calendario de liga.
 - Scouting: card «A quién te enfrentás», después del encabezado. Usa la base del informe (la misma que proyecta el Resumen) y la forma del punto 185. Un rival de otra zona no tiene nivel comparable y se dice.
+- **Bajas del rival** en esa card (`lineaBajas`): suspendidos y bajas del buzón (`simuladorBajasDe`, la fuente de la probabilidad), con los minutos por partido. Los 3 de más minutos y «y N más»; si falta un minuto no hay total. Sin bajas cargadas no se escribe nada y la nota del buzón no sale. Sin gate de plan propio: el «Próximo partido» del Resumen ya muestra las bajas del rival a todos.
+- **Tabla contra nivel** dice «Juega mejor/peor de lo que muestra su puesto. Es una señal, no una garantía.»: a igual récord la diferencia va en la dirección correcta, sin certeza.
 - Sin Plan Oro no hay probabilidades y la conclusión no las delata: los partidos se nombran por dificultad. Con pase de cortesía no hay nivel, dificultad ni card.
 
 - Los «?» se pueden recorrer: el puntero pasa al globo, se desliza y cierra al salir (`sgadd-forma.js`).

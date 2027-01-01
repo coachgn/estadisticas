@@ -135,8 +135,10 @@ titulo('4 · La conclusión del calendario y la del rival');
   check('sin nada', N.conclusionCalendario({ sos: null, res: null, quedan: 0 }).fuerte === 'Todavía no se puede ordenar el calendario.');
 
   const r = (tabla, nivel, forma, prov) => N.conclusionRival({ tabla: tabla, nivel: nivel, de: 17, forma: forma, provisorio: !!prov });
-  check('mejor de lo que dice la tabla', r(10, 7).posicion === 'Es mejor de lo que dice la tabla.');
-  check('la tabla lo infla', r(3, 6).posicion === 'La tabla lo muestra mejor de lo que juega.');
+  check('mejor de lo que dice la tabla', r(10, 7).posicion === 'Juega mejor de lo que muestra su puesto.' && r(10, 7).aviso === 'Es una señal, no una garantía.');
+  check('la tabla lo infla', r(3, 6).posicion === 'Juega peor de lo que muestra su puesto.' && r(3, 6).aviso === 'Es una señal, no una garantía.');
+  check('si coincide, o son pocos partidos, o no hay tabla: sin «señal»', [r(9, 10), r(10, 2, null, true), r(null, 4)].every(x => x.aviso === '' && !/señal/.test(x.posicion + x.forma)));
+  check('la forma no repite la señal', !/señal/.test(r(10, 7, { id: 'alza' }).forma));
   check('el puesto coincide', r(9, 10).posicion === 'Su puesto coincide con su nivel.');
   check('sin tabla, el puesto de nivel', r(null, 4).posicion === 'Por nivel es el 4.º de 17.');
   check('provisorio manda', /pocos partidos/.test(r(10, 2, null, true).posicion));
@@ -202,7 +204,7 @@ titulo('6 · 300 ligas al azar');
     /* El rival contra sus puestos. */
     const tp = 1 + Math.floor(azar() * k), np = 1 + Math.floor(azar() * k), corte = Math.max(2, Math.round(3 / 17 * k));
     const cr = N.conclusionRival({ tabla: tp, nivel: np, de: k, forma: null }).posicion;
-    if (/mejor de lo que dice/.test(cr) !== (tp - np >= corte) || /lo muestra mejor/.test(cr) !== (np - tp >= corte)
+    if (/Juega mejor/.test(cr) !== (tp - np >= corte) || /Juega peor/.test(cr) !== (np - tp >= corte)
       || /coincide/.test(cr) !== (Math.abs(tp - np) < corte)) fallas++;
     const yo = claves[Math.floor(azar() * k)];
     const sos = N.ranking(N.calendarioJugado(juegos, m, niv), niv.n);
@@ -412,7 +414,7 @@ titulo('10 · Lo que marcó la segunda vuelta · el motor');
 
   const rv = (tabla, nivel, de) => N.conclusionRival({ tabla: tabla, nivel: nivel, de: de }).posicion;
   check('el umbral de puestos se achica con la liga', N.umbralPuestos(17) === 3 && N.umbralPuestos(6) === 2
-    && rv(4, 2, 6) === 'Es mejor de lo que dice la tabla.' && rv(4, 2, 17) === 'Su puesto coincide con su nivel.');
+    && rv(4, 2, 6) === 'Juega mejor de lo que muestra su puesto.' && rv(4, 2, 17) === 'Su puesto coincide con su nivel.');
   const cc = (ms, mr) => N.conclusionCalendario({ sos: { puesto: 15, de: 17, media: ms }, res: { puesto: 2, de: 17, media: mr }, record: '6-6', quedan: 9 }).fuerte;
   check('«lo más difícil viene ahora» exige que la dificultad acompañe', cc(0.5, 0.505) === 'Sigue un calendario exigente.' && cc(0.4, 0.55) === 'Lo más difícil viene ahora.');
   const aj = N.conclusionCalendario({ sos: null, res: { puesto: 2, de: 17 }, quedan: 4, ajeno: true });
@@ -647,6 +649,54 @@ titulo('12 · El calendario contra la vara propia');
   const s1 = card(en('SGADD_RESUMENUI.html(IDX, EQ)'), 'calendario');
   check('singular: el único partido que queda', /El único partido que queda es contra un equipo de otra zona, sin nivel en esta liga\./.test(s1), texto(s1));
   en('RIVALES = OTROS.slice(0, 4); armar()');
+}
+
+titulo('13 · Las bajas del rival');
+{
+  const j = (nombre, min) => ({ nombre: nombre, min: min });
+  const t = (l) => { const x = N.lineaBajas(l); return x ? x.fuerte + ' ' + x.resto : null; };
+  check('sin bajas, nada (no se dice «sin bajas»)', t([]) === null && t(null) === null);
+  check('una', t([j('BASE', 27.6)]) === 'Le falta: BASE (28 min por partido).', t([j('BASE', 27.6)]));
+  check('dos, de más a menos minutos', t([j('ALERO', 19), j('BASE', 28)]) === 'Le faltan: BASE (28) y ALERO (19): 47 minutos por partido para repartir.', t([j('ALERO', 19), j('BASE', 28)]));
+  check('tres', t([j('BASE', 28), j('ALERO', 19), j('PIVOT', 5)]) === 'Le faltan: BASE (28), ALERO (19) y PIVOT (5): 52 minutos por partido para repartir.');
+  const cinco = t([j('SUPLENTE', 4), j('BASE', 28), j('JUVENIL', 6), j('ALERO', 19), j('PIVOT', 12)]);
+  check('cinco: los tres de más minutos, «y 2 más» y el total de todos', cinco === 'Le faltan: BASE (28), ALERO (19), PIVOT (12) y 2 más: 69 minutos por partido para repartir.', cinco);
+  check('falta un minuto: sin número y sin total', t([j('SIN DATO', null), j('BASE', 28)]) === 'Le faltan: BASE (28 min por partido) y SIN DATO.'
+    && t([j('SIN DATO', null)]) === 'Le falta: SIN DATO.', t([j('SIN DATO', null), j('BASE', 28)]));
+  check('también si el dato falta en uno de los que no se nombran', !/para repartir/.test(t([j('A', 20), j('B', 18), j('C', 16), j('D', null)])));
+
+  /* En la card, con los estados del buzón y la demo. */
+  sesion('ORO');
+  en('RIVALES = OTROS.slice(0, 4); armar()');
+  en(`var PLANTEL = IDX.liga.jugadoresPorEquipo.get(RIVALES[0].clave).filter(function (j) { return !/TIPO/i.test(j['NOMBRES']); })
+      .sort(function (a, b) { return SGADD.num(b['MIN']) - SGADD.num(a['MIN']); });
+    var MARCAS = {}; var estadoAntes = SGADD_BUZON.estadoDe;
+    SGADD_BUZON.estadoDe = function (n) { return MARCAS[n] ? { id: MARCAS[n], label: 'Estado', emoji: '', nota: 'NOTA PRIVADA DEL CUERPO TECNICO' } : null; };`);
+  const nada = scout();
+  check('sin bajas cargadas: ni línea ni ítem en el «?»', !/nv-bajas|Le falta|sin bajas/i.test(nada) && !/Bajas cargadas/.test(nada));
+  en('MARCAS[PLANTEL[1]["NOMBRES"]] = "SUSPENSO"; MARCAS[PLANTEL[0]["NOMBRES"]] = "BAJA"; MARCAS[PLANTEL[2]["NOMBRES"]] = "ALTA"');
+  const h = scout();
+  const min = en('[0, 1].map(function (i) { return Math.round(SGADD.num(PLANTEL[i]["MIN"])); })');
+  const linea = texto((/<p class="nv-bajas"[\s\S]*?<\/p>/.exec(h) || [''])[0]).trim();
+  check('suspendido y baja sí, alta no; en orden y con el total', linea.indexOf('Le faltan: ') === 0 && linea.indexOf('(' + min[0] + ') y ') !== -1
+    && linea.indexOf('(' + min[1] + '): ' + (min[0] + min[1]) + ' minutos') !== -1, [linea, min]);
+  check('va entre los cuatro datos y la escalera', h.indexOf('nv-cuatro') < h.indexOf('nv-bajas') && h.indexOf('nv-bajas') < h.indexOf('nv-esc'));
+  check('el ítem del «?» aparece con la línea', /Bajas cargadas/.test(h));
+  check('la nota del buzón no sale', !/NOTA PRIVADA/.test(h));
+  sesion('PLATA');
+  check('se ve sin Plan Oro, como en el «Próximo partido» del Resumen', /nv-bajas/.test(scout()));
+  en('var SGADD_CORTESIA = { activa: function () { return true; } }');
+  check('con pase no hay card', scout() === '');
+  en('SGADD_CORTESIA = undefined');
+  sesion('ORO');
+  en('var NOMBRE_REAL = PLANTEL[0]["NOMBRES"]; PLANTEL[0]["NOMBRES"] = "<img src=x onerror=alert(1)>, X"; MARCAS = { "<img src=x onerror=alert(1)>, X": "BAJA" }');
+  const xss = (/<p class="nv-bajas"[\s\S]*?<\/p>/.exec(scout()) || [''])[0];
+  check('un nombre malicioso va escapado', /&lt;img/.test(xss) && !/<img/.test(xss), xss);
+  en('PLANTEL[0]["NOMBRES"] = NOMBRE_REAL; SGADD_BUZON.estadoDe = estadoAntes');
+
+  const html = fs.readFileSync('./index.html', 'utf8');
+  check('en papel sale en negro y sin cortarse; en pantalla no desborda', /\.nv-bajas \{ break-inside: avoid; \}/.test(html) && /\.nv-bajas \{[^}]*overflow-wrap: anywhere/.test(html));
+  check('el buzón ya repinta el Scouting al cambiar un estado', /currentSection === 'scouting' && typeof scoutPintar === 'function'/.test(fs.readFileSync('./js/sgadd-buzon.js', 'utf8')));
 }
 
 console.log('\n' + (mal ? '✗ HAY FALLAS' : '✓ TODO OK') + '   ' + ok + ' pasaron, ' + mal + ' fallaron');

@@ -5648,10 +5648,11 @@ function scoutBloqueFichas(inf) {
    ===================================================================== */
 let SCOUT_NIVEL_CTX = null;
 
-function scoutRivalAyuda(conProb, provisorio) {
+function scoutRivalAyuda(conProb, provisorio, conBajas) {
   if (typeof SGADD_FORMA === 'undefined' || !SGADD_FORMA.botonAyudaHtml) return '';
   const A = SGADD_NIVEL.AYUDA;
   const items = [A.nivel, A.tablaNivel, A.tuvo, A.forma, A.mejores];
+  if (conBajas) items.push(A.bajas);
   if (conProb) items.push(A.neutral);
   if (provisorio) items.push(A.provisorio);
   return SGADD_FORMA.botonAyudaHtml('A quién te enfrentás', items);
@@ -5678,6 +5679,22 @@ function scoutRivalProb(base, nuestro, rival, nuestroLocal) {
   }
   const f = p.sim.filas[0];
   return { partido: f && f.ok ? f.p : null, conBajas: p.conBajas };
+}
+
+/* Las bajas del rival, de la misma fuente que la probabilidad (buzón,
+   suspendidos y dados de baja) y los minutos de sus propias filas. La nota
+   del buzón es privada: de acá sale solo el nombre y los minutos. */
+function scoutRivalBajas(base, clave) {
+  if (typeof simuladorBajasDe !== 'function' || typeof SGADD_RESUMEN === 'undefined') return [];
+  const bajas = simuladorBajasDe(base, clave);
+  if (!bajas.length) return [];
+  const filas = base.liga.jugadoresPorEquipo.get(base.get(clave).clave) || [];
+  const corto = SGADD_RESUMEN.apellidos(filas.map(j => j['NOMBRES']).filter(n => !/TIPO/i.test(String(n || ''))));
+  return bajas.map((b) => {
+    const j = filas.filter(f => f['NOMBRES'] === b.nombre)[0];
+    const min = j ? SGADD.num(j['MIN']) : null;
+    return { nombre: corto.get(b.nombre) || b.nombre, min: min };
+  });
 }
 
 /** El cuerpo de la card; se reescribe cuando termina de calcularse la forma. */
@@ -5754,8 +5771,11 @@ function scoutRivalInterior() {
   /* Estable ya está dicho arriba («En lo esperado»): sin pie. */
   const pie = sem && sem.id !== 'estable' ? `<p class="text-[11px] text-muted mt-2">Forma: ${Math.abs(pts) + (Math.abs(pts) === 1 ? ' punto' : ' puntos') + ' por partido por ' + (pts > 0 ? 'encima' : 'debajo') + ' de lo esperado'} en los últimos ${forma.res.ventana.n}. Es cómo llega; no cambia el pronóstico.</p>` : '';
 
-  return titulo(scoutRivalAyuda(!!prob, provisorio), provisorio ? ' <span class="bento-chip">Provisorio</span>' : '') + `
-      <p class="nv-concl nv-concl-g"><b>${escapeHtml(concl.posicion)}</b>${concl.forma ? ' ' + escapeHtml(concl.forma) : ''}</p>
+  const falta = N.lineaBajas(scoutRivalBajas(base, r));
+  const bajasHtml = falta ? `<p class="nv-bajas" data-scout-bajas><b>${falta.fuerte}</b> ${escapeHtml(falta.resto)}</p>` : '';
+
+  return titulo(scoutRivalAyuda(!!prob, provisorio, !!falta), provisorio ? ' <span class="bento-chip">Provisorio</span>' : '') + `
+      <p class="nv-concl nv-concl-g"><b>${escapeHtml(concl.posicion)}</b>${concl.aviso ? ' ' + escapeHtml(concl.aviso) : ''}${concl.forma ? ' ' + escapeHtml(concl.forma) : ''}</p>
       <div class="nv-cuatro">
         ${fila ? dato('Tabla', fila.puesto + '.º de ' + tabla.length) : post ? dato('Tabla', 'Eliminación')
     : sinDato('Tabla', tabla ? 'todavía no figura' : 'no se pudo armar')}
@@ -5763,6 +5783,7 @@ function scoutRivalInterior() {
         ${tuvoHtml}
         ${formaHtml}
       </div>
+      ${bajasHtml}
       ${escalera}
       <h5 class="nv-h">Para prepararlo</h5>
       <ul class="nv-prep">${pasos.map(p => `<li><b>${escapeHtml(p.fuerte)}</b>${p.resto ? (p.pegado ? '' : ' ') + escapeHtml(p.resto) : ''}</li>`).join('')}</ul>

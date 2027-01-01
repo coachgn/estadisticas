@@ -2328,6 +2328,8 @@
   @media screen and (max-width: 480px) { .nv-tres .nv-dato b { font-size: 1.1rem; } .nv-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .nv-prep li { border-top: 1px solid #282828; padding: .5rem 0; font-size: 15px; line-height: 1.45; color: #d4d7dc; }
   .nv-prep li b { color: #fff; }
+  .nv-bajas { font-size: 15px; line-height: 1.45; color: #d4d7dc; margin: .6rem 0 0; overflow-wrap: anywhere; }
+  .nv-bajas b { color: #fff; }
   .rsm-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; text-align: center; }
   .rsm-tres b { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.7rem; line-height: 1.1; }
   .rsm-tres span { display: block; font-size: 11px; color: #a8b0bd; line-height: 1.25; }
@@ -3008,7 +3010,9 @@
     html.modo-scout-print #scoutInforme [data-forma-lectura-rival],
     html.modo-scout-print #scoutInforme .nv-concl, html.modo-scout-print #scoutInforme .nv-concl b,
     html.modo-scout-print #scoutInforme .nv-prep li, html.modo-scout-print #scoutInforme .nv-prep li b,
-    html.modo-scout-print #scoutInforme .nv-dato b { color: #111 !important; }
+    html.modo-scout-print #scoutInforme .nv-dato b,
+    html.modo-scout-print #scoutInforme .nv-bajas, html.modo-scout-print #scoutInforme .nv-bajas b { color: #111 !important; }
+    html.modo-scout-print #scoutInforme .nv-bajas { break-inside: avoid; }
     html.modo-scout-print #scoutInforme .nv-dato > span, html.modo-scout-print #scoutInforme .nv-esc-t { color: #475569 !important; }
     html.modo-scout-print #scoutInforme .nv-alza { color: #15803d !important; }
     html.modo-scout-print #scoutInforme .nv-baja { color: #b91c1c !important; }
