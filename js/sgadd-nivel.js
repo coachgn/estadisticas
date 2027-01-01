@@ -26,6 +26,7 @@ const SGADD_NIVEL = (function () {
     MIN_PENDIENTES: 4,      // con menos publicados no se compara lo que queda
     PENDIENTES_MEDIANA: 0.5, // ni con menos de la mitad de lo que tiene la mayoría
     DIF_CALENDARIO: 0.02,   // la dificultad media tiene que acompañar al puesto
+    PAREJO: 0.02,           // menos que esto entre el más y el menos exigido: no hay orden
     MIN_CONDICION: 3,       // con 1 o 2 partidos afuera (o en casa) no se dice nada
     MIN_CRUCES_MEJORES: 4,
     DIRECTO_PARTIDOS: 1,    // «rival directo»: a un partido o menos en la tabla
@@ -95,8 +96,25 @@ const SGADD_NIVEL = (function () {
     const valor = new Map();
     mapa.forEach((x, c) => { if (x.n > 0 && x.n >= U.COBERTURA * x.total) valor.set(c, x.media); });
     if (valor.size < U.MIN_EQUIPOS || valor.size < U.COBERTURA * equiposLiga) return null;
-    const orden = ordenar(valor);
-    return { valor: valor, orden: orden, puesto: puestosDe(orden), n: orden.length };
+    const v = Array.from(valor.values());
+    /* Con todos a la par, un puesto sería ordenar decimales: no hay orden. */
+    const parejo = Math.max.apply(null, v) - Math.min.apply(null, v) < U.PAREJO;
+    const orden = parejo ? [] : ordenar(valor);
+    return { valor: valor, orden: orden, puesto: puestosDe(orden), n: valor.size, parejo: parejo };
+  }
+
+  /* NADIE SE ENFRENTA A SÍ MISMO: el mejor de la liga no tiene al mejor en su
+     calendario y el peor no tiene al peor. Con la dificultad media a secas, en
+     una liga que jugó todos contra todos el 1.º sale con «el calendario más
+     accesible» y el último con «el más difícil» solo por eso. La vara de cada
+     equipo es jugar una vez de local y una de visitante contra cada otro; el
+     calendario se mide como lo que se aparta de esa vara. */
+  function basePropia(modelo, niv, clave) {
+    const l = [];
+    niv.orden.forEach((r) => {
+      if (r !== clave) l.push(dificultad(modelo, niv, r, true), dificultad(modelo, niv, r, false));
+    });
+    return l.length ? media(l) : 0;
   }
 
   /** La dificultad media de lo YA JUGADO por cada equipo. `pj` (clave → PJ de
@@ -111,7 +129,11 @@ const SGADD_NIVEL = (function () {
       const d = g.rival ? dificultad(modelo, niv, g.rival, g.local) : null;
       if (d !== null) x.difs.push(d);
     });
-    por.forEach((x, c) => { x.total = Math.max(x.total, (pj && pj.get(c)) || 0); x.n = x.difs.length; x.media = x.n ? media(x.difs) : null; });
+    por.forEach((x, c) => {
+      x.total = Math.max(x.total, (pj && pj.get(c)) || 0);
+      x.n = x.difs.length;
+      x.media = x.n ? media(x.difs) - basePropia(modelo, niv, c) : null;
+    });
     return por;
   }
 
@@ -132,7 +154,7 @@ const SGADD_NIVEL = (function () {
         const local = p.localClave === c;
         return dificultad(modelo, niv, local ? p.visitanteClave : p.localClave, local);
       }).filter(d => d !== null);
-      por.set(c, { total: mios.length, n: difs.length, media: difs.length ? media(difs) : null });
+      por.set(c, { total: mios.length, n: difs.length, media: difs.length ? media(difs) - basePropia(modelo, niv, c) : null });
     });
     return por;
   }
@@ -162,6 +184,7 @@ const SGADD_NIVEL = (function () {
     const iguales = new Map();
     calendarioPendiente(partidos, desde, modelo, niv, k).forEach((x, c) => { if (x.total === k) iguales.set(c, x); });
     const r = ranking(iguales, niv.n);
+    if (r && r.parejo && r.valor.has(clave)) return 'parejo';
     return r && r.puesto.has(clave) ? tercio(r.puesto.get(clave), r.n) : null;
   }
 
@@ -253,16 +276,30 @@ const SGADD_NIVEL = (function () {
    * partidos propios publicados por jugar.
    */
   function conclusionCalendario(o) {
-    const sos = o.sos ? extremo(o.sos.puesto, o.sos.de) : null;
-    const res = o.res ? extremo(o.res.puesto, o.res.de) : null;
+    const parejoJ = !!(o.sos && o.sos.parejo), parejoQ = !!(o.res && o.res.parejo);
+    const sos = o.sos && !parejoJ ? extremo(o.sos.puesto, o.sos.de) : null;
+    const res = o.res && !parejoQ ? extremo(o.res.puesto, o.res.de) : null;
     const conDe = sos ? sos.largo + (sos.tercio === 1 ? '' : ' de ' + o.sos.de) : '';
     const llego = sos && o.record ? 'El ' + o.record + ' llegó con ' + conDe : '';
     const queda = res ? (res.tercio === 1 ? 'un calendario intermedio' : res.corto + ' de ' + o.res.de) : '';
     const leQueda = 'Lo que ' + (o.ajeno ? 'le' : 'te') + ' queda';
+    const quedaParejo = 'Lo que queda es parejo para todos.';
+    /* Sin orden de lo jugado no se compara: se dice y, aparte, lo que queda. */
+    if (parejoJ) {
+      const partes = [];
+      if (o.record) partes.push('El ' + o.record + ' no se explica por el calendario.');
+      if (parejoQ) partes.push(quedaParejo);
+      else if (res) partes.push(leQueda + ' es ' + queda + '.');
+      return { fuerte: 'Calendario parejo: todos jugaron contra rivales parecidos.', resto: partes.join(' ') };
+    }
+    if (parejoQ) {
+      return { fuerte: quedaParejo, resto: llego ? llego + '.' : sos ? 'Lo que ya ' + (o.ajeno ? 'jugó' : 'jugaste') + ' fue ' + conDe + '.' : '' };
+    }
     if (sos && res) {
       const a = sos.tercio, b = res.tercio;
       /* Dos puestos pegados a los dos lados de un corte de tercio no son un
-         cambio, y el puesto solo no alcanza: la dificultad media acompaña. */
+         cambio, y el puesto solo no alcanza: la dificultad acompaña, medida
+         igual que el puesto (contra la vara propia). */
       const salto = Math.abs(o.sos.puesto / o.sos.de - o.res.puesto / o.res.de) >= 0.25;
       const dif = (esNum(o.res.media) && esNum(o.sos.media)) ? o.res.media - o.sos.media : null;
       const acompana = (signo) => dif === null || signo * dif >= U.DIF_CALENDARIO;
@@ -368,12 +405,12 @@ const SGADD_NIVEL = (function () {
     directo: { t: 'Rival directo', d: 'Está a un partido o menos tuyo en la tabla: ese resultado te mueve a vos y a él. Se marca desde los ' + U.MIN_PARTIDOS + ' partidos jugados.' },
     exigente: { t: 'El más exigente', d: 'El de mayor dificultad de esta lista. Sirve para saber cuál pide más preparación; no dice que esté perdido.' },
     tramo: { t: 'Tramo', d: 'Tus próximos partidos contra los próximos de los demás equipos: difícil, intermedio o accesible.' },
-    calendario: { t: 'Dificultad del calendario', d: 'El promedio de dificultad de tus partidos, ordenado entre los equipos de la liga: 1.º es el calendario más difícil.' },
-    nivel: { t: 'Nivel', d: 'Por cuántos puntos gana o pierde un equipo, teniendo en cuenta contra quién jugó. La tabla cuenta victorias; el nivel, cómo se juega. Puede no coincidir con el puesto en NET RTNG de la cabecera: el nivel descuenta contra quién jugó.' },
+    calendario: { t: 'Dificultad del calendario', d: 'Tus partidos comparados con jugar una vez contra cada rival en cada cancha: así el mejor no queda favorecido por no enfrentarse a sí mismo. 1.º es el calendario más difícil.' },
+    nivel: { t: 'Nivel', d: 'Por cuántos puntos gana o pierde un equipo según contra quién jugó: la tabla cuenta victorias, esto mide cómo juega. Por eso puede no coincidir con el puesto en NET RTNG de la cabecera.' },
     mejores: { t: 'Contra los mejores', d: 'El récord contra el tercio de arriba por nivel, sin contarse a sí mismo. Con pocos cruces es apenas un indicio.' },
-    jugado: { t: 'Lo jugado y lo que queda', d: 'Cada punto es un equipo y el escudo marca dónde está. Lo que queda es lo publicado de esta fase, sin suspendidos ni fechas mal cargadas.' },
+    jugado: { t: 'Jugado y pendiente', d: 'Cada punto es un equipo y el escudo marca dónde está. Lo que queda es lo publicado de esta fase, sin suspendidos ni fechas mal cargadas.' },
     tablaNivel: { t: 'Tabla contra Nivel', d: 'Compara su puesto en la tabla con su puesto en nivel y avisa si difieren bastante (3 puestos en una liga de 17). No adelanta cuánto va a ganar.' },
-    tuvo: { t: 'Calendario que tuvo', d: 'Qué tan difíciles fueron los partidos que ya jugó, comparado con los demás. Un récord bueno con calendario accesible se lee distinto.' },
+    tuvo: { t: 'Calendario que tuvo', d: 'Qué tan difíciles fueron sus partidos contra jugar una vez con cada rival en cada cancha. Un récord bueno con calendario accesible se lee distinto.' },
     forma: { t: 'Forma', d: 'Puntos por partido por encima o por debajo de lo que se esperaba en sus últimos 4. Cuenta cómo llega; no cambia el pronóstico.' },
     neutral: { t: 'Cancha neutral', d: 'La comparación de nivel sin ventaja para nadie y sin contar bajas. La otra cifra suma la localía y, si las hay, las bajas cargadas.' },
     provisorio: { t: 'Provisorio', d: 'Con menos de ' + U.MIN_PARTIDOS + ' partidos jugados el nivel todavía se mueve mucho. Tenelo en cuenta, no lo des por hecho.' },
@@ -385,7 +422,7 @@ const SGADD_NIVEL = (function () {
     ganar: { t: 'Ganar', d: 'De cada 100 veces que se jugara, cuántas ganaría. Lo estima el Simulador con los dos equipos y las bajas cargadas: es una estimación, no un resultado.' },
     directo: { t: 'Rival directo', d: 'Está a un partido o menos en la tabla: ese resultado los mueve a los dos. Se marca desde los ' + U.MIN_PARTIDOS + ' partidos jugados.' },
     tramo: { t: 'Tramo', d: 'Sus próximos partidos contra los próximos de los demás equipos: difícil, intermedio o accesible.' },
-    calendario: { t: 'Dificultad del calendario', d: 'El promedio de dificultad de sus partidos, ordenado entre los equipos de la liga: 1.º es el calendario más difícil.' },
+    calendario: { t: 'Dificultad del calendario', d: 'Sus partidos comparados con jugar una vez contra cada rival en cada cancha: así el mejor no queda favorecido por no enfrentarse a sí mismo. 1.º es el calendario más difícil.' },
   };
   const ayudaDe = (k, ajeno) => (ajeno && AYUDA_AJENO[k]) || AYUDA[k];
 
@@ -454,7 +491,7 @@ const SGADD_NIVEL = (function () {
   }
 
   return {
-    U, nivel, dificultad, tercio, NOMBRE_TERCIO, extremo, ranking, calendarioJugado, calendarioPendiente,
+    U, nivel, dificultad, basePropia, tercio, NOMBRE_TERCIO, extremo, ranking, calendarioJugado, calendarioPendiente,
     minimoPendientes, rankingPendiente, tramo, umbralPuestos,
     contraMejores, distancia, fraseOrden, conclusionProximos, conclusionCalendario, conclusionRival,
     paraPrepararlo, AYUDA, ayudaDe, escaleraHtml, de, tabla,

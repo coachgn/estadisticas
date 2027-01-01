@@ -286,7 +286,7 @@ node test-resumen.js       # 255 tests · la pestaña Resumen del equipo: el tab
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
-node test-nivel.js         # 136 tests · nivel y próximo tramo: el motor contra cuentas hechas aparte, las conclusiones por regla,
+node test-nivel.js         # 152 tests · nivel y próximo tramo: el motor contra cuentas hechas aparte, las conclusiones por regla,
                            #             las tres cards, planes y pase, y 300 ligas al azar (punto 199)
 
 node test-box.js           #  116 tests · las cuentas de box score: de dónde salió la diferencia, Plantel para tocar, minutos partido a partido, tiro,

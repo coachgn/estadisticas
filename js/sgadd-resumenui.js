@@ -692,6 +692,9 @@ const SGADD_RESUMENUI = (function () {
   function notaSinTramo(M, otra) {
     const N = NV();
     const p = N.rankingPendiente(M.todos, M.hoy, M.nv.modelo, M.nv.niv, M.e.clave);
+    if (N.tramo(M.todos, M.hoy, M.nv.modelo, M.nv.niv, M.e.clave) === 'parejo') {
+      return '<p class="rsm-nota">El tramo es parejo: todos tienen por delante rivales parecidos.</p>';
+    }
     const porque = otra ? (otra === 1 ? 'uno de los rivales es de otra zona y no tiene nivel en esta liga.' : 'hay rivales de otra zona, sin nivel en esta liga.')
       : p.total < p.min ? 'hay pocos partidos publicados por delante.' : 'faltan partidos publicados o jugados de otros equipos.';
     return '<p class="rsm-nota">No se compara si el tramo es difícil o accesible: ' + porque + '</p>';
@@ -751,7 +754,7 @@ const SGADD_RESUMENUI = (function () {
       tramo: tramo, ajeno: M.ajeno,
       esperado: (s && s.completo) ? { g: s.rango.moda, p: s.rango.n - s.rango.moda } : null,
       prob: (verEsc && s && s.filas[0] && s.filas[0].ok) ? s.filas[0].p : null }));
-    const sinTramo = (M.nv && !M.postemporada && tramo === null && M.proximos.length > 1)
+    const sinTramo = (M.nv && !M.postemporada && (tramo === null || tramo === 'parejo') && M.proximos.length > 1)
       ? notaSinTramo(M, otraZona.filter(Boolean).length) : '';
     const titulos = (conDif.length > 1 || (verEsc && s)) ? '<p class="nv-cols" aria-hidden="true"><span>' + (conDif.length > 1 ? 'Dificultad' : '') + '</span><span>' + (verEsc && s ? 'Ganar' : '') + '</span></p>' : '';
     const plan = (M.pase || !planSinEscenario()) ? '' : '<p class="rsm-nota">% por partido y bajas: Plan Oro.</p>';
@@ -785,19 +788,24 @@ const SGADD_RESUMENUI = (function () {
     const j = M.nv.jugado.get(c) || { total: 0, n: 0 };
     /* El récord solo se ata al calendario si el calendario lo cubre entero. */
     const rec = (M.fila && j.n === j.total && M.fila.pg + M.fila.pp === j.total) ? M.fila.pg + '-' + M.fila.pp : null;
-    const de = (r) => r && r.puesto.has(c) ? { puesto: r.puesto.get(c), de: r.n, media: r.valor.get(c) } : null;
+    const de = (r) => {
+      if (r && r.parejo && r.valor.has(c)) return { parejo: true };
+      return r && r.puesto.has(c) ? { puesto: r.puesto.get(c), de: r.n, media: r.valor.get(c) } : null;
+    };
     const partidos = (n) => n + (n === 1 ? ' partido' : ' partidos');
     const escalera = (titulo, r, falta) => {
       const x = de(r);
+      if (x && x.parejo) return '<h5 class="nv-h">' + esc(titulo) + '</h5><p class="rsm-nota">Parejo para todos: no hay un orden que mostrar.</p>';
       return '<h5 class="nv-h">' + esc(titulo) + '</h5>' + (x ? N.escaleraHtml(Array.from(r.valor.values()),
         [{ v: r.valor.get(c), nombre: M.e.nombre, url: url, clase: 'yo' }], 'Más accesible', 'Más difícil',
         titulo + ': ' + N.extremo(x.puesto, x.de).suelto.toLowerCase() + ' entre ' + x.de + ' equipos') : '<p class="rsm-nota">' + esc(falta) + '</p>');
     };
     const faltaJugado = j.n < N.U.COBERTURA * j.total
-      ? 'Solo ' + j.n + ' de ' + partidos(j.total) + ' tienen estadísticas: son pocos para ordenar el calendario.'
+      ? 'Solo ' + j.n + ' de ' + partidos(j.total) + (j.n === 1 ? ' tiene' : ' tienen') + ' estadísticas: son pocos para ordenar el calendario.'
       : 'Faltan equipos con partidos para poder ordenarlo.';
     const faltaQueda = !quedan ? 'No quedan partidos publicados en esta fase.'
-      : ajenas > (1 - N.U.COBERTURA) * quedan ? ajenas + ' de ' + partidos(quedan) + ' que quedan son contra equipos de otra zona, sin nivel en esta liga.'
+      : ajenas > (1 - N.U.COBERTURA) * quedan ? (quedan === 1 ? 'El único partido que queda es contra un equipo de otra zona'
+        : ajenas + ' de ' + partidos(quedan) + ' que quedan ' + (ajenas === 1 ? 'es contra un equipo' : 'son contra equipos') + ' de otra zona') + ', sin nivel en esta liga.'
         : quedan < pend.min ? 'Quedan pocos partidos publicados para comparar con los demás.'
           : 'Al fixture le faltan partidos para ordenar a todos.';
     const tabla = tablaDe(M);

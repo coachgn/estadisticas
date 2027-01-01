@@ -756,6 +756,8 @@ Dos preguntas: qué tengo por delante (Resumen) y a quién me enfrento (Scouting
 **Motor** (`js/sgadd-nivel.js`, puro)
 - Nivel = `mu.pos × (ORTG − DRTG) / 100` del modelo del Simulador (`modeloDe`), centrado en la liga. No es un cálculo nuevo.
 - Dificultad de un partido = probabilidad de que un equipo medio lo pierda, con la localía (de visitante, la del club rival).
+- **Calendario contra la vara propia.** Nadie se enfrenta a sí mismo: con la media a secas, en una liga que jugó todos contra todos el 1.º sale «el más accesible» y el último «el más difícil». Calendario = media(dificultad de sus partidos) − `basePropia` (jugar una vez de local y una de visitante contra cada otro). Así se ordenan lo jugado, lo que queda y el tramo, y se dibujan las dos escaleras. La barra por partido, «El más exigente» y «los más accesibles» usan la dificultad absoluta.
+- **Calendario parejo** (`U.PAREJO`, 0,02 entre extremos): no hay puesto ni escalera; se dice que es parejo (Resumen, tramo y Scouting).
 - Siempre puesto de N, nunca un índice de 0 a 100. Con menos de 6 equipos con nivel no hay card. Un calendario entra al orden con 3 de cada 4 partidos conocidos, y el orden pide 6 equipos y 3 de cada 4 de la liga; si no, se dice por qué. El total de lo jugado es el PJ de la tabla: lo cargado a mano cuenta como jugado y sin dificultad.
 - Lo que queda solo se compara con 4 pendientes o más y al menos la mitad de la mediana de la liga. El tramo compara el mismo número de partidos de todos. Un solo partido no es un tramo.
 - «Rival directo»: a un partido o menos en la tabla, desde los 5 jugados; con pase no aparece. «Provisorio»: menos de 5 partidos.

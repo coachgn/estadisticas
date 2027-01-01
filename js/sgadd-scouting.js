@@ -5717,14 +5717,23 @@ function scoutRivalInterior() {
     : { provisorio: provisorio, tabla: null, nivel: puesto, de: niv.n, forma: sem });
 
   const dato = (rotulo, valor, extra) => `<div class="nv-dato"${extra || ''}><span>${rotulo}</span><b>${valor}</b></div>`;
-  const tuvo = datos.sos && datos.sos.puesto.has(r) ? N.extremo(datos.sos.puesto.get(r), datos.sos.n).suelto : 'Sin dato';
+  /* «Sin dato» siempre con su porqué. */
+  const sinDato = (rotulo, porque) => `<div class="nv-dato"><span>${rotulo}</span><b>Sin dato</b><span>${porque}</span></div>`;
+  const sos = datos.sos;
+  const tuvoHtml = !sos ? sinDato('Calendario que tuvo', 'faltan partidos de la liga')
+    : !sos.valor.has(r) ? sinDato('Calendario que tuvo', 'pocos con estadísticas')
+      : dato('Calendario que tuvo', sos.parejo ? 'Parejo' : escapeHtml(N.extremo(sos.puesto.get(r), sos.n).suelto));
   let formaHtml;
   if (sem) {
     formaHtml = sem.id === 'estable' ? dato('Forma', '= En lo esperado')
       : dato('Forma', `<span class="${sem.id === 'alza' ? 'nv-alza' : 'nv-baja'}">${sem.id === 'alza' ? '▲ +' : '▼ −'}${Math.abs(pts)}</span>`);
   } else if (forma.estado === 'calculando') {
     formaHtml = dato('Forma', 'calculando…', ' data-forma-vacia');
-  } else formaHtml = dato('Forma', 'Sin dato');
+  } else {
+    formaHtml = sinDato('Forma', forma.estado === 'otra-zona' ? 'es de otra zona'
+      : forma.estado === 'sin-proyeccion' ? 'sin partidos en la temporada'
+        : forma.estado === 'ok' ? 'pocos partidos proyectados' : 'no se pudo calcular');
+  }
 
   const url = (f) => scoutLogo(f.nombre);
   const escalera = N.escaleraHtml(Array.from(niv.valor.values()), [
@@ -5748,9 +5757,10 @@ function scoutRivalInterior() {
   return titulo(scoutRivalAyuda(!!prob, provisorio), provisorio ? ' <span class="bento-chip">Provisorio</span>' : '') + `
       <p class="nv-concl nv-concl-g"><b>${escapeHtml(concl.posicion)}</b>${concl.forma ? ' ' + escapeHtml(concl.forma) : ''}</p>
       <div class="nv-cuatro">
-        ${fila ? dato('Tabla', fila.puesto + '.º de ' + tabla.length) : dato('Tabla', post ? 'Eliminación' : 'Sin dato')}
+        ${fila ? dato('Tabla', fila.puesto + '.º de ' + tabla.length) : post ? dato('Tabla', 'Eliminación')
+    : sinDato('Tabla', tabla ? 'todavía no figura' : 'no se pudo armar')}
         ${dato('Nivel', puesto + '.º de ' + niv.n)}
-        ${dato('Calendario que tuvo', escapeHtml(tuvo))}
+        ${tuvoHtml}
         ${formaHtml}
       </div>
       ${escalera}

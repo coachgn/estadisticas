@@ -60,7 +60,10 @@ titulo('1 · El motor contra cuentas hechas aparte');
   ];
   const j = N.calendarioJugado(juegos, m, niv);
   const esperado = ((1 - p(3 - 16)) + (1 - p(-3 - 8)) + (1 - p(3 + 8))) / 3;
-  check('calendario jugado: la media de lo que tiene rival', cerca(j.get('C').media, esperado, 1e-3) && j.get('C').n === 3 && j.get('C').total === 4);
+  /* La vara de C: cada uno de los otros cinco, de local y de visitante. */
+  const varaC = [['A', 16], ['B', 8], ['D', 0], ['E', -8], ['F', -16]].reduce((a, x) => a + (1 - p(3 - x[1])) + (1 - p((x[0] === 'A' ? -5 : -3) - x[1])), 0) / 10;
+  check('la vara propia: una vez contra cada otro, en cada cancha', cerca(N.basePropia(m, niv, 'C'), varaC, 1e-3));
+  check('calendario jugado: lo que se aparta de la vara', cerca(j.get('C').media, esperado - varaC, 1e-3) && j.get('C').n === 3 && j.get('C').total === 4);
   const mejor = N.contraMejores(juegos, niv, 'C');
   check('contra el tercio de arriba', mejor.g === 1 && mejor.p === 1 && mejor.texto === 'los 2 de mejor nivel', mejor);
   const propio = N.contraMejores(juegos, niv, 'A');
@@ -74,8 +77,8 @@ titulo('1 · El motor contra cuentas hechas aparte');
   ];
   const pend = N.calendarioPendiente(partidos, '2026-03-05', m, niv);
   check('lo pendiente: sin lo jugado, y el rival desconocido no suma', pend.get('C').total === 3 && pend.get('C').n === 2
-    && cerca(pend.get('C').media, ((1 - p(3 - 16)) + (1 - p(-3 - 8))) / 2, 1e-3));
-  check('el tramo toma los primeros por fecha', cerca(N.calendarioPendiente(partidos, '2026-03-05', m, niv, 1).get('C').media, 1 - p(-3 - 8), 1e-3));
+    && cerca(pend.get('C').media, ((1 - p(3 - 16)) + (1 - p(-3 - 8))) / 2 - varaC, 1e-3));
+  check('el tramo toma los primeros por fecha', cerca(N.calendarioPendiente(partidos, '2026-03-05', m, niv, 1).get('C').media, 1 - p(-3 - 8) - varaC, 1e-3));
   check('con pocos equipos con calendario no hay puesto', N.ranking(pend, niv.n) === null);
   const mapa = (k, n, total) => new Map(['A', 'B', 'C', 'D', 'E', 'F'].slice(0, k).map((c, i) => [c, { media: i / 10, n: n, total: total }]));
   check('con 6 y cobertura hay puesto: 1.º el más difícil', N.ranking(mapa(6, 3, 4), 6).puesto.get('F') === 1);
@@ -161,7 +164,7 @@ titulo('5 · La escalera y los «?»');
   check('todos en el mismo lugar no dividen por cero', limpio(N.escaleraHtml([4, 4], [{ v: 4, nombre: 'A' }], 'a', 'b', 'c')));
   check('sin valores no hay escalera', N.escaleraHtml([], [], 'a', 'b', 'c') === '');
   const voz = /modelo|desv[ií]o|muestra|ruido|sigma|percentil|!/i;
-  check('los «?»: título corto, explicación y sin jerga', Object.keys(N.AYUDA).every(k => N.AYUDA[k].t.split(' ').length <= 6 && N.AYUDA[k].d.length > 30 && !voz.test(N.AYUDA[k].d)),
+  check('los «?»: título de una a tres palabras, explicación y sin jerga', Object.keys(N.AYUDA).every(k => N.AYUDA[k].t.split(' ').length <= 3 && N.AYUDA[k].d.length > 30 && !voz.test(N.AYUDA[k].d)),
     Object.keys(N.AYUDA).filter(k => voz.test(N.AYUDA[k].d)));
   check('el motor no toca el documento', !/\bdocument\./.test(fs.readFileSync('./js/sgadd-nivel.js', 'utf8')));
 }
@@ -278,7 +281,9 @@ let puestoResumen;
   check('y dice el tramo y el orden de las sedes', /Tramo (difícil|intermedio|accesible)\. Primero dos de local y después dos afuera\./.test(prox), texto(prox).slice(0, 200));
   check('cuatro filas con barra, probabilidad y un solo «más exigente»', (prox.match(/class="nv-barra" role="img"/g) || []).length === 4
     && (prox.match(/<b>\d+%<\/b>/g) || []).length === 4 && (prox.match(/>El más exigente<\/span>/g) || []).length === 1);
-  check('Calendario: conclusión, dos escaleras y los datos', /nv-concl/.test(cal) && (cal.match(/nv-esc-l/g) || []).length === 2
+  /* La muestra jugó todos contra todos: lo jugado es parejo y no lleva escalera. */
+  check('Calendario: conclusión, la escalera de lo que queda y los datos', /nv-concl/.test(cal) && (cal.match(/nv-esc-l/g) || []).length === 1
+    && /Calendario parejo/.test(cal) && /Parejo para todos: no hay un orden/.test(cal)
     && /Lo que ya jugaste · \d+ partidos/.test(cal) && /Lo que te queda · 4 partidos/.test(cal) && /de mejor nivel/.test(cal) && /en nivel/.test(cal), texto(cal));
   check('las dos con su «?»', /card-ayuda/.test(prox) && /card-ayuda/.test(cal));
   check('sin NaN ni undefined', limpio(texto(prox + cal)), texto(prox + cal));
@@ -530,6 +535,118 @@ titulo('11 · La segunda vuelta en la app');
     && /querySelectorAll\('\.rsm-renglon, \.rsm-fila1, \.rsm-fila2, \.rsm-fila3, \.rsm-fila-delante'\)/.test(ui));
   check('el globo no arrastra la página al deslizarlo', /\.forma-pop \{[^}]*overflow-y: auto; overscroll-behavior: contain;/.test(html));
   check('?v= parejo en la encuesta', !/\?v=436/.test(fs.readFileSync('./encuesta.html', 'utf8')));
+}
+
+titulo('12 · El calendario contra la vara propia');
+{
+  let seed = 11;
+  const azar = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const liga = (k) => {
+    const claves = Array.from({ length: k }, (_, j) => 'E' + j);
+    const m = modeloDe(claves.map(c => [c, 85 + azar() * 30, 85 + azar() * 30]), { hcaClub: new Map([['E0', { valor: 7 }], ['E1', { valor: 0 }]]) });
+    return { claves: claves, m: m, niv: N.nivel(m) };
+  };
+  let fallas = 0;
+  for (let i = 0; i < 100; i++) {
+    const L = liga(6 + Math.floor(azar() * 12)), juegos = [], partidos = [];
+    L.claves.forEach(a => L.claves.forEach((b) => {
+      if (a === b) return;
+      juegos.push({ clave: a, rival: b, local: true, margen: 1 }, { clave: b, rival: a, local: false, margen: -1 });
+      partidos.push({ fecha: '2026-05-01', localClave: a, visitanteClave: b, jugado: false });
+    }));
+    const sos = N.ranking(N.calendarioJugado(juegos, L.m, L.niv), L.niv.n);
+    const res = N.rankingPendiente(partidos, '2026-04-01', L.m, L.niv, 'E0').rank;
+    const t = N.conclusionCalendario({ sos: { parejo: sos.parejo }, res: { parejo: res.parejo }, record: '20-2', quedan: 9 });
+    if (!sos.parejo || sos.puesto.size || !res.parejo || res.puesto.size) fallas++;
+    if (/accesible|difícil|exigente/.test(t.fuerte + t.resto)) fallas++;
+    if (Array.from(sos.valor.values()).some(v => Math.abs(v) > 1e-9)) fallas++;
+  }
+  check('doble rueda completa: parejo para todos y nunca «más accesible»', fallas === 0, fallas);
+
+  /* Incompleta, con el puesto calculado aparte: A solo jugó contra los dos
+     peores, F solo contra los dos mejores, el resto contra sus vecinos. */
+  const m = modeloDe(LIGA), niv = N.nivel(m);
+  const cruces = { A: ['E', 'F'], B: ['A', 'C'], C: ['B', 'D'], D: ['C', 'E'], E: ['D', 'F'], F: ['A', 'B'] };
+  const juegos = [];
+  Object.keys(cruces).forEach(c => juegos.push({ clave: c, rival: cruces[c][0], local: true, margen: 1 }, { clave: c, rival: cruces[c][1], local: false, margen: 1 }));
+  const nivelDe = { A: 16, B: 8, C: 0, D: 0, E: -8, F: -16 };
+  const casa = (c) => (c === 'A' ? 5 : 3);
+  const dif = (rival, local) => 1 - phi((local ? 3 - nivelDe[rival] : -casa(rival) - nivelDe[rival]) / 10);
+  const aparte = Object.keys(cruces).map((c) => {
+    const otros = Object.keys(cruces).filter(x => x !== c);
+    const vara = otros.reduce((a, r) => a + dif(r, true) + dif(r, false), 0) / (2 * otros.length);
+    return [c, (dif(cruces[c][0], true) + dif(cruces[c][1], false)) / 2 - vara];
+  }).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const sos = N.ranking(N.calendarioJugado(juegos, m, niv), niv.n);
+  const crudo = Object.keys(cruces).map(c => [c, (dif(cruces[c][0], true) + dif(cruces[c][1], false)) / 2]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  check('incompleta: el orden es el de la cuenta aparte, no el crudo', !sos.parejo && sos.orden.join() === aparte.join() && aparte.join() !== crudo.join(), [sos.orden, aparte, crudo]);
+
+  /* Fixtures sorteados: el puesto no puede venir del nivel propio. */
+  const corr = (a, b) => {
+    const ma = a.reduce((x, y) => x + y, 0) / a.length, mb = b.reduce((x, y) => x + y, 0) / b.length;
+    let s = 0, sa = 0, sb = 0;
+    a.forEach((v, i) => { s += (v - ma) * (b[i] - mb); sa += (v - ma) * (v - ma); sb += (b[i] - mb) * (b[i] - mb); });
+    return s / Math.sqrt(sa * sb);
+  };
+  let conVara = 0, cruda = 0, hay = 0, frases = 0;
+  for (let i = 0; i < 300; i++) {
+    const L = liga(10), js = [];
+    L.claves.forEach((a) => {
+      for (let j = 0; j < 18; j++) {
+        const otros = L.claves.filter(c => c !== a);
+        js.push({ clave: a, rival: otros[Math.floor(azar() * otros.length)], local: j % 2 === 0, margen: 1 });
+      }
+    });
+    const mapa = N.calendarioJugado(js, L.m, L.niv);
+    const r = N.ranking(mapa, L.niv.n);
+    if (r.parejo) continue;
+    hay++;
+    const nv = L.claves.map(c => L.niv.valor.get(c));
+    conVara += corr(nv, L.claves.map(c => r.valor.get(c)));
+    cruda += corr(nv, L.claves.map(c => r.valor.get(c) + N.basePropia(L.m, L.niv, c)));
+    const de = { puesto: r.puesto.get('E0'), de: r.n, media: r.valor.get('E0') };
+    const t = N.conclusionCalendario({ sos: de, res: null, record: '9-9', quedan: 0 }).resto;
+    const alta = N.tercio(de.puesto, de.de) === 0, baja = N.tercio(de.puesto, de.de) === 2;
+    if ((/más difícil/.test(t) && !alta) || (/accesible/.test(t) && !baja) || (/intermedio/.test(t) && (alta || baja))) frases++;
+  }
+  check('sorteados: el puesto no sigue al nivel propio (y sin la vara sí)', hay > 250 && Math.abs(conVara / hay) < 0.08 && cruda / hay < -0.25, [hay, conVara / hay, cruda / hay]);
+  check('y las frases siguen a los puestos', frases === 0, frases);
+  check('menos de 0,02 entre extremos: sin puesto; con 0,02 o más, con puesto', (() => {
+    const mp = (d) => new Map(['A', 'B', 'C', 'D', 'E', 'F'].map((c, i) => [c, { media: i * d / 5, n: 4, total: 4 }]));
+    return N.ranking(mp(0.019), 6).parejo && N.ranking(mp(0.019), 6).puesto.size === 0 && !N.ranking(mp(0.021), 6).parejo;
+  })());
+
+  const cc = (sos, res, extra) => N.conclusionCalendario(Object.assign({ sos: sos, res: res, record: '20-2', quedan: 9 }, extra));
+  const par = { parejo: true }, uno = { puesto: 2, de: 17, media: 0.1 };
+  const a = cc(par, par), b = cc(par, uno), c = cc(uno, par);
+  check('los dos parejos', a.fuerte === 'Calendario parejo: todos jugaron contra rivales parecidos.' && a.resto === 'El 20-2 no se explica por el calendario. Lo que queda es parejo para todos.', a);
+  check('solo lo jugado parejo', b.resto === 'El 20-2 no se explica por el calendario. Lo que te queda es el 2.º más difícil de 17.', b);
+  check('solo lo que queda parejo', c.fuerte === 'Lo que queda es parejo para todos.' && c.resto === 'El 20-2 llegó con el 2.º calendario más difícil de 17.', c);
+  check('equipo ajeno, igual', cc(par, null, { ajeno: true }).resto === 'El 20-2 no se explica por el calendario.');
+
+  /* En la app: con la vara puesta enorme, todos los calendarios son parejos. */
+  sesion('ORO');
+  en('SGADD_NIVEL.U.PAREJO = 1');
+  const h = card(en('SGADD_RESUMENUI.html(IDX, EQ)'), 'calendario');
+  check('Resumen parejo: conclusión, sin escalera', /Calendario parejo: todos jugaron contra rivales parecidos\./.test(h) && /Lo que queda es parejo para todos\./.test(h) && !/nv-esc-l/.test(h), texto(h));
+  check('Próximos parejo: sin «tramo difícil» y se dice', (() => {
+    const p = card(en('SGADD_RESUMENUI.html(IDX, EQ)'), 'proximos');
+    return !/Tramo (difícil|intermedio|accesible)/.test(p) && /El tramo es parejo/.test(p);
+  })());
+  check('Scouting: «Calendario que tuvo: Parejo»', /<span>Calendario que tuvo<\/span><b>Parejo<\/b>/.test(scout()));
+  en('SGADD_NIVEL.U.PAREJO = 0.02');
+
+  en('var deReal = SGADD_NIVEL.de; SGADD_NIVEL.de = function (i) { var d = deReal(i); d.sos = null; return d; }');
+  en('var scoutFormaReal = scoutFormaDe; scoutFormaDe = function () { return { estado: "sin-proyeccion" }; }');
+  const sd = scout();
+  check('«Sin dato» con su motivo', /<b>Sin dato<\/b><span>faltan partidos de la liga<\/span>/.test(sd) && /<b>Sin dato<\/b><span>sin partidos en la temporada<\/span>/.test(sd), texto(sd));
+  en('SGADD_NIVEL.de = function (i) { var d = deReal(i); d.jugado.set(EQ.clave, { total: 5, n: 1, difs: [0.5], media: 0 }); d.sos = null; return d; }; scoutFormaDe = scoutFormaReal');
+  check('concordancia: «Solo 1 de 5 partidos tiene»', /Solo 1 de 5 partidos tiene estadísticas/.test(card(en('SGADD_RESUMENUI.html(IDX, EQ)'), 'calendario')));
+  en('SGADD_NIVEL.de = deReal');
+  en('RIVALES = OTROS.slice(0, 1); armar(); TODOS = [Object.assign({ naturaleza: "interzonal" }, TODOS[0], { visitanteClave: "DE OTRA ZONA" })]');
+  const s1 = card(en('SGADD_RESUMENUI.html(IDX, EQ)'), 'calendario');
+  check('singular: el único partido que queda', /El único partido que queda es contra un equipo de otra zona, sin nivel en esta liga\./.test(s1), texto(s1));
+  en('RIVALES = OTROS.slice(0, 4); armar()');
 }
 
 console.log('\n' + (mal ? '✗ HAY FALLAS' : '✓ TODO OK') + '   ' + ok + ' pasaron, ' + mal + ' fallaron');
