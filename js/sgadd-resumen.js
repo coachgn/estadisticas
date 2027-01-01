@@ -446,7 +446,7 @@ const SGADD_RESUMEN = (function () {
     { id: 'forma', label: 'Forma', ancho: 8 },
     { id: 'descanso', label: 'Descanso', ancho: 4 },
     { id: 'proximos', label: 'Próximos ' + PROXIMOS, ancho: 6 },
-    { id: 'calendario', label: 'Tu calendario', ancho: 6 },
+    { id: 'calendario', label: 'Calendario de liga', ancho: 6 },
     { id: 'sostener', label: 'Sostener · Corregir', ancho: 5 },
     { id: 'tiro', label: 'De dónde tira · % de las plays', ancho: 3 },
     { id: 'aciertos', label: '% de aciertos', ancho: 4 },

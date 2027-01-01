@@ -756,13 +756,19 @@ Dos preguntas: qué tengo por delante (Resumen) y a quién me enfrento (Scouting
 **Motor** (`js/sgadd-nivel.js`, puro)
 - Nivel = `mu.pos × (ORTG − DRTG) / 100` del modelo del Simulador (`modeloDe`), centrado en la liga. No es un cálculo nuevo.
 - Dificultad de un partido = probabilidad de que un equipo medio lo pierda, con la localía (de visitante, la del club rival).
-- Siempre puesto de N, nunca un índice de 0 a 100. Con menos de 6 equipos con nivel no hay card. Un calendario entra al orden con 3 de cada 4 partidos conocidos, y el orden pide 6 equipos y 3 de cada 4 de la liga; si no, se dice por qué.
-- «Rival directo»: a un partido o menos en la tabla, desde los 5 jugados. «Provisorio»: menos de 5 partidos.
+- Siempre puesto de N, nunca un índice de 0 a 100. Con menos de 6 equipos con nivel no hay card. Un calendario entra al orden con 3 de cada 4 partidos conocidos, y el orden pide 6 equipos y 3 de cada 4 de la liga; si no, se dice por qué. El total de lo jugado es el PJ de la tabla: lo cargado a mano cuenta como jugado y sin dificultad.
+- Lo que queda solo se compara con 4 pendientes o más y al menos la mitad de la mediana de la liga. El tramo compara el mismo número de partidos de todos. Un solo partido no es un tramo.
+- «Rival directo»: a un partido o menos en la tabla, desde los 5 jugados; con pase no aparece. «Provisorio»: menos de 5 partidos.
+- Reglas que no afirman de más: «los de local son los que hay que ganar» exige que lo esperable sean esas victorias; afuera y en casa nunca se dicen iguales y con 1 o 2 partidos no se marca diferencia; «les compite» desde 4 cruces; «lo más difícil viene ahora/ya pasó» exige que la dificultad media acompañe; tabla contra nivel pide 3 puestos en 17 (mínimo 2) sobre los mismos equipos; el récord no se ata al calendario si no lo cubre entero.
+- La probabilidad de un partido sale de `SGADD_RESUMENUI.proyectar` (reemplazo de la regular y bajas incluidos), en Resumen y en Scouting.
 - Las conclusiones son reglas fijas y los textos de los «?» (`AYUDA`) salen de un solo lugar, también para el Glosario.
 
 **Dónde**
-- Resumen: «Próximos N» en filas (dificultad y, con Plan Oro, probabilidad) y la card «Tu calendario». El escenario de bajas mueve la probabilidad y el récord, no el nivel ni la dificultad. En eliminación no hay calendario de liga.
+- Resumen: «Próximos N» en filas (dificultad y, con Plan Oro, probabilidad) y la card «Tu calendario» («Su calendario» y sin «vos» si el equipo no es el del club; «en la zona» solo si todos los comparados son de la zona). El escenario de bajas mueve la probabilidad y el récord, no el nivel ni la dificultad. En eliminación no hay calendario de liga.
 - Scouting: card «A quién te enfrentás», después del encabezado. Usa la base del informe (la misma que proyecta el Resumen) y la forma del punto 185. Un rival de otra zona no tiene nivel comparable y se dice.
 - Sin Plan Oro no hay probabilidades y la conclusión no las delata: los partidos se nombran por dificultad. Con pase de cortesía no hay nivel, dificultad ni card.
+
+- Los «?» se pueden recorrer: el puntero pasa al globo, se desliza y cierra al salir (`sgadd-forma.js`).
+- El PDF del Resumen no se achica por debajo de 8/11 con ningún tablero: sigue en otra hoja sin cortar filas.
 
 Tests: `test-nivel.js`.

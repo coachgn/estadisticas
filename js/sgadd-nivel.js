@@ -21,7 +21,13 @@ const SGADD_NIVEL = (function () {
     MIN_EQUIPOS: 6,         // menos equipos con nivel o con calendario no ordenan nada
     COBERTURA: 0.75,        // 3 de cada 4: equipos de la liga y partidos de cada uno
     PAR_PUNTOS: 1.5,        // diferencia de nivel que todavía es «un par»
-    PUESTOS_TABLA: 3,       // tabla y nivel que se contradicen
+    TABLA_RATIO: 3 / 17,    // tabla y nivel que se contradicen: 3 puestos en una liga de 17
+    TABLA_MIN: 2,
+    MIN_PENDIENTES: 4,      // con menos publicados no se compara lo que queda
+    PENDIENTES_MEDIANA: 0.5, // ni con menos de la mitad de lo que tiene la mayoría
+    DIF_CALENDARIO: 0.02,   // la dificultad media tiene que acompañar al puesto
+    MIN_CONDICION: 3,       // con 1 o 2 partidos afuera (o en casa) no se dice nada
+    MIN_CRUCES_MEJORES: 4,
     DIRECTO_PARTIDOS: 1,    // «rival directo»: a un partido o menos en la tabla
     CONDICION_MARCADA: 0.3, // local contra visitante que vale la pena decir
     POCOS_CONDICION: 8,
@@ -93,8 +99,9 @@ const SGADD_NIVEL = (function () {
     return { valor: valor, orden: orden, puesto: puestosDe(orden), n: orden.length };
   }
 
-  /** La dificultad media de lo YA JUGADO por cada equipo. */
-  function calendarioJugado(juegos, modelo, niv) {
+  /** La dificultad media de lo YA JUGADO por cada equipo. `pj` (clave → PJ de
+      la tabla): lo cargado a mano cuenta como jugado aunque no tenga dificultad. */
+  function calendarioJugado(juegos, modelo, niv, pj) {
     const por = new Map();
     (juegos || []).forEach((g) => {
       if (!niv.valor.has(g.clave)) return;
@@ -104,7 +111,7 @@ const SGADD_NIVEL = (function () {
       const d = g.rival ? dificultad(modelo, niv, g.rival, g.local) : null;
       if (d !== null) x.difs.push(d);
     });
-    por.forEach((x) => { x.n = x.difs.length; x.media = x.n ? media(x.difs) : null; });
+    por.forEach((x, c) => { x.total = Math.max(x.total, (pj && pj.get(c)) || 0); x.n = x.difs.length; x.media = x.n ? media(x.difs) : null; });
     return por;
   }
 
@@ -130,6 +137,34 @@ const SGADD_NIVEL = (function () {
     return por;
   }
 
+  /** Cuántos pendientes hace falta tener para entrar a la comparación. */
+  function minimoPendientes(mapa, niv) {
+    const l = niv.orden.map(c => (mapa.get(c) || { total: 0 }).total).sort((a, b) => a - b);
+    const mediana = l.length % 2 ? l[(l.length - 1) / 2] : (l[l.length / 2 - 1] + l[l.length / 2]) / 2;
+    return Math.max(U.MIN_PENDIENTES, Math.ceil(U.PENDIENTES_MEDIANA * mediana));
+  }
+
+  /** El orden de lo que queda, sin comparar calendarios a medio publicar:
+      { rank, min, total }. `total` son los pendientes propios. */
+  function rankingPendiente(partidos, desde, modelo, niv, clave) {
+    const mapa = calendarioPendiente(partidos, desde, modelo, niv);
+    const min = minimoPendientes(mapa, niv);
+    const bastan = new Map();
+    mapa.forEach((x, c) => { if (x.total >= min) bastan.set(c, x); });
+    return { rank: ranking(bastan, niv.n), min: min, total: (mapa.get(clave) || { total: 0 }).total };
+  }
+
+  /** El tercio del tramo propio contra el MISMO número de partidos de los demás, o null. */
+  function tramo(partidos, desde, modelo, niv, clave) {
+    const p = rankingPendiente(partidos, desde, modelo, niv, clave);
+    if (p.total < p.min) return null;
+    const k = Math.min(U.PROXIMOS, p.total);
+    const iguales = new Map();
+    calendarioPendiente(partidos, desde, modelo, niv, k).forEach((x, c) => { if (x.total === k) iguales.set(c, x); });
+    const r = ranking(iguales, niv.n);
+    return r && r.puesto.has(clave) ? tercio(r.puesto.get(clave), r.n) : null;
+  }
+
   /** El récord contra el tercio de arriba por nivel, sin contarse a sí mismo. */
   function contraMejores(juegos, niv, clave) {
     const arriba = niv.orden.slice(0, Math.ceil(niv.n / 3));
@@ -139,7 +174,9 @@ const SGADD_NIVEL = (function () {
       if (x.clave !== clave || !otros.has(x.rival)) return;
       if (x.margen > 0) g++; else p++;
     });
-    const texto = (arriba.length !== otros.size ? 'los otros ' : 'los ') + otros.size + ' de mejor nivel';
+    const ajeno = arriba.length !== otros.size;
+    const texto = otros.size === 1 ? (ajeno ? 'el otro' : 'el') + ' de mejor nivel'
+      : (ajeno ? 'los otros ' : 'los ') + otros.size + ' de mejor nivel';
     return { g: g, p: p, de: otros.size, texto: texto };
   }
 
@@ -152,8 +189,9 @@ const SGADD_NIVEL = (function () {
   const mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const unir = (l) => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1];
 
-  /** Cómo vienen las sedes, para cualquier secuencia de hasta cuatro. */
-  function fraseOrden(locales) {
+  /** Cómo vienen las sedes, para cualquier secuencia de hasta cuatro. Con
+      `ajeno` (no es el equipo del club) no se le habla de «vos». */
+  function fraseOrden(locales, ajeno) {
     const l = (locales || []).map(Boolean);
     const n = l.length;
     if (!n) return '';
@@ -165,49 +203,54 @@ const SGADD_NIVEL = (function () {
       const u = grupos[grupos.length - 1];
       if (u && u.local === x) u.k++; else grupos.push({ local: x, k: 1 });
     });
-    if (n >= 3 && grupos.length === n) return 'Vas alternando y arrancás ' + (l[0] ? 'de local' : 'afuera');
+    if (n >= 3 && grupos.length === n) return (ajeno ? 'Va alternando y arranca ' : 'Vas alternando y arrancás ') + (l[0] ? 'de local' : 'afuera');
     const t = grupos.map(g => EN_LETRAS[g.k] + (g.local ? ' de local' : ' afuera'));
     return t.length === 2 ? 'Primero ' + t[0] + ' y después ' + t[1]
-      : 'Primero ' + t[0] + ', después ' + t[1] + ' y cerrás con ' + t[2];
+      : 'Primero ' + t[0] + ', después ' + t[1] + (ajeno ? ' y cierra con ' : ' y cerrás con ') + t[2];
   }
 
   /**
    * La conclusión de «Próximos N».
    * `filas`: [{ rival, local, dif }] · `tramo`: 0|1|2|null · `esperado`:
    * { g, p } o null · `prob`: la del único partido (Plan Oro) o null.
-   * Los partidos se nombran por DIFICULTAD, nunca por probabilidad: sin Plan
-   * Oro el texto no puede delatar el porcentaje de un partido.
+   * El récord esperado no se escribe: va grande abajo. Los partidos se nombran
+   * por DIFICULTAD, nunca por probabilidad: sin Plan Oro el texto no puede
+   * delatar el porcentaje de un partido.
    */
   function conclusionProximos(o) {
     const filas = (o && o.filas) || [];
     const n = filas.length;
     if (!n) return null;
-    const conTramo = o.tramo === 0 || o.tramo === 1 || o.tramo === 2;
-    const fuerte = (conTramo ? (n === 1 ? 'Partido ' : 'Tramo ') + NOMBRE_TERCIO[o.tramo] + '. ' : '')
-      + fraseOrden(filas.map(f => f.local)) + '.';
-    if (n === 1) return { fuerte: fuerte, resto: esNum(o.prob) ? 'Ganarías ' + Math.round(100 * o.prob) + ' de cada 100.' : '' };
+    /* Un partido solo no es un tramo: no se compara contra nada. */
+    const conTramo = n > 1 && (o.tramo === 0 || o.tramo === 1 || o.tramo === 2);
+    const fuerte = (conTramo ? 'Tramo ' + NOMBRE_TERCIO[o.tramo] + '. ' : '') + fraseOrden(filas.map(f => f.local), o.ajeno) + '.';
+    if (n === 1) {
+      return { fuerte: fuerte, resto: esNum(o.prob) ? (o.ajeno ? 'Ganaría ' : 'Ganarías ') + Math.round(100 * o.prob) + ' de cada 100.' : '' };
+    }
 
-    const esperado = o.esperado ? 'Lo esperable es ' + o.esperado.g + '-' + o.esperado.p : '';
     const conDif = filas.filter(f => esNum(f.dif));
     const casa = conDif.filter(f => f.local), fuera = conDif.filter(f => !f.local);
-    /* «Los de local son los que hay que ganar» solo si es verdad: todos los de
-       local son más accesibles que todos los de afuera y que la mitad. */
-    if (esperado && conDif.length === n && casa.length && fuera.length
+    /* «Los de local son los que hay que ganar» solo si es verdad: lo esperable
+       son justo esas victorias y todos son más accesibles que los de afuera. */
+    if (o.esperado && conDif.length === n && casa.length && fuera.length && o.esperado.g === casa.length
       && Math.max.apply(null, casa.map(f => f.dif)) < Math.min(0.5, Math.min.apply(null, fuera.map(f => f.dif)))) {
-      return { fuerte: fuerte, resto: esperado + ': ' + (casa.length > 1 ? 'los de local son los que hay que ganar.' : 'el de local es el que hay que ganar.') };
+      return { fuerte: fuerte, resto: casa.length > 1 ? 'Los de local son los que hay que ganar.' : 'El de local es el que hay que ganar.' };
     }
+    /* Contra un solo rival (una serie) nombrarlo no dice nada. */
+    if (new Set(filas.map(f => f.rival)).size < 2) return { fuerte: fuerte, resto: '' };
     const porDif = conDif.slice().sort((a, b) => a.dif - b.dif);
-    const accesibles = porDif.filter(f => f.dif < 0.5).slice(0, Math.min(2, n - 1));
-    const cola = accesibles.length
-      ? (accesibles.length > 1 ? 'Los más accesibles: ' : 'El más accesible: ') + unir(accesibles.map(f => f.rival)) + '.'
+    const accesibles = Array.from(new Set(porDif.filter(f => f.dif < 0.5).map(f => f.rival))).slice(0, Math.min(2, n - 1));
+    const resto = accesibles.length
+      ? (accesibles.length > 1 ? 'Los más accesibles: ' : 'El más accesible: ') + unir(accesibles) + '.'
       : porDif.length > 1 ? 'El menos exigente: ' + porDif[0].rival + '.' : '';
-    return { fuerte: fuerte, resto: [esperado ? esperado + '.' : '', cola].filter(Boolean).join(' ') };
+    return { fuerte: fuerte, resto: resto };
   }
 
   /**
    * La conclusión del calendario.
-   * `sos` y `res`: { puesto, de } o null · `record`: «6-6» o null ·
-   * `quedan`: partidos propios publicados por jugar.
+   * `sos` y `res`: { puesto, de, media } o null · `record`: «6-6» o null (no se
+   * pasa si el calendario jugado no cubre todo el récord) · `quedan`:
+   * partidos propios publicados por jugar.
    */
   function conclusionCalendario(o) {
     const sos = o.sos ? extremo(o.sos.puesto, o.sos.de) : null;
@@ -215,35 +258,47 @@ const SGADD_NIVEL = (function () {
     const conDe = sos ? sos.largo + (sos.tercio === 1 ? '' : ' de ' + o.sos.de) : '';
     const llego = sos && o.record ? 'El ' + o.record + ' llegó con ' + conDe : '';
     const queda = res ? (res.tercio === 1 ? 'un calendario intermedio' : res.corto + ' de ' + o.res.de) : '';
+    const leQueda = 'Lo que ' + (o.ajeno ? 'le' : 'te') + ' queda';
     if (sos && res) {
       const a = sos.tercio, b = res.tercio;
-      /* Dos puestos pegados a los dos lados de un corte de tercio no son un cambio. */
+      /* Dos puestos pegados a los dos lados de un corte de tercio no son un
+         cambio, y el puesto solo no alcanza: la dificultad media acompaña. */
       const salto = Math.abs(o.sos.puesto / o.sos.de - o.res.puesto / o.res.de) >= 0.25;
-      const fuerte = b < a && salto ? 'Lo más difícil viene ahora.'
-        : b > a && salto ? 'Lo más difícil ya pasó.'
+      const dif = (esNum(o.res.media) && esNum(o.sos.media)) ? o.res.media - o.sos.media : null;
+      const acompana = (signo) => dif === null || signo * dif >= U.DIF_CALENDARIO;
+      const fuerte = b < a && salto && acompana(1) ? 'Lo más difícil viene ahora.'
+        : b > a && salto && acompana(-1) ? 'Lo más difícil ya pasó.'
           : ['Sigue un calendario exigente.', 'El calendario sigue parejo.', 'Sigue un calendario accesible.'][b];
+      let resto;
+      if (!llego) resto = leQueda + ' es ' + queda + '.';
       /* Los dos intermedios: no se dice lo mismo dos veces. */
-      return { fuerte: fuerte, resto: !llego ? 'Lo que te queda es ' + queda + '.'
-        : a === 1 && b === 1 ? llego + ' y lo que queda también lo es.' : llego + '; lo que queda es ' + queda + '.' };
+      else if (a === 1 && b === 1) resto = llego + ' y lo que queda también lo es.';
+      /* El «de N» una sola vez, al final. */
+      else if (a !== 1 && b !== 1 && o.sos.de === o.res.de) resto = 'El ' + o.record + ' llegó con ' + sos.largo + '; lo que queda es ' + res.corto + ', de ' + o.res.de + '.';
+      else resto = llego + '; lo que queda es ' + queda + '.';
+      return { fuerte: fuerte, resto: resto };
     }
-    if (res) return { fuerte: 'Así viene lo que te queda.', resto: 'Es ' + queda + '.' };
+    if (res) return { fuerte: 'Así viene ' + leQueda.charAt(0).toLowerCase() + leQueda.slice(1) + '.', resto: 'Es ' + queda + '.' };
     if (sos) {
-      return { fuerte: o.quedan ? 'Así fue lo que ya jugaste.' : 'No quedan partidos publicados en esta fase.',
-        resto: (llego ? llego + '.' : 'Fue ' + conDe + '.')
-          + (o.quedan ? ' Lo que queda todavía no se puede ordenar: al fixture le faltan partidos.' : '') };
+      return { fuerte: o.quedan ? 'Así fue lo que ya ' + (o.ajeno ? 'jugó.' : 'jugaste.') : 'No quedan partidos publicados en esta fase.',
+        resto: (llego ? llego + '.' : 'Fue ' + conDe + '.') };
     }
     return { fuerte: 'Todavía no se puede ordenar el calendario.', resto: 'Faltan partidos publicados o jugados en la liga.' };
   }
 
-  /** Tabla contra nivel y forma, en una frase cada una. */
+  /** Cuántos puestos de diferencia hacen falta para decir que la tabla engaña. */
+  const umbralPuestos = (de) => Math.max(U.TABLA_MIN, Math.round(U.TABLA_RATIO * de));
+
+  /** Tabla contra nivel y forma, en una frase cada una. `tabla` y `nivel` son
+      puestos entre los MISMOS equipos. */
   function conclusionRival(o) {
     let posicion;
     if (o.provisorio) posicion = 'Son pocos partidos: el nivel todavía se mueve.';
     else if (!esNum(o.tabla)) posicion = 'Por nivel es el ' + o.nivel + '.º de ' + o.de + '.';
     else {
-      const d = o.tabla - o.nivel;
-      posicion = d >= U.PUESTOS_TABLA ? 'Es mejor de lo que dice la tabla.'
-        : d <= -U.PUESTOS_TABLA ? 'La tabla lo muestra mejor de lo que juega.' : 'La tabla dice la verdad.';
+      const d = o.tabla - o.nivel, corte = umbralPuestos(o.de);
+      posicion = d >= corte ? 'Es mejor de lo que dice la tabla.'
+        : d <= -corte ? 'La tabla lo muestra mejor de lo que juega.' : 'Su puesto coincide con su nivel.';
     }
     const s = o.forma;
     const forma = !s ? '' : s.id === 'estable' ? 'Llega en su nivel habitual.'
@@ -269,23 +324,29 @@ const SGADD_NIVEL = (function () {
     let prob = '';
     if (o.prob && esNum(o.prob.neutral)) {
       prob = 'En cancha neutral ' + (vos ? 'ganarías ' : o.nombres.nuestro + ' ganaría ') + Math.round(100 * o.prob.neutral) + ' de cada 100'
-        + (esNum(o.prob.partido) ? '; ' + (o.nuestroLocal ? 'de local' : 'de visitante') + ', ' + Math.round(100 * o.prob.partido) : '') + '.';
+        + (esNum(o.prob.partido) ? '; ' + (o.nuestroLocal ? 'de local' : 'de visitante')
+          + (o.prob.conBajas ? ' y con las bajas cargadas' : '') + ', ' + Math.round(100 * o.prob.partido) : '') + '.';
     }
     out.push({ fuerte: quien, resto: prob });
 
+    /* Dónde juega él: se muestran los dos récords y solo se marca la
+       diferencia cuando es grande. Nunca se afirma que rinde igual. */
     const rivalAfuera = o.nuestroLocal;
-    const donde = rivalAfuera ? 'afuera' : 'en su casa';
-    const otra = rivalAfuera ? 'en su casa' : 'afuera';
     const pj = (r) => r ? r.ganados + r.perdidos : 0;
+    const rec = (r) => r.ganados + '-' + r.perdidos;
     if (!pj(o.su)) out.push({ fuerte: 'Todavía no jugó ' + (rivalAfuera ? 'afuera.' : 'en su cancha.'), resto: '' });
-    else if (pj(o.otro)) {
-      const dif = o.su.ganados / pj(o.su) - o.otro.ganados / pj(o.otro);
-      if (Math.abs(dif) > U.CONDICION_MARCADA) {
-        out.push({ fuerte: (rivalAfuera ? 'Afuera va ' : 'En su cancha va ') + o.su.ganados + '-' + o.su.perdidos,
-          resto: ', ' + (dif > 0 ? 'mejor' : 'peor') + ' que ' + otra + ' (' + o.otro.ganados + '-' + o.otro.perdidos + ').'
-            + (Math.min(pj(o.su), pj(o.otro)) < U.POCOS_CONDICION ? ' Son pocos partidos: tenelo en cuenta, no lo des por hecho.' : ''),
-          pegado: true });
-      } else out.push({ fuerte: mayus(donde) + ' rinde parecido a como rinde ' + otra + '.', resto: '' });
+    else {
+      const aca = (rivalAfuera ? 'Afuera va ' : 'En su cancha va ') + rec(o.su);
+      const alla = pj(o.otro) ? (rivalAfuera ? 'en su casa, ' : 'afuera, ') + rec(o.otro) : '';
+      const pocos = pj(o.su) < U.MIN_CONDICION || (pj(o.otro) > 0 && pj(o.otro) < U.MIN_CONDICION);
+      const dif = pj(o.otro) ? o.su.ganados / pj(o.su) - o.otro.ganados / pj(o.otro) : 0;
+      if (!pocos && Math.abs(dif) > U.CONDICION_MARCADA) {
+        out.push({ fuerte: aca, pegado: true,
+          resto: ', ' + (dif > 0 ? 'mejor' : 'peor') + ' que ' + (rivalAfuera ? 'en su casa' : 'afuera') + ' (' + rec(o.otro) + ').'
+            + (Math.min(pj(o.su), pj(o.otro)) < U.POCOS_CONDICION ? ' Son pocos partidos: tenelo en cuenta, no lo des por hecho.' : '') });
+      } else {
+        out.push({ fuerte: aca + (alla ? '; ' + alla : '') + '.', resto: pocos ? 'Con tan pocos partidos todavía no se puede decir si le cambia.' : '' });
+      }
     }
 
     const m = o.mejores;
@@ -293,7 +354,7 @@ const SGADD_NIVEL = (function () {
       const j = m.g + m.p;
       if (!j) out.push({ fuerte: 'Todavía no jugó contra ' + m.texto + '.', resto: '' });
       else out.push({ fuerte: 'Contra ' + m.texto + ' va ' + m.g + '-' + m.p + '.',
-        resto: j >= 2 && m.g / j >= 0.5 ? 'Les compite a los mejores.' : '' });
+        resto: j >= U.MIN_CRUCES_MEJORES && m.g / j >= 0.5 ? 'Les compite a los mejores.' : '' });
     }
     return out;
   }
@@ -303,20 +364,30 @@ const SGADD_NIVEL = (function () {
   const AYUDA = {
     dificultad: { t: 'Dificultad', d: 'Qué tan bravo es ese partido para un equipo cualquiera de la liga: pesa el nivel del rival y dónde se juega. La barra más larga es el partido más duro; no mira tus bajas.' },
     ganar: { t: 'Ganar', d: 'De cada 100 veces que se jugara, cuántas ganarías. Lo estima el Simulador con los dos equipos y las bajas cargadas: es una estimación, no un resultado.' },
-    esperable: { t: 'Lo esperable y lo normal', d: 'Lo esperable es el récord que más se repite al sumar los partidos. «Lo normal» es el rango donde cae 3 de cada 4 veces o más.' },
+    esperable: { t: 'Lo esperable', d: 'El número grande es el récord que más se repite al sumar los partidos. El «entre» marca el rango donde cae 3 de cada 4 veces o más.' },
     directo: { t: 'Rival directo', d: 'Está a un partido o menos tuyo en la tabla: ese resultado te mueve a vos y a él. Se marca desde los ' + U.MIN_PARTIDOS + ' partidos jugados.' },
     exigente: { t: 'El más exigente', d: 'El de mayor dificultad de esta lista. Sirve para saber cuál pide más preparación; no dice que esté perdido.' },
     tramo: { t: 'Tramo', d: 'Tus próximos partidos contra los próximos de los demás equipos: difícil, intermedio o accesible.' },
     calendario: { t: 'Dificultad del calendario', d: 'El promedio de dificultad de tus partidos, ordenado entre los equipos de la liga: 1.º es el calendario más difícil.' },
-    nivel: { t: 'Nivel', d: 'Por cuántos puntos gana o pierde un equipo, teniendo en cuenta contra quién jugó. La tabla cuenta victorias; el nivel, cómo se juega.' },
+    nivel: { t: 'Nivel', d: 'Por cuántos puntos gana o pierde un equipo, teniendo en cuenta contra quién jugó. La tabla cuenta victorias; el nivel, cómo se juega. Puede no coincidir con el puesto en NET RTNG de la cabecera: el nivel descuenta contra quién jugó.' },
     mejores: { t: 'Contra los mejores', d: 'El récord contra el tercio de arriba por nivel, sin contarse a sí mismo. Con pocos cruces es apenas un indicio.' },
     jugado: { t: 'Lo jugado y lo que queda', d: 'Cada punto es un equipo y el escudo marca dónde está. Lo que queda es lo publicado de esta fase, sin suspendidos ni fechas mal cargadas.' },
-    tablaNivel: { t: 'Tabla contra Nivel', d: 'Si difieren en ' + U.PUESTOS_TABLA + ' puestos o más se dice. Es para saber con quién te cruzás, no adelanta cuánto va a ganar.' },
+    tablaNivel: { t: 'Tabla contra Nivel', d: 'Compara su puesto en la tabla con su puesto en nivel y avisa si difieren bastante (3 puestos en una liga de 17). No adelanta cuánto va a ganar.' },
     tuvo: { t: 'Calendario que tuvo', d: 'Qué tan difíciles fueron los partidos que ya jugó, comparado con los demás. Un récord bueno con calendario accesible se lee distinto.' },
     forma: { t: 'Forma', d: 'Puntos por partido por encima o por debajo de lo que se esperaba en sus últimos 4. Cuenta cómo llega; no cambia el pronóstico.' },
-    neutral: { t: 'Cancha neutral', d: 'La comparación de nivel sin ventaja para nadie. La otra cifra suma la localía y las bajas cargadas.' },
+    neutral: { t: 'Cancha neutral', d: 'La comparación de nivel sin ventaja para nadie y sin contar bajas. La otra cifra suma la localía y, si las hay, las bajas cargadas.' },
     provisorio: { t: 'Provisorio', d: 'Con menos de ' + U.MIN_PARTIDOS + ' partidos jugados el nivel todavía se mueve mucho. Tenelo en cuenta, no lo des por hecho.' },
   };
+
+  /* Los mismos «?» cuando se mira un equipo que no es el del club. */
+  const AYUDA_AJENO = {
+    dificultad: { t: 'Dificultad', d: 'Qué tan bravo es ese partido para un equipo cualquiera de la liga: pesa el nivel del rival y dónde se juega. La barra más larga es el partido más duro; no mira las bajas.' },
+    ganar: { t: 'Ganar', d: 'De cada 100 veces que se jugara, cuántas ganaría. Lo estima el Simulador con los dos equipos y las bajas cargadas: es una estimación, no un resultado.' },
+    directo: { t: 'Rival directo', d: 'Está a un partido o menos en la tabla: ese resultado los mueve a los dos. Se marca desde los ' + U.MIN_PARTIDOS + ' partidos jugados.' },
+    tramo: { t: 'Tramo', d: 'Sus próximos partidos contra los próximos de los demás equipos: difícil, intermedio o accesible.' },
+    calendario: { t: 'Dificultad del calendario', d: 'El promedio de dificultad de sus partidos, ordenado entre los equipos de la liga: 1.º es el calendario más difícil.' },
+  };
+  const ayudaDe = (k, ajeno) => (ajeno && AYUDA_AJENO[k]) || AYUDA[k];
 
   /* ===================== LA ESCALERA ===================== */
 
@@ -346,22 +417,25 @@ const SGADD_NIVEL = (function () {
   /** El modelo, el nivel y el calendario jugado de un índice, o null. */
   function de(idx) {
     if (!idx || typeof idx.lista !== 'function') return null;
-    if (cache.has(idx)) return cache.get(idx);
-    let out = null;
-    try {
-      const F = f4();
-      const modelo = F.modeloDe(idx);
-      const niv = nivel(modelo);
-      if (niv) {
-        const juegos = F.extraerJuegos(idx);
-        const jugado = calendarioJugado(juegos, modelo, niv);
-        out = { modelo: modelo, niv: niv, juegos: juegos, jugado: jugado, sos: ranking(jugado, niv.n) };
+    let base = cache.get(idx);
+    if (base === undefined) {
+      base = null;
+      try {
+        const F = f4();
+        const modelo = F.modeloDe(idx);
+        const niv = nivel(modelo);
+        if (niv) base = { modelo: modelo, niv: niv, juegos: F.extraerJuegos(idx) };
+      } catch (e) {
+        if (typeof console !== 'undefined') console.warn('[nivel]', e);
       }
-    } catch (e) {
-      if (typeof console !== 'undefined') console.warn('[nivel]', e);
+      cache.set(idx, base);
     }
-    cache.set(idx, out);
-    return out;
+    if (!base) return null;
+    /* Los PJ salen de la tabla en cada llamada: lo cargado a mano cambia sin
+       cambiar el índice. */
+    const pj = new Map((tabla(idx) || []).map(f => [f.clave, f.pg + f.pp]));
+    const jugado = calendarioJugado(base.juegos, base.modelo, base.niv, pj);
+    return { modelo: base.modelo, niv: base.niv, juegos: base.juegos, jugado: jugado, sos: ranking(jugado, base.niv.n) };
   }
 
   /** La tabla de posiciones del índice, con las reglas del tramo abierto. */
@@ -381,8 +455,9 @@ const SGADD_NIVEL = (function () {
 
   return {
     U, nivel, dificultad, tercio, NOMBRE_TERCIO, extremo, ranking, calendarioJugado, calendarioPendiente,
+    minimoPendientes, rankingPendiente, tramo, umbralPuestos,
     contraMejores, distancia, fraseOrden, conclusionProximos, conclusionCalendario, conclusionRival,
-    paraPrepararlo, AYUDA, escaleraHtml, de, tabla,
+    paraPrepararlo, AYUDA, ayudaDe, escaleraHtml, de, tabla,
   };
 })();
 

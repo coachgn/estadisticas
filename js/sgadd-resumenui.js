@@ -164,6 +164,9 @@ const SGADD_RESUMENUI = (function () {
       if (app() && app().enPostemporada && app().enPostemporada()) {
         const t = app().idxTemporada(null);
         if (t && t.idx) return { idx: t.idx, temporada: true };
+        /* El mismo respaldo que la base del Scouting. */
+        const reg = app().idxRegular ? app().idxRegular() : null;
+        if (reg) return { idx: reg, temporada: true };
       }
     } catch (e) { /* queda la vista */ }
     return { idx: idx, temporada: false };
@@ -345,6 +348,19 @@ const SGADD_RESUMENUI = (function () {
     return (typeof simuladorBajasDe === 'function') ? simuladorBajasDe(idx, clave) : [];
   }
 
+  /* LA PROBABILIDAD DE UN PARTIDO, UNA SOLA CUENTA: la usan «Próximos» y la
+     card del rival en Scouting. En eliminación el reemplazo sale de la regular
+     y, sin plantel de la liga, no se simulan bajas. */
+  function proyectar(idx, clave, partidos, conTemporada) {
+    const resp = conTemporada ? reemplazoDeRespaldo() : { falta: false };
+    const e = idx.get(clave) || { nombre: clave };
+    const bajasDe = (k) => resp.falta ? [] : bajasDelBuzon(idx, k);
+    const propias = conOnOff(bajasDe(clave), e);
+    const opts = { idx: idx, clave: clave, partidos: partidos, reemplazo: resp.reemplazo, bajasDe: bajasDe };
+    return { opts: opts, falta: !!resp.falta, reemplazo: resp.reemplazo, sim: R.simular(Object.assign({}, opts, { bajas: propias })),
+      conBajas: propias.length > 0 || partidos.some(p => bajasDe(p.rivalClave).length > 0) };
+  }
+
   /* ---------- todo lo que la pestaña muestra ---------- */
 
   /* El nombre de la fase abierta, para rotular la columna en una eliminación. */
@@ -434,23 +450,20 @@ const SGADD_RESUMENUI = (function () {
     const proy = idxProyeccion(idx);
     M.idxSim = proy.idx;
     M.conTemporada = proy.temporada;
-    const resp = M.conTemporada ? reemplazoDeRespaldo() : { falta: false };
-    M.sinReemplazo = resp.falta;
-    M.reemplazo = resp.reemplazo;
     /* El nivel es del plantel que jugó: el escenario de bajas no lo toca. */
     M.nv = (!M.pase && NV()) ? NV().de(M.idxSim) : null;
+    const pro = (M.proximos.length && !M.pase) ? proyectar(M.idxSim, e.clave, M.proximos, M.conTemporada) : null;
+    const resp = pro || (M.conTemporada ? reemplazoDeRespaldo() : { falta: false });
+    M.sinReemplazo = !!resp.falta;
+    M.reemplazo = resp.reemplazo;
+    M.ajeno = typeof SGADD !== 'undefined' && !!SGADD.esEquipoPropio && !SGADD.esEquipoPropio(e.clave);
     M.bajasBase = bajasDelBuzon(M.idxSim, e.clave);
     M.bajasEf = conOnOff(R.bajasEfectivas(M.bajasBase, estado.overrides), e);
     M.escenario = R.cambiosDeEscenario(M.bajasBase, estado.overrides);
     M.conEscenario = puede('equipos.resumen-escenario') && !M.sinReemplazo;
     if (!M.conEscenario) M.escenario = { sin: [], con: [], activo: false };
-    M.sim = null; M.simEsc = null;
-    if (M.proximos.length && !M.pase) {
-      const o = { idx: M.idxSim, clave: e.clave, partidos: M.proximos, reemplazo: resp.reemplazo,
-        bajasDe: (k) => M.sinReemplazo ? [] : bajasDelBuzon(M.idxSim, k) };
-      M.sim = R.simular(Object.assign({}, o, { bajas: M.sinReemplazo ? [] : conOnOff(M.bajasBase, e) }));
-      M.simEsc = M.escenario.activo ? R.simular(Object.assign({}, o, { bajas: M.bajasEf })) : null;
-    }
+    M.sim = pro ? pro.sim : null;
+    M.simEsc = (pro && M.escenario.activo) ? R.simular(Object.assign({}, pro.opts, { bajas: M.bajasEf })) : null;
     M.costo = costoDe(M);
     plantelSimulado(M);
     return M;
@@ -628,7 +641,8 @@ const SGADD_RESUMENUI = (function () {
         { t: 'Flechas', d: 'Solo marcan cambio cuando los últimos 4 se separan de la temporada más de lo que este equipo suele variar de un partido a otro (hacen falta 8 partidos). En DRTG, bajar es mejor.' }]), chips, 'forma');
   }
 
-  /* La tabla del tramo abierto; en eliminación no hay tabla que comparar. */
+  /* La tabla del tramo abierto; en eliminación no hay tabla que comparar, y el
+     pase no ve nada derivado de ella contra el rival. */
   function tablaDe(M) {
     if (M.conTemporada || !NV()) return null;
     return NV().tabla(M.idx);
@@ -643,12 +657,21 @@ const SGADD_RESUMENUI = (function () {
       && N.distancia(yo, el) <= N.U.DIRECTO_PARTIDOS);
   }
 
-  /* El tramo propio contra el próximo tramo de los demás, o null. */
-  function tramoDe(M) {
-    const N = NV();
-    if (!M.nv || M.postemporada) return null;
-    const r = N.ranking(N.calendarioPendiente(M.todos, M.hoy, M.nv.modelo, M.nv.niv, R.PROXIMOS), M.nv.niv.n);
-    return r && r.puesto.has(M.e.clave) ? N.tercio(r.puesto.get(M.e.clave), r.n) : null;
+  /* Las claves de cada zona del torneo, o null con una sola. */
+  function zonasDelTorneo() {
+    const d = fixtureDe();
+    const z = d.datos.doc && d.datos.doc.zonas;
+    if (!z || Object.keys(z).length < 2 || !d.planilla || !z[d.planilla.zonaId]) return null;
+    const claves = (id) => new Set([].concat.apply([], (z[id].equipos || []).map(q => [q.nombre].concat(q.alias || []))).map(n => SGADD.claveEquipo(n)));
+    return { propia: claves(d.planilla.zonaId), otras: Object.keys(z).filter(id => id !== d.planilla.zonaId).map(claves) };
+  }
+
+  /* Por qué un rival no tiene nivel: es de otra zona, o todavía no jugó. */
+  function deOtraZona(M, p) {
+    if (M.nv.niv.valor.has(p.rivalClave)) return false;
+    if (p.naturaleza === 'interzonal') return true;
+    const z = zonasDelTorneo();
+    return !!z && !z.propia.has(p.rivalClave) && z.otras.some(s => s.has(p.rivalClave));
   }
 
   const conclusion = (c) => c ? '<p class="nv-concl"><b>' + esc(c.fuerte) + '</b>' + (c.resto ? ' ' + esc(c.resto) : '') + '</p>' : '';
@@ -656,13 +679,22 @@ const SGADD_RESUMENUI = (function () {
   function ayudaProximos(M, t, verEsc) {
     const N = NV();
     if (M.pase || !N) return '';
-    const A = N.AYUDA;
-    const items = M.nv ? [A.dificultad] : [];
-    if (verEsc) items.push({ t: A.ganar.t, d: A.ganar.d + (M.conTemporada ? ' En una eliminación usa la temporada completa.' : '') });
-    items.push(A.esperable);
-    if (!M.postemporada) items.push(A.directo);
-    if (M.nv) { items.push(A.exigente); if (!M.postemporada) items.push(A.tramo); }
+    const A = (k) => N.ayudaDe(k, M.ajeno);
+    const items = M.nv ? [A('dificultad')] : [];
+    if (verEsc) items.push({ t: A('ganar').t, d: A('ganar').d + (M.conTemporada ? ' En una eliminación usa la temporada completa.' : '') });
+    items.push(A('esperable'));
+    if (!M.postemporada) items.push(A('directo'));
+    if (M.nv) { items.push(A('exigente')); if (!M.postemporada) items.push(A('tramo')); }
     return ayuda(t, items);
+  }
+
+  /* Por qué no se compara el tramo, con el motivo cierto. */
+  function notaSinTramo(M, otra) {
+    const N = NV();
+    const p = N.rankingPendiente(M.todos, M.hoy, M.nv.modelo, M.nv.niv, M.e.clave);
+    const porque = otra ? (otra === 1 ? 'uno de los rivales es de otra zona y no tiene nivel en esta liga.' : 'hay rivales de otra zona, sin nivel en esta liga.')
+      : p.total < p.min ? 'hay pocos partidos publicados por delante.' : 'faltan partidos publicados o jugados de otros equipos.';
+    return '<p class="rsm-nota">No se compara si el tramo es difícil o accesible: ' + porque + '</p>';
   }
 
   function bloqueProximos(M) {
@@ -682,8 +714,8 @@ const SGADD_RESUMENUI = (function () {
     /* Con un solo partido la distribución ES la probabilidad (Plan Oro). */
     if (s && s.completo && (verEsc || s.distribucion.dist.length > 2)) {
       const d = s.distribucion.dist, r = s.rango, max = Math.max.apply(null, d) || 1;
-      cab = '<div class="rsm-rec"><p><span class="rsm-num">' + R.record(r.moda, r.n) + '</span><span class="rsm-nota">lo normal: '
-        + (r.desde === r.hasta ? r.desde : r.desde + ' a ' + r.hasta) + (r.hasta === 1 ? ' victoria' : ' victorias') + '</span></p>'
+      cab = '<div class="rsm-rec"><p><span class="rsm-num">' + R.record(r.moda, r.n) + '</span><span class="rsm-nota">lo esperable · '
+        + (r.desde === r.hasta ? r.desde : 'entre ' + r.desde + ' y ' + r.hasta) + (r.hasta === 1 ? ' victoria' : ' victorias') + '</span></p>'
         + '<div class="rsm-dist" role="img" aria-label="' + esc(d.map((p, k) => vict(k) + ' ' + Math.round(100 * p) + '%').join(', ')) + '">'
         + d.map((p, k) => '<span class="rsm-casilla' + (k >= r.desde && k <= r.hasta ? ' rsm-en-rango' : '') + '" title="' + vict(k) + ': ' + Math.round(100 * p) + '%">'
           + '<i style="height:' + Math.max(2, Math.round(22 * p / max)) + 'px"></i><b>' + k + '</b></span>').join('') + '</div></div>';
@@ -692,60 +724,68 @@ const SGADD_RESUMENUI = (function () {
     }
     const N = NV();
     const difs = M.proximos.map(p => (M.nv && N) ? N.dificultad(M.nv.modelo, M.nv.niv, p.rivalClave, p.esLocal) : null);
+    const otraZona = M.proximos.map(p => !!M.nv && deOtraZona(M, p));
     const conDif = difs.filter(esNum).sort((a, b) => b - a);
     const maxDif = conDif[0] || 1;
     const exigente = conDif.length >= 2 ? difs.indexOf(conDif[0]) : -1;
-    const tabla = M.postemporada ? null : tablaDe(M);
+    const tabla = (M.postemporada || M.pase) ? null : tablaDe(M);
     const filas = M.proximos.map((p, i) => {
       const f = s && s.filas[i];
       const pct = f && f.ok && verEsc ? '<b>' + Math.round(100 * f.p) + '%</b>' : (f && !f.ok ? '<span class="rsm-nota" title="' + esc(f.motivo) + '">—</span>' : '');
+      /* Sin dificultad, el motivo va escrito: una barra vacía no dice nada. */
+      const sin = (M.nv && !esNum(difs[i])) ? '<span class="nv-tag nv-tag-sin">' + (otraZona[i] ? 'Es de otra zona' : 'Sin partidos cargados') + '</span>' : '';
       const tags = (rivalDirecto(M, tabla, p.rivalClave) ? '<span class="nv-tag nv-tag-directo">Rival directo</span>' : '')
-        + (i === exigente ? '<span class="nv-tag nv-tag-duro">El más exigente</span>' : '');
+        + (i === exigente ? '<span class="nv-tag nv-tag-duro">El más exigente</span>' : '') + sin;
       const lugar = esNum(difs[i]) ? conDif.indexOf(difs[i]) + 1 : 0;
       /* Con un solo partido no hay contra qué medir la barra. */
-      const barra = conDif.length < 2 ? '<span></span>' : '<span class="nv-barra"' + (lugar ? ' role="img" aria-label="Dificultad: ' + lugar + '.º más exigente de ' + conDif.length + '"' : ' aria-label="Sin dificultad: rival sin partidos cargados"') + '>'
-        + (lugar ? '<i style="width:' + Math.max(6, Math.round(100 * difs[i] / maxDif)) + '%"></i>' : '') + '</span>';
+      const barra = (conDif.length < 2 || !lugar) ? '<span></span>'
+        : '<span class="nv-barra" role="img" aria-label="Dificultad: ' + lugar + '.º más exigente de ' + conDif.length + '"><i style="width:' + Math.max(6, Math.round(100 * difs[i] / maxDif)) + '%"></i></span>';
       return '<li class="rsm-rivchip nv-fila' + (i === 0 ? ' rsm-primero' : '') + '" title="' + esc(fechaCorta(p.fecha) + ' · ' + p.rival) + '">'
         + '<span class="nv-cuando">' + esc(fechaCorta(p.fecha)) + '<span class="rsm-lv">' + (p.esLocal ? 'Local' : 'Visita') + '</span></span>'
         + logo(p.rival) + '<span class="nv-quien"><span class="rsm-rival">' + esc(p.rival) + '</span>' + tags + '</span>'
         + barra + '<span class="nv-pct">' + pct + '</span></li>';
     }).join('');
-    const tramo = tramoDe(M);
-    const esperado = (s && s.completo) ? { g: s.rango.moda, p: s.rango.n - s.rango.moda } : null;
+    const tramo = (M.nv && N && !M.postemporada && M.proximos.length > 1) ? N.tramo(M.todos, M.hoy, M.nv.modelo, M.nv.niv, M.e.clave) : null;
     const concl = !N ? '' : conclusion(N.conclusionProximos({
       filas: M.proximos.map((p, i) => ({ rival: p.rival, local: p.esLocal, dif: difs[i] })),
-      tramo: tramo, esperado: esperado,
+      tramo: tramo, ajeno: M.ajeno,
+      esperado: (s && s.completo) ? { g: s.rango.moda, p: s.rango.n - s.rango.moda } : null,
       prob: (verEsc && s && s.filas[0] && s.filas[0].ok) ? s.filas[0].p : null }));
-    const sinTramo = (M.nv && !M.postemporada && tramo === null)
-      ? '<p class="rsm-nota">No se puede decir si es un tramo difícil o accesible: faltan partidos publicados o jugados en la liga.</p>' : '';
+    const sinTramo = (M.nv && !M.postemporada && tramo === null && M.proximos.length > 1)
+      ? notaSinTramo(M, otraZona.filter(Boolean).length) : '';
     const titulos = (conDif.length > 1 || (verEsc && s)) ? '<p class="nv-cols" aria-hidden="true"><span>' + (conDif.length > 1 ? 'Dificultad' : '') + '</span><span>' + (verEsc && s ? 'Ganar' : '') + '</span></p>' : '';
     const plan = (M.pase || !planSinEscenario()) ? '' : '<p class="rsm-nota">% por partido y bajas: Plan Oro.</p>';
     return tarjeta('rsm-prox', t, concl + cab + titulos + '<ul class="rsm-rivales nv-lista">' + filas + '</ul>' + sinTramo + sacados + plan, extra, ayudaProx, '', 'proximos');
   }
 
-  /* «Tu calendario en la zona»: lo jugado y lo que queda contra los demás. En
-     una eliminación no hay calendario de liga, y con pase no hay nivel. */
+  /* El calendario de liga: lo jugado y lo que queda contra los demás. En una
+     eliminación no hay, y con pase no hay nivel. */
   function bloqueCalendario(M) {
     const N = NV();
     if (!N || M.pase || M.postemporada) return '';
-    const doc = fixtureDe().datos.doc;
-    const t = 'Tu calendario en ' + (doc && doc.zonas && Object.keys(doc.zonas).length > 1 ? 'la zona' : 'la liga');
+    const niv = M.nv && M.nv.niv, c = M.e.clave;
+    const suyo = M.ajeno ? 'Su calendario' : 'Tu calendario';
+    /* «En la zona» solo si todos los que se comparan son de esa zona. */
+    const z = zonasDelTorneo();
+    const t = suyo + ' en ' + (z && niv && niv.orden.every(k => z.propia.has(k)) ? 'la zona' : 'la liga');
     const extra = ' data-rsm="calendario" id="rsmCalendario"';
-    const A = N.AYUDA;
-    const ayudaCal = ayuda('Tu calendario', [A.calendario, A.jugado, A.mejores, A.nivel, A.provisorio]);
+    const ayudaCal = ayuda(suyo, ['calendario', 'jugado', 'mejores', 'nivel', 'provisorio'].map(k => N.ayudaDe(k, M.ajeno)));
     const caja = (dentro, chips, clase) => tarjeta('rsm-cal' + (clase || ''), t, dentro, extra, ayudaCal, chips || '', 'calendario');
     const espera = sinCalendario(M);
     if (espera) return caja(espera, '', ' rsm-espera');
     if (!M.nv) return caja(vacio('Todavía no se puede comparar niveles: hacen falta al menos ' + N.U.MIN_EQUIPOS + ' equipos con partidos cargados.'));
-    const niv = M.nv.niv, c = M.e.clave;
     if (!niv.valor.has(c)) return caja(vacio('Sin partidos cargados: todavía no hay nivel para comparar.'));
     const url = (() => { try { return (typeof LOGOS !== 'undefined') ? LOGOS.getUrl(M.e.nombre) : null; } catch (err) { return null; } })();
     const sos = M.nv.sos;
-    const res = N.ranking(N.calendarioPendiente(M.todos, M.hoy, M.nv.modelo, niv), niv.n);
-    const quedan = M.todos.filter(p => !p.jugado && p.fecha >= M.hoy && (p.localClave === c || p.visitanteClave === c)).length;
-    const jugados = (M.nv.jugado.get(c) || { total: 0 }).total;
-    const rec = M.fila ? M.fila.pg + '-' + M.fila.pp : null;
-    const de = (r) => r && r.puesto.has(c) ? { puesto: r.puesto.get(c), de: r.n } : null;
+    const pend = N.rankingPendiente(M.todos, M.hoy, M.nv.modelo, niv, c);
+    const res = pend.rank;
+    const mias = M.todos.filter(p => !p.jugado && p.fecha >= M.hoy && (p.localClave === c || p.visitanteClave === c));
+    const quedan = mias.length;
+    const ajenas = mias.filter(p => deOtraZona(M, { rivalClave: p.localClave === c ? p.visitanteClave : p.localClave, naturaleza: p.naturaleza })).length;
+    const j = M.nv.jugado.get(c) || { total: 0, n: 0 };
+    /* El récord solo se ata al calendario si el calendario lo cubre entero. */
+    const rec = (M.fila && j.n === j.total && M.fila.pg + M.fila.pp === j.total) ? M.fila.pg + '-' + M.fila.pp : null;
+    const de = (r) => r && r.puesto.has(c) ? { puesto: r.puesto.get(c), de: r.n, media: r.valor.get(c) } : null;
     const partidos = (n) => n + (n === 1 ? ' partido' : ' partidos');
     const escalera = (titulo, r, falta) => {
       const x = de(r);
@@ -753,6 +793,13 @@ const SGADD_RESUMENUI = (function () {
         [{ v: r.valor.get(c), nombre: M.e.nombre, url: url, clase: 'yo' }], 'Más accesible', 'Más difícil',
         titulo + ': ' + N.extremo(x.puesto, x.de).suelto.toLowerCase() + ' entre ' + x.de + ' equipos') : '<p class="rsm-nota">' + esc(falta) + '</p>');
     };
+    const faltaJugado = j.n < N.U.COBERTURA * j.total
+      ? 'Solo ' + j.n + ' de ' + partidos(j.total) + ' tienen estadísticas: son pocos para ordenar el calendario.'
+      : 'Faltan equipos con partidos para poder ordenarlo.';
+    const faltaQueda = !quedan ? 'No quedan partidos publicados en esta fase.'
+      : ajenas > (1 - N.U.COBERTURA) * quedan ? ajenas + ' de ' + partidos(quedan) + ' que quedan son contra equipos de otra zona, sin nivel en esta liga.'
+        : quedan < pend.min ? 'Quedan pocos partidos publicados para comparar con los demás.'
+          : 'Al fixture le faltan partidos para ordenar a todos.';
     const tabla = tablaDe(M);
     const fila = tabla ? tabla.filter(x => x.clave === c)[0] : null;
     const m = N.contraMejores(M.nv.juegos, niv, c);
@@ -761,10 +808,9 @@ const SGADD_RESUMENUI = (function () {
       + (fila ? dato(fila.puesto + '.º de ' + tabla.length, 'en la tabla') : '')
       + dato(niv.puesto.get(c) + '.º de ' + niv.n, 'en nivel') + '</div>';
     const chips = niv.pj.get(c) < N.U.MIN_PARTIDOS ? chip('Provisorio') : '';
-    return caja(conclusion(N.conclusionCalendario({ sos: de(sos), res: de(res), record: rec, quedan: quedan }))
-      + escalera('Lo que ya jugaste · ' + partidos(jugados), sos, 'Faltan equipos con partidos para poder ordenarlo.')
-      + escalera('Lo que te queda' + (quedan ? ' · ' + partidos(quedan) : ''), res,
-        quedan ? 'Al fixture le faltan partidos para ordenar a todos.' : 'No quedan partidos publicados en esta fase.')
+    return caja(conclusion(N.conclusionCalendario({ sos: de(sos), res: de(res), record: rec, quedan: quedan, ajeno: M.ajeno }))
+      + escalera((M.ajeno ? 'Lo que ya jugó · ' : 'Lo que ya jugaste · ') + (j.n < j.total ? j.n + ' de ' + partidos(j.total) + ', los que tienen estadísticas' : partidos(j.total)), sos, faltaJugado)
+      + escalera((M.ajeno ? 'Lo que le queda' : 'Lo que te queda') + (quedan ? ' · ' + partidos(quedan) : ''), res, faltaQueda)
       + datos, chips);
   }
 
@@ -2261,16 +2307,16 @@ const SGADD_RESUMENUI = (function () {
     document.body.appendChild(salida);
     document.body.classList.add('modo-resumen-print');
     if (personal) enRenglones(salida.querySelector('.rsm-tablero'));
-    /* Una hoja A4: si el contenido no entra, se achica entero. Con un tablero
-       propio el piso es 8/11 (la letra de 11 px no baja de 8): si ni así
-       entra, sigue en otra hoja sin partir cards. */
+    /* Una hoja A4: si el contenido no entra, se achica entero, hasta 8/11 (la
+       letra de 11 px no baja de 8). Si ni así entra, sigue en otra hoja sin
+       partir cards. */
     const hoja = salida.firstChild;
     const ALTO_UTIL = 900;   // px: A4 menos márgenes, encabezado y pie de hoja
-    const PISO = personal ? 0.73 : 0.5;
+    const PISO = 0.73;
     const zoom = hoja.offsetHeight > ALTO_UTIL ? Math.max(PISO, ALTO_UTIL / hoja.offsetHeight) : 1;
     if (zoom < 1) hoja.style.zoom = String(zoom);
     /* Lo que es más alto que una hoja tiene que poder partirse. */
-    if (personal) salida.querySelectorAll('.rsm-renglon').forEach((f) => {
+    salida.querySelectorAll('.rsm-renglon, .rsm-fila1, .rsm-fila2, .rsm-fila3, .rsm-fila-delante').forEach((f) => {
       if (f.offsetHeight * zoom > ALTO_UTIL) f.classList.add('rsm-alto');
     });
     SGADD_UI.inyectarPieDeHoja('resumenSalida', null, a.e.nombre);
@@ -2291,7 +2337,7 @@ const SGADD_RESUMENUI = (function () {
 
   return {
     RATINGS, EN_CABECERA, estado, html, repintar, modelo, cuerpo, selloPdf, textoEscenarioActivo,
-    ventana, juega, restablecer, comparar, scouting, pdf, olvidarFixture, reintentar, textoVivo, pedirOnOff,
+    ventana, juega, restablecer, proyectar, comparar, scouting, pdf, olvidarFixture, reintentar, textoVivo, pedirOnOff,
     almacen, catalogo, elegir, antesDeSalir: () => almacen.subirYa(), sinControlesDeUnidades, limpiarParaPapel, informe, listo, personalizar, mover, ancho, quitar, agregar, abrirCatalogo, original, tecla, tomar, montarPbp, ir,
   };
 })();

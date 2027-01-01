@@ -64,7 +64,7 @@ titulo('1 · El motor contra cuentas hechas aparte');
   const mejor = N.contraMejores(juegos, niv, 'C');
   check('contra el tercio de arriba', mejor.g === 1 && mejor.p === 1 && mejor.texto === 'los 2 de mejor nivel', mejor);
   const propio = N.contraMejores(juegos, niv, 'A');
-  check('si está en el tercio, no se cuenta a sí mismo', propio.g === 1 && propio.p === 0 && propio.texto === 'los otros 1 de mejor nivel', propio);
+  check('si está en el tercio, no se cuenta a sí mismo', propio.g === 1 && propio.p === 0 && propio.texto === 'el otro de mejor nivel', propio);
 
   const partidos = [
     { fecha: '2026-03-20', localClave: 'C', visitanteClave: 'A', jugado: false },
@@ -105,13 +105,13 @@ titulo('3 · La conclusión de los próximos');
   const fila = (rival, local, dif) => ({ rival: rival, local: local, dif: dif });
   const c = N.conclusionProximos({ filas: [fila('A', true, 0.2), fila('B', true, 0.3), fila('C', false, 0.6), fila('D', false, 0.7)], tramo: 1, esperado: { g: 2, p: 2 } });
   check('«los de local» solo si son los accesibles', c.fuerte === 'Tramo intermedio. Primero dos de local y después dos afuera.'
-    && c.resto === 'Lo esperable es 2-2: los de local son los que hay que ganar.', c);
+    && c.resto === 'Los de local son los que hay que ganar.', c);
   const d = N.conclusionProximos({ filas: [fila('A', true, 0.8), fila('B', false, 0.2), fila('C', true, 0.3), fila('D', false, 0.7)], tramo: 0, esperado: { g: 2, p: 2 } });
-  check('si no, se nombran los más accesibles', d.resto === 'Lo esperable es 2-2. Los más accesibles: B y C.', d);
+  check('si no, se nombran los más accesibles', d.resto === 'Los más accesibles: B y C.', d);
   const e = N.conclusionProximos({ filas: [fila('A', true, 0.8), fila('B', false, 0.6)], tramo: 0, esperado: { g: 0, p: 2 } });
-  check('sin ninguno accesible, el menos exigente', e.resto === 'Lo esperable es 0-2. El menos exigente: B.', e);
+  check('sin ninguno accesible, el menos exigente', e.resto === 'El menos exigente: B.', e);
   const u = N.conclusionProximos({ filas: [fila('A', false, 0.6)], tramo: 0, prob: 0.53 });
-  check('un solo partido: en singular y sin récord', u.fuerte === 'Partido difícil. Es de visitante.' && u.resto === 'Ganarías 53 de cada 100.', u);
+  check('un solo partido: en singular y sin récord', u.fuerte === 'Es de visitante.' && u.resto === 'Ganarías 53 de cada 100.', u);
   check('un solo partido sin Plan Oro: sin probabilidad', N.conclusionProximos({ filas: [fila('A', false, 0.6)], tramo: 0 }).resto === '');
   const pase = N.conclusionProximos({ filas: [fila('A', true, null), fila('B', false, null)], tramo: null });
   check('sin nivel: solo el orden', pase.fuerte === 'Primero uno de local y después uno afuera.' && pase.resto === '', pase);
@@ -121,18 +121,20 @@ titulo('3 · La conclusión de los próximos');
 titulo('4 · La conclusión del calendario y la del rival');
 {
   const c = N.conclusionCalendario({ sos: { puesto: 15, de: 17 }, res: { puesto: 2, de: 17 }, record: '6-6', quedan: 20 });
-  check('el ejemplo del boceto', c.fuerte === 'Lo más difícil viene ahora.' && c.resto === 'El 6-6 llegó con el 3.º calendario más accesible de 17; lo que queda es el 2.º más difícil de 17.', c);
+  check('el ejemplo del boceto', c.fuerte === 'Lo más difícil viene ahora.' && c.resto === 'El 6-6 llegó con el 3.º calendario más accesible; lo que queda es el 2.º más difícil, de 17.', c);
   check('al revés', N.conclusionCalendario({ sos: { puesto: 2, de: 17 }, res: { puesto: 15, de: 17 }, record: '6-6', quedan: 3 }).fuerte === 'Lo más difícil ya pasó.');
   check('dos puestos pegados a un corte de tercio no son un cambio', N.conclusionCalendario({ sos: { puesto: 7, de: 17 }, res: { puesto: 6, de: 17 }, quedan: 3 }).fuerte === 'Sigue un calendario exigente.');
   const s = N.conclusionCalendario({ sos: { puesto: 2, de: 17 }, res: null, record: '6-6', quedan: 0 });
   check('sin nada por jugar', s.fuerte === 'No quedan partidos publicados en esta fase.', s);
-  check('fixture incompleto: se dice por qué', /faltan partidos/.test(N.conclusionCalendario({ sos: { puesto: 2, de: 17 }, res: null, quedan: 5 }).resto));
+  /* El motivo de no ordenar lo que queda lo dice la card, que lo conoce. */
+  const inc = N.conclusionCalendario({ sos: { puesto: 2, de: 17 }, res: null, quedan: 5 });
+  check('fixture incompleto: solo habla de lo jugado', inc.fuerte === 'Así fue lo que ya jugaste.' && inc.resto === 'Fue el 2.º calendario más difícil de 17.', inc);
   check('sin nada', N.conclusionCalendario({ sos: null, res: null, quedan: 0 }).fuerte === 'Todavía no se puede ordenar el calendario.');
 
   const r = (tabla, nivel, forma, prov) => N.conclusionRival({ tabla: tabla, nivel: nivel, de: 17, forma: forma, provisorio: !!prov });
   check('mejor de lo que dice la tabla', r(10, 7).posicion === 'Es mejor de lo que dice la tabla.');
   check('la tabla lo infla', r(3, 6).posicion === 'La tabla lo muestra mejor de lo que juega.');
-  check('dice la verdad', r(9, 10).posicion === 'La tabla dice la verdad.');
+  check('el puesto coincide', r(9, 10).posicion === 'Su puesto coincide con su nivel.');
   check('sin tabla, el puesto de nivel', r(null, 4).posicion === 'Por nivel es el 4.º de 17.');
   check('provisorio manda', /pocos partidos/.test(r(10, 2, null, true).posicion));
   check('la forma', r(1, 1, { id: 'estable' }).forma === 'Llega en su nivel habitual.' && r(1, 1, { id: 'alza', fuerte: true }).forma === 'Llega en alza clara.'
@@ -180,6 +182,25 @@ titulo('6 · 300 ligas al azar');
       if (azar() < 0.5) { juegos.push({ clave: a, rival: b, local: true, margen: azar() < 0.5 ? -4 : 4 }); juegos.push({ clave: b, rival: a, local: false, margen: -4 }); }
       else partidos.push({ fecha: '2026-04-' + String(1 + (j % 28)).padStart(2, '0'), localClave: a, visitanteClave: b, jugado: false });
     }
+    /* Los próximos contra sus números. */
+    const nf = 1 + Math.floor(azar() * 4);
+    const filas = Array.from({ length: nf }, () => ({ rival: claves[Math.floor(azar() * k)], local: azar() < 0.5, dif: azar() < 0.1 ? null : azar() }));
+    const g = Math.floor(azar() * (nf + 1));
+    const cp = N.conclusionProximos({ filas: filas, tramo: Math.floor(azar() * 3), esperado: { g: g, p: nf - g } });
+    const casa = filas.filter(f => f.local), fuera = filas.filter(f => !f.local);
+    if (/Lo esperable|\d-\d/.test(cp.fuerte + cp.resto) || (nf === 1 && /Tramo|Partido /.test(cp.fuerte))) fallas++;
+    if (/los que hay que ganar|el que hay que ganar/.test(cp.resto) && !(g === casa.length && filas.every(f => f.dif !== null)
+      && casa.every(a => a.dif < 0.5 && fuera.every(b => a.dif < b.dif)))) fallas++;
+    const nombrados = /accesibles?: (.+)\.$/.exec(cp.resto);
+    if (nombrados) {
+      const l = nombrados[1].split(' y ');
+      if (new Set(l).size !== l.length || l.some(x => !filas.some(f => f.rival === x && f.dif !== null && f.dif < 0.5))) fallas++;
+    }
+    /* El rival contra sus puestos. */
+    const tp = 1 + Math.floor(azar() * k), np = 1 + Math.floor(azar() * k), corte = Math.max(2, Math.round(3 / 17 * k));
+    const cr = N.conclusionRival({ tabla: tp, nivel: np, de: k, forma: null }).posicion;
+    if (/mejor de lo que dice/.test(cr) !== (tp - np >= corte) || /lo muestra mejor/.test(cr) !== (np - tp >= corte)
+      || /coincide/.test(cr) !== (Math.abs(tp - np) < corte)) fallas++;
     const yo = claves[Math.floor(azar() * k)];
     const sos = N.ranking(N.calendarioJugado(juegos, m, niv), niv.n);
     const res = N.ranking(N.calendarioPendiente(partidos, '2026-04-01', m, niv), niv.n);
@@ -249,6 +270,7 @@ const scout = (rivalJs) => en(`(function () { var r = ${rivalJs || 'RIVALES[0]'}
 titulo('7 · Resumen: las dos cards');
 let puestoResumen;
 {
+  en('SGADD.CATALOGO.patronEquipoPropio = new RegExp("^" + EQ.clave.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + "$")');
   sesion('ORO');
   const h = vista();
   const prox = card(h, 'proximos'), cal = card(h, 'calendario');
@@ -334,6 +356,180 @@ titulo('9 · Cableado');
   check('el motor se carga antes del Scouting y del Resumen', html.indexOf('js/sgadd-nivel.js') > 0 && html.indexOf('js/sgadd-nivel.js') < html.indexOf('js/sgadd-scouting.js'));
   check('el papel del Scouting pinta la card en negro', /html\.modo-scout-print #scoutInforme \.nv-concl b/.test(html));
   check('el Glosario explica nivel y dificultad', /metodologiaNivel\(\)\}/.test(fs.readFileSync('./js/sgadd-glosarioui.js', 'utf8')));
+}
+
+titulo('10 · Lo que marcó la segunda vuelta · el motor');
+{
+  const fila = (rival, local, dif) => ({ rival: rival, local: local, dif: dif });
+  const cuatro = [fila('A', true, 0.2), fila('B', true, 0.3), fila('C', false, 0.6), fila('D', false, 0.7)];
+  const menos = N.conclusionProximos({ filas: cuatro, tramo: 1, esperado: { g: 1, p: 3 } });
+  check('si lo esperable no son las de local, no se dice que hay que ganarlas', menos.resto === 'Los más accesibles: A y B.', menos);
+  check('la frase no repite el récord esperado', !/esperable|\d-\d/.test(menos.fuerte + menos.resto));
+  const rep = N.conclusionProximos({ filas: [fila('A', true, 0.2), fila('A', false, 0.3), fila('B', true, 0.8)], tramo: 1 });
+  check('un rival repetido se nombra una vez', rep.resto === 'El más accesible: A.', rep);
+  const serie = N.conclusionProximos({ filas: [fila('A', true, 0.2), fila('A', false, 0.3), fila('A', true, 0.2)], tramo: 1 });
+  check('contra un solo rival no se lo nombra', serie.resto === '', serie);
+  check('un solo partido: sin tramo', N.conclusionProximos({ filas: [fila('A', true, 0.2)], tramo: 2 }).fuerte === 'Es de local.');
+
+  const m = modeloDe(LIGA), niv = N.nivel(m);
+  const manual = N.calendarioJugado([{ clave: 'C', rival: 'A', local: true, margen: 1 }], m, niv, new Map([['C', 5]]));
+  check('lo cargado a mano cuenta en el total (cobertura sobre los PJ de la tabla)', manual.get('C').total === 5 && manual.get('C').n === 1
+    && N.ranking(manual, 1) === null);
+
+  /* Fixture desparejo: 2 pendientes C contra 8 los demás. */
+  const cl = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const p = (dia, a, b) => ({ fecha: '2026-05-' + String(dia).padStart(2, '0'), localClave: a, visitanteClave: b, jugado: false });
+  const completo = [], flaco = [];
+  for (let v = 0; v < 8; v++) cl.forEach((a, i) => { if (i % 2 === 0) { const b = cl[(i + 1) % 6]; completo.push(p(v + 1, v % 2 ? a : b, v % 2 ? b : a)); } });
+  for (let v = 0; v < 8; v++) { flaco.push(p(v + 1, 'A', 'B'), p(v + 1, 'D', 'E'), p(v + 1, 'F', 'A')); if (v < 2) flaco.push(p(v + 1, 'C', 'B')); }
+  const r1 = N.rankingPendiente(flaco, '2026-05-01', m, niv, 'C');
+  check('con 2 pendientes no se ordena lo que queda ni se rotula el tramo', r1.total === 2 && r1.min === 4 && !(r1.rank && r1.rank.puesto.has('C'))
+    && N.tramo(flaco, '2026-05-01', m, niv, 'C') === null, r1);
+  const r2 = N.rankingPendiente(completo, '2026-05-01', m, niv, 'A');
+  check('con fixture parejo, sí', r2.rank.puesto.has('A') && r2.min === 4 && N.tramo(completo, '2026-05-01', m, niv, 'A') !== null);
+  check('menos de la mitad de la mediana tampoco entra', N.minimoPendientes(new Map(cl.map(c => [c, { total: 20 }])), niv) === 10);
+  const parcial = completo.filter(x => (x.localClave !== 'B' && x.visitanteClave !== 'B') || x.fecha <= '2026-05-03');
+  const m2 = N.calendarioPendiente(parcial, '2026-05-01', m, niv, 4);
+  check('el tramo compara el mismo k de todos', m2.get('B').total === 3 && m2.get('D').total === 4);
+
+  const base = (su, otro, mejores) => N.paraPrepararlo({ nombres: { rival: 'R', nuestro: 'N', propio: true }, nivelRival: 0, nivelNuestro: 0,
+    nuestroLocal: true, su: su, otro: otro, mejores: mejores });
+  const igual = base({ ganados: 3, perdidos: 3 }, { ganados: 3, perdidos: 3 })[1];
+  check('afuera y en casa: los dos récords, sin afirmar igualdad', igual.fuerte === 'Afuera va 3-3; en su casa, 3-3.' && igual.resto === '', igual);
+  const dos = base({ ganados: 2, perdidos: 0 }, { ganados: 1, perdidos: 6 })[1];
+  check('con 2 partidos no se marca diferencia', dos.fuerte === 'Afuera va 2-0; en su casa, 1-6.' && dos.resto === 'Con tan pocos partidos todavía no se puede decir si le cambia.', dos);
+  const tres = base({ ganados: 1, perdidos: 1 }, null, { g: 2, p: 1, de: 5, texto: 'los 5 de mejor nivel' });
+  const cuatroC = base({ ganados: 1, perdidos: 1 }, null, { g: 2, p: 2, de: 5, texto: 'los 5 de mejor nivel' });
+  check('«les compite» recién con 4 cruces', tres[2].resto === '' && cuatroC[2].resto === 'Les compite a los mejores.');
+  const bajas = N.paraPrepararlo({ nombres: { rival: 'R', nuestro: 'N', propio: true }, nivelRival: 0, nivelNuestro: 0, nuestroLocal: false,
+    prob: { neutral: 0.5, partido: 0.4, conBajas: true } })[0].resto;
+  check('con bajas, se dice', bajas === 'En cancha neutral ganarías 50 de cada 100; de visitante y con las bajas cargadas, 40.', bajas);
+
+  const rv = (tabla, nivel, de) => N.conclusionRival({ tabla: tabla, nivel: nivel, de: de }).posicion;
+  check('el umbral de puestos se achica con la liga', N.umbralPuestos(17) === 3 && N.umbralPuestos(6) === 2
+    && rv(4, 2, 6) === 'Es mejor de lo que dice la tabla.' && rv(4, 2, 17) === 'Su puesto coincide con su nivel.');
+  const cc = (ms, mr) => N.conclusionCalendario({ sos: { puesto: 15, de: 17, media: ms }, res: { puesto: 2, de: 17, media: mr }, record: '6-6', quedan: 9 }).fuerte;
+  check('«lo más difícil viene ahora» exige que la dificultad acompañe', cc(0.5, 0.505) === 'Sigue un calendario exigente.' && cc(0.4, 0.55) === 'Lo más difícil viene ahora.');
+  const aj = N.conclusionCalendario({ sos: null, res: { puesto: 2, de: 17 }, quedan: 4, ajeno: true });
+  check('equipo ajeno: sin «vos»', !/\bte\b|jugaste|tuyo/.test(aj.fuerte + aj.resto) && !/\b(vos|Tus?|Ganarías)\b/.test(Object.keys(N.AYUDA).map(k => N.ayudaDe(k, true).d).join(' ')));
+  check('el «?» de Nivel avisa que puede no coincidir con NET RTNG', /NET RTNG/.test(N.AYUDA.nivel.d));
+}
+
+titulo('11 · La segunda vuelta en la app');
+{
+  en('RIVALES = OTROS.slice(0, 4); armar()');
+  sesion('ORO');
+  const propio = () => en('SGADD_RESUMENUI.html(IDX, EQ)');
+  const h = propio();
+  const prox = card(h, 'proximos');
+  check('abajo, el número con su rótulo', /class="rsm-num">\d-\d<\/span><span class="rsm-nota">lo esperable · entre \d y \d victorias</.test(prox), texto(prox));
+  check('el récord esperado no se repite en la frase', !/Lo esperable es/.test(prox));
+
+  /* Cargados a mano: el récord no se ata al calendario. */
+  en(`var MANUALES = []; for (var i = 0; i < 4; i++) MANUALES.push({ fecha: '2026-01-0' + (i + 1), local: EQ.nombre, visitante: OTROS[i].nombre,
+    localClave: EQ.clave, visitanteClave: OTROS[i].clave, pl: 80, pv: 70, ptsLocal: 80, ptsVisitante: 70, fase: T.fase, torneo: T.torneo });
+    var tablaReal = SGADD_NIVEL.tabla; var clasifManualesVigentes = function () { return MANUALES; };`);
+  const pjT = en('(function () { var f = SGADD_NIVEL.tabla(IDX).filter(function (x) { return x.clave === EQ.clave; })[0]; return [f.pg + f.pp, SGADD_NIVEL.de(IDX).jugado.get(EQ.clave)]; })()');
+  const cm = texto(card(propio(), 'calendario'));
+  check('a mano: «N de M partidos, los que tienen estadísticas»', pjT[0] === pjT[1].total && pjT[1].total > pjT[1].n
+    && cm.indexOf('Lo que ya jugaste · ' + pjT[1].n + ' de ' + pjT[1].total + ' partidos, los que tienen estadísticas') !== -1, [pjT[0], pjT[1].n, pjT[1].total, cm]);
+  check('y la conclusión no ata el récord al calendario', !/llegó con/.test(cm), cm);
+  en('clasifManualesVigentes = undefined');
+
+  /* Suspendidos: no entran ni a los próximos ni a la comparación. */
+  en('TODOS[0].estado = "SUSPENDIDO"; MIOS[0].estado = "SUSPENDIDO"');
+  const sus = propio();
+  check('un suspendido sale de la lista y de lo que queda, y se dice', />Próximos 3</.test(sus) && /1 partido suspendido/.test(sus) && /Lo que te queda · 3 partidos/.test(card(sus, 'calendario')));
+  en('armar()');
+
+  /* Rival repetido y de otra zona, y el nombre hostil. */
+  en('MIOS = [MIOS[0], Object.assign({}, MIOS[0], { fecha: "2099-02-01" })]');
+  const dup = card(propio(), 'proximos');
+  check('rival repetido: no se lo nombra dos veces', !/accesibles?:/.test((/nv-concl">[\s\S]*?<\/p>/.exec(dup) || [''])[0]), texto(dup));
+  en(`armar(); [1, 2].forEach(function (i) { MIOS[i] = Object.assign({}, MIOS[i], { rival: i === 1 ? '<img src=x onerror=alert(1)>' : 'OTRO DE AFUERA', rivalClave: 'DE OTRA ZONA ' + i, naturaleza: 'interzonal' });
+    TODOS[i] = Object.assign({ naturaleza: 'interzonal' }, TODOS[i], i < 2 ? { visitanteClave: 'DE OTRA ZONA ' + i } : { localClave: 'DE OTRA ZONA ' + i }); })`);
+  const oz = card(propio(), 'proximos');
+  check('rival de otra zona: el motivo a la vista, sin barra vacía con aria', />Es de otra zona<\/span>/.test(oz) && (oz.match(/class="nv-barra" role="img"/g) || []).length === 2
+    && !/nv-barra[^>]*aria-label="Sin/.test(oz), texto(oz));
+  check('el nombre hostil va escapado en Próximos', !/<img src=x/.test(oz) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(oz));
+  const ozCal = texto(card(propio(), 'calendario'));
+  check('y la nota del calendario da el mismo motivo', /2 de 4 partidos que quedan son contra equipos de otra zona, sin nivel en esta liga\./.test(ozCal), ozCal);
+  check('y se dice por qué no hay tramo', !/Tramo /.test(oz) && /hay rivales de otra zona, sin nivel en esta liga/.test(oz), texto(oz));
+  en('armar()');
+
+  /* Rival directo de verdad: con y sin pase. */
+  en(`var DIR = (function () { var t = SGADD_NIVEL.tabla(IDX); var yo = t.filter(function (x) { return x.clave === EQ.clave; })[0];
+    var d = t.filter(function (x) { return x.clave !== EQ.clave && x.pg + x.pp >= 5 && SGADD_NIVEL.distancia(yo, x) <= 1; })[0];
+    return d ? IDX.get(d.clave) : null; })();`);
+  check('la demo tiene un rival directo de verdad', en('!!DIR'));
+  en('RIVALES = [DIR, OTROS.filter(function (e) { return e !== DIR; })[0]]; armar()');
+  check('sin pase, «Rival directo»', />Rival directo</.test(card(propio(), 'proximos')));
+  en('var SGADD_CORTESIA = { activa: function () { return true; } }');
+  check('con pase, no', !/Rival directo/.test(propio()));
+  check('y la card rival no se ofrece en el modal de exportación', en('scoutCardsVisibles().every(function (c) { return c.id !== "rival"; })'));
+  en('SGADD_CORTESIA = undefined');
+  check('sin pase, sí', en('scoutCardsVisibles().some(function (c) { return c.id === "rival"; })'));
+  en('RIVALES = OTROS.slice(0, 4); armar()');
+
+  /* Administración mirando otro equipo. */
+  const ajeno = en('SGADD_RESUMENUI.html(IDX, RIVALES[0])');
+  const ca = card(ajeno, 'calendario');
+  check('equipo ajeno: «Su calendario» y sin «vos»', /Su calendario en la liga/.test(ca) && !/Tu calendario|jugaste|te queda|tuyo/.test(ca), texto(ca));
+
+  /* «En la zona» solo si todos los comparados son de la zona. */
+  const zonaDe = (equiposJs) => en(`(function () {
+    var p = SGADD_APP.planillaActual;
+    SGADD_APP.planillaActual = function () { return { id: 'z' + Math.random(), label: 'M', torneoId: 't', zonaId: 'n' }; };
+    SGADD_FIXTURE.cargarTorneo = function () { return { then: function (ok) { ok({ zonas: { n: { equipos: ${equiposJs} }, s: { equipos: [{ nombre: 'OTRO SUR' }] } } }); } }; };
+    SGADD_FIXTURE.cargarVivo = function () { return { then: function (ok) { ok(null); } }; };
+    var h = SGADD_RESUMENUI.html(IDX, EQ); SGADD_APP.planillaActual = p; return h; })()`);
+  check('toda la liga es de la zona: «en la zona»', /calendario en la zona/.test(zonaDe('IDX.lista().map(function (e) { return { nombre: e.nombre }; })')));
+  check('si se compara con equipos de fuera: «en la liga»', /calendario en la liga/.test(zonaDe('[{ nombre: EQ.nombre }]')));
+
+  /* Resumen y Scouting: la misma base, la misma probabilidad y el mismo nivel. */
+  const mismo = (nombre) => {
+    const s = scout();
+    const r = en('SGADD_RESUMENUI.html(VISTA, EQ)');
+    const pR = (/<span class="nv-pct"><b>(\d+)%/.exec(card(r, 'proximos')) || [])[1];
+    const pS = (/ganarías \d+ de cada 100; de local(?: y con las bajas cargadas)?, (\d+)\./.exec(texto(s)) || [])[1];
+    const nS = (/<span>Nivel<\/span><b>(\d+\.º de \d+)/.exec(s) || [])[1];
+    check(nombre + ': la misma probabilidad', !!pR && pR === pS, [pR, pS]);
+    check(nombre + ': el mismo índice', en('SGADD_RESUMENUI.estado.modelo.idxSim === scoutBase()'));
+    /* La card rival muestra el nivel DEL RIVAL; en eliminación el Resumen no
+       tiene calendario, así que se compara con el motor sobre su índice. */
+    const motor = en('(function () { var d = SGADD_NIVEL.de(SGADD_RESUMENUI.estado.modelo.idxSim); return d.niv.puesto.get(RIVALES[0].clave) + ".º de " + d.niv.n; })()');
+    check(nombre + ': el mismo nivel', !!nS && motor === nS, [nS, motor]);
+    return { s: texto(s), p: pR };
+  };
+  en('var VISTA = SGADD.construirIndice(H, { fase: T.fase, torneo: T.torneo }); var REG = null; SGADD_APP.idxRegular = function () { return REG; }');
+  en('REG = IDX; VISTA = IDX');
+  const sinBajas = mismo('fase regular');
+  en('var TOP = IDX.liga.jugadoresPorEquipo.get(EQ.clave).filter(function (j) { return !/TIPO/i.test(j["NOMBRES"]); }).sort(function (a, b) { return SGADD.num(b["MIN"]) - SGADD.num(a["MIN"]); }).slice(0, 3).map(function (j) { return j["NOMBRES"]; });'
+    + 'SGADD_BUZON.estadoDe = function (n) { return TOP.indexOf(n) !== -1 ? { id: "BAJA", label: "Baja", emoji: "" } : null; }');
+  /* Dos fases: la vista abierta es otro índice, la proyección usa la temporada. */
+  en('VISTA = SGADD.construirIndice(H, { fase: T.fase, torneo: T.torneo }); POST = true; REG = IDX; SGADD_APP.estado.idx = VISTA');
+  const elim = mismo('eliminación con bajas');
+  check('y las bajas pesan y se dicen', elim.p !== sinBajas.p && /con las bajas cargadas/.test(elim.s), [sinBajas.p, elim.p, elim.s]);
+  en('SGADD_APP.estado.alcance = { hojasRecortadas: ["Base Datos J"] }; REG = null');
+  const rec = mismo('eliminación con el libro recortado');
+  check('sin plantel de la liga no se simulan bajas, en ninguno de los dos', !/con las bajas cargadas/.test(rec.s) && rec.p === sinBajas.p, [rec.p, sinBajas.p]);
+  en('SGADD_APP.estado.alcance = null; POST = false; SGADD_APP.estado.idx = IDX; SGADD_APP.idxRegular = undefined; SGADD_BUZON.estadoDe = function () { return null; }');
+
+  /* La forma en la card rival. */
+  const conForma = (id, v) => en(`(function () { var f = scoutFormaDe; scoutFormaDe = function () { return { estado: 'ok', res: { semaforo: { id: '${id}' }, ventana: { forma: ${v}, n: 5 } } }; };
+    var h = scout0(); scoutFormaDe = f; return h; })()`);
+  en('var scout0 = function () { return scoutBloqueRival(SGADD_SCOUT.informePrePartido(IDX, EQ.clave, RIVALES[0].clave, { claveRival: RIVALES[0].clave })); }');
+  const est = conForma('estable', 1), alza = conForma('alza', 6);
+  check('forma estable: arriba dicho, sin pie', /= En lo esperado/.test(est) && !/Forma: /.test(est) && /Llega en su nivel habitual/.test(est), texto(est));
+  check('en alza: valor con clase propia y pie con los puntos', /<b><span class="nv-alza">▲ \+6<\/span><\/b>/.test(alza) && /Forma: 6 puntos por partido por encima/.test(alza), texto(alza));
+
+  const html = fs.readFileSync('./index.html', 'utf8');
+  const ui = fs.readFileSync('./js/sgadd-resumenui.js', 'utf8');
+  check('el valor de Forma no hereda el tamaño del rótulo', /\.nv-dato > span \{/.test(html) && !/\.nv-dato span/.test(html));
+  check('PDF del Resumen: piso 0,73 para los dos tableros y filas que no se cortan', /const PISO = 0\.73;/.test(ui) && /#resumenSalida \.rsm-fila-delante \{ break-inside: avoid/.test(html.replace(/#resumenSalida \.rsm-fila1, [^{]*?(?=#resumenSalida \.rsm-fila-delante \{)/, ''))
+    && /querySelectorAll\('\.rsm-renglon, \.rsm-fila1, \.rsm-fila2, \.rsm-fila3, \.rsm-fila-delante'\)/.test(ui));
+  check('el globo no arrastra la página al deslizarlo', /\.forma-pop \{[^}]*overflow-y: auto; overscroll-behavior: contain;/.test(html));
+  check('?v= parejo en la encuesta', !/\?v=436/.test(fs.readFileSync('./encuesta.html', 'utf8')));
 }
 
 console.log('\n' + (mal ? '✗ HAY FALLAS' : '✓ TODO OK') + '   ' + ok + ' pasaron, ' + mal + ' fallaron');

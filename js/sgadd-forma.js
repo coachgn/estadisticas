@@ -845,9 +845,12 @@ const SGADD_FORMA = (function () {
   function iniciarPop() {
     if (popIniciado || typeof document === 'undefined' || !document.addEventListener) return;
     popIniciado = true;
-    let nodo = null, actual = null, abiertoEn = 0;
+    let nodo = null, actual = null, abiertoEn = 0, cierre = null;
     const lanzador = (t) => (t && t.closest ? t.closest('[data-forma-pop]') : null);
-    function cerrar() { if (nodo) nodo.style.display = 'none'; actual = null; }
+    /* El globo es parte de la ayuda: se puede pasar el puntero y deslizarlo. */
+    const enNodo = (t) => !!(nodo && t && (t === nodo || (nodo.contains && nodo.contains(t))));
+    const seQueda = () => { if (cierre) { clearTimeout(cierre); cierre = null; } };
+    function cerrar() { seQueda(); if (nodo) nodo.style.display = 'none'; actual = null; }
     function abrir(el) {
       let items;
       try { items = JSON.parse(el.getAttribute('data-forma-pop')); } catch (e) { return; }
@@ -882,11 +885,24 @@ const SGADD_FORMA = (function () {
       nodo.style.left = left + 'px'; nodo.style.top = top + 'px'; nodo.style.visibility = 'visible';
       actual = el; abiertoEn = Date.now();
     }
-    document.addEventListener('mouseover', (e) => { const el = lanzador(e.target); if (el && el !== actual) abrir(el); });
-    document.addEventListener('mouseout', (e) => { if (actual && !(e.relatedTarget && actual.contains && actual.contains(e.relatedTarget))) { const el = lanzador(e.target); if (el === actual) cerrar(); } });
+    document.addEventListener('mouseover', (e) => {
+      if (enNodo(e.target)) { seQueda(); return; }
+      const el = lanzador(e.target);
+      if (el) { seQueda(); if (el !== actual) abrir(el); }
+    });
+    document.addEventListener('mouseout', (e) => {
+      const a = e.relatedTarget;
+      if (!actual || (a && (enNodo(a) || (actual.contains && actual.contains(a))))) return;
+      if (lanzador(e.target) !== actual && !enNodo(e.target)) return;
+      /* Un respiro para cruzar el hueco entre el botón y el globo. */
+      /* Afuera de la ventana no hay globo al que ir: cierra ya. */
+      if (!a) { cerrar(); return; }
+      seQueda(); cierre = setTimeout(cerrar, 250);
+    });
     document.addEventListener('focusin', (e) => { const el = lanzador(e.target); if (el) abrir(el); });
     document.addEventListener('focusout', (e) => { if (lanzador(e.target) === actual) cerrar(); });
     document.addEventListener('click', (e) => {
+      if (enNodo(e.target)) return;
       const el = lanzador(e.target);
       if (!el) { cerrar(); return; }
       /* En el celular el toque dispara mouseover y después click: sin esta guarda el click lo cerraba al instante. */
@@ -894,7 +910,7 @@ const SGADD_FORMA = (function () {
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
     /* Deslizar el propio globo no lo cierra. */
-    document.addEventListener('scroll', (e) => { if (e.target !== nodo) cerrar(); }, true);
+    document.addEventListener('scroll', (e) => { if (!enNodo(e.target)) cerrar(); }, true);
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', cerrar);
   }
 

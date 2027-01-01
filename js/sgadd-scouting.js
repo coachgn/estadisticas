@@ -3735,7 +3735,8 @@ function scoutPuedeBloque(id) {
 
 /** Las cards que ESTA sesión puede exportar. */
 function scoutCardsVisibles() {
-  return SCOUT_CARDS.filter(c => (!c.bloque || scoutPuedeBloque(c.bloque))
+  /* Con pase de cortesía la card del rival no se pinta: tampoco se ofrece. */
+  return SCOUT_CARDS.filter(c => !(c.id === 'rival' && scoutCortesia()) && (!c.bloque || scoutPuedeBloque(c.bloque))
     && (!c.capa || (typeof SGADD_PBP !== 'undefined' && SGADD_PBP.activa())));
 }
 
@@ -5656,14 +5657,27 @@ function scoutRivalAyuda(conProb, provisorio) {
   return SGADD_FORMA.botonAyudaHtml('A quién te enfrentás', items);
 }
 
-/* La probabilidad de este cruce, la misma cuenta que «Próximos» del Resumen:
-   el Simulador con las bajas del buzón. */
-function scoutRivalProbPartido(base, nuestro, rival, nuestroLocal) {
-  if (typeof SGADD_RESUMEN === 'undefined' || !SGADD_RESUMEN.simular) return null;
-  const bajas = (k) => (typeof simuladorBajasDe === 'function') ? simuladorBajasDe(base, k) : [];
-  const s = SGADD_RESUMEN.simular({ idx: base, clave: nuestro, partidos: [{ rivalClave: rival, esLocal: nuestroLocal }],
-    bajas: bajas(nuestro), bajasDe: bajas });
-  return (s.filas[0] && s.filas[0].ok) ? s.filas[0].p : null;
+/* La probabilidad de este cruce: la MISMA cuenta que «Próximos» del Resumen. */
+const SCOUT_ONOFF_PEDIDOS = new Set();
+function scoutRivalProb(base, nuestro, rival, nuestroLocal) {
+  if (typeof SGADD_RESUMENUI === 'undefined' || !SGADD_RESUMENUI.proyectar) return null;
+  const post = typeof SGADD_APP !== 'undefined' && SGADD_APP.enPostemporada && SGADD_APP.enPostemporada();
+  const p = SGADD_RESUMENUI.proyectar(base, nuestro, [{ rivalClave: rival, esLocal: nuestroLocal }], post);
+  /* El On/Off de quien trae bajas cambia el número: se pide una vez y se
+     reescribe la card cuando llega. */
+  if (!p.falta && typeof simuladorPedirOnOff === 'function') {
+    [nuestro, rival].forEach((k) => {
+      const e = base.get(k);
+      if (!e || !p.opts.bajasDe(k).length) return;
+      const ficha = (typeof simuladorClaveOnOff === 'function') ? simuladorClaveOnOff(e.nombre) : e.nombre;
+      if (SCOUT_ONOFF_PEDIDOS.has(ficha)) return;
+      SCOUT_ONOFF_PEDIDOS.add(ficha);
+      const pedido = simuladorPedirOnOff(e.nombre);
+      if (pedido && pedido.then) pedido.then(() => scoutFormaRefrescar(), () => {});
+    });
+  }
+  const f = p.sim.filas[0];
+  return { partido: f && f.ok ? f.p : null, conBajas: p.conBajas };
 }
 
 /** El cuerpo de la card; se reescribe cuando termina de calcularse la forma. */
@@ -5695,14 +5709,19 @@ function scoutRivalInterior() {
   const tabla = post ? null : N.tabla(base);
   const fila = tabla ? tabla.filter(x => x.clave === r)[0] : null;
   const puesto = niv.puesto.get(r);
-  const concl = N.conclusionRival({ provisorio: provisorio, tabla: fila ? fila.puesto : null, nivel: puesto, de: niv.n, forma: sem });
+  /* La comparación, sobre los mismos equipos de un lado y del otro. */
+  const comunes = fila ? tabla.map(x => x.clave).filter(k => niv.valor.has(k)) : [];
+  const porNivel = niv.orden.filter(k => comunes.indexOf(k) !== -1);
+  const concl = N.conclusionRival(fila
+    ? { provisorio: provisorio, tabla: comunes.indexOf(r) + 1, nivel: porNivel.indexOf(r) + 1, de: comunes.length, forma: sem }
+    : { provisorio: provisorio, tabla: null, nivel: puesto, de: niv.n, forma: sem });
 
   const dato = (rotulo, valor, extra) => `<div class="nv-dato"${extra || ''}><span>${rotulo}</span><b>${valor}</b></div>`;
   const tuvo = datos.sos && datos.sos.puesto.has(r) ? N.extremo(datos.sos.puesto.get(r), datos.sos.n).suelto : 'Sin dato';
   let formaHtml;
   if (sem) {
     formaHtml = sem.id === 'estable' ? dato('Forma', '= En lo esperado')
-      : dato('Forma', `<span style="color:${sem.id === 'alza' ? '#4ade80' : '#f87171'}">${sem.id === 'alza' ? '▲ +' : '▼ −'}${Math.abs(pts)}</span>`);
+      : dato('Forma', `<span class="${sem.id === 'alza' ? 'nv-alza' : 'nv-baja'}">${sem.id === 'alza' ? '▲ +' : '▼ −'}${Math.abs(pts)}</span>`);
   } else if (forma.estado === 'calculando') {
     formaHtml = dato('Forma', 'calculando…', ' data-forma-vacia');
   } else formaHtml = dato('Forma', 'Sin dato');
@@ -5713,9 +5732,9 @@ function scoutRivalInterior() {
     { v: niv.valor.get(r), nombre: ctx.rival.nombre, url: url(ctx.rival), clase: 'el' },
   ], 'Menor nivel', 'Mayor nivel', 'Nivel: ' + ctx.rival.nombre + ' es ' + puesto + '.º y ' + ctx.nuestro.nombre + ' ' + niv.puesto.get(n) + '.º, de ' + niv.n + ' equipos');
 
-  const prob = conProb ? {
-    neutral: SGADD_4F.probabilidadLocal(niv.valor.get(n) - niv.valor.get(r), datos.modelo.sigma),
-    partido: scoutRivalProbPartido(base, n, r, ctx.nuestroLocal) } : null;
+  const proj = conProb ? scoutRivalProb(base, n, r, ctx.nuestroLocal) : null;
+  const prob = conProb ? { neutral: SGADD_4F.probabilidadLocal(niv.valor.get(n) - niv.valor.get(r), datos.modelo.sigma),
+    partido: proj ? proj.partido : null, conBajas: !!(proj && proj.conBajas) } : null;
   const pasos = N.paraPrepararlo({
     nombres: { rival: ctx.rival.nombre, nuestro: ctx.nuestro.nombre, propio: ctx.propio },
     nivelRival: niv.valor.get(r), nivelNuestro: niv.valor.get(n), nuestroLocal: ctx.nuestroLocal, prob: prob,
@@ -5723,7 +5742,8 @@ function scoutRivalInterior() {
     otro: ctx.nuestroLocal ? ctx.rival.local : ctx.rival.visitante,
     mejores: N.contraMejores(datos.juegos, niv, r) });
 
-  const pie = sem ? `<p class="text-[11px] text-muted mt-2">Forma: ${pts === 0 ? 'viene en lo esperado' : Math.abs(pts) + (Math.abs(pts) === 1 ? ' punto' : ' puntos') + ' por partido por ' + (pts > 0 ? 'encima' : 'debajo') + ' de lo esperado'} en los últimos ${forma.res.ventana.n}. Es cómo llega; no cambia el pronóstico.</p>` : '';
+  /* Estable ya está dicho arriba («En lo esperado»): sin pie. */
+  const pie = sem && sem.id !== 'estable' ? `<p class="text-[11px] text-muted mt-2">Forma: ${Math.abs(pts) + (Math.abs(pts) === 1 ? ' punto' : ' puntos') + ' por partido por ' + (pts > 0 ? 'encima' : 'debajo') + ' de lo esperado'} en los últimos ${forma.res.ventana.n}. Es cómo llega; no cambia el pronóstico.</p>` : '';
 
   return titulo(scoutRivalAyuda(!!prob, provisorio), provisorio ? ' <span class="bento-chip">Provisorio</span>' : '') + `
       <p class="nv-concl nv-concl-g"><b>${escapeHtml(concl.posicion)}</b>${concl.forma ? ' ' + escapeHtml(concl.forma) : ''}</p>

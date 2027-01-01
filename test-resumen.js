@@ -159,7 +159,7 @@ titulo('6 · El tablero: un selector, números iguales y sin párrafos');
     var m = SGADD_RESUMENUI.estado.modelo;
     return !!m.idx4 && m.idx4.leer(EQ.clave, 'RTNG DEF').valor === v.leer(EQ.clave, 'RTNG DEF').valor && m.idx4.get(EQ.clave).partidos.length === 4; })()`));
   check('DRTG va invertido y la flecha sigue el rendimiento', en(`SGADD_RESUMENUI.estado.modelo.ratings.every(function (m) { return !m.cambio || m.cambio.estado === 'estable' || (m.cambio.estado === 'mejora') === (m.invertida ? m.cambio.delta < 0 : m.cambio.delta > 0); })`));
-  check('lo más probable con el rango', /class="rsm-num">\d-\d<\/span><span class="rsm-nota">lo normal: \d/.test(h));
+  check('lo más probable con el rango', /class="rsm-num">\d-\d<\/span><span class="rsm-nota">lo esperable · (entre )?\d/.test(h));
   check('el descanso aclara que no es carga física', /Minutos de partido, no carga física/.test(h));
   check('las bajas dicen que son de carga manual', /Carga manual del buzón/.test(h));
   en('SGADD_RESUMENUI.ventana("u4")');
@@ -225,7 +225,7 @@ titulo('9 · Permisos por plan');
     && A.BLOQUES['equipos.resumen-cruce'].seccion === 'equipos');
   sesion('BRONCE');
   let h = vista();
-  check('Bronce: récord probable, sin %, interruptor ni cruces', /lo normal/.test(h) && !/data-barra-victoria|role="switch"|rsm-cruces|rsm-pill/.test(h) && /Plan Plata/.test(h));
+  check('Bronce: récord probable, sin %, interruptor ni cruces', /lo esperable/.test(h) && !/data-barra-victoria|role="switch"|rsm-cruces|rsm-pill/.test(h) && /Plan Plata/.test(h));
   sesion('PLATA');
   h = vista();
   check('Plata: cruces del partido, sin escenario', /rsm-cruces/.test(h) && !/data-barra-victoria|role="switch"|rsm-pill/.test(h));
@@ -314,7 +314,7 @@ titulo('13 · Pase de cortesía');
   en('var SGADD_CORTESIA = { activa: function () { return true; } }');
   const h = vista();
   check('queda calendario, sede e historial', /data-rsm="proximos"/.test(h) && /rsm-rivchip/.test(h) && /en la temporada|Sin cruces previos/.test(h));
-  check('sin proyección, récord probable, cruces, escenario ni Scouting', !/lo normal|data-barra-victoria|role="switch"|rsm-cruces|rsm-pill|Ir a Scouting|Plan Oro|Plan Plata/.test(h)
+  check('sin proyección, récord probable, cruces, escenario ni Scouting', !/lo esperable|data-barra-victoria|role="switch"|rsm-cruces|rsm-pill|Ir a Scouting|Plan Oro|Plan Plata/.test(h)
     && en('SGADD_RESUMENUI.estado.modelo.sim') === null);
   en('SGADD_CORTESIA = undefined');
 }
