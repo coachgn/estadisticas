@@ -872,6 +872,8 @@ const SGADD_FORMA = (function () {
       nodo.style.display = 'block'; nodo.style.visibility = 'hidden'; nodo.style.left = '0px'; nodo.style.top = '0px';
       const r = el.getBoundingClientRect();
       const vw = document.documentElement.clientWidth || 375, vh = document.documentElement.clientHeight || 600;
+      nodo.className = 'forma-pop';
+      if (nodo.offsetHeight > vh - 12) nodo.className = 'forma-pop forma-pop-larga';
       const w = nodo.offsetWidth, h = nodo.offsetHeight;
       /* Arriba si cabe, si no abajo; y nunca fuera del ancho de la pantalla. */
       let top = r.top - h - 8;
@@ -891,7 +893,8 @@ const SGADD_FORMA = (function () {
       if (el === actual && Date.now() - abiertoEn > 400) cerrar(); else if (el !== actual) abrir(el);
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
-    document.addEventListener('scroll', cerrar, true);
+    /* Deslizar el propio globo no lo cierra. */
+    document.addEventListener('scroll', (e) => { if (e.target !== nodo) cerrar(); }, true);
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', cerrar);
   }
 

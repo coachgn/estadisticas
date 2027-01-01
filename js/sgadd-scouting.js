@@ -3670,7 +3670,7 @@ const SCOUT_UI = {
      no quiere en ESE informe (a veces el rival se prepara solo con marcas
      y claves, sin la matriz entera). */
   cards: {
-    encabezado: true, 'tres-cosas': true, duelos: true, diagnostico: true, foda: true, matriz: true, ciclo: true, resumen: true, marcas: true,
+    encabezado: true, rival: true, 'tres-cosas': true, duelos: true, diagnostico: true, foda: true, matriz: true, ciclo: true, resumen: true, marcas: true,
     jugadores: true, resto: true, claves: true, 'marcas-tabla': true, fichas: true,
     pbp: true, 'pbp-tiro': true, 'pbp-cuartos': true,
   },
@@ -3686,6 +3686,7 @@ const SCOUT_UI = {
    ve en la pantalla. */
 const SCOUT_CARDS = [
   { id: 'encabezado', label: 'Reporte de scouting' },
+  { id: 'rival', label: 'A quién te enfrentás' },
   { id: 'tres-cosas', label: '⏱ Tiempo muerto · las 3 cosas' },
   { id: 'diagnostico', label: '🩺 Diagnóstico del rival y su versión perdedora' },
   { id: 'duelos', label: '⚔ Duelos cruzados y volúmenes de umbral' },
@@ -4829,6 +4830,9 @@ function scoutFormaRefrescar() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-scout-forma]'), (n) => {
     n.innerHTML = scoutFormaInterior(n.getAttribute('data-scout-forma'));
   });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-scout-nivel]'), (n) => {
+    n.innerHTML = scoutRivalInterior();
+  });
   Array.prototype.forEach.call(document.querySelectorAll('[data-scout-lectura-rival]'), (n) => {
     n.innerHTML = scoutLecturaRivalInterior(n.getAttribute('data-scout-lectura-rival'), n.getAttribute('data-scout-nombre') || '');
   });
@@ -5634,6 +5638,128 @@ function scoutBloqueFichas(inf) {
 
 /* ===================== ARMADO ===================== */
 
+/* =====================================================================
+   «A QUIÉN TE ENFRENTÁS» (punto 199) · la lectura antes del informe
+
+   El encabezado ya dice récord y localía; acá va qué significan. El nivel es
+   el mismo de la pestaña Resumen (`SGADD_NIVEL` sobre la base del informe) y
+   la forma es la del punto 185: no hay un segundo cálculo de nada.
+   ===================================================================== */
+let SCOUT_NIVEL_CTX = null;
+
+function scoutRivalAyuda(conProb, provisorio) {
+  if (typeof SGADD_FORMA === 'undefined' || !SGADD_FORMA.botonAyudaHtml) return '';
+  const A = SGADD_NIVEL.AYUDA;
+  const items = [A.nivel, A.tablaNivel, A.tuvo, A.forma, A.mejores];
+  if (conProb) items.push(A.neutral);
+  if (provisorio) items.push(A.provisorio);
+  return SGADD_FORMA.botonAyudaHtml('A quién te enfrentás', items);
+}
+
+/* La probabilidad de este cruce, la misma cuenta que «Próximos» del Resumen:
+   el Simulador con las bajas del buzón. */
+function scoutRivalProbPartido(base, nuestro, rival, nuestroLocal) {
+  if (typeof SGADD_RESUMEN === 'undefined' || !SGADD_RESUMEN.simular) return null;
+  const bajas = (k) => (typeof simuladorBajasDe === 'function') ? simuladorBajasDe(base, k) : [];
+  const s = SGADD_RESUMEN.simular({ idx: base, clave: nuestro, partidos: [{ rivalClave: rival, esLocal: nuestroLocal }],
+    bajas: bajas(nuestro), bajasDe: bajas });
+  return (s.filas[0] && s.filas[0].ok) ? s.filas[0].p : null;
+}
+
+/** El cuerpo de la card; se reescribe cuando termina de calcularse la forma. */
+function scoutRivalInterior() {
+  const ctx = SCOUT_NIVEL_CTX;
+  if (!ctx) return '';
+  const N = SGADD_NIVEL, base = ctx.base;
+  const titulo = (ayudaHtml, chipProv) => `
+      <div class="flex items-center justify-between gap-2">
+        <h4 class="font-display uppercase tracking-wide text-xs text-accent flex items-center gap-1.5 flex-wrap">A quién te enfrentás · ${scoutNombreConLogo(ctx.rival.nombre, 18)}${chipProv || ''}</h4>
+        ${ayudaHtml || ''}
+      </div>`;
+  const solo = (texto) => titulo('') + `<p class="text-[12px] text-muted mt-2">${escapeHtml(texto)}</p>`;
+  const datos = N.de(base);
+  if (!datos) return solo('Todavía no se puede comparar niveles: hacen falta al menos ' + N.U.MIN_EQUIPOS + ' equipos con partidos cargados.');
+  const niv = datos.niv, r = ctx.rival.clave, n = ctx.nuestro.clave;
+  if (!niv.valor.has(r) || !niv.valor.has(n)) {
+    const afuera = !niv.valor.has(r) ? ctx.rival : ctx.nuestro;
+    const otraZona = typeof SCOUT_EXT !== 'undefined' && SCOUT_EXT.datos && SCOUT_EXT.datos[afuera.clave];
+    return solo(afuera.nombre + (otraZona ? ' juega en otra zona: no hay un nivel que se pueda comparar con el de esta liga.'
+      : ' todavía no tiene partidos cargados: no hay nivel para comparar.'));
+  }
+  const conProb = scoutPuedeBloque('equipos.resumen-escenario');
+  const provisorio = niv.pj.get(r) < N.U.MIN_PARTIDOS;
+  const forma = scoutFormaDe(r);
+  const sem = (forma.estado === 'ok' && forma.res && forma.res.semaforo) ? forma.res.semaforo : null;
+  const pts = sem ? Math.round(forma.res.ventana.forma) : null;
+  const post = typeof SGADD_APP !== 'undefined' && SGADD_APP.enPostemporada && SGADD_APP.enPostemporada();
+  const tabla = post ? null : N.tabla(base);
+  const fila = tabla ? tabla.filter(x => x.clave === r)[0] : null;
+  const puesto = niv.puesto.get(r);
+  const concl = N.conclusionRival({ provisorio: provisorio, tabla: fila ? fila.puesto : null, nivel: puesto, de: niv.n, forma: sem });
+
+  const dato = (rotulo, valor, extra) => `<div class="nv-dato"${extra || ''}><span>${rotulo}</span><b>${valor}</b></div>`;
+  const tuvo = datos.sos && datos.sos.puesto.has(r) ? N.extremo(datos.sos.puesto.get(r), datos.sos.n).suelto : 'Sin dato';
+  let formaHtml;
+  if (sem) {
+    formaHtml = sem.id === 'estable' ? dato('Forma', '= En lo esperado')
+      : dato('Forma', `<span style="color:${sem.id === 'alza' ? '#4ade80' : '#f87171'}">${sem.id === 'alza' ? '▲ +' : '▼ −'}${Math.abs(pts)}</span>`);
+  } else if (forma.estado === 'calculando') {
+    formaHtml = dato('Forma', 'calculando…', ' data-forma-vacia');
+  } else formaHtml = dato('Forma', 'Sin dato');
+
+  const url = (f) => scoutLogo(f.nombre);
+  const escalera = N.escaleraHtml(Array.from(niv.valor.values()), [
+    { v: niv.valor.get(n), nombre: ctx.nuestro.nombre, url: url(ctx.nuestro), clase: 'yo' },
+    { v: niv.valor.get(r), nombre: ctx.rival.nombre, url: url(ctx.rival), clase: 'el' },
+  ], 'Menor nivel', 'Mayor nivel', 'Nivel: ' + ctx.rival.nombre + ' es ' + puesto + '.º y ' + ctx.nuestro.nombre + ' ' + niv.puesto.get(n) + '.º, de ' + niv.n + ' equipos');
+
+  const prob = conProb ? {
+    neutral: SGADD_4F.probabilidadLocal(niv.valor.get(n) - niv.valor.get(r), datos.modelo.sigma),
+    partido: scoutRivalProbPartido(base, n, r, ctx.nuestroLocal) } : null;
+  const pasos = N.paraPrepararlo({
+    nombres: { rival: ctx.rival.nombre, nuestro: ctx.nuestro.nombre, propio: ctx.propio },
+    nivelRival: niv.valor.get(r), nivelNuestro: niv.valor.get(n), nuestroLocal: ctx.nuestroLocal, prob: prob,
+    su: ctx.nuestroLocal ? ctx.rival.visitante : ctx.rival.local,
+    otro: ctx.nuestroLocal ? ctx.rival.local : ctx.rival.visitante,
+    mejores: N.contraMejores(datos.juegos, niv, r) });
+
+  const pie = sem ? `<p class="text-[11px] text-muted mt-2">Forma: ${pts === 0 ? 'viene en lo esperado' : Math.abs(pts) + (Math.abs(pts) === 1 ? ' punto' : ' puntos') + ' por partido por ' + (pts > 0 ? 'encima' : 'debajo') + ' de lo esperado'} en los últimos ${forma.res.ventana.n}. Es cómo llega; no cambia el pronóstico.</p>` : '';
+
+  return titulo(scoutRivalAyuda(!!prob, provisorio), provisorio ? ' <span class="bento-chip">Provisorio</span>' : '') + `
+      <p class="nv-concl nv-concl-g"><b>${escapeHtml(concl.posicion)}</b>${concl.forma ? ' ' + escapeHtml(concl.forma) : ''}</p>
+      <div class="nv-cuatro">
+        ${fila ? dato('Tabla', fila.puesto + '.º de ' + tabla.length) : dato('Tabla', post ? 'Eliminación' : 'Sin dato')}
+        ${dato('Nivel', puesto + '.º de ' + niv.n)}
+        ${dato('Calendario que tuvo', escapeHtml(tuvo))}
+        ${formaHtml}
+      </div>
+      ${escalera}
+      <h5 class="nv-h">Para prepararlo</h5>
+      <ul class="nv-prep">${pasos.map(p => `<li><b>${escapeHtml(p.fuerte)}</b>${p.resto ? (p.pegado ? '' : ' ') + escapeHtml(p.resto) : ''}</li>`).join('')}</ul>
+      ${pie}`;
+}
+
+function scoutBloqueRival(inf) {
+  SCOUT_NIVEL_CTX = null;
+  if (typeof SGADD_NIVEL === 'undefined' || scoutCortesia() || !inf.claveRival || !inf.claveNuestro) return '';
+  const ficha = (k) => (inf.local && inf.local.clave === k) ? inf.local : inf.visitante;
+  /* El rival es el que no es del club, aunque el objetivo del informe esté
+     puesto en el propio; si ninguno es del club, el objetivo. */
+  const alReves = SGADD.esEquipoPropio(inf.claveRival) && !SGADD.esEquipoPropio(inf.claveNuestro);
+  const rival = ficha(alReves ? inf.claveNuestro : inf.claveRival);
+  const nuestro = ficha(alReves ? inf.claveRival : inf.claveNuestro);
+  if (!rival || !nuestro) return '';
+  let base = null;
+  try { base = scoutBase(); } catch (e) { base = null; }
+  if (!base) return '';
+  SCOUT_NIVEL_CTX = { base: base, rival: rival, nuestro: nuestro, nuestroLocal: !!(inf.local && inf.local.clave === nuestro.clave),
+    propio: SGADD.esEquipoPropio(nuestro.clave) && !SGADD.esEquipoPropio(rival.clave) };
+  return `
+    <section class="scout-card card rounded-xl p-4 sm:p-5 border border-hairline" data-bloque="rival">
+      <div data-scout-nivel>${scoutRivalInterior()}</div>
+    </section>`;
+}
+
 function scoutInforme(idx) {
   if (!SCOUT_UI.local || !SCOUT_UI.visitante) {
     return `<div class="card rounded-xl p-8 border border-hairline text-center text-muted text-sm mt-4">
@@ -5686,6 +5812,7 @@ function scoutInforme(idx) {
     <div id="scoutInforme" class="space-y-4 mt-4">
       ${toggle}
       ${scoutBloqueEncabezado(inf)}
+      ${scoutBloqueRival(inf)}
       ${scoutBloqueTresCosas(inf)}
       ${scoutBloqueDiagnostico(inf)}
       ${scoutBloqueDuelos(inf)}

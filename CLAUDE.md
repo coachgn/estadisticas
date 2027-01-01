@@ -5,6 +5,8 @@ Sitio estático publicado en GitHub Pages: `https://coachgn.github.io/estadistic
 
 **Regla madre del análisis:** la información le quita la subjetividad al entrenador (punto 4, `docs/claude/datos-y-motor.md`).
 
+**Antes de escribir un texto de pantalla, leer [docs/claude/voz-en-pantalla.md](docs/claude/voz-en-pantalla.md).**
+
 Hablar siempre en **español rioplatense**, directo y técnico. Sin explicaciones de
 principiante sobre el contenido técnico.
 
@@ -284,6 +286,9 @@ node test-resumen.js       # 255 tests · la pestaña Resumen del equipo: el tab
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 
+node test-nivel.js         #  83 tests · nivel y próximo tramo: el motor contra cuentas hechas aparte, las conclusiones por regla,
+                           #             las tres cards, planes y pase, y 300 ligas al azar (punto 199)
+
 node test-box.js           #  116 tests · las cuentas de box score: de dónde salió la diferencia, Plantel para tocar, minutos partido a partido, tiro,
                            #             el ciclo, la fase no jugada, el plan sin la planilla del rival y el box del rival (punto 196)
 
@@ -387,6 +392,7 @@ js/
   sgadd-resumenui.js    ← la pestaña «Resumen» de la ficha de Equipos y su PDF de una hoja (punto 195)
   sgadd-box.js          ← motor PURO de las cuentas sin play-by-play: margen por tipo de tiro, minutos, ciclo (punto 196)
   sgadd-boxui.js        ← su vista: Rotación y Tiro, el post-partido y Ciclos de box score (punto 196)
+  sgadd-nivel.js        ← motor PURO de nivel, dificultad y calendario, con las conclusiones y los «?» (punto 199)
   sgadd-forma.js        ← la forma contra lo proyectado: desvío por partido, semáforo y volatilidad (punto 185). Motor PURO
   sgadd-diferidos.js    ← la carga a demanda de los módulos pesados: qué grupo pide cada sección (punto 192)
   sgadd-fixture.js      ← la seccion FIXTURE: calendario del torneo + lo jugado (punto 68)
@@ -435,7 +441,7 @@ simulador-4factores-legacy.js ← Apps Script original (auditado, no se ejecuta:
                           ver punto 10). Queda como referencia de qué se corrigió.
 ```
 
-**Versión actual de assets: `?v=436`.** Los `<script>` llevan query string para
+**Versión actual de assets: `?v=437`.** Los `<script>` llevan query string para
 bustear el caché de GitHub Pages. **Subir el número en CADA entrega**, si no el
 navegador sirve la versión vieja y se pierden horas debuggeando fantasmas.
 
@@ -748,4 +754,5 @@ El detalle de cada punto vive en `docs/claude/`. Antes de tocar un tema, leé su
 | 194 · BACHES Y RÁFAGAS EN EL POST-PARTIDO (2026-12-27) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 197 · CON QUIÉN SE GANÓ Y CON QUIÉN SE PERDIÓ (2026-12-30) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
 | 198 · EL POST-PARTIDO EN CUATRO BLOQUES (2026-12-30) | [docs/claude/laboratorio-pbp-ciclos.md](docs/claude/laboratorio-pbp-ciclos.md) |
+| 199 · EL NIVEL DEL RIVAL Y EL PRÓXIMO TRAMO (2027-01-01) | [docs/claude/equipos-y-diagnostico.md](docs/claude/equipos-y-diagnostico.md) |
 | La vara del Simulador · `medir-simulador.js` y la forma como contexto (185 · fase 4) (2026-12-06) | [docs/claude/scouting-y-simulador.md](docs/claude/scouting-y-simulador.md) |

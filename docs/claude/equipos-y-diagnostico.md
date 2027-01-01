@@ -746,3 +746,23 @@ Las tablas largas escondían lo que importaba. En orden: jugadores para tocar (f
 - Resumen → Personalizar: los minutos están en el grupo Plantel (`equipo.plantel.minutos`; el guardado `equipo.box.minutos` se convierte solo) y el grupo «Tiro» (`equipo.box.*`). Informe PDF: la grilla es una sub-card de Plantel (también con la capa) y «Tiro» es sección propia sin la capa.
 - Ciclos sin paquete y sin la capa: resultados, ratings contra la temporada, 4 factores, margen. Se calcula sobre la **temporada**, no sobre la fase abierta. No se sella ni se publica.
 - Fase que el equipo no jugó: «No jugó esta fase» y el botón al tramo donde sí.
+
+---
+
+## 199 · EL NIVEL DEL RIVAL Y EL PRÓXIMO TRAMO (2027-01-01)
+
+Dos preguntas: qué tengo por delante (Resumen) y a quién me enfrento (Scouting). Clasificación no se toca. Los textos siguen [voz-en-pantalla.md](voz-en-pantalla.md).
+
+**Motor** (`js/sgadd-nivel.js`, puro)
+- Nivel = `mu.pos × (ORTG − DRTG) / 100` del modelo del Simulador (`modeloDe`), centrado en la liga. No es un cálculo nuevo.
+- Dificultad de un partido = probabilidad de que un equipo medio lo pierda, con la localía (de visitante, la del club rival).
+- Siempre puesto de N, nunca un índice de 0 a 100. Con menos de 6 equipos con nivel no hay card. Un calendario entra al orden con 3 de cada 4 partidos conocidos, y el orden pide 6 equipos y 3 de cada 4 de la liga; si no, se dice por qué.
+- «Rival directo»: a un partido o menos en la tabla, desde los 5 jugados. «Provisorio»: menos de 5 partidos.
+- Las conclusiones son reglas fijas y los textos de los «?» (`AYUDA`) salen de un solo lugar, también para el Glosario.
+
+**Dónde**
+- Resumen: «Próximos N» en filas (dificultad y, con Plan Oro, probabilidad) y la card «Tu calendario». El escenario de bajas mueve la probabilidad y el récord, no el nivel ni la dificultad. En eliminación no hay calendario de liga.
+- Scouting: card «A quién te enfrentás», después del encabezado. Usa la base del informe (la misma que proyecta el Resumen) y la forma del punto 185. Un rival de otra zona no tiene nivel comparable y se dice.
+- Sin Plan Oro no hay probabilidades y la conclusión no las delata: los partidos se nombran por dificultad. Con pase de cortesía no hay nivel, dificultad ni card.
+
+Tests: `test-nivel.js`.

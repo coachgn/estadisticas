@@ -89,7 +89,7 @@ titulo('4 · El escenario y el adaptador del simulador');
 /* La vista, con los módulos reales en un contexto. */
 const ctx = vm.createContext({ console: console, setTimeout: () => 0, clearTimeout: () => {}, window: { location: { hash: '' } } });
 ['sgadd-core', 'sgadd-config', 'sgadd-escalones', 'sgadd-auth', 'sgadd-ui', 'sgadd-muestra', 'sgadd-clasificacion', 'sgadd-estados', 'sgadd-fixture', 'sgadd-rendimiento', 'sgadd-conclusiones',
-  'sgadd-4factores', 'sgadd-forma', 'sgadd-unidades', 'sgadd-scouting', 'sgadd-demo', 'sgadd-resumen', 'sgadd-box', 'sgadd-boxui', 'sgadd-resumenui', 'sgadd-equipos']
+  'sgadd-4factores', 'sgadd-forma', 'sgadd-unidades', 'sgadd-nivel', 'sgadd-scouting', 'sgadd-demo', 'sgadd-resumen', 'sgadd-box', 'sgadd-boxui', 'sgadd-resumenui', 'sgadd-equipos']
   .forEach((n) => vm.runInContext(fs.readFileSync('./js/' + n + '.js', 'utf8'), ctx, { filename: n }));
 const en = (codigo) => vm.runInContext(codigo, ctx);
 /* En la app son del `index.html`. */
@@ -483,15 +483,15 @@ titulo('20 · El calendario mientras carga, falla y vuelve');
     SGADD_RESUMENUI.olvidarFixture(); MIOS = [];`);
   let h = vista();
   const cargando = (x) => (x.match(/Cargando el calendario…/g) || []).length;
-  check('en los tres bloques dice que está cargando, sin «Sin próximos»', cargando(h) === 3 && !/Sin próximo/.test(h) && limpio(h), cargando(h));
+  check('en los cuatro bloques dice que está cargando, sin «Sin próximos»', cargando(h) === 4 && !/Sin próximo/.test(h) && limpio(h), cargando(h));
   check('y reserva el alto', /rsm-espera/.test(h) && /rsm-panel rsm-espera/.test(h));
   en('SOLTAR_DOC({})'); await new Promise(o => setTimeout(o, 5));
-  check('con el archivo leído y la fuente en vivo en vuelo, sigue cargando', cargando(vista()) === 3 && !/Sin próximo/.test(vista()));
+  check('con el archivo leído y la fuente en vivo en vuelo, sigue cargando', cargando(vista()) === 4 && !/Sin próximo/.test(vista()));
   en('SOLTAR_VIVO[1](new Error("x"))'); await new Promise(o => setTimeout(o, 5));
   h = vista();
-  check('si la fuente falla: se dice y hay botón Reintentar', (h.match(/No se pudo leer el calendario · <button[^>]*reintentar\(\)[^>]*>Reintentar<\/button>/g) || []).length === 3 && !/Sin próximo/.test(h));
+  check('si la fuente falla: se dice y hay botón Reintentar', (h.match(/No se pudo leer el calendario · <button[^>]*reintentar\(\)[^>]*>Reintentar<\/button>/g) || []).length === 4 && !/Sin próximo/.test(h));
   en('SGADD_RESUMENUI.reintentar()'); h = vista();
-  check('Reintentar vuelve a pedir', en('PIDE') === 2 && cargando(h) === 3);
+  check('Reintentar vuelve a pedir', en('PIDE') === 2 && cargando(h) === 4);
   en('SOLTAR_DOC({}); SOLTAR_VIVO[0](null)'); await new Promise(o => setTimeout(o, 5));
   h = vista();
   check('«Sin próximos» solo con todo leído', /Sin próximos partidos publicados/.test(h) && cargando(h) === 0 && !/No se pudo leer/.test(h));
@@ -517,7 +517,7 @@ titulo('22 · «=», comparar, plantel y diferencias en puntos');
   en('SGADD_RESUMENUI.restablecer()');
   let h = vista();
   const iguales = h.match(/<span class="rsm-igual" title="[^"]*"/g) || [];
-  check('sin chip «= igual»: un «=» con su motivo en el emergente', !/= igual/.test(h) && iguales.length > 0 && iguales.every(x => /Últimos 4: .+, sin cambio fuera del ruido/.test(x)), iguales.slice(0, 2));
+  check('sin chip «= igual»: un «=» con su motivo en el emergente', !/= igual/.test(h) && iguales.length > 0 && iguales.every(x => /Últimos 4: .+, sin un cambio que valga marcar/.test(x)), iguales.slice(0, 2));
   check('comparar es un botón ⇄ con title y aria-pressed', /<button type="button" class="rsm-comp" id="rsmC_[^"]+" aria-pressed="false" title="Comparar a [^"]+"[^>]*>⇄<\/button>/.test(h) && !/type="checkbox" class="rsm-comp"/.test(h));
   check('el nombre corto es el apellido y el completo va en title', (h.match(/<p class="rsm-jnom" title="([^"]+)">([^<]+)<\/p>/g) || []).length > 0
     && en(`(function () { var p = IDX.liga.jugadoresPorEquipo.get(EQ.clave)[0]; var a = SGADD_RESUMEN.apellidos(IDX.liga.jugadoresPorEquipo.get(EQ.clave).map(function (x) { return x['NOMBRES']; }));
@@ -678,17 +678,17 @@ titulo('29 · El tablero: lógica pura');
 {
   const ids = (t) => t.orden.map(x => x.id).join();
   const base = R.tableroInicial(false);
-  check('orden y anchos del tablero original', ids(base) === 'forma,proximos,descanso,sostener,tiro,aciertos,plantel,cruce'
-    && base.orden.map(x => x.ancho).join() === '5,4,3,5,3,4,8,4' && base.v === 1);
-  check('en el teléfono el cruce va antes que el plantel', ids(R.tableroInicial(true)) === 'forma,proximos,descanso,sostener,tiro,aciertos,cruce,plantel');
-  check('mover un lugar', ids(R.mover(base, 'proximos', -1)).indexOf('proximos,forma') === 0 && R.mover(base, 'forma', -1) === base && R.mover(base, 'cruce', 1) === base);
+  check('orden y anchos del tablero original', ids(base) === 'forma,descanso,proximos,calendario,sostener,tiro,aciertos,plantel,cruce'
+    && base.orden.map(x => x.ancho).join() === '8,4,6,6,5,3,4,8,4' && base.v === 1);
+  check('en el teléfono el cruce va antes que el plantel', ids(R.tableroInicial(true)) === 'forma,descanso,proximos,calendario,sostener,tiro,aciertos,cruce,plantel');
+  check('mover un lugar', ids(R.mover(base, 'descanso', -1)).indexOf('descanso,forma') === 0 && R.mover(base, 'forma', -1) === base && R.mover(base, 'cruce', 1) === base);
   check('se mueve entre los VISIBLES, saltando lo que no se muestra', ids(R.mover(base, 'tiro', -1, ['forma', 'tiro'])).indexOf('tiro,forma,') === 0);
   check('arrastrar antes o después de otro', ids(R.moverA(base, 'cruce', 'forma', false)).indexOf('cruce,forma') === 0
     && ids(R.moverA(base, 'forma', 'cruce', true)).split(',').pop() === 'forma' && R.moverA(base, 'forma', 'nadie', true) === base);
   const sin = R.quitar(base, 'tiro');
   check('quitar y agregar al final, sin duplicar', ids(sin).indexOf('tiro') === -1 && ids(R.agregar(sin, 'tiro', 6)).split(',').pop() === 'tiro' && R.agregar(base, 'tiro', 6) === base);
   check('solo los cuatro anchos', R.cambiarAncho(base, 'forma', 12).orden[0].ancho === 12 && R.cambiarAncho(base, 'forma', 7) === base);
-  check('la base no se toca', ids(base) === 'forma,proximos,descanso,sostener,tiro,aciertos,plantel,cruce');
+  check('la base no se toca', ids(base) === 'forma,descanso,proximos,calendario,sostener,tiro,aciertos,plantel,cruce');
   const n = R.normalizarTablero(JSON.stringify({ v: 1, orden: [{ id: 'tiro', ancho: 99 }, { id: 'viejo', ancho: 4 }, { id: 'tiro' }, null] }));
   check('lo guardado se sanea y CONSERVA los ids desconocidos', ids(n) === 'tiro,viejo' && n.orden[0].ancho === 6);
   check('JSON roto, vacío o versión rara: original', ['{roto', null, '', '{"v":2,"orden":[]}', '{"v":1}', '[]'].every(x => R.normalizarTablero(x) === null));
@@ -778,9 +778,9 @@ titulo('31 · El tablero en la vista');
   h = vista();
   check('sin almacenamiento: el original, sin romper', /rsm-fila2/.test(h));
   en('SGADD_RESUMENUI.quitar("tiro")');
-  check('y lo elegido dura la visita', en('SGADD_RESUMENUI.almacen.leer().orden.length') === 7 && !/data-w="tiro"/.test(vista()));
+  check('y lo elegido dura la visita', en('SGADD_RESUMENUI.almacen.leer().orden.length') === 8 && !/data-w="tiro"/.test(vista()));
   en('SGADD_RESUMENUI.agregar("tiro")');
-  check('agregar lo pone al final', en('SGADD_RESUMENUI.almacen.leer().orden[7].id') === 'tiro');
+  check('agregar lo pone al final', en('SGADD_RESUMENUI.almacen.leer().orden[8].id') === 'tiro');
   en('var SGADD_CORTESIA = { activa: function () { return true; } }; SGADD_RESUMENUI.almacen.escribir({ v: 1, orden: [{ id: "equipo.general.termometro", ancho: 6 }, { id: "equipo.general.kpis", ancho: 6 }] })');
   h = vista();
   check('con pase de cortesía no se ofrece nada proyectado', !/data-w="equipo\.general\.termometro"/.test(h) && /data-w="equipo\.general\.kpis"/.test(h));
@@ -856,7 +856,7 @@ titulo('31 quater · Cada tilde, solo, deja únicamente su card (pestañas del e
   /* Lo que este recorrido no puede pintar: la ficha (la arma el informe), el
      play-by-play (test-pbp.js) y lo que depende del calendario de la demo. */
   const sinRender = ids.filter(id => r.todas.indexOf(id) === -1 && !/^equipo\.(ficha|pbp|tiro)\./.test(id)
-    && !/^equipo\.(diagnostico\.(momentos|tipos|prescripciones)|resumen\.(proximos|descanso|cruce))$/.test(id));
+    && !/^equipo\.(diagnostico\.(momentos|tipos|prescripciones)|resumen\.(proximos|calendario|descanso|cruce))$/.test(id));
   check('el recorrido cubre toda la estructura de las pestañas', sinRender.length === 0, sinRender);
 }
 

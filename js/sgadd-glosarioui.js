@@ -153,6 +153,20 @@ const SGADD_GLOSARIOUI = (function () {
     </details>`;
   }
 
+  /* NIVEL Y CALENDARIO (punto 199). Los textos son los de los «?» de Resumen
+     y Scouting: una sola definición. No son columnas, así que no van en el
+     glosario generado. */
+  function metodologiaNivel() {
+    const N = typeof SGADD_NIVEL !== 'undefined' ? SGADD_NIVEL : null;
+    if (!N) return '';
+    const items = ['nivel', 'dificultad', 'calendario', 'tramo', 'mejores', 'provisorio']
+      .map(k => `<li class="text-xs text-ink leading-snug mb-1"><b class="text-white">${esc(N.AYUDA[k].t)}</b> · ${esc(N.AYUDA[k].d)}</li>`).join('');
+    return `<details class="card rounded-xl p-4 sm:p-5 border border-hairline pbp-detalle pbp-sub" id="glosarioNivel">
+      <summary class="font-display uppercase tracking-wide text-xs text-accent cursor-pointer select-none">Metodología · Nivel y dificultad del calendario</summary>
+      <ul class="mt-2">${items}</ul>
+    </details>`;
+  }
+
   function html() {
     if (!G) return '';
     return `<div class="space-y-5">
@@ -176,6 +190,7 @@ const SGADD_GLOSARIOUI = (function () {
       </div>
       ${metodologiaUmbrales()}
       ${metodologiaReloj()}
+      ${metodologiaNivel()}
       <div id="glosarioCuerpo" class="space-y-5">${cuerpo()}</div>
     </div>`;
   }

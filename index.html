@@ -2278,6 +2278,54 @@
   .rsm-rival { flex: 1 0 auto; max-width: calc(100% - 22px); line-height: 1.2; }
   .rsm-lv { font-weight: 700; }
   .rsm-escudo { display: inline-block; width: 18px; height: 18px; object-fit: contain; flex: none; }
+  /* NIVEL Y PRÓXIMO TRAMO (punto 199): primero la conclusión, después la prueba. */
+  .nv-concl { font-size: 15px; line-height: 1.45; color: #d4d7dc; margin: .15rem 0 .35rem; overflow-wrap: anywhere; }
+  .nv-concl b { color: #fff; }
+  .nv-concl-g { font-size: 20px; line-height: 1.3; }
+
+  .rsm-fila-delante { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: .6rem; margin-bottom: .6rem; align-items: stretch; }
+  .rsm-prox { container: nvp / inline-size; }
+  .nv-cols { display: flex; justify-content: flex-end; gap: .5rem; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #a8b0bd; margin-top: .3rem; }
+  .nv-cols span:first-child { width: 88px; }
+  .nv-cols span:last-child { width: 34px; text-align: right; }
+  .rsm-rivales.nv-lista { grid-template-columns: minmax(0, 1fr); }
+  .rsm-rivchip.nv-fila { display: grid; grid-template-columns: 62px 28px minmax(0, 1fr) 88px 34px; column-gap: .45rem; padding: .3rem .4rem; font-size: 13px; }
+  .nv-fila .rsm-escudo { width: 28px; height: 28px; }
+  .nv-cuando { display: flex; flex-direction: column; font-size: 11px; color: #a8b0bd; line-height: 1.25; white-space: nowrap; }
+  .nv-cuando .rsm-lv { color: #e5e7eb; }
+  .nv-quien { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .35rem; min-width: 0; }
+  .nv-quien .rsm-rival { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; }
+  .nv-tag { font-size: 10px; font-weight: 700; line-height: 1.5; border: 1px solid currentColor; border-radius: 9999px; padding: 0 .35rem; white-space: nowrap; }
+  .nv-tag-duro { color: #f5c26b; }
+  .nv-tag-directo { color: #a9b8ff; }
+  .nv-barra { display: block; height: 7px; border-radius: 4px; background: #2a2a2a; overflow: hidden; }
+  .nv-barra i { display: block; height: 100%; background: #a8b0bd; }
+  .nv-pct { text-align: right; font-variant-numeric: tabular-nums; }
+  @container nvp (max-width: 420px) {
+    .rsm-rivchip.nv-fila { grid-template-columns: 58px 24px minmax(0, 1fr) 30px 32px; column-gap: .3rem; }
+    .nv-fila .rsm-escudo { width: 24px; height: 24px; }
+    .nv-cols span:first-child { width: 58px; text-align: right; }
+  }
+  .nv-h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: .6rem 0 .15rem; color: var(--acento-texto, #f7941e); }
+  .nv-esc { padding: 24px 0 0; }
+  .nv-esc-l { position: relative; height: 22px; }
+  .nv-esc-l::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: #333; }
+  .nv-esc-l i { position: absolute; top: 7px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #6b7280; }
+  .nv-esc-m { position: absolute; top: -20px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: #fff; border: 2px solid var(--acento, #f7941e); display: flex; align-items: center; justify-content: center; overflow: hidden; z-index: 1; }
+  .nv-esc-m img { width: 26px; height: 26px; object-fit: contain; }
+  .nv-esc-m b { color: #111; font-size: 14px; }
+  .nv-dos .nv-esc-l { height: 62px; }
+  .nv-dos .nv-esc-m.nv-el { top: 16px; border-color: #8f82e6; }
+  .nv-esc-t { display: flex; justify-content: space-between; font-size: 10px; color: #a8b0bd; margin-top: .15rem; }
+  .nv-tres { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: .4rem; margin-top: .6rem; }
+  .nv-cuatro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin: .5rem 0; }
+  @media screen and (max-width: 640px) { .nv-cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .nv-dato { border: 1px solid #282828; border-radius: .5rem; padding: .35rem .5rem; min-width: 0; }
+  .nv-dato b { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.35rem; line-height: 1.15; }
+  .nv-dato span { display: block; font-size: 11px; color: #a8b0bd; line-height: 1.3; }
+  @media screen and (max-width: 480px) { .nv-tres .nv-dato b { font-size: 1.1rem; } .nv-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .nv-prep li { border-top: 1px solid #282828; padding: .5rem 0; font-size: 15px; line-height: 1.45; color: #d4d7dc; }
+  .nv-prep li b { color: #fff; }
   .rsm-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; text-align: center; }
   .rsm-tres b { display: block; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 1.7rem; line-height: 1.1; }
   .rsm-tres span { display: block; font-size: 11px; color: #a8b0bd; line-height: 1.25; }
@@ -2457,14 +2505,11 @@
   }
   @media (prefers-reduced-motion: reduce) { .rsm-panel .barra-victoria-b span { transition: none; } }
   @container rsm (min-width: 560px) {
-    .rsm-fila1 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rsm-fila1 .rsm-forma { grid-column: 1 / -1; }
     .rsm-jgrid > .rsm-jcard { flex-basis: calc((100% - .8rem) / 3); }
     .rsm-kpi { flex-basis: calc(33.333% - .4rem); }
   }
   @container rsm (min-width: 680px) {
-    .rsm-fila1 { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); }
-    .rsm-fila1 .rsm-forma { grid-column: auto; }
+    .rsm-fila1 { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
     .rsm-fila2 { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr); }
     .rsm-w { grid-column: span var(--w, 6); }
     .rsm-anchos { display: inline-flex; }
@@ -2495,7 +2540,7 @@
   /* EL TELÉFONO: un jugador por renglón y bloques apretados. */
   @media screen and (max-width: 480px) {
     .rsm-card { padding: .35rem .45rem; }
-    .rsm-fila1, .rsm-fila2, .rsm-fila3 { gap: .4rem; margin-bottom: .4rem; }
+    .rsm-fila1, .rsm-fila2, .rsm-fila3, .rsm-fila-delante { gap: .4rem; margin-bottom: .4rem; }
     .rsm-cab { margin-bottom: .1rem; }
     .rsm-barra { margin-bottom: .4rem; }
     .rsm-arriba, .rsm-abajo { height: 26px; }
@@ -2559,6 +2604,21 @@
   #resumenSalida .rsm-card, #resumenSalida .rsm-jcard, #resumenSalida .rsm-badge, #resumenSalida .rsm-rivchip { border-color: #bbb; break-inside: avoid; }
   #resumenSalida .rsm-card { border-radius: 1.5mm; padding: 1.5mm 2mm; }
   #resumenSalida .rsm-fila1, #resumenSalida .rsm-fila2, #resumenSalida .rsm-fila3 { gap: 1.5mm; margin-bottom: 1.5mm; }
+  /* En la hoja las filas son más bajas: el resumen tiene que seguir entrando. */
+  #resumenSalida .rsm-fila-delante { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5mm; margin-bottom: 1.5mm; }
+  #resumenSalida .nv-concl { font-size: 12px; margin: 0 0 1mm; }
+  #resumenSalida .rsm-rivchip.nv-fila { padding: .3mm 1mm; font-size: 11px; }
+  #resumenSalida .nv-fila .rsm-escudo { width: 18px; height: 18px; }
+  #resumenSalida .nv-h { margin: 1mm 0 0; }
+  #resumenSalida .nv-esc { padding-top: 16px; }
+  #resumenSalida .nv-esc-l { height: 12px; }
+  #resumenSalida .nv-esc-m { width: 24px; height: 24px; margin-left: -12px; top: -12px; background: #fff !important; }
+  #resumenSalida .nv-esc-m img { width: 18px; height: 18px; }
+  #resumenSalida .nv-tres { margin-top: 1mm; gap: 1mm; }
+  #resumenSalida .nv-dato { border-color: #bbb; padding: .5mm 1.5mm; }
+  #resumenSalida .nv-dato b { font-size: 14px; }
+  #resumenSalida .nv-barra { background: #e5e5e5 !important; }
+  #resumenSalida .nv-barra i, #resumenSalida .nv-esc-l i { background: #888 !important; }
   #resumenSalida .rsm-panel { position: static; max-height: none; overflow: visible; }
   #resumenSalida .rsm-fijada, #resumenSalida .rsm-reciente, #resumenSalida .rsm-en-rango { background: #eee; }
   #resumenSalida .rsm-atenuada { opacity: 1; }
@@ -2941,6 +3001,12 @@
     html.modo-scout-print #scoutInforme [data-forma-vacia] { display: none !important; }
     html.modo-scout-print #scoutInforme [data-forma-lectura],
     html.modo-scout-print #scoutInforme [data-forma-lectura-rival],
+    html.modo-scout-print #scoutInforme .nv-concl, html.modo-scout-print #scoutInforme .nv-concl b,
+    html.modo-scout-print #scoutInforme .nv-prep li, html.modo-scout-print #scoutInforme .nv-prep li b,
+    html.modo-scout-print #scoutInforme .nv-dato b { color: #111 !important; }
+    html.modo-scout-print #scoutInforme .nv-dato span, html.modo-scout-print #scoutInforme .nv-esc-t { color: #475569 !important; }
+    html.modo-scout-print #scoutInforme .nv-dato, html.modo-scout-print #scoutInforme .nv-prep li { border-color: #94a3b8; break-inside: avoid; }
+    html.modo-scout-print #scoutInforme .nv-esc { -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
     html.modo-scout-print #scoutInforme [data-scout-forma-estado] { color: #111 !important; break-inside: avoid !important; page-break-inside: avoid !important; }
 
     /* -----------------------------------------------------------------
@@ -4262,6 +4328,8 @@
   .forma-pop { position: fixed; z-index: 9999; display: none; max-width: min(300px, calc(100vw - 12px)); box-sizing: border-box;
     padding: 8px 10px; border-radius: 8px; background: #0B1121; color: #F9FAFB; font-size: 12px; line-height: 1.4;
     border: 1px solid rgba(251, 191, 36, .55); box-shadow: 0 6px 20px rgba(0, 0, 0, .55); pointer-events: none; overflow-wrap: anywhere; }
+  /* Con muchos ítems y poca pantalla: más ancho, y si aun así no entra, se desliza. */
+  .forma-pop.forma-pop-larga { max-width: min(460px, calc(100vw - 12px)); font-size: 11.5px; max-height: calc(100vh - 12px); overflow-y: auto; pointer-events: auto; }
   .forma-pop-t { font-weight: 700; }
   /* La muestra visual de un ítem de la guía (`m` en botonAyudaHtml): el color lo pone el estilo en línea, ya validado. */
   .forma-pop-m { display: inline-block; vertical-align: middle; margin-right: 7px; width: 18px; height: 8px; border-radius: 2px; box-sizing: border-box; }
@@ -5206,7 +5274,7 @@
 </style>
 
 <!-- Aca abajo, no arriba: es donde el CDN inyectaba su <style>. -->
-<link rel="stylesheet" href="sgadd.css?v=436" />
+<link rel="stylesheet" href="sgadd.css?v=437" />
 </head>
 <body class="bg-base text-ink font-body antialiased">
 
@@ -5417,82 +5485,83 @@
 <!-- CARGA A DEMANDA: los <script type="text/plain" data-diferido="…"> de
      abajo no se bajan al arrancar; los trae `SGADD_DIFERIDOS` al entrar a su
      sección. Dejarlos acá conserva el orden en que dependen entre sí. -->
-<script src="js/sgadd-diferidos.js?v=436"></script>
-<script src="js/sgadd-medicion.js?v=436"></script>
-<script src="js/sgadd-club.js?v=436"></script>
+<script src="js/sgadd-diferidos.js?v=437"></script>
+<script src="js/sgadd-medicion.js?v=437"></script>
+<script src="js/sgadd-club.js?v=437"></script>
 <!-- Puro y sin dependencias: puede ir apenas despues del club. Lo leen el
      Diagnostico y, mas adelante, la tabla de posiciones. -->
-<script src="js/sgadd-config.js?v=436"></script>
-<script src="js/sgadd-core.js?v=436"></script>
-<script src="js/sgadd-auth.js?v=436"></script>
+<script src="js/sgadd-config.js?v=437"></script>
+<script src="js/sgadd-core.js?v=437"></script>
+<script src="js/sgadd-auth.js?v=437"></script>
 <!-- LA DEMO va DESPUES de auth (usa `establecerSesion`) y ANTES de las
      secciones, que preguntan si esta activa al pintar. -->
-<script src="js/sgadd-demo.js?v=436"></script>
-<script src="js/sgadd-tour.js?v=436"></script>
-<script src="js/sgadd-glosario.js?v=436"></script>
-<script src="js/sgadd-glosarioui.js?v=436"></script>
-<script src="js/sgadd-comparativa.js?v=436"></script>
-<script src="js/sgadd-comparativaui.js?v=436"></script>
-<script src="js/sgadd-confirmar.js?v=436"></script>
-<script src="js/sgadd-landing.js?v=436"></script>
-<script src="js/sgadd-login.js?v=436"></script>
-<script src="js/sgadd-cortesia.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=436"></script>
-<script src="js/sgadd-data.js?v=436"></script>
-<script src="js/sgadd-clientes.js?v=436"></script>
-<script src="js/sgadd-ui.js?v=436"></script>
-<script src="js/sgadd-muestra.js?v=436"></script>
-<script src="js/sgadd-app.js?v=436"></script>
-<script src="js/sgadd-clasificacion.js?v=436"></script>
+<script src="js/sgadd-demo.js?v=437"></script>
+<script src="js/sgadd-tour.js?v=437"></script>
+<script src="js/sgadd-glosario.js?v=437"></script>
+<script src="js/sgadd-glosarioui.js?v=437"></script>
+<script src="js/sgadd-comparativa.js?v=437"></script>
+<script src="js/sgadd-comparativaui.js?v=437"></script>
+<script src="js/sgadd-confirmar.js?v=437"></script>
+<script src="js/sgadd-landing.js?v=437"></script>
+<script src="js/sgadd-login.js?v=437"></script>
+<script src="js/sgadd-cortesia.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuesta-render.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-admin.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultados.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-encuestas-resultadosui.js?v=437"></script>
+<script src="js/sgadd-data.js?v=437"></script>
+<script src="js/sgadd-clientes.js?v=437"></script>
+<script src="js/sgadd-ui.js?v=437"></script>
+<script src="js/sgadd-muestra.js?v=437"></script>
+<script src="js/sgadd-app.js?v=437"></script>
+<script src="js/sgadd-clasificacion.js?v=437"></script>
 <!-- Despues de clasificacion: la vista previa usa su tabla, no una maqueta. -->
-<script src="js/sgadd-fixture.js?v=436"></script>
-<script src="js/sgadd-inscriptos.js?v=436"></script>
-<script src="js/sgadd-fases.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=436"></script>
-<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=436"></script>
-<script src="js/sgadd-estados.js?v=436"></script>
-<script src="js/sgadd-buzon.js?v=436"></script>
-<script src="js/sgadd-charts.js?v=436"></script>
-<script src="js/sgadd-personalidad.js?v=436"></script>
-<script src="js/sgadd-rankings.js?v=436"></script>
-<script src="js/sgadd-partido.js?v=436"></script>
-<script src="js/sgadd-informe.js?v=436"></script>
-<script src="js/sgadd-ficha.js?v=436"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=436"></script>
-<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=436"></script>
-  <script src="js/sgadd-rankingpdf.js?v=436"></script>
-<script src="js/sgadd-postpartido.js?v=436"></script>
-<script src="js/sgadd-equipos.js?v=436"></script>
+<script src="js/sgadd-fixture.js?v=437"></script>
+<script src="js/sgadd-inscriptos.js?v=437"></script>
+<script src="js/sgadd-fases.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-torneos.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-hub.js?v=437"></script>
+<script type="text/plain" data-diferido="admin" src="js/sgadd-configui.js?v=437"></script>
+<script src="js/sgadd-estados.js?v=437"></script>
+<script src="js/sgadd-buzon.js?v=437"></script>
+<script src="js/sgadd-charts.js?v=437"></script>
+<script src="js/sgadd-personalidad.js?v=437"></script>
+<script src="js/sgadd-rankings.js?v=437"></script>
+<script src="js/sgadd-partido.js?v=437"></script>
+<script src="js/sgadd-informe.js?v=437"></script>
+<script src="js/sgadd-ficha.js?v=437"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-mercado.js?v=437"></script>
+<script type="text/plain" data-diferido="fichajes" src="js/sgadd-fichajes.js?v=437"></script>
+  <script src="js/sgadd-rankingpdf.js?v=437"></script>
+<script src="js/sgadd-postpartido.js?v=437"></script>
+<script src="js/sgadd-equipos.js?v=437"></script>
 <!-- Antes que `sgadd-jugadores.js`: le da los umbrales. -->
-<script src="js/sgadd-niveles.js?v=436"></script>
-<script src="js/sgadd-rachas.js?v=436"></script>
-<script src="js/sgadd-jugadores.js?v=436"></script>
-<script src="js/sgadd-4factores.js?v=436"></script>
-<script src="js/sgadd-predicciones.js?v=436"></script>
-<script src="js/sgadd-forma.js?v=436"></script>
-<script src="js/sgadd-scouting.js?v=436"></script>
+<script src="js/sgadd-niveles.js?v=437"></script>
+<script src="js/sgadd-rachas.js?v=437"></script>
+<script src="js/sgadd-jugadores.js?v=437"></script>
+<script src="js/sgadd-4factores.js?v=437"></script>
+<script src="js/sgadd-predicciones.js?v=437"></script>
+<script src="js/sgadd-forma.js?v=437"></script>
+<script src="js/sgadd-nivel.js?v=437"></script>
+<script src="js/sgadd-scouting.js?v=437"></script>
 <!-- El Resumen del equipo (punto 195): motor puro y después su vista. -->
-<script src="js/sgadd-resumen.js?v=436"></script>
-<script src="js/sgadd-box.js?v=436"></script>
-<script src="js/sgadd-boxui.js?v=436"></script>
-<script src="js/sgadd-resumenui.js?v=436"></script>
-<script src="js/sgadd-cancha.js?v=436"></script>
-<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=436"></script>
-<script src="js/sgadd-escalones.js?v=436"></script>
-<script src="js/sgadd-pwa.js?v=436"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=436"></script>
-<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=436"></script>
-<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=436"></script>
-<script src="js/sgadd-unidades.js?v=436"></script>
-<script src="js/sgadd-conquien.js?v=436"></script>
-<script src="js/sgadd-pbp.js?v=436"></script>
-<script src="js/sgadd-rendimiento.js?v=436"></script>
-<script src="js/sgadd-conclusiones.js?v=436"></script>
-<script src="js/sgadd-diagnostico.js?v=436"></script>
+<script src="js/sgadd-resumen.js?v=437"></script>
+<script src="js/sgadd-box.js?v=437"></script>
+<script src="js/sgadd-boxui.js?v=437"></script>
+<script src="js/sgadd-resumenui.js?v=437"></script>
+<script src="js/sgadd-cancha.js?v=437"></script>
+<script type="text/plain" data-diferido="ciclos comparativa" src="js/sgadd-ciclos.js?v=437"></script>
+<script src="js/sgadd-escalones.js?v=437"></script>
+<script src="js/sgadd-pwa.js?v=437"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-cicloinforme.js?v=437"></script>
+<script type="text/plain" data-diferido="ciclos" src="js/sgadd-ciclosui.js?v=437"></script>
+<script type="text/plain" data-diferido="comparativa" src="js/sgadd-ciclosadmin.js?v=437"></script>
+<script src="js/sgadd-unidades.js?v=437"></script>
+<script src="js/sgadd-conquien.js?v=437"></script>
+<script src="js/sgadd-pbp.js?v=437"></script>
+<script src="js/sgadd-rendimiento.js?v=437"></script>
+<script src="js/sgadd-conclusiones.js?v=437"></script>
+<script src="js/sgadd-diagnostico.js?v=437"></script>
 
 <script>
 /* ============ CONFIGURACIÓN DE HOJAS ============ */

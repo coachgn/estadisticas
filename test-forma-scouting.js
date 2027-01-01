@@ -177,7 +177,7 @@ titulo('5 · el motor puro no depende de la forma, y el papel tiene sus reglas')
   check('CSS: la forma vacía no se imprime', regla(/html\.modo-scout-print #scoutInforme \[data-forma-vacia\] \{ display: none !important/));
   check('CSS: las reglas del informe de Equipos (v409) siguen', regla(/body\.modo-impresion #informeSalida \[data-forma-cabecera\] \.forma-trigger/));
   check('el registro de cards no cambió de estructura (misma cantidad, mismo id) y el título nuevo está en el modal', /id: 'ciclo', label: '🔀 Splits local\/visitante, forma y tendencia reciente'/.test(SRC)
-    && (SRC.slice(SRC.indexOf('const SCOUT_CARDS = ['), SRC.indexOf('];', SRC.indexOf('const SCOUT_CARDS = [')) ).match(/\{ id: '/g) || []).length === 17);
+    && (SRC.slice(SRC.indexOf('const SCOUT_CARDS = ['), SRC.indexOf('];', SRC.indexOf('const SCOUT_CARDS = [')) ).match(/\{ id: '/g) || []).length === 18);
 }
 
 console.log('\n' + (mal === 0 ? '✅' : '❌') + ' ' + ok + ' ok · ' + mal + ' mal');

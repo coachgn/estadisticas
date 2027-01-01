@@ -453,9 +453,10 @@ const SGADD_RESUMEN = (function () {
 
   /* En el orden del tablero original de escritorio, con sus anchos. */
   const WIDGETS = [
-    { id: 'forma', label: 'Forma', ancho: 5 },
-    { id: 'proximos', label: 'Próximos ' + PROXIMOS, ancho: 4 },
-    { id: 'descanso', label: 'Descanso', ancho: 3 },
+    { id: 'forma', label: 'Forma', ancho: 8 },
+    { id: 'descanso', label: 'Descanso', ancho: 4 },
+    { id: 'proximos', label: 'Próximos ' + PROXIMOS, ancho: 6 },
+    { id: 'calendario', label: 'Tu calendario', ancho: 6 },
     { id: 'sostener', label: 'Sostener · Corregir', ancho: 5 },
     { id: 'tiro', label: 'De dónde tira · % de las plays', ancho: 3 },
     { id: 'aciertos', label: '% de aciertos', ancho: 4 },
@@ -657,6 +658,7 @@ const SGADD_RESUMEN = (function () {
     aciertos: { tab: 'ofensiva', sub: 'equipo.ofensiva.tablas-tiro' },
     plantel: { tab: 'plantel', sub: 'equipo.plantel.tabla' },
     proximos: { seccion: 'fixture' },
+    calendario: { seccion: 'fixture' },
     descanso: { seccion: 'fixture' },
     cruce: { seccion: 'scouting' },
   };
