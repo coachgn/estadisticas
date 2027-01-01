@@ -84,11 +84,11 @@ const SGADD_LANDING = (function () {
     },
     equipos: {
       titulo: 'Equipos',
-      que: 'La ficha completa de un equipo, en ocho pestañas.',
-      detalle: 'Rating neto, ofensivo y defensivo con su percentil contra la liga; los '
-        + 'cuatro factores; el rendimiento de local y de visitante; ocho ejes de identidad '
-        + 'táctica; el plantel; y el detalle partido a partido con box score.',
-      items: ['Percentiles contra la liga', '4 Factores', 'Local vs visitante',
+      que: 'La ficha completa de un equipo, una pregunta por pestaña.',
+      detalle: 'Un resumen de cómo llega y qué se le viene; rating neto, ofensivo y defensivo '
+        + 'contra la liga; los cuatro factores; local y visitante; identidad táctica; el plantel; '
+        + 'el post-partido de cada noche; y el diagnóstico con qué sostener y qué ajustar.',
+      items: ['Resumen a medida', 'Percentiles contra la liga', '4 Factores', 'Local vs visitante',
         'Identidad táctica', 'Detalle de cada partido'],
     },
     jugadores: {
