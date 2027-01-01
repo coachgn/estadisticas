@@ -1750,11 +1750,11 @@ const tildadas = (function () {
   return require('vm').runInNewContext('(' + scoutJs.slice(scoutJs.indexOf('{', ini), scoutJs.indexOf('},', ini) + 1) + ')');
 })();
 const diez = SCOUT_CARDS_V.filter(c => !c.capa);
-check('el modal ofrece las 14 cards (las 10 de siempre, los duelos y el FODA del soporte de decisión), cada una por separado y en el orden del informe',
-  diez.map(c => c.id).join(',') === 'encabezado,tres-cosas,diagnostico,duelos,foda,matriz,ciclo,resumen,marcas,jugadores,resto,claves,marcas-tabla,fichas',
+check('el modal ofrece las 15 cards (las 10 de siempre, «A quién te enfrentás», los duelos y el FODA), cada una por separado y en el orden del informe',
+  diez.map(c => c.id).join(',') === 'encabezado,rival,tres-cosas,diagnostico,duelos,foda,matriz,ciclo,resumen,marcas,jugadores,resto,claves,marcas-tabla,fichas',
   diez.map(c => c.id).join(','));
 check('y cada opción lleva el título de su card',
-  diez.map(c => c.label).join(' | ') === ['Reporte de scouting', '⏱ Tiempo muerto · las 3 cosas', '🩺 Diagnóstico del rival y su versión perdedora', '⚔ Duelos cruzados y volúmenes de umbral',
+  diez.map(c => c.label).join(' | ') === ['Reporte de scouting', 'A quién te enfrentás', '⏱ Tiempo muerto · las 3 cosas', '🩺 Diagnóstico del rival y su versión perdedora', '⚔ Duelos cruzados y volúmenes de umbral',
     '🧭 FODA del partido', '📊 Métricas avanzadas y ranking en la liga',
     '🔀 Splits local/visitante, forma y tendencia reciente', '🧠 Resumen de criterio estratégico',
     '🛡 Plan defensivo · marca asignada', '👥 Jugadores clave', '🧩 Resto del plantel',

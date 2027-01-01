@@ -77,6 +77,7 @@ const SGADD_INFORME = (function () {
         sub('equipo.resumen.tiro', 'De dónde salen los puntos'),
         sub('equipo.resumen.aciertos', 'Aciertos y errores'),
         sub('equipo.resumen.plantel', 'Plantel'),
+        sub('equipo.resumen.calendario', 'Calendario de liga'),
         sub('equipo.resumen.cruce', 'El próximo cruce'),
       ] }),
       sec('general', 'General · cómo viene', { tab: 'general', subs: [

@@ -970,6 +970,21 @@ titulo('20 · el emergente (data-forma-pop): escapado, apertura por mouse, foco 
   ahora = 6000; disparar('click', { target: el2 });
   check('otro toque sobre el mismo disparador lo cierra', nodo.style.display === 'none');
   ahora = 7000; disparar('click', { target: el2 }); check('un toque en frío abre', nodo.style.display === 'block');
+  /* El globo se puede recorrer: entrar, tocar y deslizar no lo cierran. */
+  const dentro = { closest: () => null };
+  nodo.contains = (x) => x === dentro;
+  const esperas = [];
+  const realT = global.setTimeout, realC = global.clearTimeout;
+  global.setTimeout = (f3) => { esperas.push(f3); return esperas.length; };
+  global.clearTimeout = (k) => { if (k) esperas[k - 1] = null; };
+  const correr = () => esperas.splice(0).forEach(f3 => f3 && f3());
+  disparar('mouseout', { target: el2, relatedTarget: {} }); disparar('mouseover', { target: dentro }); correr();
+  check('pasar del botón al globo no lo cierra', nodo.style.display === 'block');
+  disparar('click', { target: dentro }); disparar('scroll', { target: dentro });
+  check('tocar o deslizar el globo no lo cierra', nodo.style.display === 'block');
+  disparar('mouseout', { target: dentro, relatedTarget: {} }); correr();
+  check('al salir del globo, cierra', nodo.style.display === 'none');
+  global.setTimeout = realT; global.clearTimeout = realC;
   disparar('click', { target: { closest: () => null } });
   check('un toque afuera lo cierra', nodo.style.display === 'none');
   disparar('mouseover', { target: el2 }); (oyentes.wresize || []).forEach(h => h());
