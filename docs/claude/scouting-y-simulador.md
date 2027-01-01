@@ -1979,7 +1979,7 @@ Assets en `?v=367` (calibración y baja del On/Off, `?v=438`). `js/sgadd-4factor
 - PPP y tasas por minuto se **encogen** hacia el nivel de reemplazo con 40 jugadas / 60 minutos de la liga.
 - **Escala**: el efecto × (sus PJ / PJ del equipo). Si ya faltó la mitad de la temporada, la mitad de su ausencia ya está en el rating.
 - **Calibración** (`CALIBRACION: 1.5`): ΔORTG y ΔDRTG × 1,5 dentro de `evaluar`, así vale para una baja y para varias juntas.
-- **El On/Off no entra en la cuenta** (ver las mediciones). El Resumen lo muestra como dato del equipo propio; el Simulador y el Scouting no lo piden.
+- **El On/Off no entra en la cuenta** (ver las mediciones). El Resumen lo muestra como dato del equipo de la ficha; el Simulador y el Scouting no lo piden.
 - **Una baja nunca mejora al equipo**: si el box dice que sí, no se ajusta y el badge lo dice («el box score no le mide un costo»).
 - **Varias bajas no se suman**: el box se evalúa con todos afuera a la vez.
 - **El badge** (cabecera del cruce): «⚠️ Ajustado por baja de [Jugador] ([equipo] · motivo del buzón): −X,X pts en margen», con ORTG/DRTG en el `title`, a quién van sus minutos y el margen sin y con las bajas. Margen por jugador = posesiones del cruce × su Δnet / 100, desde el lado de su equipo.
@@ -1992,7 +1992,7 @@ Assets en `?v=367` (calibración y baja del On/Off, `?v=438`). `js/sgadd-4factor
 - **No verificado en el navegador**: el Simulador es de admin y la demo entra como PLATA; la pantalla se ejerció en un `vm`.
 
 ### Calibración y On/Off, medidos contra resultados (v438)
-941 partidos reales de 10 categorías, walk-forward: 1421 equipos-partido con un ausente de 10+ minutos.
+941 partidos reales de 10 categorías, walk-forward: 1421 equipos-partido con un ausente de 10+ minutos. Fue una corrida aparte sobre los libros reales: el script no está en el repo.
 
 | Variante | Resultado |
 |---|---|
@@ -2005,6 +2005,8 @@ Descartado, con su número:
 - **On/Off**: en la regresión conjunta el box pesa 1,55 (IC 1,00 a 2,06) y lo que agrega el On/Off, −0,18 (−0,78 a 0,45).
 - **On/Off × % de minutos × 0,65 con mínimo de muestra**: empeora contra no contar bajas (Brier +0,0061 ±0,0057).
 - **Tope a las palizas** (15, 20, 25 o 30 puntos) dentro de `ajustarModelo`: empeora o no mejora.
+
+**Sin tope al ajuste**: medido de nuevo con la cuenta ya calibrada (Brier −0,0031 ±0,0024), los ajustes de 5 puntos o más predicen 6,8 y fueron 6,0 ±3,6.
 
 Límite: el On/Off de esa medición se reconstruyó con el +/- del box score, no con los tramos del play-by-play.
 

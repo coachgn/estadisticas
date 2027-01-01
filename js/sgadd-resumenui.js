@@ -49,6 +49,7 @@ const SGADD_RESUMENUI = (function () {
     onOffPedidos: new Set(), // planilla|equipo ya pedidos
     onOffFallidos: new Set(), // los que fallaron: se reintentan al volver a entrar o tocar
     paqs: new Map(),         // planilla|equipo → paquete de play-by-play
+    paqsEnCurso: new Set(),  // planilla|equipo con el paquete todavía en viaje
     pAnterior: null,         // la probabilidad antes del último toque (para la barra)
     editando: false,         // modo «Personalizar»
     catalogoAbierto: false,
@@ -253,7 +254,7 @@ const SGADD_RESUMENUI = (function () {
     return m instanceof Map ? m : null;
   }
 
-  /* Solo el del equipo propio: es el que muestran la píldora y el quinteto
+  /* Solo el del equipo de la ficha: es el que muestran la píldora y el quinteto
      que se rompe. Una vez por planilla y equipo, y se repinta al llegar. */
   function pedirOnOff(M) {
     if (conPase() || !hayPbp()) return;
@@ -266,7 +267,11 @@ const SGADD_RESUMENUI = (function () {
     if (p1) pedidos.push(p1.then(() => {
       if (typeof SIMULADOR !== 'undefined' && SIMULADOR.onOff && SIMULADOR.onOff[k] === undefined) falla();
     }, falla));
-    if (SGADD_PBP.pedir) pedidos.push(SGADD_PBP.pedir(n).then((paq) => { estado.paqs.set(k, paq); }, falla));
+    if (SGADD_PBP.pedir) {
+      estado.paqsEnCurso.add(k);
+      pedidos.push(SGADD_PBP.pedir(n).then((paq) => { estado.paqsEnCurso.delete(k); estado.paqs.set(k, paq); },
+        () => { estado.paqsEnCurso.delete(k); falla(); }));
+    }
     if (pedidos.length) Promise.all(pedidos).then(() => repintar()).catch(() => { /* sin capa: se ve lo del box score */ });
   }
 
@@ -921,15 +926,13 @@ const SGADD_RESUMENUI = (function () {
   }
 
   function pillNeutro(x) {
-    const onOff = x.dif !== null && x.dif <= 0;
-    /* «Neutro» lo decide solo el box score: el On/Off se muestra como dato. */
-    const titulo = (onOff ? 'El box score no le mide un costo a su ausencia y con él en cancha el NET RTNG no fue mejor que sin él (On/Off ' + signo(x.dif) + '). Son ' + x.pj + ' partidos y depende de con quién juega.'
-      : 'El box score no le mide un costo a su ausencia (' + x.pj + ' partidos).'
-        + (x.dif !== null ? ' Con él en cancha el NET RTNG fue mejor que sin él (On/Off ' + signo(x.dif) + '): es un dato aparte, no entra en la cuenta.' : ''))
-      + ' No se ajusta el pronóstico.';
-    const texto = (onOff ? 'On/Off neutro' : 'Sin costo medible') + ' · ' + x.pj + ' PJ';
+    /* Lo decide solo el box score: el On/Off, con el signo que tenga, es un
+       dato aparte y no le cambia el rótulo. */
+    const titulo = 'El box score no le mide un costo a su ausencia (' + x.pj + ' partidos): no se ajusta el pronóstico.'
+      + (x.dif !== null ? ' On/Off ' + signo(x.dif) + ': el NET RTNG con él en cancha contra sin él. Es un dato aparte, depende de con quién juega y no entra en la cuenta.' : '');
+    const texto = 'Sin costo medible · ' + x.pj + ' PJ';
     /* En el teléfono va corta: los PJ quedan en el emergente. */
-    const visible = (onOff ? 'On/Off neutro' : 'Sin costo<span class="rsm-largo"> medible</span>') + '<span class="rsm-largo"> · ' + x.pj + ' PJ</span>';
+    const visible = 'Sin costo<span class="rsm-largo"> medible</span><span class="rsm-largo"> · ' + x.pj + ' PJ</span>';
     const pop = (typeof SGADD_FORMA !== 'undefined' && SGADD_FORMA.popAttrBoton)
       ? SGADD_FORMA.popAttrBoton([{ t: texto, d: titulo }], texto + '. ' + titulo) : '';
     return '<button type="button" class="rsm-pill forma-trigger"' + pop + ' title="' + esc(titulo) + '">' + visible + '</button>';
@@ -1619,9 +1622,12 @@ const SGADD_RESUMENUI = (function () {
     pedirOnOff(M);
     const k = claveOo(e.nombre);
     const falta = () => {
-      const d = fixtureDe().datos;
-      return d.faltan > 0 || (hayPbp() && !conPase() && estado.onOffPedidos.has(k) && !estado.onOffFallidos.has(k)
-        && typeof SIMULADOR !== 'undefined' && !!SIMULADOR.onOff && SIMULADOR.onOff[k] === undefined);
+      if (fixtureDe().datos.faltan > 0) return true;
+      if (!hayPbp() || conPase()) return false;
+      if (estado.paqsEnCurso.has(k)) return true;
+      if (typeof SIMULADOR === 'undefined' || !SIMULADOR.onOff) return false;
+      const oo = SIMULADOR.onOff[k];
+      return oo === 'pidiendo' || (oo === undefined && estado.onOffPedidos.has(k) && !estado.onOffFallidos.has(k));
     };
     return new Promise((hecho) => {
       let vueltas = 0;
@@ -2041,8 +2047,8 @@ const SGADD_RESUMENUI = (function () {
     sincronizarAmbito(e);
     estado.args = { idx: idx, e: e };
     soltarFallidos();
-    /* El On/Off se pide al montar: la píldora y la proyección lo necesitan
-       antes de que alguien toque un interruptor. */
+    /* El On/Off se pide al montar: la píldora lo muestra antes de que alguien
+       toque un interruptor, y el quinteto que se rompe sale del mismo paquete. */
     estado.modelo = null;
     const dentro = cuerpo();
     /* Se pinta en el acto con la copia del navegador; la cuenta llega después

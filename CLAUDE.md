@@ -282,7 +282,7 @@ node test-front-seguridad.js # 51 tests · el token de un link, `?api=`, la cach
 
 node test-centro-seguridad.js # 72 tests · Host/Origin, los agentes sin claves ni internet con node libre, y Canva (punto 193)
 
-node test-resumen.js       # 258 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
+node test-resumen.js       # 263 tests · la pestaña Resumen del equipo: el tablero, el vaivén partido a partido, el escenario,
                            #             los permisos por plan, el On/Off por categoría, los estados vacíos y el sello del PDF (punto 195)
                            #             · los falsos cambios ≤ 15 % en la demo, el «sin costo medible», el pase, la eliminación y lo cargado a mano
 

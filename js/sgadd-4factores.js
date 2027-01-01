@@ -1133,9 +1133,8 @@ const SGADD_4F = (function () {
 
     /* Juntos no se suman: los reemplazos se pisan. El box se evalúa con
        todos los que TIENEN costo afuera a la vez (con la escala media de lo
-       que faltaron). Los
-       «sin costo» aportan 0: metidos en la evaluación conjunta, sumar una
-       baja neutra subía la probabilidad. */
+       que faltaron). Los «sin costo» aportan 0: metidos en la evaluación
+       conjunta, sumar una baja neutra subía la probabilidad. */
     const conCosto = out.jugadores.map((x, i) => i).filter(i => !out.jugadores[i].sinCosto);
     const memo = new Map();
     /* Monotonía: agregar una baja nunca mejora al equipo respecto de ningún
@@ -1338,7 +1337,7 @@ const SIMULADOR = {
   equipoVisitante: null,
   /* Bajas del buzón (punto 172): se aplican salvo que el DT las apague. */
   aplicarBajas: true,
-  onOff: {},        // nombre del equipo -> Map(nombre normalizado -> On/Off) | 'pidiendo' | 'sin'
+  onOff: {},        // planilla|equipo -> Map(nombre normalizado -> On/Off) | 'pidiendo' | 'sin'
   onOffEnCurso: {},          // misma clave → el pedido en vuelo
 };
 
