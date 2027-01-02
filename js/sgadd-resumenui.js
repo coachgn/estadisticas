@@ -49,6 +49,7 @@ const SGADD_RESUMENUI = (function () {
     onOffPedidos: new Set(), // planilla|equipo ya pedidos
     onOffFallidos: new Set(), // los que fallaron: se reintentan al volver a entrar o tocar
     paqs: new Map(),         // planilla|equipo → paquete de play-by-play
+    paqsEnCurso: new Set(),  // planilla|equipo con el paquete todavía en viaje
     pAnterior: null,         // la probabilidad antes del último toque (para la barra)
     editando: false,         // modo «Personalizar»
     catalogoAbierto: false,
@@ -241,8 +242,8 @@ const SGADD_RESUMENUI = (function () {
     return null;
   }
 
-  /* El On/Off del play-by-play lo pide y lo guarda el Simulador, por
-     planilla y equipo. Se le cuelga a las bajas, también a las de acá. */
+  /* El On/Off del play-by-play se guarda con el Simulador, por planilla y
+     equipo. Acá solo se muestra: la cuenta de las bajas no lo usa. */
   const hayPbp = () => typeof SGADD_PBP !== 'undefined' && !!SGADD_PBP.activa && SGADD_PBP.activa();
   const claveOo = (nombre) => (typeof simuladorClaveOnOff === 'function') ? simuladorClaveOnOff(nombre)
     : (((app() && app().estado) || {}).planillaId || '') + '|' + nombre;
@@ -253,35 +254,24 @@ const SGADD_RESUMENUI = (function () {
     return m instanceof Map ? m : null;
   }
 
-  function conOnOff(bajas, e) {
-    const m = mapaOnOff(e);
-    if (!m) return bajas;
-    return bajas.map(b => b.onOff ? b : Object.assign({}, b, { onOff: m.get(R.normNombre(b.nombre)) || null }));
-  }
-
-  /* El propio y los rivales que vienen con bajas cargadas: sin el suyo, la
-     probabilidad de ese partido sale solo del box score. Una vez por planilla
-     y equipo, y se repinta una sola vez cuando llegan todos. */
+  /* Solo el del equipo de la ficha: es el que muestran la píldora y el quinteto
+     que se rompe. Una vez por planilla y equipo, y se repinta al llegar. */
   function pedirOnOff(M) {
     if (conPase() || !hayPbp()) return;
-    const equipos = [M.e.nombre];
-    if (!M.sinReemplazo) (M.proximos || []).forEach((p) => {
-      const r = M.idxSim.get(p.rivalClave);
-      if (r && bajasDelBuzon(M.idxSim, p.rivalClave).length) equipos.push(r.nombre);
-    });
-    const nuevos = equipos.filter(n => !estado.onOffPedidos.has(claveOo(n)));
-    if (!nuevos.length) return;
+    const n = M.e.nombre, k = claveOo(n);
+    if (estado.onOffPedidos.has(k)) return;
+    estado.onOffPedidos.add(k);
     const pedidos = [];
-    nuevos.forEach((n) => {
-      const k = claveOo(n);
-      estado.onOffPedidos.add(k);
-      const falla = () => { estado.onOffFallidos.add(k); };
-      const p1 = (typeof simuladorPedirOnOff === 'function') ? simuladorPedirOnOff(n) : null;
-      if (p1) pedidos.push(p1.then(() => {
-        if (typeof SIMULADOR !== 'undefined' && SIMULADOR.onOff && SIMULADOR.onOff[k] === undefined) falla();
-      }, falla));
-      if (n === M.e.nombre && SGADD_PBP.pedir) pedidos.push(SGADD_PBP.pedir(n).then((paq) => { estado.paqs.set(k, paq); }, falla));
-    });
+    const falla = () => { estado.onOffFallidos.add(k); };
+    const p1 = (typeof simuladorPedirOnOff === 'function') ? simuladorPedirOnOff(n) : null;
+    if (p1) pedidos.push(p1.then(() => {
+      if (typeof SIMULADOR !== 'undefined' && SIMULADOR.onOff && SIMULADOR.onOff[k] === undefined) falla();
+    }, falla));
+    if (SGADD_PBP.pedir) {
+      estado.paqsEnCurso.add(k);
+      pedidos.push(SGADD_PBP.pedir(n).then((paq) => { estado.paqsEnCurso.delete(k); estado.paqs.set(k, paq); },
+        () => { estado.paqsEnCurso.delete(k); falla(); }));
+    }
     if (pedidos.length) Promise.all(pedidos).then(() => repintar()).catch(() => { /* sin capa: se ve lo del box score */ });
   }
 
@@ -353,9 +343,8 @@ const SGADD_RESUMENUI = (function () {
      y, sin plantel de la liga, no se simulan bajas. */
   function proyectar(idx, clave, partidos, conTemporada) {
     const resp = conTemporada ? reemplazoDeRespaldo() : { falta: false };
-    const e = idx.get(clave) || { nombre: clave };
     const bajasDe = (k) => resp.falta ? [] : bajasDelBuzon(idx, k);
-    const propias = conOnOff(bajasDe(clave), e);
+    const propias = bajasDe(clave);
     const opts = { idx: idx, clave: clave, partidos: partidos, reemplazo: resp.reemplazo, bajasDe: bajasDe };
     return { opts: opts, falta: !!resp.falta, reemplazo: resp.reemplazo, sim: R.simular(Object.assign({}, opts, { bajas: propias })),
       conBajas: propias.length > 0 || partidos.some(p => bajasDe(p.rivalClave).length > 0) };
@@ -458,7 +447,7 @@ const SGADD_RESUMENUI = (function () {
     M.reemplazo = resp.reemplazo;
     M.ajeno = typeof SGADD !== 'undefined' && !!SGADD.esEquipoPropio && !SGADD.esEquipoPropio(e.clave);
     M.bajasBase = bajasDelBuzon(M.idxSim, e.clave);
-    M.bajasEf = conOnOff(R.bajasEfectivas(M.bajasBase, estado.overrides), e);
+    M.bajasEf = R.bajasEfectivas(M.bajasBase, estado.overrides);
     M.escenario = R.cambiosDeEscenario(M.bajasBase, estado.overrides);
     M.conEscenario = puede('equipos.resumen-escenario') && !M.sinReemplazo;
     if (!M.conEscenario) M.escenario = { sin: [], con: [], activo: false };
@@ -478,12 +467,12 @@ const SGADD_RESUMENUI = (function () {
     plantel.forEach(j => M.simulables.add(R.normNombre(j.nombre)));
     if (!M.conEscenario) return;
     const opts = { reemplazo: M.reemplazo };
+    const onOffs = mapaOnOff(M.e);
     plantel.forEach((j) => {
-      const baja = conOnOff([{ nombre: j.nombre }], M.e)[0];
-      const r = SGADD_4F.impactoBajas(M.idxSim, M.e.clave, [baja], opts);
+      const r = SGADD_4F.impactoBajas(M.idxSim, M.e.clave, [{ nombre: j.nombre }], opts);
       const x = r && r.ok ? r.jugadores[0] : null;
       if (!x || !x.sinCosto) return;
-      const oo = baja.onOff;
+      const oo = onOffs && onOffs.get(R.normNombre(j.nombre));
       M.neutros.set(R.normNombre(j.nombre), { pj: x.pj, dif: oo && esNum(oo.dif) ? oo.dif : null });
     });
     if (!M.escenario.activo) return;
@@ -937,13 +926,13 @@ const SGADD_RESUMENUI = (function () {
   }
 
   function pillNeutro(x) {
-    const onOff = x.dif !== null && x.dif <= 0;
-    const titulo = (onOff ? 'Con él en cancha el NET RTNG no fue mejor que sin él (On/Off ' + signo(x.dif) + '); son ' + x.pj + ' partidos y depende de con quién juega.'
-      : 'El box score no le mide un costo a su ausencia (' + x.pj + ' partidos).' + (x.dif !== null ? ' On/Off ' + signo(x.dif) + '.' : ''))
-      + ' No se ajusta el pronóstico.';
-    const texto = (onOff ? 'On/Off neutro' : 'Sin costo medible') + ' · ' + x.pj + ' PJ';
+    /* Lo decide solo el box score: el On/Off, con el signo que tenga, es un
+       dato aparte y no le cambia el rótulo. */
+    const titulo = 'El box score no le mide un costo a su ausencia (' + x.pj + ' partidos): no se ajusta el pronóstico.'
+      + (x.dif !== null ? ' On/Off ' + signo(x.dif) + ': el NET RTNG con él en cancha contra sin él. Es un dato aparte, depende de con quién juega y no entra en la cuenta.' : '');
+    const texto = 'Sin costo medible · ' + x.pj + ' PJ';
     /* En el teléfono va corta: los PJ quedan en el emergente. */
-    const visible = (onOff ? 'On/Off neutro' : 'Sin costo<span class="rsm-largo"> medible</span>') + '<span class="rsm-largo"> · ' + x.pj + ' PJ</span>';
+    const visible = 'Sin costo<span class="rsm-largo"> medible</span><span class="rsm-largo"> · ' + x.pj + ' PJ</span>';
     const pop = (typeof SGADD_FORMA !== 'undefined' && SGADD_FORMA.popAttrBoton)
       ? SGADD_FORMA.popAttrBoton([{ t: texto, d: titulo }], texto + '. ' + titulo) : '';
     return '<button type="button" class="rsm-pill forma-trigger"' + pop + ' title="' + esc(titulo) + '">' + visible + '</button>';
@@ -1633,9 +1622,12 @@ const SGADD_RESUMENUI = (function () {
     pedirOnOff(M);
     const k = claveOo(e.nombre);
     const falta = () => {
-      const d = fixtureDe().datos;
-      return d.faltan > 0 || (hayPbp() && !conPase() && estado.onOffPedidos.has(k) && !estado.onOffFallidos.has(k)
-        && typeof SIMULADOR !== 'undefined' && !!SIMULADOR.onOff && SIMULADOR.onOff[k] === undefined);
+      if (fixtureDe().datos.faltan > 0) return true;
+      if (!hayPbp() || conPase()) return false;
+      if (estado.paqsEnCurso.has(k)) return true;
+      if (typeof SIMULADOR === 'undefined' || !SIMULADOR.onOff) return false;
+      const oo = SIMULADOR.onOff[k];
+      return oo === 'pidiendo' || (oo === undefined && estado.onOffPedidos.has(k) && !estado.onOffFallidos.has(k));
     };
     return new Promise((hecho) => {
       let vueltas = 0;
@@ -2055,8 +2047,8 @@ const SGADD_RESUMENUI = (function () {
     sincronizarAmbito(e);
     estado.args = { idx: idx, e: e };
     soltarFallidos();
-    /* El On/Off se pide al montar: la píldora y la proyección lo necesitan
-       antes de que alguien toque un interruptor. */
+    /* El On/Off se pide al montar: la píldora lo muestra antes de que alguien
+       toque un interruptor, y el quinteto que se rompe sale del mismo paquete. */
     estado.modelo = null;
     const dentro = cuerpo();
     /* Se pinta en el acto con la copia del navegador; la cuenta llega después
@@ -2137,7 +2129,7 @@ const SGADD_RESUMENUI = (function () {
       if (cat) cat.scrollTop = enCatalogo;
       if (window.scrollTo) window.scrollTo(x, y);
     }, preferido);
-    /* El calendario puede haber traído rivales: se piden sus On/Off. */
+    /* «Actualizar» olvida lo pedido: acá se vuelve a pedir. */
     if (estado.modelo) pedirOnOff(estado.modelo);
     anunciar();
   }

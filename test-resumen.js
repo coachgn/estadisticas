@@ -297,10 +297,16 @@ titulo('12 · Escenario sin costo: se dice antes de tocar, y el feedback igual')
       var PEDIR0 = simuladorPedirOnOff; simuladorPedirOnOff = function (n) { PEDIDOS++; return null; };
       SGADD_RESUMENUI.restablecer(); vista0 = SGADD_RESUMENUI.html(IDX, EQ); SGADD_RESUMENUI.juega(CON.nombre, false)`);
   check('con la capa activa, el On/Off se pide al montar y una sola vez', en('PEDIDOS') === 1);
+  vista(); en('var SIN_OO = SGADD_RESUMENUI.estado.modelo.simEsc.margenMedio');
   en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[CON.nombre.toUpperCase(), { dif: 12, minOn: 500, minOff: 500 }]])'); vista();
-  check('y se le cuelga a la baja apagada acá', en('SGADD_RESUMENUI.estado.modelo.bajasEf[0].onOff.dif') === 12);
-  en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[SIN.nombre.toUpperCase(), { dif: -3, minOn: 500, minOff: 500 }]]); SGADD_RESUMENUI.restablecer()');
-  check('con On/Off no mejor que sin él, la píldora lo nombra y los PJ se achican', />On\/Off neutro<span class="rsm-largo"> · \d+ PJ<\/span></.test(vista()));
+  check('el On/Off que llega no cambia la proyección', en('SIN_OO !== null && SGADD_RESUMENUI.estado.modelo.simEsc.margenMedio === SIN_OO'));
+  [12, -3, -20].forEach((dif) => {
+    en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map([[SIN.nombre.toUpperCase(), { dif: ' + dif + ', minOn: 500, minOff: 500 }]]); SGADD_RESUMENUI.restablecer()');
+    const v = vista();
+    check('con On/Off ' + dif + ', la píldora dice «Sin costo medible» y el emergente lo muestra como dato aparte',
+      />Sin costo<span class="rsm-largo"> medible<\/span><span class="rsm-largo"> · \d+ PJ<\/span></.test(v) && !/On\/Off neutro/.test(v)
+      && new RegExp('On/Off ' + (dif > 0 ? '\\+' : '[−-]') + Math.abs(dif) + '[^"]*Es un dato aparte, depende de con quién juega y no entra en la cuenta\\.').test(v));
+  });
   en(`var PAQ = { jugadores: { 1: { n: CON.nombre } }, quintetos: [{ ids: ['1', '2', '3', '4', '5'], min: 111, pf: 200, pc: 190, ortg: 100, drtg: 95 }] };
       SGADD_RESUMENUI.estado.paqs.set(simuladorClaveOnOff(EQ.nombre), PAQ); SGADD_RESUMENUI.juega(CON.nombre, false)`);
   check('si se apaga a uno del quinteto más usado, se dice', /Se rompe el quinteto más usado \(111 min juntos\)/.test(vista()));
@@ -435,9 +441,10 @@ titulo('16 · El fixture que falla se vuelve a pedir');
   await new Promise(o => setTimeout(o, 5));
   check('la respuesta queda en la planilla desde la que se pidió', en('SIMULADOR.onOff["p1|" + EQ.nombre] instanceof Map && !SIMULADOR.onOff["p2|" + EQ.nombre]'));
   en('BUZON[J0.NOMBRES] = { id: "BAJA", emoji: "x", label: "Baja" }');
-  check('y no se cruza a la otra categoría', en('simuladorBajasDe(IDX, EQ.clave)[0].onOff') === null);
+  check('y no se cruza a la otra categoría', en('SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)]') === undefined);
   en('SGADD_APP.estado.planillaId = "p1"');
-  check('en la suya, sí', en('simuladorBajasDe(IDX, EQ.clave)[0].onOff.dif') === 7);
+  check('en la suya, sí', en('[...SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)].values()][0].dif') === 7);
+  check('las bajas que van a la cuenta no llevan On/Off', en('simuladorBajasDe(IDX, EQ.clave).length === 1 && !("onOff" in simuladorBajasDe(IDX, EQ.clave)[0])'));
   en('delete BUZON[J0.NOMBRES]; SIMULADOR.onOff = {}; SGADD_PBP = undefined; SGADD_APP.estado.planillaId = "x"');
   en(`var N = 0, CAE = true; var SGADD_DATA = { fixtureDeTorneo: function (t, z) { N++; return CAE ? Promise.reject(new Error('x')) : Promise.resolve({ zonas: { a: { partidos: [{ t: t }] } } }); } };`);
   await en("SGADD_FIXTURE.cargarVivo('t1', 'a')");
@@ -570,7 +577,7 @@ titulo('24 · Lo que dicen los «?»');
   en('SGADD_APP.enPostemporada = function () { return false; }; SGADD_APP.idxTemporada = function () { return null; }');
 }
 
-titulo('25 · Foco, anuncios y On/Off de los rivales');
+titulo('25 · Foco, anuncios y el On/Off solo del equipo de la ficha');
 {
   sesion('ORO');
   en('SGADD_RESUMENUI.restablecer()');
@@ -600,8 +607,10 @@ titulo('25 · Foco, anuncios y On/Off de los rivales');
     simuladorPedirOnOff = function (n) { PIDE.push(n); return null; };
     SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture();`);
   vista(); vista();
-  check('pide el propio y el rival que tiene bajas, no los demás', en('PIDE.indexOf(EQ.nombre) !== -1 && PIDE.indexOf(RIVALES[0].nombre) !== -1 && PIDE.indexOf(RIVALES[1].nombre) === -1'), en('PIDE'));
-  check('cada uno una sola vez aunque se reintente al fallar', en('new Set(PIDE).size === 2'));
+  check('con un rival con bajas, pide el del equipo de la ficha y nunca el del rival', en('PIDE.length > 0 && PIDE.every(function (n) { return n === EQ.nombre; })'), en('PIDE'));
+  en('PIDE = []; SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture(); simuladorPedirOnOff = function (n) { PIDE.push(n); return Promise.resolve(); }; SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] = new Map()');
+  vista(); en('SGADD_RESUMENUI.repintar()');
+  check('y una sola vez, aunque se repinte', en('PIDE.length') === 1, en('PIDE'));
   en('PIDE = []; var SGADD_CORTESIA = { activa: function () { return true; } }; SGADD_RESUMENUI.olvidarFixture()');
   vista();
   check('con pase de cortesía no pide nada', en('PIDE.length') === 0);
@@ -622,6 +631,31 @@ titulo('26 · Un error de red del play-by-play no queda fijo');
   vista();
   check('reintento', en('N9') > 0);
   en('SGADD_PBP = undefined; SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture()');
+}
+
+titulo('26 bis · El PDF espera el On/Off y el paquete en viaje');
+{
+  const reloj = ctx.setTimeout;
+  ctx.setTimeout = setTimeout;
+  const pausa = (ms) => new Promise(o => setTimeout(o, ms));
+  await pausa(10);   // que terminen de caer los pedidos rechazados de la sección 26
+  en(`var SUELTA = []; var SGADD_PBP = { activa: function () { return true; }, onOffDe: function () { return null; },
+      pedir: function () { return new Promise(function (ok) { SUELTA.push(ok); }); } };
+    var LISTO = 0; SIMULADOR.onOff = {}; SIMULADOR.onOffEnCurso = {}; SGADD_RESUMENUI.olvidarFixture();
+    SGADD_RESUMENUI.listo(IDX, EQ).then(function () { LISTO++; });`);
+  await pausa(250);
+  check('con el On/Off pidiéndose, espera', en('SUELTA.length === 2 && LISTO === 0 && SIMULADOR.onOff[simuladorClaveOnOff(EQ.nombre)] === "pidiendo"'));
+  en('SUELTA[0]({ jugadores: {} })');
+  await pausa(250);
+  check('llegado el On/Off, sigue esperando el paquete del equipo', en('LISTO === 0'));
+  en('SUELTA[1]({ jugadores: {} })');
+  await pausa(250);
+  check('con los dos, sigue', en('LISTO === 1'));
+  en('SUELTA = []; LISTO = 0; SIMULADOR.onOff = {}; SGADD_RESUMENUI.olvidarFixture(); SGADD_RESUMENUI.listo(IDX, EQ).then(function () { LISTO++; })');
+  await pausa(7500);
+  check('si nunca llegan, corta en el tope', en('LISTO === 1'));
+  ctx.setTimeout = reloj;
+  en('SGADD_PBP = undefined; SIMULADOR.onOff = {}; SIMULADOR.onOffEnCurso = {}; SGADD_RESUMENUI.estado.paqsEnCurso.clear(); SGADD_RESUMENUI.olvidarFixture()');
 }
 }
 
